@@ -12,6 +12,7 @@ import {
   RotateCcw,
   Trash2,
   Undo2,
+  Wrench,
   XCircle,
 } from 'lucide-react';
 import type { RepairAttachment, RepairItem } from '../../../types';
@@ -23,20 +24,24 @@ import {
   REPAIR_ORIGIN_LABELS,
   REPAIR_QUALITY_STATUS_LABELS,
   REPAIR_STATUS_LABELS,
-  daysSince,
   formatGreekDateOnly,
   formatGreekDateTime,
   formatGreekMoney,
   formatGreekNumber,
   isRepairClosed,
+  repairColumn,
   repairOutstanding,
+  repairStepIndex,
+  type RepairNextAction,
 } from '../../../features/customerService';
 import { customerServiceRepository } from '../../../features/customerService/repository';
 import { formatOrderId } from '../../../utils/orderUtils';
 import { StageFlowRail } from '../../production/StageFlowRail';
-import SkuColorizedText from '../../SkuColorizedText';
+import { CustomerAvatar } from '../../customers/customerUi';
+import ConsignmentSkuThumb from '../ConsignmentSkuThumb';
 import RepairQrButton from '../RepairQrButton';
 import RepairStageBadge from '../RepairStageBadge';
+import CustomerHeaderLine from '../shared/CustomerHeaderLine';
 import type { ServiceController } from '../useServiceController';
 import {
   ACTION_PRIMARY,
@@ -50,10 +55,21 @@ import {
   StatusPill,
   TimelineList,
 } from '../shared/serviceUi';
-import { REPAIR_ACTION_META, repairActionFor, runRepairAction } from './RepairCard';
+import { RepairStepper, SkuCode, VariantTags } from '../shared/visuals';
+import { REPAIR_ACTION_META, RepairAge, repairActionFor, runRepairAction } from './RepairCard';
 
 type AttachmentType = 'intake' | 'quality' | 'other';
 const HISTORY_PREVIEW = 6;
+
+/** Τι πρέπει να γίνει τώρα, με απλά λόγια. */
+const NEXT_STEP_HINTS: Record<Exclude<RepairNextAction, null>, string> = {
+  'send-to-production': 'Στείλτε το τεμάχιο στην Παραγωγή για να ξεκινήσει η εργασία.',
+  'open-production': 'Δουλεύεται στο εργαστήριο. Αλλάξτε στάδιο από τη ράγα Παραγωγής.',
+  quality: 'Ελέγξτε το τεμάχιο: εγκρίνετέ το ή στείλτε το πίσω στην Παραγωγή.',
+  deliver: 'Είναι έτοιμο. Ενημερώστε τον πελάτη και καταχωρίστε την παράδοση.',
+  resume: 'Η εργασία είναι σε αναμονή μέχρι να τη συνεχίσετε.',
+  rework: 'Παραδόθηκε. Αν επέστρεψε, ανοίξτε νέα επανεπισκευή.',
+};
 
 function PhotoThumb({ attachment }: { attachment: RepairAttachment }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -65,7 +81,7 @@ function PhotoThumb({ attachment }: { attachment: RepairAttachment }) {
     return () => { active = false; };
   }, [attachment.storage_path]);
   return (
-    <a href={url || undefined} target="_blank" rel="noreferrer" title={REPAIR_ATTACHMENT_TYPE_LABELS[attachment.attachment_type]} className="relative block h-[72px] w-[72px] shrink-0 overflow-hidden rounded-lg bg-slate-100">
+    <a href={url || undefined} target="_blank" rel="noreferrer" title={REPAIR_ATTACHMENT_TYPE_LABELS[attachment.attachment_type]} className="relative block h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-slate-100 transition hover:opacity-90">
       {url
         ? <img src={url} alt={attachment.file_name} className="h-full w-full object-cover" />
         : <span className="flex h-full w-full items-center justify-center"><Loader2 size={16} className="animate-spin text-slate-300" /></span>}
@@ -95,6 +111,7 @@ export default function RepairDrawer({ ctl, item, onClose, onRework }: { ctl: Se
   const action = repairActionFor(ctl, item);
   const meta = action ? REPAIR_ACTION_META[action] : null;
   const busy = ctl.movingRepairId === item.id;
+  const column = repairColumn(item, !!batch, !!batch?.on_hold);
   const [photoType, setPhotoType] = useState<AttachmentType>(item.status === 'quality_check' ? 'quality' : item.status === 'received' ? 'intake' : 'other');
   const [uploading, setUploading] = useState(false);
   const [showAllHistory, setShowAllHistory] = useState(false);
@@ -111,7 +128,7 @@ export default function RepairDrawer({ ctl, item, onClose, onRework }: { ctl: Se
   const sellerName = item.seller_id ? ctl.sellerById.get(item.seller_id)?.full_name : undefined;
   const canSendToProduction = staff && !batch && ['received', 'on_hold', 'in_production'].includes(item.status) && !archived && !closed;
   const received = item.received_at || item.created_at;
-  const days = daysSince(received);
+  const name = ctl.customerName(item.customer_id);
 
   const upload = async (file: File) => {
     setUploading(true);
@@ -135,23 +152,20 @@ export default function RepairDrawer({ ctl, item, onClose, onRework }: { ctl: Se
 
   return (
     <ServiceDrawer
+      leading={<CustomerAvatar name={name} seed={item.customer_id} size={48} />}
       eyebrow={(
         <>
-          <span className="font-mono">{item.code}</span>
+          <span className="font-mono font-bold">{item.code}</span>
           <RepairStageBadge item={item} batch={batch} />
           {item.current_cycle_number > 1 && <StatusPill tone="rose">{formatGreekNumber(item.current_cycle_number)}ος κύκλος</StatusPill>}
           {archived && <StatusPill>Αρχείο</StatusPill>}
         </>
       )}
-      title={ctl.customerName(item.customer_id)}
-      subtitle={[
-        `Παραλαβή ${formatGreekDateOnly(received)}`,
-        !closed ? (days === 0 ? 'σήμερα' : `πριν ${formatGreekNumber(days)} ${days === 1 ? 'ημέρα' : 'ημέρες'}`) : null,
-        sellerName,
-      ].filter(Boolean).join(' · ')}
+      title={name}
+      subtitle={<CustomerHeaderLine customer={ctl.customerById.get(item.customer_id)} extra={[sellerName ? `πωλητής ${sellerName}` : null]} />}
       headerActions={(
         <>
-          <RepairQrButton variant="icon" code={item.code} customerName={ctl.customerName(item.customer_id)} />
+          <RepairQrButton variant="icon" code={item.code} customerName={name} />
           <ActionMenu actions={[
             { key: 'hold', label: held ? 'Συνέχεια εργασίας' : 'Σε αναμονή', icon: held ? <PlayCircle size={14} /> : <PauseCircle size={14} />, onSelect: () => ctl.toggleRepairHold(item), hidden: !staff || closed || archived || (!batch && item.status !== 'on_hold') || action === 'resume' },
             { key: 'remove', label: 'Αφαίρεση από Παραγωγή', icon: <Undo2 size={14} />, onSelect: () => void ctl.removeRepairFromProduction(item), hidden: !staff || closed || !batch || archived },
@@ -165,9 +179,37 @@ export default function RepairDrawer({ ctl, item, onClose, onRework }: { ctl: Se
       onClose={onClose}
       footer={footer}
     >
+      <div className="rounded-2xl border border-slate-200/70 bg-white p-4">
+        <RepairStepper
+          size="lg"
+          current={repairStepIndex(column, item.status, !!batch)}
+          held={column === 'on_hold'}
+          stopped={item.status === 'irreparable' || item.status === 'cancelled' ? REPAIR_STATUS_LABELS[item.status] : undefined}
+        />
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+          <p className="min-w-0 flex-1 text-xs font-bold text-slate-600">{action ? NEXT_STEP_HINTS[action] : REPAIR_STATUS_LABELS[item.status]}</p>
+          <div className="flex items-center gap-2 text-[11px] text-slate-400">
+            Παραλαβή {formatGreekDateOnly(received)}
+            {!closed && <RepairAge item={item} />}
+          </div>
+        </div>
+      </div>
+
       <DrawerSection title="Τεμάχιο">
-        {item.product_sku && <div className="text-sm font-bold"><SkuColorizedText sku={item.product_sku} suffix={item.variant_suffix || ''} gender={product?.gender} /></div>}
-        <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-700">{item.description}</p>
+        <div className="flex items-start gap-3.5">
+          {item.product_sku
+            ? <ConsignmentSkuThumb size="xl" product={product} sku={`${item.product_sku}${item.variant_suffix || ''}`} />
+            : <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-slate-400"><Wrench size={26} /></div>}
+          <div className="min-w-0 flex-1">
+            {item.product_sku && (
+              <>
+                <SkuCode size="lg" sku={item.product_sku} suffix={item.variant_suffix} gender={product?.gender} />
+                <div className="mt-0.5"><VariantTags suffix={item.variant_suffix} gender={product?.gender} size={item.size_info} /></div>
+              </>
+            )}
+            <p className="mt-1.5 whitespace-pre-line text-sm font-medium leading-relaxed text-slate-800">{item.description}</p>
+          </div>
+        </div>
         <dl className="mt-3 divide-y divide-slate-100 border-t border-slate-100">
           <InfoRow label="Προέλευση">{REPAIR_ORIGIN_LABELS[item.origin_type]}</InfoRow>
           {item.source_order_id && <InfoRow label="Παραγγελία">#{formatOrderId(item.source_order_id)}</InfoRow>}
@@ -200,17 +242,23 @@ export default function RepairDrawer({ ctl, item, onClose, onRework }: { ctl: Se
         action={staff && !closed ? <button type="button" className={GHOST_BUTTON} onClick={() => ctl.setOperation({ kind: 'charge', item })}>{charge ? 'Αλλαγή' : 'Ορισμός'}</button> : undefined}
       >
         {charge ? (
-          <dl className="divide-y divide-slate-100">
-            <InfoRow label="Τύπος">{REPAIR_CHARGE_TYPE_LABELS[charge.charge_type]}</InfoRow>
-            {charge.charge_type === 'chargeable' && (
-              <>
-                <InfoRow label="Ποσό">{formatGreekMoney(Number(charge.amount))}</InfoRow>
-                <InfoRow label="Πληρώθηκαν">{formatGreekMoney(Number(charge.paid_amount))}</InfoRow>
-                <InfoRow label="Υπόλοιπο"><span className={outstanding > 0 ? 'text-rose-600' : 'text-emerald-700'}>{outstanding > 0 ? formatGreekMoney(outstanding) : 'Εξοφλήθηκε'}</span></InfoRow>
-              </>
+          <>
+            {charge.charge_type === 'chargeable' ? (
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <div className={`text-2xl font-black tabular-nums ${outstanding > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{outstanding > 0 ? formatGreekMoney(outstanding) : 'Εξοφλήθηκε'}</div>
+                  <div className="text-[11px] font-bold text-slate-400">{outstanding > 0 ? 'υπόλοιπο' : REPAIR_CHARGE_TYPE_LABELS[charge.charge_type]}</div>
+                </div>
+                <div className="text-right text-xs text-slate-500">
+                  <div>Ποσό <strong className="tabular-nums text-slate-800">{formatGreekMoney(Number(charge.amount))}</strong></div>
+                  <div>Πληρώθηκαν <strong className="tabular-nums text-slate-800">{formatGreekMoney(Number(charge.paid_amount))}</strong></div>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm font-bold text-slate-700">{REPAIR_CHARGE_TYPE_LABELS[charge.charge_type]}</p>
             )}
-            {charge.notes && <InfoRow label="Σημείωση">{charge.notes}</InfoRow>}
-          </dl>
+            {charge.notes && <p className="mt-2 text-xs text-slate-500">{charge.notes}</p>}
+          </>
         ) : (
           <p className="text-xs text-slate-400">Δεν έχει οριστεί χρέωση.</p>
         )}
@@ -221,6 +269,21 @@ export default function RepairDrawer({ ctl, item, onClose, onRework }: { ctl: Se
               : <button type="button" className={GHOST_BUTTON} onClick={() => void ctl.createRepairLegalDraft(item)}><FilePlus2 size={13} /> Πρόχειρο παραστατικό</button>}
           </div>
         )}
+      </DrawerSection>
+
+      <DrawerSection title={`Φωτογραφίες${attachments.length ? ` · ${formatGreekNumber(attachments.length)}` : ''}`}>
+        <div className="flex flex-wrap gap-2">
+          {attachments.map((attachment) => <PhotoThumb key={attachment.id} attachment={attachment} />)}
+          <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} className="flex h-24 w-24 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 text-slate-400 transition hover:border-slate-500 hover:text-slate-700 disabled:opacity-50">
+            {uploading ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={18} />}
+            <span className="text-[10px] font-bold">Προσθήκη</span>
+          </button>
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); event.currentTarget.value = ''; }} />
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="text-[11px] text-slate-500">Νέες φωτογραφίες ως</span>
+          <ChoicePills<AttachmentType> size="sm" value={photoType} onChange={setPhotoType} options={(Object.entries(REPAIR_ATTACHMENT_TYPE_LABELS) as Array<[AttachmentType, string]>).map(([value, label]) => ({ value, label }))} />
+        </div>
       </DrawerSection>
 
       {ctl.canSeeCost && (
@@ -237,21 +300,6 @@ export default function RepairDrawer({ ctl, item, onClose, onRework }: { ctl: Se
           )}
         </DrawerSection>
       )}
-
-      <DrawerSection title={`Φωτογραφίες${attachments.length ? ` · ${formatGreekNumber(attachments.length)}` : ''}`}>
-        <div className="flex flex-wrap gap-2">
-          {attachments.map((attachment) => <PhotoThumb key={attachment.id} attachment={attachment} />)}
-          <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} className="flex h-[72px] w-[72px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-slate-300 text-slate-400 transition hover:border-slate-400 hover:text-slate-600 disabled:opacity-50">
-            {uploading ? <Loader2 size={16} className="animate-spin" /> : <ImagePlus size={16} />}
-            <span className="text-[10px] font-bold">Προσθήκη</span>
-          </button>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); event.currentTarget.value = ''; }} />
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-[11px] text-slate-500">Νέες φωτογραφίες ως</span>
-          <ChoicePills<AttachmentType> size="sm" value={photoType} onChange={setPhotoType} options={(Object.entries(REPAIR_ATTACHMENT_TYPE_LABELS) as Array<[AttachmentType, string]>).map(([value, label]) => ({ value, label }))} />
-        </div>
-      </DrawerSection>
 
       {cycles.length > 1 && (
         <DrawerSection title="Κύκλοι επισκευής">

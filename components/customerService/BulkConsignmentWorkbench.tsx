@@ -10,11 +10,15 @@ import {
   X,
 } from 'lucide-react';
 import type { Product } from '../../types';
-import SkuProductPicker from '../legal/SkuProductPicker';
-import ConsignmentBadge from './ConsignmentBadge';
-import CustomerSearchSelect from './CustomerSearchSelect';
+import CustomerSearchSelect, { type CustomerSearchOption } from './CustomerSearchSelect';
 import { getCatalogSelectionPricing } from '../../utils/skuProductPicker';
-import { formatGreekMoney, formatGreekNumber } from '../../features/customerService';
+import {
+  formatGreekMoney,
+  formatGreekNumber,
+  mergePieceIntoRows,
+  type CustomerServiceStats,
+  type PickedPiece,
+} from '../../features/customerService';
 import {
   CONSIGNMENT_BULK_DRAFT_STORAGE_KEY,
   clusterDraftRowsByCustomer,
@@ -26,22 +30,25 @@ import {
   validateConsignmentDraftRows,
   type ConsignmentDraftRow,
 } from '../../features/customerService/bulkConsignmentDraft';
-import { BTN_PRIMARY, BTN_SECONDARY, CARD } from '../ui/designTokens';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import ViewportPortal from './ViewportPortal';
-import { ConsignmentSizeSelect, ConsignmentStockHint, useConsignmentDrawPlans } from './consignments/ConsignmentLineExtras';
+import { useConsignmentDrawPlans } from './consignments/ConsignmentLineExtras';
+import ConsignmentPieceList from './consignments/ConsignmentPieceList';
+import { piecePricing, useFlash, useWarehouseStock } from './consignments/useConsignmentDraftPieces';
+import PieceSearchInput from './shared/PieceSearchInput';
+import { ACTION_PRIMARY, ACTION_QUIET, Field, ROW_BUTTON, SERVICE_INPUT } from './shared/serviceUi';
 
-type CustomerOption = { id: string; full_name: string };
 type WarehouseOption = { id: string; name: string };
 
 interface Props {
-  customers: CustomerOption[];
+  customers: CustomerSearchOption[];
   products: Product[];
   orders: any[];
   existingOrderLineIds: Set<string | null>;
   warehouses: WarehouseOption[];
   defaultSellerId?: string;
   canSeeCost: boolean;
+  stats?: Map<string, CustomerServiceStats>;
   onClose: () => void;
   onSubmit: (groups: ReturnType<typeof groupConsignmentDraftRows>) => Promise<void>;
   saving: boolean;
@@ -55,6 +62,7 @@ export default function BulkConsignmentWorkbench({
   warehouses,
   defaultSellerId,
   canSeeCost,
+  stats,
   onClose,
   onSubmit,
   saving,
@@ -70,6 +78,8 @@ export default function BulkConsignmentWorkbench({
   const [submitAttempted, setSubmitAttempted] = useState(false);
     useRestartDraft('Μαζική παρακαταθήκη', { reviewDate, warehouseId, sharedNotes, rows });
 
+  const [flashId, flash] = useFlash();
+  const stock = useWarehouseStock(warehouseId || defaultWarehouseId);
 
   useEscapeToClose(onClose, saving);
 
@@ -132,9 +142,9 @@ export default function BulkConsignmentWorkbench({
   const issues = useMemo(() => validateConsignmentDraftRows(rows, catalogSkus), [rows, catalogSkus]);
   const clusters = useMemo(() => clusterDraftRowsByCustomer(rows), [rows]);
   const totals = useMemo(() => ({
-    pieces: rows.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0),
-    value: rows.reduce((sum, row) => sum + (Number(row.quantity) || 0) * (Number(row.unitPrice) || 0), 0),
-    cost: rows.reduce((sum, row) => sum + (Number(row.quantity) || 0) * (Number(row.unitCost) || 0), 0),
+    pieces: rows.reduce((sum, row) => sum + (row.sku ? Number(row.quantity) || 0 : 0), 0),
+    value: rows.reduce((sum, row) => sum + (row.sku ? (Number(row.quantity) || 0) * (Number(row.unitPrice) || 0) : 0), 0),
+    cost: rows.reduce((sum, row) => sum + (row.sku ? (Number(row.quantity) || 0) * (Number(row.unitCost) || 0) : 0), 0),
     clients: new Set(rows.map((row) => row.customerId).filter(Boolean)).size,
   }), [rows]);
 
@@ -142,13 +152,32 @@ export default function BulkConsignmentWorkbench({
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   };
 
-  const selectCatalogSku = (id: string, sku: string, variantSuffix: string | null) => {
-    const pricing = getCatalogSelectionPricing(products, { sku, variant_suffix: variantSuffix });
-    updateRow(id, {
-      sku,
-      variantSuffix: variantSuffix || '',
-      unitCost: pricing.unitCost,
-      unitPrice: pricing.unitPrice,
+  const addPiece = (cluster: { blockId: string; customerId: string; rows: ConsignmentDraftRow[] }, piece: PickedPiece) => {
+    const result = mergePieceIntoRows(
+      cluster.rows,
+      piece,
+      () => createEmptyConsignmentDraftRow({ blockId: cluster.blockId, customerId: cluster.customerId, warehouseId, reviewDate, notes: sharedNotes }),
+      piecePricing(products, piece),
+    );
+    const byId = new Map(result.rows.map((row) => [row.id, row]));
+    setRows((current) => {
+      const known = new Set(current.map((row) => row.id));
+      return [...current.map((row) => byId.get(row.id) || row), ...result.rows.filter((row) => !known.has(row.id))];
+    });
+    flash(result.rowId);
+  };
+
+  const replacePiece = (id: string, piece: PickedPiece) => {
+    updateRow(id, { ...piecePricing(products, piece), sku: piece.sku, variantSuffix: piece.variantSuffix, sizeInfo: piece.sizeInfo, orderLineId: '', sourceOrderId: '' });
+    flash(id);
+  };
+
+  /** Ο πελάτης μένει στη λίστα ακόμη κι αν σβηστεί το τελευταίο του τεμάχιο. */
+  const removeRow = (cluster: { blockId: string; customerId: string; rows: ConsignmentDraftRow[] }, id: string) => {
+    setRows((current) => {
+      if (cluster.rows.length > 1) return current.filter((row) => row.id !== id);
+      const placeholder = createEmptyConsignmentDraftRow({ blockId: cluster.blockId, customerId: cluster.customerId, warehouseId, reviewDate, notes: sharedNotes });
+      return current.map((row) => (row.id === id ? placeholder : row));
     });
   };
 
@@ -165,19 +194,6 @@ export default function BulkConsignmentWorkbench({
     setRows((current) => [
       ...current,
       createEmptyConsignmentDraftRow({ warehouseId, reviewDate, notes: sharedNotes }),
-    ]);
-  };
-
-  const addLineToCluster = (cluster: { blockId: string; customerId: string }) => {
-    setRows((current) => [
-      ...current,
-      createEmptyConsignmentDraftRow({
-        blockId: cluster.blockId,
-        customerId: cluster.customerId,
-        warehouseId,
-        reviewDate,
-        notes: sharedNotes,
-      }),
     ]);
   };
 
@@ -213,25 +229,22 @@ export default function BulkConsignmentWorkbench({
   return (
     <ViewportPortal>
     <div className="fixed inset-0 z-190 flex flex-col bg-slate-50 print:hidden" role="dialog" aria-modal="true" aria-label="Μαζική Δημιουργία Παρακαταθηκών">
-      <header className="shrink-0 border-b border-slate-200 bg-white px-4 py-4 shadow-xs sm:px-6">
-        <div className="mx-auto flex max-w-[1600px] flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-start gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#060b00] text-white">
-              <Users size={20} />
+      <header className="shrink-0 border-b border-slate-200 bg-white px-4 py-3.5 shadow-xs sm:px-6">
+        <div className="mx-auto flex max-w-[1500px] flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-[#1c2812] via-[#0b1204] to-[#060b00] text-white">
+              <Users size={19} />
             </div>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl font-black tracking-tight text-[#060b00]">Μαζική Δημιουργία Παρακαταθηκών</h2>
-                <ConsignmentBadge compact />
-              </div>
-              <p className="mt-0.5 text-sm font-medium text-slate-500">
+              <h2 className="text-lg font-black tracking-tight text-[#060b00]">Μαζική Δημιουργία Παρακαταθηκών</h2>
+              <p className="text-xs text-slate-500">
                 Ένα πρόχειρο ανά συνεδρία. Η αποθήκευση γίνεται ατομικά για όλους τους πελάτες ή για κανέναν.
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={BTN_SECONDARY} onClick={onClose} disabled={saving}>Ακύρωση</button>
-            <button type="button" className={BTN_PRIMARY} disabled={saving} onClick={submit}>
+            <button type="button" className={ACTION_QUIET} onClick={onClose} disabled={saving}>Ακύρωση</button>
+            <button type="button" className={ACTION_PRIMARY} disabled={saving} onClick={submit}>
               {saving ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
               Δημιουργία όλων
             </button>
@@ -240,123 +253,96 @@ export default function BulkConsignmentWorkbench({
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto grid max-w-[1600px] gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_280px] sm:p-6">
-          <div className="space-y-4">
-            <section className={`${CARD} p-4`}>
-              <div className="mb-3 text-[10px] font-black uppercase tracking-widest text-slate-400">Κοινές προεπιλογές</div>
-              <div className="grid gap-3 md:grid-cols-4">
-                <label className="md:col-span-1">
-                  <span className="mb-1 flex items-center gap-1 text-[11px] font-bold text-slate-500"><Warehouse size={12} /> Αποθήκη προέλευσης</span>
-                  <select className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold outline-hidden" value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}>
-                    {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
-                  </select>
-                </label>
-                <label>
-                  <span className="mb-1 block text-[11px] font-bold text-slate-500">Επανέλεγχος (30 ημέρες)</span>
-                  <input type="date" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold outline-hidden" value={reviewDate} onChange={(event) => setReviewDate(event.target.value)} />
-                </label>
-                <label className="md:col-span-2">
-                  <span className="mb-1 block text-[11px] font-bold text-slate-500">Κοινή σημείωση</span>
-                  <input className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-hidden" value={sharedNotes} onChange={(event) => setSharedNotes(event.target.value)} placeholder="Προαιρετική σημείωση για όλες τις νέες γραμμές" />
-                </label>
-              </div>
-              <button type="button" className={`${BTN_SECONDARY} mt-3`} onClick={applyDefaultsToAll}>Εφαρμογή σε όλες τις γραμμές</button>
-            </section>
-
-            {clusters.map((cluster) => <ClusterPlans key={cluster.blockId} rows={cluster.rows} warehouseId={warehouseId}>{(plans) => {
-              const pieces = cluster.rows.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0);
-              const value = cluster.rows.reduce((sum, row) => sum + (Number(row.quantity) || 0) * (Number(row.unitPrice) || 0), 0);
+        <div className="mx-auto grid max-w-[1500px] gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="min-w-0 space-y-4">
+            {clusters.map((cluster, clusterIndex) => <ClusterPlans key={cluster.blockId} rows={cluster.rows} warehouseId={warehouseId}>{(plans) => {
+              const filled = cluster.rows.filter((row) => row.sku);
+              const pieces = filled.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0);
+              const value = filled.reduce((sum, row) => sum + (Number(row.quantity) || 0) * (Number(row.unitPrice) || 0), 0);
               return (
-                <section key={cluster.blockId} className={`${CARD} overflow-hidden`}>
-                  <div className="flex flex-col gap-3 border-b border-slate-100 bg-white p-4 sm:flex-row sm:items-center">
-                    <div className="min-w-0 flex-1">
-                      <CustomerSearchSelect
-                        customers={customers}
-                        value={cluster.customerId}
-                        onChange={(customerId) => {
-                          const ids = new Set(cluster.rows.map((row) => row.id));
-                          setRows((current) => current.map((row) => ids.has(row.id) ? { ...row, customerId } : row));
-                        }}
-                      />
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-slate-500">
-                      <span className="rounded-full bg-slate-100 px-2 py-1">{formatGreekNumber(pieces)} τεμ.</span>
-                      <span className="rounded-full bg-indigo-50 px-2 py-1 text-indigo-700">{formatGreekMoney(value)}</span>
-                      <button type="button" className={BTN_SECONDARY} onClick={() => addLineToCluster(cluster)}><Plus size={14} /> Γραμμή</button>
-                      <button type="button" className={BTN_SECONDARY} onClick={() => duplicateCluster(cluster.rows)} aria-label="Αντιγραφή πελάτη"><Copy size={14} /></button>
-                      <button type="button" className="rounded-xl p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" onClick={() => removeCluster(cluster.rows)} aria-label="Αφαίρεση πελάτη"><X size={16} /></button>
+                <section aria-label={`Πελάτης ${clusterIndex + 1}`} className="space-y-3 rounded-3xl border border-slate-200/70 bg-white p-4 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="flex items-center gap-2 text-sm font-black text-slate-900">
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-[11px] text-white">{clusterIndex + 1}</span>
+                      Πελάτης
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">{formatGreekNumber(pieces)} τεμ.</span>
+                      <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-indigo-700">{formatGreekMoney(value)}</span>
+                      <button type="button" className={ROW_BUTTON} onClick={() => duplicateCluster(cluster.rows)} aria-label="Αντιγραφή πελάτη" title="Ίδια τεμάχια και για άλλον πελάτη"><Copy size={13} /> Αντιγραφή</button>
+                      <button type="button" className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" onClick={() => removeCluster(cluster.rows)} aria-label="Αφαίρεση πελάτη"><X size={15} /></button>
                     </div>
                   </div>
-                  <div className="divide-y divide-slate-100">
-                    {cluster.rows.map((row) => (
-                      <div key={row.id} className={`grid gap-3 p-3 md:items-start ${canSeeCost ? 'md:grid-cols-[minmax(0,1.4fr)_70px_88px_88px_110px_36px]' : 'md:grid-cols-[minmax(0,1.4fr)_70px_88px_110px_36px]'}`}>
-                        <div>
-                          <SkuProductPicker
-                            sku={row.sku}
-                            variantSuffix={row.variantSuffix}
-                            products={products}
-                            onSelect={(selection) => selectCatalogSku(row.id, selection.sku, selection.variant_suffix)}
-                            placeholder="Πληκτρολογήστε SKU…"
-                            inputClassName="min-h-[42px]"
-                            compact
-                            catalogOnly
-                          />
-                          <div className="mt-1 px-1"><ConsignmentStockHint plan={plans[cluster.rows.indexOf(row)]} /></div>
-                        </div>
-                        <label>
-                          <span className="mb-1 block text-[10px] font-bold text-slate-400">Ποσ.</span>
-                          <input type="number" min={1} className="w-full rounded-xl border border-slate-200 px-2 py-2 text-sm font-black outline-hidden" value={row.quantity} onChange={(event) => updateRow(row.id, { quantity: Number(event.target.value) })} />
-                        </label>
-                        {canSeeCost && (
-                          <label>
-                            <span className="mb-1 block text-[10px] font-bold text-slate-400">Κόστος</span>
-                            <input aria-label="Κόστος ανά τεμάχιο" type="number" min={0} step="0.01" className="w-full rounded-xl border border-slate-200 px-2 py-2 text-sm font-bold outline-hidden" value={row.unitCost} onChange={(event) => updateRow(row.id, { unitCost: Number(event.target.value) })} />
-                          </label>
-                        )}
-                        <label>
-                          <span className="mb-1 block text-[10px] font-bold text-slate-400">Τιμή</span>
-                          <input aria-label="Τιμή ανά τεμάχιο" type="number" min={0} step="0.01" className="w-full rounded-xl border border-slate-200 px-2 py-2 text-sm font-bold outline-hidden" value={row.unitPrice} onChange={(event) => updateRow(row.id, { unitPrice: Number(event.target.value) })} />
-                        </label>
-                        <div>
-                          <span className="mb-1 block text-[10px] font-bold text-slate-400">Μέγεθος</span>
-                          <ConsignmentSizeSelect product={productsBySku.get(row.sku)} value={row.sizeInfo} onChange={(sizeInfo) => updateRow(row.id, { sizeInfo })} disabled={!row.sku} />
-                        </div>
-                        <button type="button" className="mt-6 rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" onClick={() => setRows((current) => current.filter((item) => item.id !== row.id))} aria-label="Αφαίρεση γραμμής"><X size={16} /></button>
-                      </div>
-                    ))}
-                  </div>
+                  <CustomerSearchSelect
+                    customers={customers}
+                    value={cluster.customerId}
+                    stats={stats}
+                    focus="consignments"
+                    onChange={(customerId) => {
+                      const ids = new Set(cluster.rows.map((row) => row.id));
+                      setRows((current) => current.map((row) => ids.has(row.id) ? { ...row, customerId } : row));
+                    }}
+                  />
+                  <PieceSearchInput products={products} stock={stock} onPick={(piece) => addPiece(cluster, piece)} />
+                  <ConsignmentPieceList
+                    rows={cluster.rows}
+                    products={products}
+                    productsBySku={productsBySku}
+                    plans={plans}
+                    stock={stock}
+                    showCost={canSeeCost}
+                    highlightId={flashId}
+                    onChange={updateRow}
+                    onReplace={replacePiece}
+                    onRemove={(id) => removeRow(cluster, id)}
+                  />
                 </section>
               );
             }}</ClusterPlans>)}
 
-            <button type="button" className={`${BTN_SECONDARY} w-full justify-center py-3`} onClick={addClientBlock}>
+            <button type="button" className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 py-4 text-sm font-black text-slate-500 transition hover:border-slate-400 hover:bg-white hover:text-slate-800" onClick={addClientBlock}>
               <Plus size={16} /> Προσθήκη πελάτη
             </button>
           </div>
 
-          <aside className="space-y-3 lg:sticky lg:top-4 lg:self-start">
-            <div className={`${CARD} p-4`}>
-              <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">Σύνοψη συνεδρίας</div>
-              <div className="mt-3 space-y-2">
-                <div className="flex justify-between text-sm"><span className="text-slate-500">Πελάτες</span><span className="font-black">{formatGreekNumber(totals.clients)}</span></div>
-                <div className="flex justify-between text-sm"><span className="text-slate-500">Τεμάχια</span><span className="font-black">{formatGreekNumber(totals.pieces)}</span></div>
-                <div className="flex justify-between text-sm"><span className="text-slate-500">Αναμενόμενη αξία</span><span className="font-black text-indigo-700">{formatGreekMoney(totals.value)}</span></div>
-                {canSeeCost && (
-                  <>
-                    <div className="flex justify-between text-sm"><span className="text-slate-500">Έκθεση κόστους</span><span className="font-black">{formatGreekMoney(totals.cost)}</span></div>
-                    <div className="flex justify-between text-sm"><span className="text-slate-500">Περιθώριο</span><span className="font-black text-emerald-700">{formatGreekMoney(totals.value - totals.cost)}</span></div>
-                  </>
-                )}
-              </div>
+          <aside className="space-y-4 lg:sticky lg:top-0 lg:self-start">
+            <div className="rounded-2xl bg-linear-to-br from-[#1c2812] via-[#0b1204] to-[#060b00] p-4 text-white">
+              <div className="text-[10px] font-black uppercase tracking-widest text-white/50">Σύνοψη συνεδρίας</div>
+              <div className="mt-1 text-3xl font-black tabular-nums">{formatGreekMoney(totals.value)}</div>
+              <div className="mt-0.5 text-xs font-bold text-white/60">{formatGreekNumber(totals.clients)} πελάτες · {formatGreekNumber(totals.pieces)} τεμ.</div>
+              {canSeeCost && (
+                <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-white/10 pt-3 text-xs">
+                  <div><dt className="text-white/50">Έκθεση κόστους</dt><dd className="font-black tabular-nums">{formatGreekMoney(totals.cost)}</dd></div>
+                  <div><dt className="text-white/50">Περιθώριο</dt><dd className="font-black tabular-nums text-emerald-300">{formatGreekMoney(totals.value - totals.cost)}</dd></div>
+                </dl>
+              )}
             </div>
             {submitAttempted && issues.length > 0 && (
-              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
                 <div className="mb-2 flex items-center gap-2 font-black"><AlertTriangle size={16} /> Έλεγχος πριν την αποθήκευση</div>
                 <ul className="list-disc space-y-1 pl-5 text-xs font-bold">
                   {issues.map((issue) => <li key={issue}>{issue}</li>)}
                 </ul>
               </div>
             )}
+            <div className="space-y-3 rounded-2xl border border-slate-200/70 bg-white p-4">
+              <div className="text-[11px] font-black uppercase tracking-widest text-slate-400">Κοινές προεπιλογές</div>
+              <Field label="Αποθήκη προέλευσης">
+                <div className="relative">
+                  <Warehouse size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <select className={`${SERVICE_INPUT} pl-9`} value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}>
+                    {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
+                  </select>
+                </div>
+              </Field>
+              <Field label="Επανέλεγχος (30 ημέρες)">
+                <input type="date" className={SERVICE_INPUT} value={reviewDate} onChange={(event) => setReviewDate(event.target.value)} />
+              </Field>
+              <Field label="Κοινή σημείωση">
+                <input className={SERVICE_INPUT} value={sharedNotes} onChange={(event) => setSharedNotes(event.target.value)} placeholder="Προαιρετική, για όλες τις νέες γραμμές" />
+              </Field>
+              <button type="button" className={`${ROW_BUTTON} w-full justify-center`} onClick={applyDefaultsToAll}>Εφαρμογή σε όλες τις γραμμές</button>
+            </div>
             <p className="px-1 text-[11px] leading-relaxed text-slate-500">
               Το τοπικό πρόχειρο διατηρείται μέχρι επιτυχή αποθήκευση. Η κίνηση απαιτεί σύνδεση και ολοκληρώνεται για όλους τους πελάτες μαζί.
             </p>

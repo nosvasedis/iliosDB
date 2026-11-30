@@ -16,7 +16,10 @@ import { ProductionStage } from '../../../types';
 import { SYSTEM_IDS } from '../../../lib/supabase';
 import { PRODUCTION_STAGES } from '../../../utils/productionStages';
 import { getCatalogSelectionPricing } from '../../../utils/skuProductPicker';
-import SkuProductPicker from '../../legal/SkuProductPicker';
+import PieceSearchInput from './PieceSearchInput';
+import PieceCard from './PieceCard';
+import { useWarehouseStock } from '../consignments/useConsignmentDraftPieces';
+import type { ConsignmentLine } from '../../../types';
 import { REPAIR_COST_TYPE_LABELS, consignmentSaleTotal, formatGreekMoney, repairOutstanding } from '../../../features/customerService';
 import type { ServiceController, ServiceOperation } from '../useServiceController';
 import SettleConsignmentModal from '../consignments/SettleConsignmentModal';
@@ -88,7 +91,7 @@ function SingleOperation({ ctl, operation }: { ctl: ServiceController; operation
       return <PaymentDialog outstanding={outstanding} busy={busy} close={close} onSubmit={(amount, method, notes) => run(() => safeAction(() => actions.recordConsignmentPayment.mutateAsync({ settlementId: operation.settlement.id, amount, method, notes }), 'Η είσπραξη καταχωρίστηκε.'))} />;
     }
     case 'return':
-      return <ReturnDialog max={operation.line.pending_quantity} busy={busy} close={close} onSubmit={(quantity, notes) => run(() => safeAction(() => actions.receiveConsignmentReturn.mutateAsync({ lineId: operation.line.id, quantity, notes }), 'Η επιστροφή παραλήφθηκε και περιμένει έλεγχο.'))} />;
+      return <ReturnDialog ctl={ctl} line={operation.line} busy={busy} close={close} onSubmit={(quantity, notes) => run(() => safeAction(() => actions.receiveConsignmentReturn.mutateAsync({ lineId: operation.line.id, quantity, notes }), 'Η επιστροφή παραλήφθηκε και περιμένει έλεγχο.'))} />;
     case 'route-return':
       return <RouteReturnDialog ctl={ctl} quantity={operation.item.quantity} busy={busy} close={close} onSubmit={(resolution, warehouseId, reason) => run(() => safeAction(() => actions.routeConsignmentReturn.mutateAsync({ returnId: operation.item.id, resolution, destinationWarehouseId: warehouseId, reason }), 'Η επιστροφή τακτοποιήθηκε.'))} />;
     case 'price':
@@ -138,7 +141,6 @@ function SaleDialog({ ctl, operation, busy, close, run }: DialogBase & { ctl: Se
   return (
     <ServiceModal
       title="Πώληση από Παρακαταθήκη"
-      subtitle={`${operation.line.product_sku}${operation.line.variant_suffix || ''} · ${operation.line.pending_quantity} τεμ. στον πελάτη`}
       icon={<Banknote size={18} />}
       onClose={close}
       busy={busy}
@@ -146,6 +148,7 @@ function SaleDialog({ ctl, operation, busy, close, run }: DialogBase & { ctl: Se
       footer={<Footer busy={busy} onCancel={close} label={`Καταχώριση ${formatGreekMoney(total)}`} disabled={!Number.isFinite(price) || price < 0 || (changed && !reason.trim())} onSubmit={() => run(() => ctl.safeAction(() => ctl.actions.recordConsignmentSale.mutateAsync({ lineId: operation.line.id, quantity, unitPrice: price, reason: changed ? reason : null }), 'Η πώληση καταχωρίστηκε.'))} />}
     >
       <div className="space-y-4">
+        <LinePiece ctl={ctl} line={operation.line} />
         <Field label="Πόσα πουλήθηκαν;"><QuantityStepper value={quantity} max={operation.line.pending_quantity} onChange={setQuantity} /></Field>
         {offered ? <p className="rounded-xl bg-indigo-50 p-3 text-sm text-indigo-900">Με τη συνολική προσφορά: <strong>{formatGreekMoney(total)}</strong> για {quantity} τεμ.</p> : <Field label="Τιμή ανά τεμάχιο" hint={`Συμφωνημένη: ${formatGreekMoney(locked)}`}>
           <input type="number" min={0} step="0.01" className={SERVICE_INPUT} value={price} onChange={(event) => setPrice(Number(event.target.value))} />
@@ -180,7 +183,13 @@ function PaymentDialog({ outstanding, busy, close, onSubmit }: DialogBase & { ou
   );
 }
 
-function ReturnDialog({ max, busy, close, onSubmit }: DialogBase & { max: number; onSubmit: (quantity: number, notes: string) => void }) {
+/** Ποιο τεμάχιο αφορά η κίνηση και πόσα έχει ο πελάτης. */
+function LinePiece({ ctl, line }: { ctl: ServiceController; line: ConsignmentLine }) {
+  return <PieceCard product={ctl.productBySku?.get(line.product_sku)} sku={line.product_sku} variantSuffix={line.variant_suffix} sizeInfo={line.size_info} detail={`${line.pending_quantity} τεμ. στον πελάτη`} />;
+}
+
+function ReturnDialog({ ctl, line, busy, close, onSubmit }: DialogBase & { ctl: ServiceController; line: ConsignmentLine; onSubmit: (quantity: number, notes: string) => void }) {
+  const max = line.pending_quantity;
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState('');
     useRestartDraft('Εργασία εξυπηρέτησης', { quantity,notes });
@@ -189,6 +198,7 @@ function ReturnDialog({ max, busy, close, onSubmit }: DialogBase & { max: number
     <ServiceModal title="Επιστροφή από πελάτη" subtitle="Τα τεμάχια πάνε στον έλεγχο επιστροφών πριν μπουν ξανά σε απόθεμα." icon={<Undo2 size={18} />} onClose={close} busy={busy} size="sm"
       footer={<Footer busy={busy} onCancel={close} label="Παραλαβή επιστροφής" onSubmit={() => onSubmit(quantity, notes)} />}>
       <div className="space-y-4">
+        <LinePiece ctl={ctl} line={line} />
         <Field label="Πόσα επιστράφηκαν;"><QuantityStepper value={quantity} max={max} onChange={setQuantity} /></Field>
         <Field label="Σημείωση"><input className={SERVICE_INPUT} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Προαιρετικά" /></Field>
       </div>
@@ -299,6 +309,7 @@ function CostDialog({ ctl, busy, close, onSubmit }: DialogBase & { ctl: ServiceC
     useRestartDraft('Εργασία εξυπηρέτησης', { costType,description,quantity,unitCost,sku,variantSuffix,warehouseId });
 
   const usesStock = costType === 'material' || costType === 'component';
+  const stock = useWarehouseStock(warehouseId);
   return (
     <ServiceModal title="Κόστος επισκευής" subtitle="Εσωτερικό — δεν το βλέπει ο πελάτης" onClose={close} busy={busy}
       footer={<Footer busy={busy} onCancel={close} label={`Καταχώριση ${formatGreekMoney(quantity * unitCost)}`} disabled={!description.trim() || (usesStock && !sku)} onSubmit={() => onSubmit({ costType, description: description.trim(), quantity, unitCost: money(unitCost), productSku: usesStock ? sku : null, variantSuffix: usesStock ? variantSuffix : '', warehouseId: usesStock ? warehouseId : null })} />}>
@@ -306,24 +317,29 @@ function CostDialog({ ctl, busy, close, onSubmit }: DialogBase & { ctl: ServiceC
         <ChoicePills value={costType} onChange={(value) => { setCostType(value); setSku(''); setVariantSuffix(''); }} options={(Object.entries(REPAIR_COST_TYPE_LABELS) as Array<[CostType, string]>).map(([value, label]) => ({ value, label }))} />
         {usesStock && (
           <>
-            <Field label="Υλικό / εξάρτημα" hint="Αφαιρείται από το απόθεμα· το κόστος συμπληρώνεται αυτόματα.">
-              <SkuProductPicker
-                sku={sku}
-                variantSuffix={variantSuffix}
-                products={ctl.products}
-                onSelect={(selection) => {
-                  const pricing = getCatalogSelectionPricing(ctl.products, { sku: selection.sku, variant_suffix: selection.variant_suffix });
-                  setSku(selection.sku);
-                  setVariantSuffix(selection.variant_suffix || '');
-                  setUnitCost(pricing.unitCost);
-                  if (!description.trim()) setDescription(`${selection.sku}${selection.variant_suffix || ''}`);
-                }}
-                scope={costType === 'component' ? 'components' : 'all'}
-                placeholder="SKU ή barcode…"
-                inputClassName="min-h-[42px]"
-                catalogOnly
-              />
-            </Field>
+            <div>
+              <span className="mb-1.5 block text-xs font-bold text-slate-600">Υλικό / εξάρτημα</span>
+              {sku ? (
+                <PieceCard product={ctl.productBySku?.get(sku)} sku={sku} variantSuffix={variantSuffix} onChange={() => { setSku(''); setVariantSuffix(''); }} />
+              ) : (
+                <PieceSearchInput
+                  products={ctl.products}
+                  scope={costType === 'component' ? 'components' : 'all'}
+                  stock={stock}
+                  showPrice={false}
+                  placeholder="Κωδικός ή σάρωση…"
+                  hint="Αφαιρείται από το απόθεμα· το κόστος συμπληρώνεται αυτόματα."
+                  onPick={(piece) => {
+                    const pricing = getCatalogSelectionPricing(ctl.products, { sku: piece.sku, variant_suffix: piece.variantSuffix || null });
+                    setSku(piece.sku);
+                    setVariantSuffix(piece.variantSuffix);
+                    setUnitCost(pricing.unitCost);
+                    if (piece.quantity) setQuantity(piece.quantity);
+                    if (!description.trim()) setDescription(`${piece.sku}${piece.variantSuffix}`);
+                  }}
+                />
+              )}
+            </div>
             <Field label="Από αποθήκη">
               <select className={SERVICE_INPUT} value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}>
                 {ctl.warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}

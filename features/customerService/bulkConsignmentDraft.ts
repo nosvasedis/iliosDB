@@ -53,6 +53,29 @@ export function createEmptyConsignmentDraftRow(
   };
 }
 
+/**
+ * Προσθήκη τεμαχίου από πληκτρολόγηση ή σάρωση: ίδιος κωδικός, παραλλαγή και
+ * μέγεθος αυξάνει την ποσότητα, μια κενή γραμμή συμπληρώνεται, αλλιώς νέα γραμμή.
+ */
+export function mergePieceIntoRows<T extends { id: string; sku: string; variantSuffix: string; sizeInfo: string; quantity: number }>(
+  rows: T[],
+  piece: { sku: string; variantSuffix: string; sizeInfo: string; quantity: number | null },
+  create: () => T,
+  pricing: { unitCost: number; unitPrice: number },
+): { rows: T[]; rowId: string } {
+  const added = piece.quantity && piece.quantity > 0 ? piece.quantity : 1;
+  const same = rows.find((row) => row.sku === piece.sku
+    && (row.variantSuffix || '') === piece.variantSuffix
+    && (row.sizeInfo || '') === piece.sizeInfo);
+  if (same) {
+    return { rows: rows.map((row) => (row === same ? { ...row, quantity: (Number(row.quantity) || 0) + added } : row)), rowId: same.id };
+  }
+  const blank = rows.find((row) => !row.sku);
+  const base = blank || create();
+  const next: T = { ...base, ...pricing, sku: piece.sku, variantSuffix: piece.variantSuffix, sizeInfo: piece.sizeInfo, quantity: added };
+  return { rows: blank ? rows.map((row) => (row === blank ? next : row)) : [...rows, next], rowId: next.id };
+}
+
 function identityKey(row: ConsignmentDraftRow): string {
   return [row.customerId, row.sku, row.variantSuffix || '', row.sizeInfo || ''].join('::');
 }

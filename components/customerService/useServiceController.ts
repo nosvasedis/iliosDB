@@ -23,8 +23,10 @@ import type {
 import { ProductionStage } from '../../types';
 import {
   REPAIR_READY_CONFIRM,
+  buildCustomerServiceStats,
   extractCreatedConsignmentIds,
   findLiveRepairBatch,
+  repairOutstanding,
   summarizeConsignment,
   type BulkConsignmentGroupInput,
   type ConsignmentSummary,
@@ -153,6 +155,17 @@ export function useServiceController(options: { loadOrders?: boolean } = {}) {
     (data?.repairCycles || []).filter((cycle) => cycle.repair_item_id === item.id),
     productionBatches,
   ), [data?.repairCycles, productionBatches]);
+
+  /** Τι εκκρεμεί ανά πελάτη (δίπλα στο όνομα, στις αναζητήσεις). */
+  const customerStats = useMemo(() => buildCustomerServiceStats(
+    consignmentBundles.map(({ entry, summary }) => ({ customerId: entry.customer_id, status: entry.status, summary })),
+    (data?.repairItems || []).map((item) => ({
+      customerId: item.customer_id,
+      status: item.status,
+      archived: item.is_archived === true,
+      outstanding: repairOutstanding(chargeByRepairId.get(item.id)),
+    })),
+  ), [chargeByRepairId, consignmentBundles, data?.repairItems]);
 
   // ── Κοινός χειρισμός ενεργειών ──
   const safeAction = useCallback(async (action: () => Promise<unknown>, success: string): Promise<boolean> => {
@@ -339,7 +352,7 @@ export function useServiceController(options: { loadOrders?: boolean } = {}) {
     // περιβάλλον
     profile, role, canSeeCost, isAdmin, isSeller, defaultSellerId,
     data, isLoading, error, productionBatches, customers, products, warehouses, sourceWarehouses, orders,
-    customerById, sellerById, productBySku, customerName,
+    customerById, sellerById, productBySku, customerName, customerStats,
     actions, confirm, showToast, safeAction,
     operation, setOperation,
     // παρακαταθήκες

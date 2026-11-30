@@ -1,23 +1,13 @@
 import { useRestartDraft } from '../../../hooks/useRestartBlocker';
 import React, { useMemo, useState } from 'react';
-import { ClipboardCheck, Loader2 } from 'lucide-react';
+import { Banknote, ClipboardCheck, Loader2, RotateCcw, Undo2 } from 'lucide-react';
 import type { Consignment } from '../../../types';
 import { buildSettlementSteps, consignmentSaleTotal, consignmentUnitPrice, formatGreekMoney, formatGreekNumber } from '../../../features/customerService';
-import SkuColorizedText from '../../SkuColorizedText';
+import { QtyStepper } from '../../inventory/ui/StockControls';
 import ConsignmentSkuThumb from '../ConsignmentSkuThumb';
 import type { ServiceController } from '../useServiceController';
 import { ACTION_PRIMARY, ACTION_QUIET, GHOST_BUTTON, ROW_BUTTON, SERVICE_INPUT, ServiceModal } from '../shared/serviceUi';
-
-function MiniStepper({ value, max, onChange, tone }: { value: number; max: number; onChange: (value: number) => void; tone: 'emerald' | 'amber' }) {
-  const ring = 'focus:border-slate-400';
-  return (
-    <div className="flex items-center gap-1">
-      <button type="button" className="h-8 w-8 rounded-lg border border-slate-200 bg-white font-black text-slate-500 hover:bg-slate-50 disabled:opacity-30" disabled={value <= 0} onClick={() => onChange(value - 1)} aria-label="Μείωση">−</button>
-      <input type="number" min={0} max={max} className={`${SERVICE_INPUT} h-8 w-12 px-1 py-0 text-center font-black ${ring}`} value={value} onChange={(event) => onChange(Math.max(0, Math.min(max, Math.floor(Number(event.target.value) || 0))))} />
-      <button type="button" className="h-8 w-8 rounded-lg border border-slate-200 bg-white font-black text-slate-500 hover:bg-slate-50 disabled:opacity-30" disabled={value >= max} onClick={() => onChange(value + 1)} aria-label="Αύξηση">+</button>
-    </div>
-  );
-}
+import { SkuCode, VariantTags } from '../shared/visuals';
 
 export default function SettleConsignmentModal({ ctl, entry }: { ctl: ServiceController; entry: Consignment }) {
   const bundle = ctl.consignmentBundles.find((candidate) => candidate.entry.id === entry.id);
@@ -31,7 +21,7 @@ export default function SettleConsignmentModal({ ctl, entry }: { ctl: ServiceCon
 
   const get = (lineId: string) => counts[lineId] || { sold: 0, returned: 0 };
   const set = (lineId: string, patch: Partial<{ sold: number; returned: number }>) =>
-    setCounts((current) => ({ ...current, [lineId]: { ...get(lineId), ...patch } }));
+    setCounts((current) => ({ ...current, [lineId]: { ...(current[lineId] || { sold: 0, returned: 0 }), ...patch } }));
   const fillAll = (field: 'sold' | 'returned') =>
     setCounts(Object.fromEntries(lines.map((line) => [line.id, field === 'sold' ? { sold: line.pending_quantity, returned: 0 } : { sold: 0, returned: line.pending_quantity }])));
 
@@ -53,24 +43,28 @@ export default function SettleConsignmentModal({ ctl, entry }: { ctl: ServiceCon
     try { await ctl.runSettlementSteps(steps, note.trim()); } finally { setBusy(false); }
   };
 
+  const totals = [
+    { key: 'sold', label: 'Πουλήθηκαν', value: formatGreekNumber(soldPieces), caption: formatGreekMoney(soldValue), tone: 'bg-emerald-50 text-emerald-800' },
+    { key: 'returned', label: 'Επιστρέφονται', value: formatGreekNumber(returnedPieces), caption: 'πάνε για έλεγχο', tone: 'bg-rose-50 text-rose-800' },
+    { key: 'remaining', label: 'Μένουν', value: formatGreekNumber(Math.max(0, remaining)), caption: 'στον πελάτη', tone: 'bg-indigo-50 text-indigo-800' },
+  ];
+
   return (
     <ServiceModal
       title={`Απολογισμός ${entry.code}`}
       subtitle={`${ctl.customerName(entry.customer_id)} · τι πούλησε και τι επιστρέφει ο πελάτης`}
-      icon={<ClipboardCheck size={18} />}
+      icon={<ClipboardCheck size={19} />}
       onClose={close}
       busy={busy}
       size="lg"
       footer={(
         <>
-          <div className="mr-auto text-xs text-slate-500">
-            <span className="font-bold text-slate-700">{formatGreekNumber(soldPieces)} πωλήσεις · {formatGreekMoney(soldValue)}</span>
-            {' · '}<span className="font-bold text-slate-700">{formatGreekNumber(returnedPieces)} επιστροφές</span>
-            {' · '}μένουν {formatGreekNumber(Math.max(0, remaining))} στον πελάτη
+          <div className="mr-auto text-xs font-bold text-slate-400">
+            {steps.length === 0 ? 'Συμπληρώστε πωλήσεις ή επιστροφές.' : issues[0] || `${formatGreekNumber(steps.length)} ${steps.length === 1 ? 'κίνηση' : 'κινήσεις'}`}
           </div>
           <button type="button" className={ACTION_QUIET} onClick={close} disabled={busy}>Άκυρο</button>
-          <button type="button" className={`${ACTION_PRIMARY}`} disabled={busy || steps.length === 0 || issues.length > 0} onClick={submit}>
-            {busy && <Loader2 size={15} className="animate-spin" />} Καταχώριση
+          <button type="button" className={ACTION_PRIMARY} disabled={busy || steps.length === 0 || issues.length > 0} onClick={submit}>
+            {busy && <Loader2 size={15} className="animate-spin" />} Καταχώριση{soldValue > 0 ? ` · ${formatGreekMoney(soldValue)}` : ''}
           </button>
         </>
       )}
@@ -79,34 +73,49 @@ export default function SettleConsignmentModal({ ctl, entry }: { ctl: ServiceCon
         <p className="py-8 text-center text-sm text-slate-500">Δεν υπάρχουν τεμάχια στον πελάτη.</p>
       ) : (
         <div className="space-y-3">
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={ROW_BUTTON} onClick={() => fillAll('sold')}>Πουλήθηκαν όλα</button>
-            <button type="button" className={ROW_BUTTON} onClick={() => fillAll('returned')}>Επιστρέφονται όλα</button>
-            <button type="button" className={GHOST_BUTTON} onClick={() => setCounts({})}>Μηδενισμός</button>
+          <div className="grid grid-cols-3 gap-2" aria-live="polite">
+            {totals.map((total) => (
+              <div key={total.key} className={`rounded-2xl px-3 py-2.5 ${total.tone}`}>
+                <div className="text-[11px] font-bold opacity-70">{total.label}</div>
+                <div className="text-2xl font-black leading-tight tabular-nums">{total.value}</div>
+                <div className="truncate text-[11px] font-bold opacity-80">{total.caption}</div>
+              </div>
+            ))}
           </div>
-          <div className="divide-y divide-slate-100 rounded-2xl border border-slate-100">
-            <div className="hidden grid-cols-[minmax(0,1fr)_128px_128px] gap-3 px-3 py-2 text-[10px] font-black uppercase tracking-wide text-slate-400 sm:grid">
-              <span>Τεμάχιο</span><span>Πουλήθηκαν</span><span>Επιστράφηκαν</span>
-            </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={ROW_BUTTON} onClick={() => fillAll('sold')}><Banknote size={13} className="text-emerald-600" /> Πουλήθηκαν όλα</button>
+            <button type="button" className={ROW_BUTTON} onClick={() => fillAll('returned')}><Undo2 size={13} className="text-rose-500" /> Επιστρέφονται όλα</button>
+            <button type="button" className={GHOST_BUTTON} onClick={() => setCounts({})}><RotateCcw size={13} /> Μηδενισμός</button>
+          </div>
+          <ul className="space-y-2">
             {lines.map((line) => {
               const value = get(line.id);
               const over = value.sold + value.returned > line.pending_quantity;
+              const product = ctl.productBySku.get(line.product_sku);
+              const touched = value.sold + value.returned > 0;
               return (
-                <div key={line.id} className={`grid grid-cols-2 items-center gap-3 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_128px_128px] ${over ? 'bg-rose-50' : ''}`}>
-                  <div className="col-span-2 flex min-w-0 items-center gap-3 sm:col-span-1">
-                    <ConsignmentSkuThumb product={ctl.productBySku.get(line.product_sku)} sku={line.product_sku} quantity={line.pending_quantity} />
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-black"><SkuColorizedText sku={line.product_sku} suffix={line.variant_suffix || ''} gender={ctl.productBySku.get(line.product_sku)?.gender} /></div>
-                      <div className="text-[11px] text-slate-500">{formatGreekNumber(line.pending_quantity)} στον πελάτη · {formatGreekMoney(consignmentUnitPrice(line))}/τεμ.{line.offer_line_total != null ? ' (προσφορά)' : ''}{line.size_info ? ` · ${line.size_info}` : ''}</div>
+                <li key={line.id} className={`flex flex-wrap items-center gap-3 rounded-2xl border p-3 transition ${over ? 'border-rose-300 bg-rose-50' : touched ? 'border-slate-300 bg-white' : 'border-slate-200/70 bg-white'}`}>
+                  <ConsignmentSkuThumb size="lg" product={product} sku={line.product_sku} quantity={line.pending_quantity} />
+                  <div className="min-w-[160px] flex-1">
+                    <SkuCode sku={line.product_sku} suffix={line.variant_suffix} gender={product?.gender} />
+                    <div className="mt-0.5"><VariantTags suffix={line.variant_suffix} gender={product?.gender} size={line.size_info} /></div>
+                    <div className="mt-0.5 text-[11px] text-slate-500">{formatGreekNumber(line.pending_quantity)} στον πελάτη · {formatGreekMoney(consignmentUnitPrice(line))}/τεμ.{line.offer_line_total != null ? ' (προσφορά)' : ''}</div>
+                  </div>
+                  <div className="flex gap-3">
+                    <div>
+                      <span className="mb-1 block text-[10px] font-black text-emerald-700">Πουλήθηκαν</span>
+                      <QtyStepper size="sm" label={`Πουλήθηκαν ${line.product_sku}`} value={value.sold} max={line.pending_quantity - value.returned} onChange={(sold) => set(line.id, { sold })} />
+                    </div>
+                    <div>
+                      <span className="mb-1 block text-[10px] font-black text-rose-600">Επιστρέφονται</span>
+                      <QtyStepper size="sm" label={`Επιστρέφονται ${line.product_sku}`} value={value.returned} max={line.pending_quantity - value.sold} onChange={(returned) => set(line.id, { returned })} />
                     </div>
                   </div>
-                  <MiniStepper tone="emerald" value={value.sold} max={line.pending_quantity - value.returned} onChange={(sold) => set(line.id, { sold })} />
-                  <MiniStepper tone="amber" value={value.returned} max={line.pending_quantity - value.sold} onChange={(returned) => set(line.id, { returned })} />
-                </div>
+                </li>
               );
             })}
-          </div>
-          <input className={SERVICE_INPUT} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Σημείωση για τις επιστροφές (προαιρετικά)" />
+          </ul>
+          <input className={SERVICE_INPUT} value={note} onChange={(event) => setNote(event.target.value)} aria-label="Σημείωση για τις επιστροφές" placeholder="Σημείωση για τις επιστροφές (προαιρετικά)" />
           <p className="text-[11px] text-slate-400">Οι πωλήσεις δημιουργούν οφειλή στη συμφωνημένη τιμή. Για διαφορετική τιμή χρησιμοποιήστε «Πώληση» στη γραμμή.</p>
         </div>
       )}

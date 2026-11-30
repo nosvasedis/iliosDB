@@ -1,5 +1,6 @@
 import type { RepairIntakeInput, RepairItemInput } from './types';
 import type { RepairOriginType } from '../../types';
+import { foldText } from './search';
 
 export interface RepairDraftRow {
   id: string;
@@ -105,6 +106,32 @@ export function toRepairIntakeInput(
       previous_repair_item_id: row.previousRepairItemId || null,
     })),
   };
+}
+
+/** Τα κομμάτια της περιγραφής, χωρισμένα με κόμμα ή άνω-κάτω τελεία. */
+function faultSegments(description: string): string[] {
+  return description.split(/[,:]/).map((part) => foldText(part.trim())).filter(Boolean);
+}
+
+export function hasQuickFault(description: string, fault: string): boolean {
+  return faultSegments(description).includes(foldText(fault));
+}
+
+/** Πατώντας μια συχνή εργασία προστίθεται στην περιγραφή· ξαναπατώντας, βγαίνει. */
+export function toggleQuickFault(description: string, fault: string): string {
+  const text = description.trim();
+  if (!hasQuickFault(text, fault)) {
+    if (!text) return fault;
+    return `${text}${/[,.:]$/.test(text) ? '' : ','} ${fault.toLocaleLowerCase('el-GR')}`;
+  }
+  const target = foldText(fault);
+  const parts = text.split(',').map((part) => {
+    const colon = part.lastIndexOf(':');
+    if (colon >= 0 && foldText(part.slice(colon + 1).trim()) === target) return part.slice(0, colon + 1).trim();
+    return foldText(part.trim()) === target ? '' : part.trim();
+  }).filter(Boolean);
+  const result = parts.join(', ');
+  return result.charAt(0).toLocaleUpperCase('el-GR') + result.slice(1);
 }
 
 export function serializeRepairIntakeDraft(payload: { customerId: string; notes: string; rows: RepairDraftRow[] }): string {
