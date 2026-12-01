@@ -6,6 +6,7 @@ import { formatCurrency, getVariantComponents } from '../../utils/pricingEngine'
 import { formatNumber } from '../../utils/numberFormat';
 import SkuColorizedText from '../SkuColorizedText';
 import { SELLER_FINISH_COLORS, SELLER_STONE_TEXT_COLORS } from '../seller/skuColors';
+import ImageZoomButton from '../products/ImageZoomButton';
 
 const FINISH_DOT_ACTIVE: Record<string, string> = {
     '': 'bg-emerald-500', P: 'bg-stone-500', X: 'bg-amber-500', D: 'bg-rose-400', H: 'bg-cyan-400',
@@ -54,6 +55,7 @@ export const SuffixBadge = React.memo(({ suffix, gender }: { suffix: string; gen
 SuffixBadge.displayName = 'SuffixBadge';
 
 export type CatalogCardDensity = 'compact' | 'regular';
+export type CatalogPhotoZoomTrigger = 'photo' | 'button';
 
 export interface CatalogCardProps<T extends CatalogCardProduct> {
     product: T;
@@ -62,6 +64,8 @@ export interface CatalogCardProps<T extends CatalogCardProduct> {
     /** Store shows retail (wholesale × 3); sellers see wholesale. */
     priceMultiplier?: number;
     onOpen: (product: T, variantIndex: number) => void;
+    photoZoomTrigger?: CatalogPhotoZoomTrigger;
+    onZoomPhoto?: (photo: { imageUrl: string; sku: string }) => void;
     onAddToOrder?: (product: T, variantSuffix?: string) => void;
     linkedSkus?: readonly string[];
 }
@@ -70,12 +74,12 @@ export interface CatalogCardProps<T extends CatalogCardProduct> {
  * Catalogue card: SKU first, compact price, swipe (touch) or arrows (mouse) through variants.
  * Drag feedback writes the transform straight to the DOM so a swipe never re-renders React.
  */
-function CatalogProductCardInner<T extends CatalogCardProduct>({ product, density, priority = false, priceMultiplier = 1, onOpen, onAddToOrder, linkedSkus }: CatalogCardProps<T>) {
+function CatalogProductCardInner<T extends CatalogCardProduct>({ product, density, priority = false, priceMultiplier = 1, onOpen, photoZoomTrigger, onZoomPhoto, onAddToOrder, linkedSkus }: CatalogCardProps<T>) {
     const variants = product.variants ?? [];
     const variantCount = variants.length;
     const [viewIndex, setViewIndex] = useState(0);
     const [imageFailed, setImageFailed] = useState(false);
-    const mediaRef = useRef<HTMLDivElement>(null);
+    const mediaRef = useRef<HTMLButtonElement>(null);
     const touch = useRef<{ x: number; y: number; dx: number; horizontal: boolean | null } | null>(null);
     const suppressClick = useRef(false);
 
@@ -140,13 +144,21 @@ function CatalogProductCardInner<T extends CatalogCardProduct>({ product, densit
         else if (s.horizontal && s.dx >= SWIPE_THRESHOLD) step(-1);
     };
 
+    const imageUrl = imageFailed ? null : product.image_url;
+    const zoomPhoto = imageUrl && onZoomPhoto ? () => onZoomPhoto({ imageUrl, sku: product.sku }) : undefined;
+    const zoomOnPhoto = photoZoomTrigger === 'photo' ? zoomPhoto : undefined;
+
     const handleMediaClick = () => {
         // A swipe ends with a click on some browsers; only open on a clean tap.
         if (suppressClick.current) {
             suppressClick.current = false;
             return;
         }
-        onOpen(product, safeIndex);
+        if (zoomOnPhoto) {
+            zoomOnPhoto();
+        } else {
+            onOpen(product, safeIndex);
+        }
     };
 
     const activeFinish = current ? getVariantComponents(current.suffix, product.gender).finish.code : null;
@@ -154,9 +166,11 @@ function CatalogProductCardInner<T extends CatalogCardProduct>({ product, densit
     return (
         <article className="group relative flex h-full select-none flex-col overflow-hidden rounded-xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-shadow lg:rounded-2xl lg:hover:shadow-md">
             <div className="relative aspect-square overflow-hidden bg-slate-100">
-                <div
+                <button
+                    type="button"
+                    aria-label={zoomOnPhoto ? `Μεγέθυνση φωτογραφίας ${product.sku}` : `Λεπτομέρειες ${product.sku}`}
                     ref={mediaRef}
-                    className="absolute inset-0 cursor-pointer"
+                    className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500"
                     style={{ touchAction: 'pan-y' }}
                     onTouchStart={onTouchStart}
                     onTouchMove={onTouchMove}
@@ -164,9 +178,9 @@ function CatalogProductCardInner<T extends CatalogCardProduct>({ product, densit
                     onTouchCancel={onTouchEnd}
                     onClick={handleMediaClick}
                 >
-                    {product.image_url && !imageFailed ? (
+                    {imageUrl ? (
                         <img
-                            src={product.image_url}
+                            src={imageUrl}
                             alt={product.sku}
                             draggable={false}
                             loading={priority ? 'eager' : 'lazy'}
@@ -180,7 +194,7 @@ function CatalogProductCardInner<T extends CatalogCardProduct>({ product, densit
                             <ImageIcon size={compact ? 18 : 24} />
                         </div>
                     )}
-                </div>
+                </button>
 
                 <span className={`pointer-events-none absolute left-1 top-1 rounded-md px-1 py-px font-bold tabular-nums text-white ${compact ? 'text-[9px]' : 'text-[10px]'} ${stock > 0 ? 'bg-emerald-600/90' : 'bg-rose-500/90'}`}>
                     {formatNumber(stock)}
@@ -203,9 +217,13 @@ function CatalogProductCardInner<T extends CatalogCardProduct>({ product, densit
                         </button>
                     </div>
                 )}
-                <span className="pointer-events-none absolute bottom-1.5 right-1.5 hidden rounded-full bg-black/45 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:hover)]:block">
-                    <Maximize2 size={12} />
-                </span>
+                {photoZoomTrigger === 'button' ? (
+                    zoomPhoto && <ImageZoomButton onZoom={zoomPhoto} className="absolute bottom-3 right-3" />
+                ) : (
+                    <span aria-hidden="true" className={`pointer-events-none absolute bottom-1.5 right-1.5 rounded-full bg-black/55 p-1 text-white ${zoomOnPhoto ? '' : 'hidden opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:hover)]:block'}`}>
+                        <Maximize2 size={12} />
+                    </span>
+                )}
             </div>
 
             <div className={`flex flex-1 flex-col ${compact ? 'gap-0.5 px-1.5 pb-1.5 pt-1' : 'gap-1 px-2.5 pb-2 pt-1.5'}`}>
@@ -216,6 +234,11 @@ function CatalogProductCardInner<T extends CatalogCardProduct>({ product, densit
                     className={`block truncate leading-tight ${compact ? 'text-[12px]' : 'text-[13px] lg:text-sm'}`}
                     masterClassName="text-slate-900"
                 />
+                {zoomOnPhoto && (
+                    <button type="button" onClick={() => onOpen(product, safeIndex)} aria-label={`Λεπτομέρειες ${product.sku}`} className="self-start text-left text-[11px] font-semibold text-slate-600 underline decoration-slate-300 underline-offset-2">
+                        Λεπτομέρειες
+                    </button>
+                )}
                 {current ? (
                     <div className="flex min-w-0"><SuffixBadge suffix={current.suffix} gender={product.gender} /></div>
                 ) : (

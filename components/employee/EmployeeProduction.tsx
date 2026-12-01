@@ -9,7 +9,6 @@ import { api } from '../../lib/supabase';
 import { ProductionBatch, ProductionStage } from '../../types';
 import { CheckCircle, Clock, Factory, Hammer, Layers, Loader2, MoveRight, Tag } from 'lucide-react';
 import { useUI } from '../UIProvider';
-import { formatOrderId } from '../../utils/orderUtils';
 import { invalidateOrdersAndBatches } from '../../lib/queryInvalidation';
 import IliosLoader from '../ui/IliosLoader';
 import PageHeader from '../shell/PageHeader';
@@ -58,9 +57,8 @@ const ClerkBatchCard = React.memo<{ batch: ProductionBatch; busy: boolean; onMov
                 </div>
                 <span className="shrink-0 rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-bold tabular-nums text-slate-600">{formatNumber(batch.quantity)} τεμ.</span>
             </div>
-            <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-400">
+            <div className="text-[10px] font-semibold text-slate-400">
                 <span className="inline-flex items-center gap-1"><Clock size={11} /> {new Date(batch.updated_at).toLocaleDateString('el-GR')}</span>
-                {batch.order_id && <span className="truncate font-mono">#{formatOrderId(batch.order_id)}</span>}
             </div>
             {action && (
                 <button
@@ -93,6 +91,7 @@ export default function EmployeeProduction() {
         const map: Record<ColumnKey, ProductionBatch[]> = { arriving: [], assembly: [], packaging: [], ready: [] };
         const byStage = new Map(COLUMNS.map((c) => [c.stage, c.key]));
         (batches || []).forEach((b) => {
+            if (b.order_id) return;
             const key = byStage.get(b.current_stage);
             if (key) map[key].push(b);
         });

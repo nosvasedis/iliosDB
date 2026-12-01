@@ -10,10 +10,10 @@ import { invalidateInventory, invalidateLegal, invalidateProductionBatches } fro
 
 const FIVE_MINUTES = 5 * 60 * 1000;
 
-export function useCustomerServiceWorkspace() {
+export function useCustomerServiceWorkspace(store = false) {
   return useQuery({
-    queryKey: customerServiceKeys.workspace(),
-    queryFn: customerServiceRepository.getWorkspaceData,
+    queryKey: customerServiceKeys.workspace(store),
+    queryFn: () => customerServiceRepository.getWorkspaceData(store),
     staleTime: FIVE_MINUTES,
   });
 }

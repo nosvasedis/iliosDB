@@ -104,6 +104,8 @@ const RETRY_MS = 3000;
 const READY_REFRESH_MIN_INTERVAL_MS = 30000;
 
 type CoreRealtimeTable = typeof CORE_REALTIME_TABLES[number];
+const STORE_REALTIME_GROUPS = new Set(['products', 'inventory', 'production', 'resources', 'contacts-settings', 'customer-service']);
+const STORE_HIDDEN_REALTIME_TABLES = new Set<CoreRealtimeTable>(['inventory_reservations', 'inventory_reconciliation_issues', 'supplier_orders', 'offers']);
 
 export type RealtimeChannelGroup = {
   id: string;
@@ -111,7 +113,7 @@ export type RealtimeChannelGroup = {
   tables: readonly CoreRealtimeTable[];
 };
 
-export type RealtimeScope = 'erp' | 'seller';
+export type RealtimeScope = 'erp' | 'seller' | 'store';
 
 export const CORE_REALTIME_CHANNEL_GROUPS: readonly RealtimeChannelGroup[] = [
   {
@@ -262,7 +264,9 @@ export function getRealtimeChannelGroups(
     ];
   }
   const groups = scope === 'seller' ? SELLER_REALTIME_CHANNEL_GROUPS : CORE_REALTIME_CHANNEL_GROUPS;
-  return groups.map((group) => ({ ...group, tables: [...group.tables] }));
+  return groups
+    .filter((group) => scope !== 'store' || STORE_REALTIME_GROUPS.has(group.id))
+    .map((group) => ({ ...group, tables: group.tables.filter((table) => scope !== 'store' || !STORE_HIDDEN_REALTIME_TABLES.has(table)) }));
 }
 
 export function useRealtimeInvalidation(scope: RealtimeScope = 'erp'): void {
@@ -291,7 +295,7 @@ export function useRealtimeInvalidation(scope: RealtimeScope = 'erp'): void {
           console.warn('Seller catalogue realtime reconciliation failed:', error);
         }
       });
-    } else if (scope === 'erp' && !isInspectionModeActive()) {
+    } else if (!isInspectionModeActive()) {
       erpCatalogSchedulerRef.current = createErpCatalogRealtimeScheduler(async (skus) => {
         try {
           await refreshErpProducts(queryClient, skus);
@@ -319,7 +323,7 @@ export function useRealtimeInvalidation(scope: RealtimeScope = 'erp'): void {
       if (tryPatchRealtimeCache(queryClient, payload as any)) {
         return;
       }
-      if (scope === 'erp'
+      if (scope !== 'seller'
         && payload.table
         && (ERP_CATALOG_REALTIME_TABLES as readonly string[]).includes(payload.table)) {
         erpCatalogSchedulerRef.current?.schedule(payload);

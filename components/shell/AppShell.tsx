@@ -38,9 +38,9 @@ export interface AppShellProps<P extends string> {
   activePage: P;
   onNavigate: (page: P) => void;
   sections: NavSection<P>[];
-  /** Phone bottom bar: two slots left of the primary button, one right of it, then "Μενού". */
+  /** Phone bottom bar, with the optional primary button between the second and third items. */
   barItems: readonly [SurfaceNavItem<P>, SurfaceNavItem<P>, SurfaceNavItem<P>];
-  primaryAction: ShellPrimaryAction;
+  primaryAction?: ShellPrimaryAction;
   /** Small label under the user's name in the phone menu (e.g. "Χώρος πλασιέ"). */
   workspaceLabel: string;
   connectivity: ShellConnectivity;
@@ -98,7 +98,7 @@ function ShellSidebar<P extends string>({
     });
   };
 
-  const primaryButton = (
+  const primaryButton = primaryAction && (
     <button
       type="button"
       onClick={primaryAction.onClick}
@@ -132,7 +132,7 @@ function ShellSidebar<P extends string>({
       <SidebarBackdrop />
       <SidebarBrand logoSrc={APP_LOGO} iconSrc={APP_ICON_ONLY} railMode={railMode} />
       <nav className={`flex flex-1 flex-col px-2 py-2 ${SIDEBAR_HIDDEN_SCROLL_CLASS}`}>
-        {railMode ? <SidebarHoverTooltip label={primaryAction.label}>{primaryButton}</SidebarHoverTooltip> : primaryButton}
+        {primaryAction && (railMode ? <SidebarHoverTooltip label={primaryAction.label}>{primaryButton}</SidebarHoverTooltip> : primaryButton)}
         {sections.map((section, sectionIndex) => (
           <div key={section.title} role="group" aria-label={section.title}>
             <SidebarSectionLabel title={section.title} collapsed={railMode} first={sectionIndex === 0} />
@@ -255,7 +255,7 @@ function MobileBottomBar<P extends string>({ activePage, onNavigate, barItems, p
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const barIds = new Set<P>(barItems.map((i) => i.id));
-  const menuActive = !primaryAction.isActive && !barIds.has(activePage);
+  const menuActive = !primaryAction?.isActive && !barIds.has(activePage);
   // Surface badges of pages that live in the menu on the menu button itself.
   const menuBadge = sections.flatMap((s) => s.items).filter((i) => !barIds.has(i.id)).reduce((sum, i) => sum + (badges?.[i.id] || 0), 0);
 
@@ -264,7 +264,7 @@ function MobileBottomBar<P extends string>({ activePage, onNavigate, barItems, p
       key={item.id}
       icon={item.icon}
       label={item.label}
-      active={!primaryAction.isActive && activePage === item.id}
+      active={!primaryAction?.isActive && activePage === item.id}
       badge={badges?.[item.id]}
       onClick={() => onNavigate(item.id)}
     />
@@ -276,16 +276,18 @@ function MobileBottomBar<P extends string>({ activePage, onNavigate, barItems, p
         <div className="mx-auto flex h-15 max-w-lg items-stretch px-1">
           {renderItem(barItems[0])}
           {renderItem(barItems[1])}
-          <div className="flex min-w-15 flex-1 items-start justify-center">
-            <button
-              type="button"
-              onClick={primaryAction.onClick}
-              aria-label={primaryAction.label}
-              className="-mt-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-linear-to-br from-[#1c2812] via-[#0b1204] to-[#060b00] text-amber-300 shadow-lg shadow-[#060b00]/30 ring-4 ring-slate-50 active:scale-95"
-            >
-              <Plus size={26} strokeWidth={2.75} />
-            </button>
-          </div>
+          {primaryAction && (
+            <div className="flex min-w-15 flex-1 items-start justify-center">
+              <button
+                type="button"
+                onClick={primaryAction.onClick}
+                aria-label={primaryAction.label}
+                className="-mt-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-linear-to-br from-[#1c2812] via-[#0b1204] to-[#060b00] text-amber-300 shadow-lg shadow-[#060b00]/30 ring-4 ring-slate-50 active:scale-95"
+              >
+                <Plus size={26} strokeWidth={2.75} />
+              </button>
+            </div>
+          )}
           {renderItem(barItems[2])}
           <BarButton icon={Menu} label="Μενού" active={menuActive || menuOpen} badge={menuBadge} onClick={() => setMenuOpen(true)} />
         </div>

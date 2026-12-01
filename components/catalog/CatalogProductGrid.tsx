@@ -1,7 +1,8 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getLinkedSkus, useProductLinkIndex } from '../../features/products/productLinks';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import CatalogProductCard, { CatalogCardDensity, CatalogCardProduct } from './CatalogProductCard';
+import CatalogProductCard, { type CatalogCardDensity, type CatalogCardProduct, type CatalogPhotoZoomTrigger } from './CatalogProductCard';
+import ImageZoomLightbox from '../products/ImageZoomLightbox';
 
 interface Props<T extends CatalogCardProduct> {
     products: readonly T[];
@@ -11,6 +12,7 @@ interface Props<T extends CatalogCardProduct> {
     empty?: React.ReactNode;
     priceMultiplier?: number;
     onOpen: (product: T, variantIndex: number) => void;
+    photoZoomTrigger?: CatalogPhotoZoomTrigger;
     onAddToOrder?: (product: T, variantSuffix?: string) => void;
     /** Rendered after the grid inside the scroll area (e.g. a lightbox). */
     children?: React.ReactNode;
@@ -39,12 +41,13 @@ const estimateRowHeight = (m: GridMetrics) => m.cardWidth + (m.density === 'comp
  * Virtualised product grid: only the rows near the viewport exist in the DOM, so a catalogue of
  * thousands of SKUs scrolls as smoothly on a budget phone as a list of twenty.
  */
-export default function CatalogProductGrid<T extends CatalogCardProduct>({ products, allProducts = products, resetKey, empty, priceMultiplier, onOpen, onAddToOrder, children }: Props<T>) {
+export default function CatalogProductGrid<T extends CatalogCardProduct>({ products, allProducts = products, resetKey, empty, priceMultiplier, onOpen, photoZoomTrigger, onAddToOrder, children }: Props<T>) {
     const links = useProductLinkIndex(allProducts);
     const linkedSkusBySku = useMemo(() => new Map([...links.bySku.keys()].map((sku) => [sku, getLinkedSkus(sku, links)])), [links]);
     const scrollRef = useRef<HTMLDivElement>(null);
     const innerRef = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(0);
+    const [photo, setPhoto] = useState<{ imageUrl: string; sku: string } | null>(null);
 
     useLayoutEffect(() => {
         const el = innerRef.current;
@@ -104,6 +107,8 @@ export default function CatalogProductGrid<T extends CatalogCardProduct>({ produ
                                             priority={start + i < metrics.columns * 2}
                                             priceMultiplier={priceMultiplier}
                                             onOpen={onOpen}
+                                            photoZoomTrigger={photoZoomTrigger}
+                                            onZoomPhoto={photoZoomTrigger ? setPhoto : undefined}
                                             onAddToOrder={onAddToOrder}
                                             linkedSkus={linkedSkusBySku.get(product.sku)}
                                         />
@@ -115,6 +120,7 @@ export default function CatalogProductGrid<T extends CatalogCardProduct>({ produ
                 )}
             </div>
             {children}
+            {photo && <ImageZoomLightbox {...photo} onClose={() => setPhoto(null)} />}
         </div>
     );
 }

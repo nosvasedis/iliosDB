@@ -16,6 +16,7 @@ import type {
   ConsignmentLine,
   ConsignmentReturn,
   ConsignmentSettlement,
+  Order,
   ProductionBatch,
   RepairCharge,
   RepairItem,
@@ -71,18 +72,22 @@ function handoffDirectTotal(result: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
+const NO_ORDERS: Order[] = [];
+
 export function useServiceController(options: { loadOrders?: boolean } = {}) {
   const { profile } = useAuth();
+  const isStore = profile?.role === 'user';
   const { showToast, confirm } = useUI();
   const queryClient = useQueryClient();
   const actions = useCustomerServiceActions();
-  const { data, isLoading, error } = useCustomerServiceWorkspace();
+  const { data, isLoading, error } = useCustomerServiceWorkspace(isStore);
   const { data: productionBatches = [] } = useProductionBatches();
   const { data: customers = [] } = useCustomers();
   const { data: products = [] } = useProducts();
   const { data: warehouses = [] } = useWarehouses();
   const { data: sellers = [] } = useSellers();
-  const { data: orders = [] } = useOrdersWithItems({ enabled: options.loadOrders ?? false });
+  const { data: orderData } = useOrdersWithItems({ enabled: !isStore && (options.loadOrders ?? false) });
+  const orders = isStore ? NO_ORDERS : orderData ?? NO_ORDERS;
 
   const [operation, setOperation] = useState<ServiceOperation | null>(null);
   const [movingRepairId, setMovingRepairId] = useState<string | null>(null);
@@ -351,7 +356,7 @@ export function useServiceController(options: { loadOrders?: boolean } = {}) {
   return {
     // περιβάλλον
     profile, role, canSeeCost, isAdmin, isSeller, defaultSellerId,
-    data, isLoading, error, productionBatches, customers, products, warehouses, sourceWarehouses, orders,
+    data, isLoading, error, productionBatches, customers, products, warehouses, sourceWarehouses, orders, isStore,
     customerById, sellerById, productBySku, customerName, customerStats,
     actions, confirm, showToast, safeAction,
     operation, setOperation,

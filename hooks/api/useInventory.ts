@@ -1,11 +1,13 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import {
   applyInventoryAvailabilityToProducts,
+  getInventoryOperationCategory,
   inventoryRepository,
   mergeInventoryCountTargetedAvailability,
 } from '../../features/inventory';
 import type {
   InventoryAvailability,
+  InventoryEvent,
   InventoryPostingBalance,
 } from '../../features/inventory';
 import type { Product, Warehouse } from '../../types';
@@ -113,20 +115,25 @@ export async function refreshInventoryAuditQueries(queryClient: QueryClient): Pr
   ]);
 }
 
-export function useInventoryEvents(enabled = true, limit = 250) {
+const storeMovements = (events: InventoryEvent[]) =>
+  events.filter((event) => !['order', 'shipment', 'receipt'].includes(getInventoryOperationCategory(event.operationType)));
+
+export function useInventoryEvents(enabled = true, limit = 250, store = false) {
   return useQuery({
-    queryKey: inventoryKeys.eventsPage(limit),
+    queryKey: store ? [...inventoryKeys.eventsPage(limit), 'store'] : inventoryKeys.eventsPage(limit),
     queryFn: () => inventoryRepository.getMovementHistory(limit),
+    select: store ? storeMovements : undefined,
     enabled,
     placeholderData: (previous) => previous,
   });
 }
 
 /** Latest movements of one variant, for the item drawer. */
-export function useInventoryItemEvents(productSku: string, variantSuffix: string, enabled = true, limit = 15) {
+export function useInventoryItemEvents(productSku: string, variantSuffix: string, enabled = true, limit = 15, store = false) {
   return useQuery({
-    queryKey: [...inventoryKeys.events(), 'item', productSku, variantSuffix, limit] as const,
+    queryKey: [...inventoryKeys.events(), 'item', productSku, variantSuffix, limit, ...(store ? ['store'] : [])] as const,
     queryFn: () => inventoryRepository.getItemMovementHistory(productSku, variantSuffix, limit),
+    select: store ? storeMovements : undefined,
     enabled: enabled && !!productSku,
   });
 }

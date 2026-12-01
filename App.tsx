@@ -173,9 +173,11 @@ function ErpAppContent() {
   const queryClient = useQueryClient();
   const { showToast } = useUI();
   const { signOut, profile } = useAuth();
-  const { badgeCount: deliveryBadgeCount } = useDeliveryNavBadge();
-  const { notifications: liveNotifications, dismiss: dismissLiveNotification } = useLiveActivity();
-  useRealtimeInvalidation(profile?.role === 'seller' ? 'seller' : 'erp');
+  const isStore = profile?.role === 'user';
+  const loadAdminOrderData = profile?.role === 'admin' || (isLocalMode && !profile);
+  const { badgeCount: deliveryBadgeCount } = useDeliveryNavBadge(loadAdminOrderData);
+  const { notifications: liveNotifications, dismiss: dismissLiveNotification } = useLiveActivity(!isStore);
+  useRealtimeInvalidation(profile?.role === 'seller' ? 'seller' : isStore ? 'store' : 'erp');
 
   const {
     setPrintItems, setOrderToPrint, setOrdersToPrint, setRemainingOrderToPrint, setShipmentToPrint, setShipmentsToPrint, setOfferToPrint,
@@ -234,8 +236,8 @@ function ErpAppContent() {
   const { data: molds, isLoading: loadingMolds } = useMolds({ enabled: shouldLoadErpData });
   const { data: products, isLoading: loadingProducts } = useProducts({ enabled: shouldLoadErpData });
   const { data: collections, isLoading: loadingCollections } = useCollections({ enabled: shouldLoadErpData });
-  const { data: allShipments } = useAllShipments({ enabled: shouldLoadErpData });
-  const { data: allShipmentItems } = useAllShipmentItems({ enabled: shouldLoadErpData });
+  const { data: allShipments } = useAllShipments({ enabled: loadAdminOrderData });
+  const { data: allShipmentItems } = useAllShipmentItems({ enabled: loadAdminOrderData });
   const shellConnectivity = { isOnline, isSyncing, pendingCount, triggerSync };
 
 
@@ -267,25 +269,25 @@ function ErpAppContent() {
             materials={materials}
             molds={molds}
             printItems={printItems}
-            orderToPrint={orderToPrint}
-            ordersToPrint={ordersToPrint}
-            remainingOrderToPrint={remainingOrderToPrint}
-            shipmentToPrint={shipmentToPrint}
-            shipmentsToPrint={shipmentsToPrint}
-            offerToPrint={offerToPrint}
-            supplierOrderToPrint={supplierOrderToPrint}
-            aggregatedPrintData={aggregatedPrintData}
-            preparationPrintData={preparationPrintData}
-            technicianPrintData={technicianPrintData}
-            assemblyPrintData={assemblyPrintData}
+            orderToPrint={null}
+            ordersToPrint={null}
+            remainingOrderToPrint={null}
+            shipmentToPrint={null}
+            shipmentsToPrint={null}
+            offerToPrint={null}
+            supplierOrderToPrint={null}
+            aggregatedPrintData={null}
+            preparationPrintData={null}
+            technicianPrintData={null}
+            assemblyPrintData={null}
             priceListPrintData={priceListPrintData}
-            analyticsPrintData={analyticsPrintData}
-            skuSalesPrintData={skuSalesPrintData}
-            orderAnalyticsData={orderAnalyticsData}
+            analyticsPrintData={null}
+            skuSalesPrintData={null}
+            orderAnalyticsData={null}
             photoCatalogPrintData={photoCatalogPrintData}
-            stageBatchPrintData={stageBatchPrintData}
-            legalDocumentToPrint={legalDocumentToPrint}
-            proformaToPrint={proformaToPrint}
+            stageBatchPrintData={null}
+            legalDocumentToPrint={null}
+            proformaToPrint={null}
             setPrintItems={setPrintItems}
             setOrderToPrint={setOrderToPrint}
             setOrdersToPrint={setOrdersToPrint}

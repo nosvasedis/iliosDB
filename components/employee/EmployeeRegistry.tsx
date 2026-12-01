@@ -119,6 +119,7 @@ export default function EmployeeRegistry({ setPrintItems }: Props) {
                 resetKey={resetKey}
                 priceMultiplier={STORE_RETAIL_MULTIPLIER}
                 onOpen={openProduct}
+                photoZoomTrigger={isDesktop ? 'button' : 'photo'}
                 empty={
                     <div className="flex flex-col items-center justify-center gap-3 py-20 text-slate-400">
                         <PackageOpen size={40} className="opacity-30" />

@@ -150,7 +150,7 @@ export default function InventoryItemDrawer({
   onClose,
 }: InventoryItemDrawerProps) {
   const [reversal, setReversal] = useState<InventoryEvent | null>(null);
-  const eventsQuery = useInventoryItemEvents(productSku, variantSuffix);
+  const eventsQuery = useInventoryItemEvents(productSku, variantSuffix, true, 15, !isAdmin);
   const events = eventsQuery.data || [];
   const warehouseNames = useMemo(() => new Map([
     ...manualWarehouses.map((warehouse) => [warehouse.id, warehouse.name] as const),

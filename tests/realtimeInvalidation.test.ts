@@ -76,6 +76,16 @@ describe('realtime invalidation mapping', () => {
       ],
     ]);
   });
+
+  it('keeps store realtime updates for stock and production without subscribing to order records', () => {
+    const tables = getRealtimeChannelGroups(false, 'store').flatMap((group) => group.tables);
+    expect(tables).toContain('inventory_balances');
+    expect(tables).toContain('production_batches');
+    expect(tables).not.toContain('orders');
+    expect(tables).not.toContain('supplier_orders');
+    expect(tables).not.toContain('order_shipments');
+    expect(tables).not.toContain('order_delivery_plans');
+  });
 });
 
 describe('realtime invalidation scheduler', () => {

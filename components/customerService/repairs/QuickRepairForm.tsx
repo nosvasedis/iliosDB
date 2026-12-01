@@ -193,8 +193,8 @@ export default function QuickRepairForm({ ctl, presetCustomerId, lockCustomer = 
                     />
                   ) : (
                     <div className="space-y-3">
-                      <ChoiceCards<RepairOriginType> label="Προέλευση" value={row.originType} onChange={(originType) => update(row.id, { originType, ...UNLINKED })} options={ORIGIN_OPTIONS} />
-                      {row.originType === 'recorded_sale' && (
+                      <ChoiceCards<RepairOriginType> label="Προέλευση" value={row.originType} onChange={(originType) => update(row.id, { originType, ...UNLINKED })} options={ctl.isStore ? ORIGIN_OPTIONS.filter((option) => option.value !== 'recorded_sale') : ORIGIN_OPTIONS} />
+                      {!ctl.isStore && row.originType === 'recorded_sale' && (
                         <div className="grid gap-2 sm:grid-cols-2">
                           <select className={SERVICE_INPUT} value={row.orderId} onChange={(event) => update(row.id, { orderId: event.target.value, orderLineId: '' })} aria-label="Παραγγελία">
                             <option value="">{customerId ? (customerOrders.length ? 'Επιλέξτε παραγγελία…' : 'Ο πελάτης δεν έχει παραγγελίες') : 'Επιλέξτε πρώτα πελάτη'}</option>

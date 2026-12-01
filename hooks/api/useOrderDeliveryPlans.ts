@@ -59,9 +59,9 @@ export function useOrderDeliveryPlans() {
   };
 }
 
-export function useDeliveryNavBadge() {
-  const plansQuery = useQuery({ queryKey: deliveryKeys.plans(), queryFn: deliveriesRepository.getOrderDeliveryPlans });
-  const remindersQuery = useQuery({ queryKey: deliveryKeys.reminders(), queryFn: deliveriesRepository.getOrderDeliveryReminders });
+export function useDeliveryNavBadge(enabled = true) {
+  const plansQuery = useQuery({ queryKey: deliveryKeys.plans(), queryFn: deliveriesRepository.getOrderDeliveryPlans, enabled });
+  const remindersQuery = useQuery({ queryKey: deliveryKeys.reminders(), queryFn: deliveriesRepository.getOrderDeliveryReminders, enabled });
 
   const badgeCount = useMemo(() => {
     return getDeliveryNavBadgeCount(plansQuery.data || [], remindersQuery.data || []);

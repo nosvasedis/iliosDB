@@ -48,8 +48,6 @@ export type MobileAdminPage =
 
 export type EmployeePage =
   | 'dashboard'
-  | 'orders'
-  | 'deliveries'
   | 'production'
   | 'consignments'
   | 'repairs'

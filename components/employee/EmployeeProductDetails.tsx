@@ -3,11 +3,12 @@ import CatalogSetLinks from '../products/CatalogSetLinks';
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Product, ProductVariant, Warehouse } from '../../types';
-import { X, ImageIcon, Tag, Package, ChevronLeft, ShoppingBag, BookMarked, Euro } from 'lucide-react';
+import { X, ImageIcon, Tag, Package, ChevronLeft, ShoppingBag, BookMarked, Euro, ZoomIn } from 'lucide-react';
 import { formatCurrency } from '../../utils/pricingEngine';
 import SkuColorizedText from '../SkuColorizedText';
 import { SuffixBadge } from '../catalog/CatalogProductCard';
 import { STORE_RETAIL_MULTIPLIER, sortStoreVariants } from './storeCatalog';
+import ImageZoomLightbox from '../products/ImageZoomLightbox';
 
 type PrintItem = { product: Product; variant?: ProductVariant; quantity: number; format?: 'standard' | 'simple' | 'retail' };
 
@@ -30,14 +31,15 @@ const StatTile = ({ icon: Icon, label, value, tone }: { icon: React.ElementType;
 
 export default function EmployeeProductDetails({ product, products, onSelectProduct, onClose, setPrintItems }: Props) {
     const [imageFailed, setImageFailed] = useState(false);
+    const [showPhoto, setShowPhoto] = useState(false);
     const variants = useMemo(() => sortStoreVariants(product.variants || [], product.gender), [product]);
     useEffect(() => setImageFailed(false), [product.image_url]);
 
     useEffect(() => {
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !showPhoto) onClose(); };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [onClose]);
+    }, [onClose, showPhoto]);
 
     const masterStock = product.available_qty ?? product.stock_qty ?? 0;
     const totalStock = masterStock + variants.reduce((acc, v) => acc + (v.available_qty ?? v.stock_qty ?? 0), 0);
@@ -63,7 +65,10 @@ export default function EmployeeProductDetails({ product, products, onSelectProd
                     </button>
                     <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 lg:h-24 lg:w-24">
                         {product.image_url && !imageFailed ? (
-                            <img src={product.image_url} alt={product.sku} decoding="async" onError={() => setImageFailed(true)} className="h-full w-full object-cover" />
+                            <button type="button" onClick={() => setShowPhoto(true)} aria-label={`Μεγέθυνση φωτογραφίας ${product.sku}`} className="relative block h-full w-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">
+                                <img src={product.image_url} alt="" decoding="async" onError={() => setImageFailed(true)} className="h-full w-full object-cover" />
+                                <span className="absolute bottom-1 right-1 rounded-full bg-black/55 p-1 text-white"><ZoomIn size={13} aria-hidden="true" /></span>
+                            </button>
                         ) : (
                             <div className="flex h-full w-full items-center justify-center text-slate-300"><ImageIcon size={26} /></div>
                         )}
@@ -129,6 +134,7 @@ export default function EmployeeProductDetails({ product, products, onSelectProd
                     </section>
                 </div>
             </div>
+            {showPhoto && product.image_url && <ImageZoomLightbox imageUrl={product.image_url} sku={product.sku} onClose={() => setShowPhoto(false)} />}
         </div>
     );
 }

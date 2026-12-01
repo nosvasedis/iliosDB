@@ -107,11 +107,9 @@ export const mobileAdminNavItems: SurfaceNavItem<MobileAdminPage>[] = [
 
 export const employeeNavSections: NavSection<EmployeePage>[] = [
   {
-    title: 'Πωλήσεις',
+    title: 'Κατάστημα',
     items: [
       { id: 'dashboard', icon: LayoutDashboard, label: 'Αρχική' },
-      { id: 'orders', icon: ShoppingCart, label: 'Παραγγελίες' },
-      { id: 'deliveries', icon: CalendarRange, label: 'Παραδόσεις' },
       { id: 'customers', icon: Users, label: 'Επαφές' },
     ],
   },

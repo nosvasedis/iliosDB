@@ -11,6 +11,7 @@ import CatalogProductGrid from '../catalog/CatalogProductGrid';
 import { skuCollator } from '../catalog/catalogUi';
 import EmployeeProductDetails from './EmployeeProductDetails';
 import { sortStoreVariants, STORE_RETAIL_MULTIPLIER } from './storeCatalog';
+import { useViewport } from '../shell/viewport';
 
 interface Props {
     setPrintItems?: (items: { product: Product; variant?: ProductVariant; quantity: number, format?: 'standard' | 'simple' | 'retail' }[]) => void;
@@ -48,6 +49,7 @@ const CollectionCover = ({ product, priority }: { product?: Product; priority: b
 };
 
 export default function EmployeeCollections({ setPrintItems }: Props) {
+    const { isDesktop } = useViewport();
     const { data: collections, isLoading: loadingCol } = useCollections();
     const { data: products, isLoading: loadingProd } = useProducts();
 
@@ -128,6 +130,7 @@ export default function EmployeeCollections({ setPrintItems }: Props) {
                     resetKey={`${collection.id}:${deferredSearch}`}
                     priceMultiplier={STORE_RETAIL_MULTIPLIER}
                     onOpen={openProduct}
+                    photoZoomTrigger={isDesktop ? 'button' : 'photo'}
                     empty={<div className="py-20 text-center text-sm font-bold text-slate-400">Δεν βρέθηκαν προϊόντα.</div>}
                 />
                 {details}

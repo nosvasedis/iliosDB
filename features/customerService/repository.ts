@@ -43,7 +43,7 @@ async function rows<T>(table: string, orderColumn = 'created_at'): Promise<T[]> 
 }
 
 export const customerServiceRepository = withProtectedWrites({
-  async getWorkspaceData(): Promise<CustomerServiceWorkspaceData> {
+  async getWorkspaceData(store = false): Promise<CustomerServiceWorkspaceData> {
     const [
       consignments,
       consignmentLines,
@@ -76,15 +76,17 @@ export const customerServiceRepository = withProtectedWrites({
       rows<RepairEvent>('repair_events'),
     ]);
     return {
-      consignments: consignments.filter(entry => !entry.deleted_at),
-      consignmentLines,
+      consignments: consignments.filter(entry => !entry.deleted_at && (!store || !entry.source_order_id)),
+      consignmentLines: store ? consignmentLines.filter(line => !line.order_line_id) : consignmentLines,
       consignmentAllocations,
       consignmentSettlements,
       consignmentPayments,
       consignmentReturns,
       consignmentEvents,
       repairIntakes,
-      repairItems: repairItems.map((item) => ({ ...item, received_at: item.created_at })),
+      repairItems: repairItems
+        .filter(item => !store || (!item.source_order_id && !item.source_order_line_id))
+        .map((item) => ({ ...item, received_at: item.created_at })),
       repairCycles,
       repairCostLines,
       repairCharges,

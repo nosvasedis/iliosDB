@@ -96,7 +96,7 @@ export function dispatchLiveActivity(payload: LiveActivityPayload): void {
 
 // ── Hook ─────────────────────────────────────────────────────────────────────
 
-const CHANNEL_NAME = 'ilios:live-activity';
+const CHANNEL_NAME = 'ilios:staff-live-activity';
 const MAX_NOTIFICATIONS = 5;
 const EXPIRE_MS = 7000;
 const RETRY_MS = 3000;
@@ -126,7 +126,7 @@ interface UseLiveActivityResult {
     clearAll: () => void;
 }
 
-export function useLiveActivity(): UseLiveActivityResult {
+export function useLiveActivity(enabled = true): UseLiveActivityResult {
     const [notifications, setNotifications] = useState<LiveActivityNotification[]>([]);
     const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
     const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -174,7 +174,7 @@ export function useLiveActivity(): UseLiveActivityResult {
 
     // ── Subscribe to Supabase Broadcast ──────────────────────────────────────
     useEffect(() => {
-        if (isLocalMode) return;
+        if (isLocalMode || !enabled) return;
 
         let disposed = false;
         const sendEnvelope = (envelope: BroadcastEnvelope) => {
@@ -192,7 +192,7 @@ export function useLiveActivity(): UseLiveActivityResult {
         const subscribe = () => {
             if (disposed) return;
             const channel = supabase
-                .channel(CHANNEL_NAME)
+                .channel(CHANNEL_NAME, { config: { private: true } })
                 .on('broadcast', { event: 'activity' }, ({ payload }) => {
                     const envelope = payload as BroadcastEnvelope;
                     // Skip own tab's actions
@@ -236,11 +236,11 @@ export function useLiveActivity(): UseLiveActivityResult {
                 channelRef.current = null;
             }
         };
-    }, [addNotification]);
+    }, [addNotification, enabled]);
 
     // ── Listen for local window events from mutation sites ───────────────────
     useEffect(() => {
-        if (isLocalMode) return;
+        if (isLocalMode || !enabled) return;
 
         const sendEnvelope = (envelope: BroadcastEnvelope) => {
             if (!channelRef.current || !isSubscribedRef.current) {
@@ -267,8 +267,11 @@ export function useLiveActivity(): UseLiveActivityResult {
         };
 
         window.addEventListener('ilios-live-activity', handleWindowEvent);
-        return () => window.removeEventListener('ilios-live-activity', handleWindowEvent);
-    }, []);
+        return () => {
+            window.removeEventListener('ilios-live-activity', handleWindowEvent);
+            queuedEventsRef.current = [];
+        };
+    }, [enabled]);
 
     // Cleanup all expire timers on unmount
     useEffect(() => {

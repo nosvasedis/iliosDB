@@ -104,7 +104,7 @@ export function InventoryHistoryDialog({
 }) {
   const [limit, setLimit] = useState(250);
   const [reversal, setReversal] = useState<InventoryEvent | null>(null);
-  const eventsQuery = useInventoryEvents(true, limit);
+  const eventsQuery = useInventoryEvents(true, limit, !isAdmin);
   const events = eventsQuery.data || [];
   return (
     <InventorySheet title="Ιστορικό κινήσεων" onClose={onClose} width="max-w-5xl">

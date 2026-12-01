@@ -152,7 +152,7 @@ export default function InventoryMovementsPanel({
           <div className="grid grid-cols-2 gap-2 sm:flex">
             <select value={category} onChange={(event) => setCategory(event.target.value as CategoryFilter)} aria-label="Φίλτρο είδους κίνησης" className="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-700">
               <option value="all">Όλες οι πράξεις</option>
-              {INVENTORY_OPERATION_CATEGORIES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+              {INVENTORY_OPERATION_CATEGORIES.filter((option) => isAdmin || !['order', 'shipment', 'receipt'].includes(option.id)).map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
             </select>
             <select value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} aria-label="Φίλτρο αποθήκης κινήσεων" className="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-700">
               <option value="all">Όλες οι αποθήκες</option>
