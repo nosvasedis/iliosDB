@@ -8,9 +8,6 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { INTERNAL_CUSTOMER_ID } from '../lib/supabase';
 import { isReservedCustomerName } from '../utils/retailConstants';
-import { isInspectionModeActive } from '../lib/inspectionMode';
-import { lookupCustomerVat } from '../features/customers/vatLookup';
-import { fillMissingTaxFields, greekCustomerVat, uniqueVatCustomer } from '../features/customers/taxFields';
 import { useUI } from './UIProvider';
 import CustomerDetailsModal from './CustomerDetailsModal';
 import CreateCustomerModal from './CreateCustomerModal';
@@ -151,40 +148,6 @@ export default function CustomersPage({ onPrintOrder }: Props) {
     const queryClient = useQueryClient();
     const { showToast, confirm } = useUI();
     const { data: customers } = useCustomers();
-    const [vatProgress, setVatProgress] = useState<string | null>(null);
-    const incomplete = useMemo(() => (customers ?? []).filter(c =>
-        (!c.profession?.trim() || !c.tax_office?.trim()) &&
-        uniqueVatCustomer(customers ?? [], greekCustomerVat(c)) === c
-    ), [customers]);
-
-    const completeTaxFields = async () => {
-        if (vatProgress || !await confirm({
-            title: 'Συμπλήρωση από ΑΑΔΕ',
-            message: `Να ελεγχθούν ${incomplete.length} ΑΦΜ σε όλο το πελατολόγιο; Θα συμπληρωθούν μόνο κενά πεδία Επάγγελμα και ΔΟΥ για ενεργές επιχειρήσεις. Διατηρούνται οι υπάρχουσες τιμές.`,
-            confirmText: 'Έλεγχος και αποθήκευση',
-        })) return;
-        let updated = 0;
-        let failed = 0;
-        let consecutiveErrors = 0;
-        try {
-            for (const [index, customer] of incomplete.entries()) {
-                setVatProgress(`${index + 1}/${incomplete.length}`);
-                try {
-                    const result = await lookupCustomerVat(greekCustomerVat(customer), { officialOnly: true });
-                    if (await fillMissingTaxFields(customer, result)) updated++;
-                    consecutiveErrors = 0;
-                } catch {
-                    failed++;
-                    if (++consecutiveErrors >= 3) break;
-                }
-            }
-        } finally {
-            await queryClient.invalidateQueries({ queryKey: ['customers'] });
-            setVatProgress(null);
-        }
-        const stopped = consecutiveErrors >= 3 ? ' Διακοπή μετά από τρία συνεχόμενα σφάλματα. Ελέγξτε τη σύνδεση ΑΑΔΕ.' : '';
-        showToast(`Ενημερώθηκαν ${updated} καρτέλες. Σφάλματα: ${failed}.${stopped}`, failed ? 'warning' : 'success');
-    };
     const { data: orders } = useOrdersWithItems();
     const { directory, regionCounts, saveLocation, canEditLocation } = useCustomerDirectory(customers, orders);
 
@@ -510,13 +473,6 @@ export default function CustomersPage({ onPrintOrder }: Props) {
                                 );
                             })}
                         </div>
-                        {!isInspectionModeActive() && (incomplete.length > 0 || vatProgress) && (
-                            <button type="button" disabled={!!vatProgress} onClick={completeTaxFields}
-                                title="Συμπλήρωση κενού επαγγέλματος και ΔΟΥ από ΑΑΔΕ"
-                                className="whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60">
-                                {vatProgress ? `ΑΑΔΕ ${vatProgress}` : `Συμπλήρωση ΑΑΔΕ (${incomplete.length})`}
-                            </button>
-                        )}
                         <HeaderPrimaryButton icon={Plus} onClick={startCreate} title="Νέος πελάτης" className="pr-1.5! xl:pr-4!">
                             <span className="hidden xl:inline">Νέος πελάτης</span>
                         </HeaderPrimaryButton>
