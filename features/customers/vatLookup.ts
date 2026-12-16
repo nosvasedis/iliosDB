@@ -14,7 +14,7 @@ function primaryProfession(result: AadeVatRegistryResult): string | null {
 }
 
 /** Official AADE registry first; VIES/VATComply only as a clearly identified fallback. */
-export async function lookupCustomerVat(vatNumber: string): Promise<CustomerVatLookupResult> {
+export async function lookupCustomerVat(vatNumber: string, options: { officialOnly?: boolean } = {}): Promise<CustomerVatLookupResult> {
   let officialError: string | null = null;
   try {
     const settings = await api.getLegalSettings();
@@ -23,6 +23,9 @@ export async function lookupCustomerVat(vatNumber: string): Promise<CustomerVatL
       throw new Error('Δεν έχει ρυθμιστεί έγκυρο ΑΦΜ εκδότη για τον επίσημο έλεγχο ΑΑΔΕ.');
     }
     const result = await api.lookupAadeVatRegistry({ vatNumber, requestedByVat });
+    if (result.vatNumber != null && result.vatNumber !== vatNumber.replace(/^EL/i, '').trim()) {
+      throw new Error('Η ΑΑΔΕ επέστρεψε διαφορετικό ΑΦΜ.');
+    }
     const business = formatRegistryName(result.businessName);
     const trade = formatRegistryName(result.tradeName);
     const status = detectVatRegistryStatus({
@@ -47,6 +50,7 @@ export async function lookupCustomerVat(vatNumber: string): Promise<CustomerVatL
       status,
     };
   } catch (error) {
+    if (options.officialOnly) throw error;
     officialError = error instanceof Error ? error.message : 'Ο επίσημος έλεγχος ΑΑΔΕ δεν ήταν διαθέσιμος.';
   }
 

@@ -88,12 +88,12 @@ export default function SystemItemsSettings({
 
   return (
     <div className="space-y-4">
-      <div className="overflow-hidden rounded-xl border border-slate-200">
-        <table className="w-full text-sm">
+      <div className="overflow-x-auto rounded-xl border border-slate-200">
+        <table className="w-full min-w-[36rem] text-sm">
           <thead className="bg-slate-50 text-[10px] font-black uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-3 py-2 text-left">Κωδικός</th>
-              <th className="px-3 py-2 text-left">Περιγραφή</th>
+              <th className="min-w-[12rem] px-3 py-2 text-left">Περιγραφή</th>
               <th className="px-3 py-2 text-left">Μονάδα</th>
               <th className="px-3 py-2 text-right">Προεπ. τιμή</th>
               <th className="px-3 py-2 text-right"><span className="sr-only">Ενέργειες</span></th>
@@ -117,7 +117,7 @@ export default function SystemItemsSettings({
               return (
                 <tr key={item.code} className={item.is_active ? '' : 'opacity-55'}>
                   <td className="px-3 py-2 font-mono text-xs font-black text-slate-900">{item.code}</td>
-                  <td className="px-3 py-2 font-semibold text-slate-800">{item.description}</td>
+                  <td className="px-3 py-2 font-semibold wrap-anywhere text-slate-800">{item.description}</td>
                   <td className="px-3 py-2">
                     <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-black ${item.unit === 'pcs' ? 'bg-slate-100 text-slate-600' : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'}`} title={unitHint(item.unit)}>
                       {item.unit !== 'pcs' && <Scale size={11} />}{meta.label}
@@ -151,13 +151,15 @@ export default function SystemItemsSettings({
             <h3 className="text-sm font-black text-slate-900">{draft.originalCode ? `Επεξεργασία ${draft.originalCode}` : 'Νέος κωδικός'}</h3>
             <button type="button" onClick={() => { setDraft(null); setError(null); }} className="rounded-lg p-1 text-slate-400 hover:bg-white hover:text-slate-700" aria-label="Κλείσιμο"><X size={16} /></button>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[8rem_1fr_12rem_9rem]">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3">
             <TextInput label="Κωδικός" value={draft.code} onChange={(code) => setDraft((current) => current && { ...current, code })} placeholder="π.χ. ΑΦΟΣ" help="Γράμματα (ελληνικά ή λατινικά), αριθμοί, τελεία, παύλα. Μπαίνει ως κωδικός είδους στη myDATA." />
-            <TextInput label="Περιγραφή" value={draft.description} onChange={(description) => setDraft((current) => current && { ...current, description })} placeholder="π.χ. Ασήμι 999°" />
             <SelectInput label="Μονάδα μέτρησης" value={draft.unit} onChange={(unit) => setDraft((current) => current && { ...current, unit: unit as LegalLineUnit })} help={unitHint(draft.unit)}>
               {LEGAL_LINE_UNITS.map((unit) => <option key={unit.id} value={unit.id}>{unit.label}</option>)}
             </SelectInput>
             <TextInput label={`Τιμή / ${getLegalLineUnitMeta(draft.unit).short}`} value={draft.price} onChange={(price) => setDraft((current) => current && { ...current, price })} inputMode="decimal" placeholder="Προαιρετικά" help="Προτεινόμενη τιμή ανά μονάδα. Αλλάζει ελεύθερα σε κάθε γραμμή." />
+          </div>
+          <div className="mt-3 min-w-0">
+            <TextInput label="Περιγραφή" value={draft.description} onChange={(description) => setDraft((current) => current && { ...current, description })} placeholder="π.χ. Ασήμι 999°" />
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-600">

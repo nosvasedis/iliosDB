@@ -2626,6 +2626,21 @@ const apiMethods = {
         }, { onConflict: 'id' });
     },
 
+    fillCustomerTaxFields: async (customer: Customer, fields: Pick<Customer, 'profession' | 'tax_office'>) => {
+        if (isInspectionModeActive() || isSystemCustomerId(customer.id) || !customer.vat_number) {
+            throw new Error('Δεν επιτρέπεται η ενημέρωση της καρτέλας.');
+        }
+        // Compare with the values seen before the lookup, including NULL vs empty strings.
+        let query = supabase.from('customers').update(fields).eq('id', customer.id).eq('vat_number', customer.vat_number);
+        for (const key of ['profession', 'tax_office'] as const) {
+            if (!fields[key]) continue;
+            if (customer[key]?.trim()) throw new Error('Το πεδίο έχει ήδη συμπληρωθεί.');
+            query = customer[key] == null ? query.is(key, null) : query.eq(key, customer[key]);
+        }
+        const { error } = await query.select('id').single();
+        if (error) throw error;
+    },
+
     updateCustomer: async (id: string, updates: Partial<Customer>): Promise<void> => {
         if (id === RETAIL_CUSTOMER_ID) {
             throw new Error('Ο πελάτης Λιανική είναι προστατευμένος και δεν μπορεί να τροποποιηθεί.');

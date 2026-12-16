@@ -225,6 +225,7 @@ import {
 } from '../utils/legalOrderSources';
 import { formatOrderId } from '../utils/orderUtils';
 import { describeCustomerVatLookup, lookupCustomerVat } from '../features/customers/vatLookup';
+import { fillMissingTaxFields, uniqueVatCustomer } from '../features/customers/taxFields';
 
 export type LegalTab = 'new' | 'archive' | 'sync' | 'delivery' | 'settings';
 type DocumentCreationSource = 'order' | 'manual';
@@ -1610,7 +1611,11 @@ export default function LegalDocumentsPage({
       const result = await lookupCustomerVat(vatNumber);
       // A partner counterpart stays a partner even if a customer shares the ΑΦΜ.
       const linkedSupplierId = target === 'legal' ? current?.counterpart.supplier_id || null : null;
-      const matchedCustomer = linkedSupplierId ? undefined : customers.find(customer => normalizeVatNumber(customer.vat_number) === vatNumber);
+      const matchedCustomer = linkedSupplierId ? undefined : uniqueVatCustomer(customers, vatNumber);
+      const stillCurrent = (doc: LegalDocument | ProformaDocument) =>
+        doc.id === current?.id && doc.counterpart_customer_id === current?.counterpart_customer_id &&
+        doc.counterpart.supplier_id === current?.counterpart.supplier_id &&
+        normalizeVatNumber(doc.counterpart.vat_number) === vatNumber;
       const applyResult = <T extends LegalDocument | ProformaDocument>(document: T): T => ({
         ...document,
         counterpart_customer_id: matchedCustomer?.id || document.counterpart_customer_id,
@@ -1627,6 +1632,7 @@ export default function LegalDocumentsPage({
       });
       if (target === 'legal') {
         updateDraftBundle((document, lines) => {
+          if (!stillCurrent(document)) return { document, lines };
           const profiled = matchedCustomer
             ? applyCustomerVatProfileToLegalDocument(document, lines, matchedCustomer, settingsDraft)
             : recalculateLegalDocument(document, lines, settingsDraft);
@@ -1645,11 +1651,23 @@ export default function LegalDocumentsPage({
         }
       } else {
         updateProformaBundle((document, lines) => {
+          if (!stillCurrent(document)) return { document, lines };
           const profiled = matchedCustomer
             ? applyCustomerVatProfileToProforma(document, lines, matchedCustomer, settingsDraft)
             : recalculateProforma(document, lines, settingsDraft);
           return { ...profiled, document: applyResult(profiled.document) };
         });
+      }
+      if (matchedCustomer && !isInspectionModeActive()) {
+        try {
+          if (await fillMissingTaxFields(matchedCustomer, result)) {
+            await queryClient.invalidateQueries({ queryKey: ['customers'] });
+            showToast('Συμπληρώθηκαν και τα κενά φορολογικά στοιχεία στην καρτέλα πελάτη.', 'success');
+          }
+        } catch {
+          showToast('Ο έλεγχος ΑΦΜ ολοκληρώθηκε, αλλά η καρτέλα πελάτη δεν ενημερώθηκε.', 'warning');
+          return;
+        }
       }
       showToast(describeCustomerVatLookup(result), result.active === false ? 'error' : 'success');
     } catch (error) {
