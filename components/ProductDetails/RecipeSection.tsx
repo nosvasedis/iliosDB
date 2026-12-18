@@ -133,7 +133,7 @@ export default function RecipeSection({
                                             onClick={() => onOpenSelector({ type: 'raw', replacement: { index: idx, item } })}
                                             className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-sm font-bold text-slate-800 transition-colors hover:border-emerald-300 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-600"
                                         >
-                                            <span className="min-w-0 truncate">{material?.name ?? 'Άγνωστο υλικό'}</span>
+                                            <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{material?.name ?? 'Άγνωστο υλικό'}</span>
                                             <ChevronDown size={15} className="shrink-0 text-slate-500" />
                                         </button>
                                     ) : (
@@ -141,7 +141,7 @@ export default function RecipeSection({
                                             {components.map(p => <option key={p.sku} value={p.sku}>{p.sku} - {p.category}</option>)}
                                         </select>
                                     )}
-                                    {subtitle ? <div className="mt-0.5 truncate text-xs font-medium text-slate-500">{subtitle}</div> : null}
+                                    {subtitle ? <div className="mt-0.5 whitespace-normal [overflow-wrap:anywhere] text-xs font-medium text-slate-500">{subtitle}</div> : null}
                                     {material && <div className="mt-1"><StoneFamilyBadge material={material} /></div>}
                                     {component && <div className="mt-1"><ComponentFamilyBadge product={component} /></div>}
                                 </div>
