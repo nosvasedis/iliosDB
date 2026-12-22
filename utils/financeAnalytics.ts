@@ -686,13 +686,12 @@ export function buildFinanceLineEvents(
         });
       }
 
-      // Archived or delivered orders are closed: pieces never sent are not pending revenue.
-      // The report of a single order still lists them.
-      if (orders.length > 1 && (order.is_archived || order.status === OrderStatus.Delivered)) return;
+      // Archived or delivered orders are closed: pieces never sent are not pending revenue,
+      // however many orders are being analysed.
+      if (order.is_archived || order.status === OrderStatus.Delivered) return;
 
       const shipped = getShippedQuantityMap(order, orderShipments, orderShipmentItems);
       orderItems.forEach((item) => {
-        if (order.status === OrderStatus.Delivered && orderShipments.length === 0) return;
         const key = itemKey(item.sku, item.variant_suffix, item.size_info, item.cord_color, item.enamel_color, item.line_id);
         const remainingQty = item.quantity - (shipped.get(key) || 0);
         if (remainingQty <= 0) return;

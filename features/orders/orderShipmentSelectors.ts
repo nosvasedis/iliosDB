@@ -1,4 +1,4 @@
-import { Order, ProductionBatch } from '../../types';
+import { Order, OrderItem, ProductionBatch } from '../../types';
 
 export interface ShipmentSummary {
   totalItems: number;
@@ -18,6 +18,27 @@ export function getShipmentStageBreakdown(shipmentBatches: ProductionBatch[]): R
   }, {});
 }
 
+/** The order line a production batch belongs to; older batches have no `line_id`. */
+export function findOrderItemOfBatch(orderItems: OrderItem[], batch: ProductionBatch): OrderItem | undefined {
+  const sameCode = orderItems.filter((orderItem) =>
+    orderItem.sku === batch.sku &&
+    (orderItem.variant_suffix || '') === (batch.variant_suffix || '') &&
+    (orderItem.size_info || '') === (batch.size_info || '')
+  );
+  const byLineId = sameCode.find((item) => !!batch.line_id && item.line_id === batch.line_id);
+  if (byLineId) return byLineId;
+
+  // The same code can be both sold and consigned in one order: the batch says which of the two it is.
+  const isConsignmentBatch = batch.workflow_kind === 'consignment';
+  const sameKind = sameCode.filter((item) => (item.fulfillment_mode === 'consignment') === isConsignmentBatch);
+  const candidates = sameKind.length > 0 ? sameKind : sameCode;
+  // It can also appear on several lines with different prices (e.g. other cord or enamel colour).
+  return candidates.find((item) =>
+    (item.cord_color || '') === (batch.cord_color || '')
+    && (item.enamel_color || '') === (batch.enamel_color || ''))
+    ?? candidates[0];
+}
+
 export function getShipmentValue(
   order: Pick<Order, 'items' | 'vat_rate' | 'discount_percent' | 'total_price'>,
   shipmentBatches: ProductionBatch[],
@@ -28,17 +49,7 @@ export function getShipmentValue(
 
   let value = 0;
   shipmentBatches.forEach((batch) => {
-    const candidates = orderItems.filter((orderItem) =>
-      orderItem.sku === batch.sku &&
-      (orderItem.variant_suffix || '') === (batch.variant_suffix || '') &&
-      (orderItem.size_info || '') === (batch.size_info || '')
-    );
-    // The same code can appear on several lines with different prices (e.g. other cord or enamel colour).
-    const item = candidates.find((candidate) => !!batch.line_id && candidate.line_id === batch.line_id)
-      ?? candidates.find((candidate) =>
-        (candidate.cord_color || '') === (batch.cord_color || '')
-        && (candidate.enamel_color || '') === (batch.enamel_color || ''))
-      ?? candidates[0];
+    const item = findOrderItemOfBatch(orderItems, batch);
 
     // Consignment pieces are not part of the payable total.
     if (item && item.fulfillment_mode !== 'consignment') {

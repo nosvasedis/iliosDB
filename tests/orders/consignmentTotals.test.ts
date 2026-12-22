@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { buildOrderRevisions } from '../../features/orders/printHelpers';
+import { buildPartialOrderFromBatches } from '../../features/orders/partialOrder';
 import { getShipmentValue } from '../../features/orders/orderShipmentSelectors';
 import { calculateOrderFinancials } from '../../features/orders/orderFinancials';
 import { buildFinanceLineEvents } from '../../utils/financeAnalytics';
+import { getRemainingOrderItems } from '../../utils/shipmentUtils';
 import { getOrderItemMatchKey } from '../../utils/orderItemMatch';
-import { Order, OrderItem, OrderStatus, ProductionBatch } from '../../types';
+import { Order, OrderItem, OrderShipment, OrderShipmentItem, OrderStatus, ProductionBatch } from '../../types';
 
 const order = (overrides: Partial<Order> = {}): Order => ({
   id: 'ord-1',
@@ -20,8 +22,8 @@ const order = (overrides: Partial<Order> = {}): Order => ({
 
 const sale: OrderItem = { sku: 'RN1', quantity: 2, price_at_order: 50, line_id: 'sale' };
 const consigned: OrderItem = { sku: 'RN2', quantity: 1, price_at_order: 300, line_id: 'cons', fulfillment_mode: 'consignment' };
-const finance = (orders: Order[]) => buildFinanceLineEvents({
-  orders, shipments: [], shipmentItems: [], products: [], materials: [], settings: { silver_price_gram: 1, loss_percentage: 0 } as any,
+const finance = (orders: Order[], shipments: OrderShipment[] = [], shipmentItems: OrderShipmentItem[] = []) => buildFinanceLineEvents({
+  orders, shipments, shipmentItems, products: [], materials: [], settings: { silver_price_gram: 1, loss_percentage: 0 } as any,
 });
 
 describe('consignment pieces are not charged with the order', () => {
@@ -47,8 +49,40 @@ describe('open orders', () => {
     expect(finance([open, archived]).backlog.map((event) => event.orderId)).toEqual(['open']);
   });
 
-  it('still list the pending pieces in the report of one archived order', () => {
-    expect(finance([archived]).backlog).toHaveLength(1);
+  it('do not include a closed order even when it is the only one analysed', () => {
+    expect(finance([archived]).backlog).toEqual([]);
+    expect(finance([order({ items: [sale], status: OrderStatus.Delivered })]).backlog).toEqual([]);
+  });
+
+  it('do include an open order when it is the only one analysed', () => {
+    expect(finance([open]).backlog.map((event) => event.net)).toEqual([100]);
+  });
+});
+
+describe('the same code sold and consigned, on older rows without a line id', () => {
+  const consignedSame: OrderItem = { ...sale, line_id: 'cons', fulfillment_mode: 'consignment' };
+  const mixed = order({ items: [consignedSame, sale] });
+  const shipmentItem = { id: 'si', shipment_id: 'sh', sku: 'RN1', quantity: 2, price_at_order: 50 } as OrderShipmentItem;
+
+  it('charges a sale batch as a sale', () => {
+    expect(getShipmentValue(mixed, [{ sku: 'RN1', quantity: 2 } as ProductionBatch])).toBeCloseTo(124);
+    expect(getShipmentValue(mixed, [{ sku: 'RN1', quantity: 2, workflow_kind: 'order' } as ProductionBatch])).toBeCloseTo(124);
+  });
+
+  it('keeps the piece and its price when part of the order is printed', () => {
+    const partial = buildPartialOrderFromBatches(mixed, [{ sku: 'RN1', quantity: 2 } as ProductionBatch]);
+    expect(partial.items.map((item) => [item.line_id, item.quantity])).toEqual([['sale', 2]]);
+    expect(partial.total_price).toBeCloseTo(124);
+  });
+
+  it('does not charge a consignment batch', () => {
+    expect(getShipmentValue(mixed, [{ sku: 'RN1', quantity: 2, workflow_kind: 'consignment' } as ProductionBatch])).toBe(0);
+  });
+
+  it('counts shipped pieces against the sale line, so nothing is left pending', () => {
+    expect(getRemainingOrderItems(mixed, [shipmentItem])).toEqual([]);
+    const shipment = { id: 'sh', order_id: 'ord-1', shipment_number: 1, shipped_at: '2026-06-03T10:00:00.000Z' } as OrderShipment;
+    expect(finance([mixed], [shipment], [shipmentItem]).backlog).toEqual([]);
   });
 });
 

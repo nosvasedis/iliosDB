@@ -1,23 +1,17 @@
 import { Order, ProductionBatch } from '../../types';
 import { calculateOrderFinancials } from './orderFinancials';
-import { buildItemIdentityKey } from '../../utils/itemIdentity';
+import { findOrderItemOfBatch } from './orderShipmentSelectors';
 
 export function buildPartialOrderFromBatches(order: Order, selectedBatches: ProductionBatch[]): Order {
   const orderItems = Array.isArray(order.items) ? order.items : [];
-  const partialItems = new Map<string, { item: typeof orderItems[number]; qty: number }>();
+  const quantities = new Map<Order['items'][number], number>();
 
   selectedBatches.forEach((batch) => {
-    const key = buildItemIdentityKey(batch);
-    const existingItem = orderItems.find((item) => buildItemIdentityKey(item) === key);
-    if (!existingItem) return;
-
-    if (!partialItems.has(key)) {
-      partialItems.set(key, { item: existingItem, qty: 0 });
-    }
-    partialItems.get(key)!.qty += batch.quantity;
+    const item = findOrderItemOfBatch(orderItems, batch);
+    if (item) quantities.set(item, (quantities.get(item) || 0) + batch.quantity);
   });
 
-  const items = Array.from(partialItems.values()).map(({ item, qty }) => ({ ...item, quantity: qty }));
+  const items = Array.from(quantities, ([item, quantity]) => ({ ...item, quantity }));
 
   return {
     ...order,

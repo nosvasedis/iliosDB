@@ -5,7 +5,7 @@ import { buildItemIdentityKey } from './itemIdentity';
 
 type OrderLineForShipment = Pick<
   OrderItem,
-  'sku' | 'variant_suffix' | 'size_info' | 'cord_color' | 'enamel_color' | 'line_id' | 'quantity'
+  'sku' | 'variant_suffix' | 'size_info' | 'cord_color' | 'enamel_color' | 'line_id' | 'quantity' | 'fulfillment_mode'
 >;
 
 /** Natural key for matching order items / batches / shipment items. */
@@ -53,6 +53,11 @@ export function getShippedQuantitiesForOrderLines(
     return allocated;
   };
 
+  // Only sold pieces are shipped, so a row without line_id fills the sale line of its code
+  // before a consignment line of the same code.
+  const isConsignment = (item: OrderLineForShipment) => item.fulfillment_mode === 'consignment';
+  const saleLinesFirst = [...orderItems.filter((item) => !isConsignment(item)), ...orderItems.filter(isConsignment)];
+
   for (const shipmentItem of shipmentItems) {
     let remaining = shipmentItem.quantity || 0;
 
@@ -70,7 +75,7 @@ export function getShippedQuantitiesForOrderLines(
 
     while (remaining > 0) {
       let allocatedThisPass = 0;
-      for (const orderItem of orderItems) {
+      for (const orderItem of saleLinesFirst) {
         if (remaining <= 0) break;
         if (!catalogIdentityMatches(shipmentItem, orderItem)) continue;
         const key = itemKey(
