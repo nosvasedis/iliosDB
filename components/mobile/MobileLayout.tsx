@@ -57,7 +57,7 @@ export default function MobileLayout({ children, activePage, onNavigate, isOnlin
         className="fixed bottom-0 left-0 right-0 z-50 border-t border-slate-200 bg-slate-50 print:hidden"
         aria-label="Κύρια πλοήγηση"
       >
-        <div className="mx-auto flex max-w-2xl items-end justify-between gap-0.5 px-1.5 pt-2 pb-[max(0.4rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex max-w-2xl items-end justify-between gap-0.5 px-1 pt-2 pb-[max(0.4rem,env(safe-area-inset-bottom))]">
           {mobileAdminNavItems.map((item) => {
             const isActive = isBarNavActive(item.id, activePage);
             const isMenu = item.id === 'menu';
@@ -67,7 +67,7 @@ export default function MobileLayout({ children, activePage, onNavigate, isOnlin
                 type="button"
                 onClick={() => onNavigate(item.id)}
                 className={`
-                  group flex min-w-0 flex-1 flex-col items-center justify-end gap-0.5 rounded-xl py-1.5 px-0.5 transition-colors duration-150 outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-50
+                  group flex min-w-0 flex-auto flex-col items-center justify-end gap-0.5 rounded-xl py-1.5 px-0.5 transition-colors duration-150 outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-50
                   ${isActive
                     ? isMenu
                       ? 'bg-slate-200 text-slate-900'
@@ -88,7 +88,7 @@ export default function MobileLayout({ children, activePage, onNavigate, isOnlin
                   {renderNavIcon(item.icon, isMenu ? 19 : 20, isActive ? 2.5 : 2)}
                 </span>
                 <span
-                  className={`w-full max-w-[3.6rem] truncate px-0.5 text-center text-[8px] font-bold leading-tight tracking-tight sm:text-[8.5px] ${isActive ? (isMenu ? 'text-slate-800' : 'text-emerald-900') : 'text-slate-500'}`}
+                  className={`whitespace-nowrap text-center text-[8px] font-bold leading-tight tracking-tight sm:text-[10px] sm:tracking-normal ${isActive ? (isMenu ? 'text-slate-800' : 'text-emerald-900') : 'text-slate-500'}`}
                 >
                   {item.label}
                 </span>

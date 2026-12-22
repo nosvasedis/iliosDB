@@ -129,7 +129,9 @@ export default function MobileResources({ products, onOpenProduct }: {
         if (!editingMaterial || !editingMaterial.id) return;
         if (await confirm({ title: 'Διαγραφή', message: 'Είστε σίγουροι;', isDestructive: true })) {
             try {
-                await protectOperation(async () => await supabase.from('materials').delete().eq('id', editingMaterial.id));
+                const { error } = await protectOperation(async () => await supabase.from('materials').delete().eq('id', editingMaterial.id));
+
+                if (error) throw error;
                 queryClient.invalidateQueries({ queryKey: ['materials'] });
                 setEditingMaterial(null);
                 showToast("Διαγράφηκε.", "success");
@@ -186,7 +188,9 @@ export default function MobileResources({ products, onOpenProduct }: {
          if (!editingMold || !editingMold.code) return;
          if (await confirm({ title: 'Διαγραφή', message: 'Είστε σίγουροι;', isDestructive: true })) {
             try {
-                await protectOperation(async () => await supabase.from('molds').delete().eq('code', moldOriginalCode || editingMold.code));
+                const { error } = await protectOperation(async () => await supabase.from('molds').delete().eq('code', moldOriginalCode || editingMold.code));
+
+                if (error) throw error;
                 queryClient.invalidateQueries({ queryKey: ['molds'] });
                 setEditingMold(null);
                 setMoldOriginalCode(null);

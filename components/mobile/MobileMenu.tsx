@@ -8,7 +8,8 @@ import {
   LogOut,
   ChevronRight,
   Layers,
-  DollarSign,
+  Euro,
+  FileCheck2,
   ScanBarcode,
   FolderKanban,
   ScrollText,
@@ -166,7 +167,7 @@ export default function MobileMenu({ onNavigate, activePage }: Props) {
     { id: 'production', label: 'Παραγωγή', description: 'Ροή κατασκευής', icon: Factory, color: 'text-orange-600', bg: 'bg-orange-50' },
     { id: 'orders', label: 'Παραγγελίες', description: 'Πωλήσεις', icon: ShoppingCart, color: 'text-emerald-600', bg: 'bg-emerald-50' },
     { id: 'customers', label: 'Πελάτες', description: 'Πελάτες & προμηθευτές', icon: Users, color: 'text-cyan-600', bg: 'bg-cyan-50' },
-    { id: 'menu', label: 'Μενού', description: 'Όλες οι σελίδες', icon: Menu, color: 'text-slate-600', bg: 'bg-slate-100' },
+    { id: 'legal', label: 'Παραστατικά', description: 'Τιμολόγηση & αρχείο', icon: FileCheck2, color: 'text-teal-600', bg: 'bg-teal-50' },
   ];
 
   const startStock: MenuItem[] = [
@@ -186,7 +187,7 @@ export default function MobileMenu({ onNavigate, activePage }: Props) {
   const catalogPricing: MenuItem[] = [
     { id: 'pricelist', label: 'Τιμοκατάλογος', description: 'Εκτύπωση τιμών', icon: ScrollText, color: 'text-teal-600', bg: 'bg-teal-50' },
     { id: 'resources', label: 'Υλικά & λάστιχα', description: 'Α’ ύλες', icon: Layers, color: 'text-indigo-600', bg: 'bg-indigo-50' },
-    { id: 'pricing', label: 'Τιμολόγηση', description: 'Κανόνες τιμών', icon: DollarSign, color: 'text-lime-700', bg: 'bg-lime-50' },
+    { id: 'pricing', label: 'Τιμολόγηση', description: 'Κανόνες τιμών', icon: Euro, color: 'text-lime-700', bg: 'bg-lime-50' },
     { id: 'batch-print', label: 'Μαζική εκτύπωση', description: 'Barcode & ετικέτες', icon: ScanBarcode, color: 'text-slate-600', bg: 'bg-slate-100' },
   ];
 
@@ -211,7 +212,7 @@ export default function MobileMenu({ onNavigate, activePage }: Props) {
         </div>
       </header>
 
-      <Section title="Κάτω μπάρα" subtitle="Οι έξι συντομεύσεις της μπάρας — διαθέσιμες και εδώ.">
+      <Section title="Κάτω μπάρα" subtitle="Οι συντομεύσεις της μπάρας, διαθέσιμες και εδώ.">
         {barShortcuts.map((item) => (
           <MenuTile key={item.id} item={item} activePage={activePage} onNavigate={onNavigate} />
         ))}
@@ -254,7 +255,7 @@ export default function MobileMenu({ onNavigate, activePage }: Props) {
         >
           <LogOut size={18} /> Αποσύνδεση
         </button>
-        <p className="text-center text-[10px] font-mono text-slate-300">v1.2.1-mobile</p>
+        <p className="text-center text-[10px] font-mono text-slate-400">v1.2.1-mobile</p>
       </div>
       </div>
     </div>

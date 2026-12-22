@@ -432,7 +432,7 @@ export const OrderItemsPanel: React.FC<Props> = ({ orderState, onOpenScanner, is
                                     <div className="flex flex-col items-end gap-0.5 mt-0.5">
                                         <div className="flex items-center gap-1">
                                             <span className="text-[10px] font-bold text-rose-400 line-through tabular-nums">{formatDecimal(itemDelta.oldPrice, 2)}€</span>
-                                            <span className="text-[9px] text-slate-300">→</span>
+                                            <span className="text-[9px] text-slate-400">→</span>
                                             <span className="text-[10px] font-bold text-emerald-600 tabular-nums">{formatDecimal(itemDelta.newPrice, 2)}€</span>
                                         </div>
                                         <span className={`text-[9px] font-bold tabular-nums ${itemDelta.newPrice > itemDelta.oldPrice ? 'text-emerald-600' : 'text-rose-500'}`}>

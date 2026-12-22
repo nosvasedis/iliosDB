@@ -1,3 +1,4 @@
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import React, { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export default function AuditLogsModal({ onClose }: Props) {
+    useEscapeToClose(onClose);
     const { data: logs, isLoading, isError, error, refetch, isRefetching } = useQuery({
         queryKey: ['auditLogs'],
         queryFn: api.getAuditLogs

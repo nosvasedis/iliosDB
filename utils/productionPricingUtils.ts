@@ -19,7 +19,9 @@ export function generateOrderPriceSyncPreview(
     vatRate: number,
     shippedQuantities?: Map<string, number>
 ): PriceSyncPreview | null {
-    const oldSub = order.items.reduce((acc, item) => acc + (item.price_at_order * item.quantity), 0);
+    // Same rule as the order builder: consignment pieces are repriced but stay out of the payable total.
+    const isPayable = (item: Order['items'][number]) => item.fulfillment_mode !== 'consignment';
+    const oldSub = order.items.filter(isPayable).reduce((acc, item) => acc + (item.price_at_order * item.quantity), 0);
     const oldNet = oldSub * (1 - discountPercent / 100);
     const oldVat = oldNet * vatRate;
     const oldTotal = oldNet + oldVat;
@@ -103,8 +105,7 @@ export function generateOrderPriceSyncPreview(
                 sizeInfo: item.size_info,
             });
             updatedCount++;
-            newSubtotal -= item.price_at_order * item.quantity;
-            newSubtotal += currentRegistryPrice * item.quantity;
+            if (isPayable(item)) newSubtotal += (currentRegistryPrice - item.price_at_order) * item.quantity;
         }
     });
 

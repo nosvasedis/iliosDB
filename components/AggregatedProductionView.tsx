@@ -2,7 +2,7 @@ import { formatNumber } from '../utils/numberFormat';
 import React, { useMemo } from 'react';
 import { AggregatedData, ProductionType } from '../types';
 import { APP_LOGO } from '../constants';
-import { Box, MapPin, Coins, Factory, Package, DollarSign, Weight, StickyNote, Hammer } from 'lucide-react';
+import { Box, MapPin, Coins, Factory, Package, Euro, Weight, StickyNote, Hammer } from 'lucide-react';
 import { formatCurrency, formatDecimal } from '../utils/pricingEngine';
 import { GlobalSettings } from '../types';
 import { formatOrderId } from '../utils/orderUtils';

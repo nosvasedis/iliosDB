@@ -34,7 +34,7 @@ function Segment({ label, value, tone = 'slate', strong = false }: { label: stri
 }
 
 const Op = ({ children }: { children: React.ReactNode }) => (
-    <span className="px-0.5 text-sm font-bold text-slate-300" aria-hidden="true">{children}</span>
+    <span className="px-0.5 text-sm font-bold text-slate-400" aria-hidden="true">{children}</span>
 );
 
 /**

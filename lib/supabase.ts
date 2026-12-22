@@ -603,6 +603,7 @@ async function safeMutate(
         return { data: null, error: null, queued: true, queueId };
     }
 
+    inFlightQueueIds.add(queueId);
     try {
         let query;
         if (method === 'INSERT') {
@@ -633,12 +634,7 @@ async function safeMutate(
         return { data: Array.isArray(resData) ? resData[0] : resData, error: null, queued: false, queueId };
     } catch (err) {
         const errCode = (err as { code?: string })?.code || '';
-        const isPermanentFailure = errCode === '42501'
-            || errCode.startsWith('42')
-            || errCode.startsWith('PGRST')
-            || errCode === '23505'
-            || errCode === '23502'
-            || errCode === '23514';
+        const isPermanentFailure = isPermanentMutationError(err, method);
         if (isPermanentFailure) {
             await offlineDb.dequeue(queueId);
             console.warn(`Cloud mutation rejected permanently for ${tableName} (${errCode}). Removed from sync queue.`, err);
@@ -646,17 +642,53 @@ async function safeMutate(
             console.warn(`Cloud mutation failed. Keeping in queue for retry:`, err);
         }
         return { data: null, error: err, queued: !isPermanentFailure, queueId };
+    } finally {
+        inFlightQueueIds.delete(queueId);
     }
 }
 
-function isPermanentMutationError(error: unknown): boolean {
+/**
+ * True when the database definitively rejected a write, so retrying can never succeed.
+ * PGRST0xx (database unreachable) and PGRST3xx (expired session token) are recoverable:
+ * dropping those would silently discard a valid edit, e.g. after a laptop wakes from sleep.
+ */
+export function isPermanentMutationError(error: unknown, method?: string): boolean {
     const errCode = (error as { code?: string })?.code || '';
-    return errCode === '42501'
-        || errCode.startsWith('42')
-        || errCode.startsWith('PGRST')
+    if (errCode.startsWith('PGRST')) return !/^PGRST[03]/.test(errCode);
+    // A missing parent may still be waiting in the queue, but a row that others reference
+    // will not become deletable by itself.
+    if (errCode === '23503') return method === 'DELETE';
+    return errCode.startsWith('42')
+        || errCode.startsWith('22')
+        || errCode === 'P0001'
         || errCode === '23505'
         || errCode === '23502'
         || errCode === '23514';
+}
+
+/** Queue rows whose first network attempt is still running; the background sync must not send them again. */
+const inFlightQueueIds = new Set<number>();
+
+function toMutationError(error: any, tableName: string): Error {
+    const code = String(error?.code || '');
+    const fallback = code === '23503'
+        ? 'Η εγγραφή χρησιμοποιείται από άλλα στοιχεία και δεν μπορεί να διαγραφεί.'
+        : code === '23505'
+            ? 'Υπάρχει ήδη εγγραφή με τα ίδια στοιχεία.'
+            : code === '42501'
+                ? 'Δεν έχετε δικαίωμα για αυτή την ενέργεια.'
+                : `Η αλλαγή δεν αποθηκεύτηκε (${tableName}${code ? `, ${code}` : ''}).`;
+    return Object.assign(new Error(getGreekOperationalErrorMessage(error, fallback)), { code, cause: error });
+}
+
+/**
+ * The default way to write from the API: a change the database rejected is thrown, so screens
+ * never report success for something that was not saved. Changes queued for a retry still resolve.
+ */
+async function commitMutation(...args: Parameters<typeof safeMutate>): ReturnType<typeof safeMutate> {
+    const result = await safeMutate(...args);
+    if (result.error && !result.queued) throw toMutationError(result.error, args[0]);
+    return result;
 }
 
 async function requireCloudMutation(
@@ -666,21 +698,27 @@ async function requireCloudMutation(
     options?: { match?: Record<string, any>, onConflict?: string, ignoreDuplicates?: boolean, noSelect?: boolean }
 ): Promise<void> {
     const result = await safeMutate(tableName, method, data, options);
-    if (!result.error) return;
-    const message = result.error?.message
-        || result.error?.details
-        || result.error?.hint
-        || (typeof result.error === 'string' ? result.error : null)
-        || `Αποτυχία αποθήκευσης στον πίνακα ${tableName}.`;
-    throw new Error(message);
+    if (!result.error && !result.queued) return;
+    // The caller is told this failed (and may roll back), so it must not be applied later by the sync queue.
+    if (result.queued && result.queueId !== undefined) await offlineDb.dequeue(result.queueId);
+    if (!result.error) throw new Error('Η ενέργεια απαιτεί ενεργή σύνδεση. Δεν πραγματοποιήθηκε καμία μεταβολή.');
+    throw toMutationError(result.error, tableName);
 }
 
 async function fetchFullTable(
     tableName: string,
     select: string = '*',
     filter?: (query: any) => any,
-    options?: { bypassInspectionCheck?: boolean },
+    options?: {
+        bypassInspectionCheck?: boolean;
+        /** Same condition as `filter`, for cached rows. Such a partial read never replaces the full offline copy. */
+        rowFilter?: (row: any) => boolean;
+        /** Throw instead of falling back to the offline copy (backups must not contain stale rows). */
+        strict?: boolean;
+    },
 ): Promise<any[]> {
+    const rowFilter = options?.rowFilter;
+    const matching = (rows: any[]) => (rowFilter ? rows.filter(rowFilter) : rows);
     if (isInspectionModeActive() && ['orders','customers','order_shipments','order_shipment_items'].includes(tableName)) {
         const { loadInspectionSupport } = await import('../features/inspection/repository');
         return (await loadInspectionSupport())[tableName];
@@ -691,12 +729,13 @@ async function fetchFullTable(
     const isFullRowSelect = select.trim() === '*';
     if (isLocalMode) {
         const localData = await offlineDb.getTable(tableName);
-        return localData || [];
+        return matching(localData || []);
     }
 
     let baseData: any[] = [];
     if (!navigator.onLine) {
-        baseData = await offlineDb.getTable(tableName) || [];
+        if (options?.strict) throw new Error('Δεν υπάρχει σύνδεση στο διαδίκτυο.');
+        baseData = matching(await offlineDb.getTable(tableName) || []);
     } else {
         try {
             let allData: any[] = [];
@@ -735,13 +774,14 @@ async function fetchFullTable(
                 } else hasMore = false;
             }
             baseData = allData;
-            if (isFullRowSelect && !isInspectionModeActive()) {
-                offlineDb.saveTable(tableName, allData);
+            if (isFullRowSelect && !rowFilter && !isInspectionModeActive()) {
+                void offlineDb.saveTable(tableName, allData)
+                    .catch((error) => console.warn(`Offline copy not saved [${tableName}]:`, error));
             }
         } catch (err) {
-            if (isInspectionModeActive()) throw err;
+            if (isInspectionModeActive() || options?.strict) throw err;
             console.warn(`fetchFullTable fallback to offline cache [${tableName}]:`, err);
-            baseData = await offlineDb.getTable(tableName) || [];
+            baseData = matching(await offlineDb.getTable(tableName) || []);
         }
     }
 
@@ -788,7 +828,7 @@ async function fetchFullTable(
         }
     });
 
-    return mergedData;
+    return matching(mergedData);
 }
 
 const ORDER_LIST_SELECT = [
@@ -1264,15 +1304,30 @@ export const deleteProduct = async (sku: string, imageUrl?: string | null): Prom
             });
             if (inventoryGuardError) throw inventoryGuardError;
         }
-        await safeMutate('product_variants', 'DELETE', null, { match: { product_sku: sku } });
-        await safeMutate('recipes', 'DELETE', null, { match: { parent_sku: sku } });
-        await safeMutate('product_molds', 'DELETE', null, { match: { product_sku: sku } });
-        await safeMutate('product_collections', 'DELETE', null, { match: { product_sku: sku } });
-        await safeMutate('product_link_members', 'DELETE', null, { match: { product_sku: sku } }).catch(() => undefined);
-        await safeMutate('product_stock', 'DELETE', null, { match: { product_sku: sku } });
-
-        const { error } = await safeMutate('products', 'DELETE', null, { match: { sku: sku } });
-        if (error) throw error;
+        const relations: Array<[string, string]> = [
+            ['product_variants', 'product_sku'], ['recipes', 'parent_sku'], ['product_molds', 'product_sku'],
+            ['product_collections', 'product_sku'], ['product_link_members', 'product_sku'], ['product_stock', 'product_sku'],
+        ];
+        // Kept so a product that turns out to be in use does not lose its variants and recipe.
+        const removed: Array<[string, any[]]> = [];
+        try {
+            for (const [table, column] of relations) {
+                if (!isLocalMode && navigator.onLine) {
+                    const { data, error } = await supabase.from(table).select('*').eq(column, sku);
+                    if (error && table !== 'product_link_members') throw error;
+                    if (data?.length) removed.push([table, data]);
+                }
+                const deletion = requireCloudMutation(table, 'DELETE', null, { match: { [column]: sku } });
+                await (table === 'product_link_members' ? deletion.catch(() => undefined) : deletion);
+            }
+            await requireCloudMutation('products', 'DELETE', null, { match: { sku } });
+        } catch (error) {
+            for (const [table, rows] of removed) {
+                const { error: restoreError } = await supabase.from(table).upsert(rows, { ignoreDuplicates: true });
+                if (restoreError) console.error(`Product relations not restored [${table}]`, restoreError);
+            }
+            throw error;
+        }
         return { success: true };
     } catch (e: any) {
         return {
@@ -1426,7 +1481,7 @@ const apiMethods = {
     },
 
     saveLegalSettings: async (settings: LegalSettings): Promise<void> => {
-        await safeMutate('legal_settings', 'UPSERT', {
+        await commitMutation('legal_settings', 'UPSERT', {
             ...settings,
             id: settings.id || LEGAL_SETTINGS_ID,
             updated_at: new Date().toISOString(),
@@ -1444,7 +1499,7 @@ const apiMethods = {
     /** Writes only the system codes, so unsaved edits elsewhere in the settings form are not persisted. */
     saveLegalSystemItems: async (items: LegalSystemItem[]): Promise<LegalSystemItem[]> => {
         const system_items = sanitizeLegalSystemItems(items);
-        await safeMutate('legal_settings', 'UPDATE', { system_items, updated_at: new Date().toISOString() }, { match: { id: LEGAL_SETTINGS_ID }, noSelect: true });
+        await commitMutation('legal_settings', 'UPDATE', { system_items, updated_at: new Date().toISOString() }, { match: { id: LEGAL_SETTINGS_ID }, noSelect: true });
         return system_items;
     },
 
@@ -1454,7 +1509,7 @@ const apiMethods = {
     },
 
     saveLegalNumberingSequence: async (sequence: LegalNumberingSequence): Promise<void> => {
-        await safeMutate('legal_numbering_sequences', 'UPSERT', {
+        await commitMutation('legal_numbering_sequences', 'UPSERT', {
             ...sequence,
             updated_at: new Date().toISOString(),
         }, { onConflict: 'id', noSelect: true });
@@ -1490,7 +1545,7 @@ const apiMethods = {
     },
 
     saveLegalCarrier: async (carrier: LegalCarrier): Promise<void> => {
-        await safeMutate('legal_carriers', 'UPSERT', carrier, { onConflict: 'id', noSelect: true });
+        await commitMutation('legal_carriers', 'UPSERT', carrier, { onConflict: 'id', noSelect: true });
     },
 
     getLegalDocuments: async (): Promise<LegalDocument[]> => {
@@ -1559,7 +1614,7 @@ const apiMethods = {
         userName?: string | null,
     ): Promise<void> => {
         const now = new Date().toISOString();
-        await safeMutate('legal_external_item_aliases', 'UPSERT', {
+        await commitMutation('legal_external_item_aliases', 'UPSERT', {
             ...alias,
             updated_by: userName || alias.updated_by || null,
             updated_at: now,
@@ -1583,7 +1638,7 @@ const apiMethods = {
         alias: LegalExternalItemAlias,
         userName?: string | null,
     ): Promise<void> => {
-        await safeMutate('legal_external_item_aliases', 'DELETE', null, { match: { id: alias.id }, noSelect: true });
+        await commitMutation('legal_external_item_aliases', 'DELETE', null, { match: { id: alias.id }, noSelect: true });
         await safeMutate('legal_audit_log', 'INSERT', {
             document_id: null,
             action: 'archive_item_alias_deleted',
@@ -1604,7 +1659,7 @@ const apiMethods = {
         userName?: string | null,
     ): Promise<void> => {
         const table = source === 'legal' ? 'legal_documents' : 'proforma_documents';
-        await safeMutate(table, 'UPDATE', {
+        await commitMutation(table, 'UPDATE', {
             counterpart_customer_id: customerId,
             updated_at: new Date().toISOString(),
         }, { match: { id: documentId }, noSelect: true });
@@ -1626,7 +1681,7 @@ const apiMethods = {
         allocations: LegalOrderLineAllocation[] = [],
     ): Promise<void> => {
         const table = source === 'legal' ? 'legal_documents' : 'proforma_documents';
-        await safeMutate(table, 'UPDATE', {
+        await commitMutation(table, 'UPDATE', {
             order_id: orderId,
             order_link_mode: orderId ? linkMode : 'whole',
             order_line_allocations: orderId && linkMode === 'partial' ? allocations : [],
@@ -1653,7 +1708,7 @@ const apiMethods = {
         userName?: string | null,
         method: 'automatic' | 'manual' = 'manual',
     ): Promise<void> => {
-        await safeMutate('legal_documents', 'UPDATE', {
+        await commitMutation('legal_documents', 'UPDATE', {
             counterpart_seller_id: sellerId,
             updated_at: new Date().toISOString(),
         }, { match: { id: documentId }, noSelect: true });
@@ -1670,7 +1725,7 @@ const apiMethods = {
         deliveryDocumentId: string | null,
         userName?: string | null,
     ): Promise<void> => {
-        await safeMutate('legal_documents', 'UPDATE', {
+        await commitMutation('legal_documents', 'UPDATE', {
             related_delivery_document_id: deliveryDocumentId,
             updated_at: new Date().toISOString(),
         }, { match: { id: documentId }, noSelect: true });
@@ -1816,10 +1871,10 @@ const apiMethods = {
             ...serializeProformaDocumentForDb(document),
             aade_mark: null,
         };
-        await safeMutate('proforma_documents', 'UPSERT', normalizedDocument, { onConflict: 'id', noSelect: true });
-        await safeMutate('proforma_document_lines', 'DELETE', null, { match: { proforma_id: document.id } });
+        await commitMutation('proforma_documents', 'UPSERT', normalizedDocument, { onConflict: 'id', noSelect: true });
+        await commitMutation('proforma_document_lines', 'DELETE', null, { match: { proforma_id: document.id } });
         if (lines.length > 0) {
-            await safeMutate('proforma_document_lines', 'INSERT', lines.map((line) => {
+            await commitMutation('proforma_document_lines', 'INSERT', lines.map((line) => {
                 const { document_id: _documentId, lines: _lines, ...row } = line as any;
                 return { ...row, proforma_id: document.id };
             }), { noSelect: true });
@@ -1827,7 +1882,7 @@ const apiMethods = {
     },
 
     voidProformaDocument: async (documentId: string): Promise<void> => {
-        await safeMutate('proforma_documents', 'UPDATE', {
+        await commitMutation('proforma_documents', 'UPDATE', {
             status: 'void',
             voided_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),
@@ -1910,7 +1965,7 @@ const apiMethods = {
 
     markLegalDocumentPrinted: async (documentId: string): Promise<void> => {
         const now = new Date().toISOString();
-        await safeMutate('legal_documents', 'UPDATE', { printed_at: now, updated_at: now }, { match: { id: documentId }, noSelect: true });
+        await commitMutation('legal_documents', 'UPDATE', { printed_at: now, updated_at: now }, { match: { id: documentId }, noSelect: true });
     },
 
     registerLegalTransfer: async (documentId: string, userName?: string | null): Promise<void> => {
@@ -2168,7 +2223,7 @@ const apiMethods = {
         if (!isLocalMode) delete payload.pricing_rules;
         // Mirror locally first so reload keeps user values even if cloud sync is pending.
         await offlineDb.saveTable('global_settings', [settings]);
-        const result = await safeMutate('global_settings', 'UPSERT', payload, { onConflict: 'id' });
+        const result = await commitMutation('global_settings', 'UPSERT', payload, { onConflict: 'id' });
         if (result.error && !result.queued) {
             throw result.error;
         }
@@ -2192,7 +2247,7 @@ const apiMethods = {
     },
 
     saveMaterial: async (m: Material) => {
-        return safeMutate('materials', m.id ? 'UPDATE' : 'INSERT', m, m.id ? { match: { id: m.id } } : undefined);
+        return commitMutation('materials', m.id ? 'UPDATE' : 'INSERT', m, m.id ? { match: { id: m.id } } : undefined);
     },
 
     getMolds: async (): Promise<Mold[]> => {
@@ -2220,7 +2275,7 @@ const apiMethods = {
             if (error) throw error;
             return;
         }
-        await safeMutate('supplier_orders', 'INSERT', order);
+        await commitMutation('supplier_orders', 'INSERT', order);
     },
 
     updateSupplierOrder: async (order: SupplierOrder): Promise<void> => {
@@ -2230,7 +2285,7 @@ const apiMethods = {
             if (error) throw error;
             return;
         }
-        await safeMutate('supplier_orders', 'UPDATE', order, { match: { id: order.id } });
+        await commitMutation('supplier_orders', 'UPDATE', order, { match: { id: order.id } });
     },
 
     receiveSupplierOrder: async (order: SupplierOrder, warehouseId?: string): Promise<void> => {
@@ -2239,7 +2294,7 @@ const apiMethods = {
     },
 
     deleteSupplierOrder: async (id: string): Promise<void> => {
-        await safeMutate('supplier_orders', 'DELETE', null, { match: { id } });
+        await commitMutation('supplier_orders', 'DELETE', null, { match: { id } });
     },
 
     getCollections: async (): Promise<Collection[]> => {
@@ -2249,15 +2304,15 @@ const apiMethods = {
     saveCollection: async (name: string): Promise<void> => {
         const payload: any = { name };
         if (isLocalMode) payload.id = Date.now();
-        await safeMutate('collections', 'INSERT', payload);
+        await commitMutation('collections', 'INSERT', payload);
     },
 
     updateCollection: async (id: number, updates: Partial<Collection>): Promise<void> => {
-        await safeMutate('collections', 'UPDATE', updates, { match: { id } });
+        await commitMutation('collections', 'UPDATE', updates, { match: { id } });
     },
 
     deleteCollection: async (id: number): Promise<void> => {
-        await safeMutate('collections', 'DELETE', null, { match: { id } });
+        await commitMutation('collections', 'DELETE', null, { match: { id } });
     },
 
     getProducts: async (): Promise<Product[]> => {
@@ -2419,7 +2474,10 @@ const apiMethods = {
     },
 
     getPriceSnapshotItems: async (snapshotId: string): Promise<PriceSnapshotItem[]> => {
-        return fetchFullTable('price_snapshot_items', '*', (q) => q.eq('snapshot_id', snapshotId));
+        return fetchFullTable('price_snapshot_items', '*', (q) => q.eq('snapshot_id', snapshotId).order('id'), {
+            rowFilter: (row) => row.snapshot_id === snapshotId,
+            strict: true,
+        });
     },
 
     saveProduct: async (productData: any) => {
@@ -2427,8 +2485,16 @@ const apiMethods = {
         if (isLegalReservedItemCode(sanitized.sku) || isLegalReservedItemCode(sanitized.prefix)) {
             throw new Error('Οι κωδικοί 000 και 001 είναι δεσμευμένοι αποκλειστικά για υπηρεσίες στα Παραστατικά και δεν μπορούν να αποθηκευτούν ως προϊόντα.');
         }
-        return safeMutate('products', 'UPSERT', sanitized, { onConflict: 'sku' });
+        // Stock belongs to the inventory ledger, which keeps these columns up to date. Sending the
+        // number an open card was loaded with would undo any movement made in the meantime.
+        delete sanitized.stock_qty;
+        delete sanitized.sample_qty;
+        return commitMutation('products', 'UPSERT', sanitized, { onConflict: 'sku' });
     },
+
+    /** Changes the photo and nothing else, so unsaved edits in an open card are never stored with it. */
+    updateProductImage: async (sku: string, imageUrl: string | null) =>
+        commitMutation('products', 'UPDATE', { image_url: imageUrl }, { match: { sku }, noSelect: true }),
 
     renameProduct: async (oldSku: string, newSku: string): Promise<void> => {
         if (isLegalReservedItemCode(oldSku) || isLegalReservedItemCode(newSku)) {
@@ -2450,55 +2516,64 @@ const apiMethods = {
             ));
         }
 
-        const { data: product } = await supabase.from('products').select('*').eq('sku', oldSku).single();
-        if (!product) throw new Error('Original product not found');
+        // Supabase reports failures as a value; without this check a failed copy was followed by deleting the original.
+        const must = async <T,>(request: PromiseLike<{ data: T; error: any }>): Promise<T> => {
+            const { data, error } = await request;
+            if (error) throw toMutationError(error, 'products');
+            return data;
+        };
+        const product = await must<any>(supabase.from('products').select('*').eq('sku', oldSku).single());
+        if (!product) throw new Error('Ο αρχικός κωδικός δεν βρέθηκε.');
 
-        const [
-            { data: variants }, { data: parentRecipes }, { data: componentRecipes }, { data: molds }, { data: collections }, { data: links }, { data: stock }, { data: batches }, { data: movements }
-        ] = await Promise.all([
-            supabase.from('product_variants').select('*').eq('product_sku', oldSku),
-            supabase.from('recipes').select('*').eq('parent_sku', oldSku),
-            supabase.from('recipes').select('*').eq('component_sku', oldSku),
-            supabase.from('product_molds').select('*').eq('product_sku', oldSku),
-            supabase.from('product_collections').select('*').eq('product_sku', oldSku),
-            supabase.from('product_link_members').select('*').eq('product_sku', oldSku),
-            supabase.from('product_stock').select('*').eq('product_sku', oldSku),
-            supabase.from('production_batches').select('*').eq('sku', oldSku),
-            supabase.from('stock_movements').select('*').eq('product_sku', oldSku)
-        ]);
+        /** Rows owned by the product: copied to the new SKU, then removed from the old one. */
+        const owned: Array<{ table: string; column: string; drop: string }> = [
+            { table: 'product_variants', column: 'product_sku', drop: 'id' },
+            { table: 'recipes', column: 'parent_sku', drop: 'id' },
+            { table: 'product_molds', column: 'product_sku', drop: 'id' },
+            { table: 'product_collections', column: 'product_sku', drop: 'id' },
+            { table: 'product_link_members', column: 'product_sku', drop: 'created_at' },
+            { table: 'product_stock', column: 'product_sku', drop: 'id' },
+        ];
+        /** Rows elsewhere that only point at the product. */
+        const references: Array<{ table: string; column: string }> = [
+            { table: 'recipes', column: 'component_sku' },
+            { table: 'production_batches', column: 'sku' },
+            { table: 'stock_movements', column: 'product_sku' },
+        ];
+        const ownedRows = await Promise.all(owned.map(({ table, column }) =>
+            must<any[]>(supabase.from(table).select('*').eq(column, oldSku))));
 
-        const { id, ...productData } = product;
-        const newProductPayload = { ...productData, sku: newSku };
-        const { error: createError } = await supabase.from('products').insert(newProductPayload);
-        if (createError) throw createError;
+        const { id: _id, ...productData } = product;
+        await must(supabase.from('products').insert({ ...productData, sku: newSku }));
 
+        const repointed: typeof references = [];
         try {
-            if (variants?.length) await supabase.from('product_variants').insert(variants.map(v => { const { id, ...r } = v; return { ...r, product_sku: newSku }; }));
-            if (parentRecipes?.length) await supabase.from('recipes').insert(parentRecipes.map(r => { const { id, ...rest } = r; return { ...rest, parent_sku: newSku }; }));
-            if (molds?.length) await supabase.from('product_molds').insert(molds.map(m => { const { id, ...rest } = m; return { ...rest, product_sku: newSku }; }));
-            if (collections?.length) await supabase.from('product_collections').insert(collections.map(c => { const { id, ...rest } = c; return { ...rest, product_sku: newSku }; }));
-            if (links?.length) await supabase.from('product_link_members').insert(links.map(l => { const { created_at, ...rest } = l; return { ...rest, product_sku: newSku }; }));
-            if (stock?.length) await supabase.from('product_stock').insert(stock.map(s => { const { id, ...rest } = s; return { ...rest, product_sku: newSku }; }));
-            if (componentRecipes?.length) await supabase.from('recipes').update({ component_sku: newSku }).eq('component_sku', oldSku);
-            if (batches?.length) await supabase.from('production_batches').update({ sku: newSku }).eq('sku', oldSku);
-            if (movements?.length) await supabase.from('stock_movements').update({ product_sku: newSku }).eq('product_sku', oldSku);
-
-            await supabase.from('product_variants').delete().eq('product_sku', oldSku);
-            await supabase.from('recipes').delete().eq('parent_sku', oldSku);
-            await supabase.from('product_molds').delete().eq('product_sku', oldSku);
-            await supabase.from('product_collections').delete().eq('product_sku', oldSku);
-            await supabase.from('product_link_members').delete().eq('product_sku', oldSku);
-            await supabase.from('product_stock').delete().eq('product_sku', oldSku);
-            await supabase.from('products').delete().eq('sku', oldSku);
+            for (const [index, { table, column, drop }] of owned.entries()) {
+                const rows = ownedRows[index] || [];
+                if (!rows.length) continue;
+                await must(supabase.from(table).insert(rows.map(({ [drop]: _dropped, ...row }) => ({ ...row, [column]: newSku }))));
+            }
+            for (const reference of references) {
+                await must(supabase.from(reference.table).update({ [reference.column]: newSku }).eq(reference.column, oldSku));
+                repointed.push(reference);
+            }
         } catch (err) {
+            // Nothing was removed from the original yet: point references back and discard the copy.
+            for (const { table, column } of repointed) await supabase.from(table).update({ [column]: oldSku }).eq(column, newSku);
+            for (const { table, column } of owned) await supabase.from(table).delete().eq(column, newSku);
             await supabase.from('products').delete().eq('sku', newSku);
             throw err;
         }
+
+        // The new SKU is complete from here on, so a failure below must never discard it.
+        for (const { table, column } of owned) await must(supabase.from(table).delete().eq(column, oldSku));
+        await must(supabase.from('products').delete().eq('sku', oldSku));
     },
 
     saveProductVariant: async (variantData: any) => {
-        const { location_stock, stock_by_size, ...cleanVariant } = variantData;
-        return safeMutate('product_variants', 'UPSERT', cleanVariant, { onConflict: 'product_sku, suffix' });
+        // Stock columns are maintained by the inventory ledger (see saveProduct).
+        const { location_stock, stock_by_size, stock_qty, ...cleanVariant } = variantData;
+        return commitMutation('product_variants', 'UPSERT', cleanVariant, { onConflict: 'product_sku, suffix' });
     },
     getProductVariants: async (sku: string): Promise<ProductVariant[]> => {
         return fetchRowsByFilter(
@@ -2509,19 +2584,19 @@ const apiMethods = {
         ) as Promise<ProductVariant[]>;
     },
     deleteProductVariant: async (sku: string, suffix: string) => {
-        return safeMutate('product_variants', 'DELETE', null, { match: { product_sku: sku, suffix } });
+        return commitMutation('product_variants', 'DELETE', null, { match: { product_sku: sku, suffix } });
     },
-    deleteProductVariants: async (sku: string) => { return safeMutate('product_variants', 'DELETE', null, { match: { product_sku: sku } }); },
-    deleteProductRecipes: async (sku: string) => { return safeMutate('recipes', 'DELETE', null, { match: { parent_sku: sku } }); },
-    insertRecipe: async (recipeData: any) => { return safeMutate('recipes', 'INSERT', recipeData); },
-    deleteProductMolds: async (sku: string) => { return safeMutate('product_molds', 'DELETE', null, { match: { product_sku: sku } }); },
-    insertProductMold: async (moldData: any) => { return safeMutate('product_molds', 'INSERT', moldData); },
+    deleteProductVariants: async (sku: string) => { return commitMutation('product_variants', 'DELETE', null, { match: { product_sku: sku } }); },
+    deleteProductRecipes: async (sku: string) => { return commitMutation('recipes', 'DELETE', null, { match: { parent_sku: sku } }); },
+    insertRecipe: async (recipeData: any) => { return commitMutation('recipes', 'INSERT', recipeData); },
+    deleteProductMolds: async (sku: string) => { return commitMutation('product_molds', 'DELETE', null, { match: { product_sku: sku } }); },
+    insertProductMold: async (moldData: any) => { return commitMutation('product_molds', 'INSERT', moldData); },
 
-    saveWarehouse: async (wh: Partial<Warehouse>): Promise<void> => { await safeMutate('warehouses', 'INSERT', wh); },
-    updateWarehouse: async (id: string, updates: Partial<Warehouse>): Promise<void> => { await safeMutate('warehouses', 'UPDATE', updates, { match: { id } }); },
-    deleteWarehouse: async (id: string): Promise<void> => { await safeMutate('warehouses', 'DELETE', null, { match: { id } }); },
-    saveSupplier: async (s: Partial<Supplier>): Promise<void> => { await safeMutate('suppliers', s.id ? 'UPDATE' : 'INSERT', s, s.id ? { match: { id: s.id } } : undefined); },
-    deleteSupplier: async (id: string): Promise<void> => { await safeMutate('suppliers', 'DELETE', null, { match: { id } }); },
+    saveWarehouse: async (wh: Partial<Warehouse>): Promise<void> => { await commitMutation('warehouses', 'INSERT', wh); },
+    updateWarehouse: async (id: string, updates: Partial<Warehouse>): Promise<void> => { await commitMutation('warehouses', 'UPDATE', updates, { match: { id } }); },
+    deleteWarehouse: async (id: string): Promise<void> => { await commitMutation('warehouses', 'DELETE', null, { match: { id } }); },
+    saveSupplier: async (s: Partial<Supplier>): Promise<void> => { await commitMutation('suppliers', s.id ? 'UPDATE' : 'INSERT', s, s.id ? { match: { id: s.id } } : undefined); },
+    deleteSupplier: async (id: string): Promise<void> => { await commitMutation('suppliers', 'DELETE', null, { match: { id } }); },
 
     // --- Seller / Πλασιέ Management ---
     getSellers: async (): Promise<import('../types').UserProfile[]> => {
@@ -2588,13 +2663,13 @@ const apiMethods = {
         if (payload.id === '') delete payload.id;
         if (isInspectionModeActive()) return api.callSbz('/inspection/customer', payload);
 
-        const result = await safeMutate('customers', 'UPSERT', payload, { onConflict: 'id' });
+        const result = await commitMutation('customers', 'UPSERT', payload, { onConflict: 'id' });
         return result.data;
     },
 
     ensureRetailCustomer: async (): Promise<Customer> => {
         const retailDefaults = getRetailCustomerPayload();
-        const customers = await fetchFullTable('customers', '*', (q) => q.eq('id', RETAIL_CUSTOMER_ID));
+        const customers = await fetchFullTable('customers', '*', (q) => q.eq('id', RETAIL_CUSTOMER_ID), { rowFilter: (row) => row.id === RETAIL_CUSTOMER_ID });
         const existing = (customers || [])[0] as Customer | undefined;
 
         const needsUpsert = !existing || existing.full_name !== RETAIL_CUSTOMER_NAME
@@ -2617,7 +2692,7 @@ const apiMethods = {
     /** The internal-orders account: created by migration; recreated here if it is ever missing. */
     ensureInternalCustomer: async (): Promise<void> => {
         if (isInspectionModeActive()) return;
-        const existing = await fetchFullTable('customers', 'id,full_name', (q) => q.eq('id', INTERNAL_CUSTOMER_ID));
+        const existing = await fetchFullTable('customers', 'id,full_name', (q) => q.eq('id', INTERNAL_CUSTOMER_ID), { rowFilter: (row) => row.id === INTERNAL_CUSTOMER_ID });
         const row = (existing || [])[0] as Pick<Customer, 'id' | 'full_name'> | undefined;
         if (row && row.full_name === INTERNAL_CUSTOMER_NAME) return;
         await safeMutate('customers', 'UPSERT', {
@@ -2658,7 +2733,7 @@ const apiMethods = {
             updates = { ...updates, vat_exemption_category: null, vat_exemption_legal_note: null };
         }
         if (isInspectionModeActive()) { await api.callSbz('/inspection/customer', { ...updates, id }); return; }
-        await safeMutate('customers', 'UPDATE', updates, { match: { id } });
+        await commitMutation('customers', 'UPDATE', updates, { match: { id } });
     },
 
     deleteCustomer: async (id: string): Promise<void> => {
@@ -2668,7 +2743,7 @@ const apiMethods = {
         if (id === INTERNAL_CUSTOMER_ID) {
             throw new Error('Η καρτέλα «Εσωτερική παραγγελία» είναι του συστήματος και δεν μπορεί να διαγραφεί.');
         }
-        await safeMutate('customers', 'DELETE', null, { match: { id } });
+        await commitMutation('customers', 'DELETE', null, { match: { id } });
     },
     saveOrder: async (o: Order): Promise<void> => {
         const normalizedOrder = { ...o, items: assignMissingOrderLineIds(o.items) };
@@ -2677,29 +2752,29 @@ const apiMethods = {
     },
 
     saveOrderDeliveryPlan: async (plan: OrderDeliveryPlan, reminders: OrderDeliveryReminder[]): Promise<void> => {
-        await safeMutate('order_delivery_plans', 'UPSERT', sanitizeDeliveryPlanData(plan), { onConflict: 'id', noSelect: true });
-        await safeMutate('order_delivery_reminders', 'DELETE', null, { match: { plan_id: plan.id } });
+        await commitMutation('order_delivery_plans', 'UPSERT', sanitizeDeliveryPlanData(plan), { onConflict: 'id', noSelect: true });
+        await commitMutation('order_delivery_reminders', 'DELETE', null, { match: { plan_id: plan.id } });
         if (reminders.length > 0) {
-            await safeMutate('order_delivery_reminders', 'UPSERT', reminders.map(sanitizeDeliveryReminderData), { onConflict: 'id', noSelect: true });
+            await commitMutation('order_delivery_reminders', 'UPSERT', reminders.map(sanitizeDeliveryReminderData), { onConflict: 'id', noSelect: true });
         }
     },
 
     updateOrderDeliveryPlan: async (plan: OrderDeliveryPlan, reminders: OrderDeliveryReminder[]): Promise<void> => {
-        await safeMutate('order_delivery_plans', 'UPSERT', sanitizeDeliveryPlanData(plan), { onConflict: 'id', noSelect: true });
-        await safeMutate('order_delivery_reminders', 'DELETE', null, { match: { plan_id: plan.id } });
+        await commitMutation('order_delivery_plans', 'UPSERT', sanitizeDeliveryPlanData(plan), { onConflict: 'id', noSelect: true });
+        await commitMutation('order_delivery_reminders', 'DELETE', null, { match: { plan_id: plan.id } });
         if (reminders.length > 0) {
-            await safeMutate('order_delivery_reminders', 'UPSERT', reminders.map(sanitizeDeliveryReminderData), { onConflict: 'id', noSelect: true });
+            await commitMutation('order_delivery_reminders', 'UPSERT', reminders.map(sanitizeDeliveryReminderData), { onConflict: 'id', noSelect: true });
         }
     },
 
     deleteOrderDeliveryPlan: async (planId: string): Promise<void> => {
-        await safeMutate('order_delivery_reminders', 'DELETE', null, { match: { plan_id: planId } });
-        await safeMutate('order_delivery_plans', 'DELETE', null, { match: { id: planId } });
+        await commitMutation('order_delivery_reminders', 'DELETE', null, { match: { plan_id: planId } });
+        await commitMutation('order_delivery_plans', 'DELETE', null, { match: { id: planId } });
     },
 
     acknowledgeDeliveryReminder: async (reminderId: string): Promise<void> => {
         const now = new Date().toISOString();
-        await safeMutate('order_delivery_reminders', 'UPDATE', {
+        await commitMutation('order_delivery_reminders', 'UPDATE', {
             acknowledged_at: now,
             updated_at: now
         }, { match: { id: reminderId }, noSelect: true });
@@ -2707,7 +2782,7 @@ const apiMethods = {
 
     completeDeliveryReminder: async (reminderId: string, completionNote?: string, completedBy?: string): Promise<void> => {
         const now = new Date().toISOString();
-        await safeMutate('order_delivery_reminders', 'UPDATE', {
+        await commitMutation('order_delivery_reminders', 'UPDATE', {
             completed_at: now,
             completion_note: completionNote || null,
             completed_by: completedBy || null,
@@ -2716,7 +2791,7 @@ const apiMethods = {
     },
 
     snoozeDeliveryReminder: async (reminderId: string, until: string): Promise<void> => {
-        await safeMutate('order_delivery_reminders', 'UPDATE', {
+        await commitMutation('order_delivery_reminders', 'UPDATE', {
             snoozed_until: until,
             updated_at: new Date().toISOString()
         }, { match: { id: reminderId }, noSelect: true });
@@ -2724,12 +2799,12 @@ const apiMethods = {
 
     completeOrderDeliveryPlan: async (planId: string, orderId: string): Promise<void> => {
         const now = new Date().toISOString();
-        await safeMutate('order_delivery_plans', 'UPDATE', {
+        await commitMutation('order_delivery_plans', 'UPDATE', {
             plan_status: 'completed',
             completed_at: now,
             updated_at: now
         }, { match: { id: planId }, noSelect: true });
-        await safeMutate('order_delivery_reminders', 'UPDATE', {
+        await commitMutation('order_delivery_reminders', 'UPDATE', {
             completed_at: now,
             updated_at: now
         }, { match: { plan_id: planId }, noSelect: true });
@@ -2738,7 +2813,7 @@ const apiMethods = {
 
     cancelOrderDeliveryPlan: async (planId: string): Promise<void> => {
         const now = new Date().toISOString();
-        await safeMutate('order_delivery_plans', 'UPDATE', {
+        await commitMutation('order_delivery_plans', 'UPDATE', {
             plan_status: 'cancelled',
             cancelled_at: now,
             updated_at: now
@@ -2910,38 +2985,38 @@ const apiMethods = {
 
         const newStatus = hasRemaining ? OrderStatus.PartiallyDelivered : OrderStatus.Delivered;
         try {
-            await safeMutate('order_shipments', 'INSERT', shipment, { noSelect: true });
+            await commitMutation('order_shipments', 'INSERT', shipment, { noSelect: true });
             if (shipmentItems.length > 0) {
-                await safeMutate('order_shipment_items', 'INSERT', shipmentItems, { noSelect: true });
+                await commitMutation('order_shipment_items', 'INSERT', shipmentItems, { noSelect: true });
             }
             if (batchMutations.length > 0) {
                 await Promise.all(
                     batchMutations.map((mutation) =>
-                        safeMutate('production_batches', mutation.method, mutation.data, { match: mutation.match, noSelect: true })
+                        commitMutation('production_batches', mutation.method, mutation.data, { match: mutation.match, noSelect: true })
                     )
                 );
             }
-            await safeMutate('orders', 'UPDATE', { status: newStatus }, { match: { id: params.orderId }, noSelect: true });
+            await commitMutation('orders', 'UPDATE', { status: newStatus }, { match: { id: params.orderId }, noSelect: true });
         } catch (err) {
-            await safeMutate('order_shipment_items', 'DELETE', null, { match: { shipment_id: shipmentId } });
-            await safeMutate('order_shipments', 'DELETE', null, { match: { id: shipmentId } });
+            await commitMutation('order_shipment_items', 'DELETE', null, { match: { shipment_id: shipmentId } });
+            await commitMutation('order_shipments', 'DELETE', null, { match: { id: shipmentId } });
             throw err;
         }
 
         if (params.deliveryPlanId) {
-            await safeMutate('order_delivery_plans', 'UPDATE', {
+            await commitMutation('order_delivery_plans', 'UPDATE', {
                 plan_status: 'completed',
                 completed_at: now,
                 updated_at: now
             }, { match: { id: params.deliveryPlanId }, noSelect: true });
-            await safeMutate('order_delivery_reminders', 'UPDATE', {
+            await commitMutation('order_delivery_reminders', 'UPDATE', {
                 completed_at: now,
                 updated_at: now
             }, { match: { plan_id: params.deliveryPlanId }, noSelect: true });
         }
 
         if (!hasRemaining) {
-            await safeMutate('production_batches', 'DELETE', null, { match: { order_id: params.orderId } });
+            await commitMutation('production_batches', 'DELETE', null, { match: { order_id: params.orderId } });
         }
 
         return shipment;
@@ -3002,14 +3077,14 @@ const apiMethods = {
         );
 
         for (const update of batchRestoreUpdates) {
-            await safeMutate('production_batches', 'UPDATE', {
+            await commitMutation('production_batches', 'UPDATE', {
                 quantity: update.quantity,
                 current_stage: update.current_stage,
                 updated_at: update.updated_at,
             }, { match: { id: update.id }, noSelect: true });
         }
         if (batchesToRestore.length > 0) {
-            await safeMutate('production_batches', 'INSERT', batchesToRestore, { noSelect: true });
+            await commitMutation('production_batches', 'INSERT', batchesToRestore, { noSelect: true });
             await safeMutate(
                 'batch_stage_history',
                 'INSERT',
@@ -3018,12 +3093,12 @@ const apiMethods = {
             );
         }
 
-        await safeMutate('order_shipment_items', 'DELETE', null, { match: { shipment_id: params.shipmentId } });
-        await safeMutate('order_shipments', 'DELETE', null, { match: { id: params.shipmentId } });
+        await commitMutation('order_shipment_items', 'DELETE', null, { match: { shipment_id: params.shipmentId } });
+        await commitMutation('order_shipments', 'DELETE', null, { match: { id: params.shipmentId } });
 
         const remainingShipments = allOrderShipments.filter((s) => s.id !== params.shipmentId);
         const newStatus = remainingShipments.length > 0 ? OrderStatus.PartiallyDelivered : OrderStatus.InProduction;
-        await safeMutate('orders', 'UPDATE', { status: newStatus }, { match: { id: params.orderId }, noSelect: true });
+        await commitMutation('orders', 'UPDATE', { status: newStatus }, { match: { id: params.orderId }, noSelect: true });
 
         const allPlans = (await fetchFullTable('order_delivery_plans') as OrderDeliveryPlan[])
             .filter((p) => p.order_id === params.orderId);
@@ -3033,7 +3108,7 @@ const apiMethods = {
                 p.internal_notes?.includes(`Αυτόματο πλάνο για υπόλοιπο παραγγελίας μετά από αποστολή #${targetShipment.shipment_number}`)
         );
         if (autoCreatedPlan) {
-            await safeMutate('order_delivery_plans', 'UPDATE', {
+            await commitMutation('order_delivery_plans', 'UPDATE', {
                 plan_status: 'cancelled',
                 cancelled_at: now,
                 updated_at: now,
@@ -3041,12 +3116,12 @@ const apiMethods = {
         }
 
         if (targetShipment.delivery_plan_id) {
-            await safeMutate('order_delivery_plans', 'UPDATE', {
+            await commitMutation('order_delivery_plans', 'UPDATE', {
                 plan_status: 'active',
                 completed_at: null,
                 updated_at: now,
             }, { match: { id: targetShipment.delivery_plan_id }, noSelect: true });
-            await safeMutate('order_delivery_reminders', 'UPDATE', {
+            await commitMutation('order_delivery_reminders', 'UPDATE', {
                 completed_at: null,
                 completion_note: null,
                 completed_by: null,
@@ -3106,7 +3181,7 @@ const apiMethods = {
             updatePayload.pending_dispatch = false;
         }
 
-        await safeMutate('production_batches', 'UPDATE', updatePayload, { match: { id } });
+        await commitMutation('production_batches', 'UPDATE', updatePayload, { match: { id } });
         await insertBatchStageHistory({
             id: crypto.randomUUID(),
             batch_id: id,
@@ -3138,12 +3213,14 @@ const apiMethods = {
         const impactedOrderIds = Array.from(new Set(movableBatches.map((batch) => batch.order_id).filter(Boolean))) as string[];
 
         await Promise.all(movableBatches.map((batch) =>
-            safeMutate(
+            commitMutation(
                 'production_batches',
                 'UPDATE',
                 {
                     current_stage: stage,
                     updated_at: now,
+                    ...(stage === ProductionStage.Assembly && !isSpecialCreationSku(batch.sku) && requiresAssemblyStage(batch.sku)
+                        ? { requires_assembly: true } : {}),
                     // Auto-flag pending_dispatch when entering Polishing
                     ...(stage === ProductionStage.Polishing ? { pending_dispatch: pendingDispatch ?? true } : {}),
                     // Clear pending_dispatch when leaving Polishing
@@ -3218,7 +3295,7 @@ const apiMethods = {
 
     // NEW: Toggle Hold Status
     toggleBatchHold: async (id: string, isHeld: boolean, reason?: string): Promise<void> => {
-        await safeMutate('production_batches', 'UPDATE', {
+        await commitMutation('production_batches', 'UPDATE', {
             on_hold: isHeld,
             on_hold_reason: reason || null,
             updated_at: new Date().toISOString()
@@ -3232,7 +3309,7 @@ const apiMethods = {
 
         const now = new Date().toISOString();
         await Promise.all(uniqueIds.map((id) =>
-            safeMutate('production_batches', 'UPDATE', {
+            commitMutation('production_batches', 'UPDATE', {
                 pending_dispatch: false,
                 updated_at: now,
             }, { match: { id }, noSelect: true })
@@ -3264,7 +3341,7 @@ const apiMethods = {
 
         const now = new Date().toISOString();
         await Promise.all(uniqueIds.map((id) =>
-            safeMutate('production_batches', 'UPDATE', {
+            commitMutation('production_batches', 'UPDATE', {
                 pending_dispatch: true,
                 updated_at: now,
             }, { match: { id }, noSelect: true })
@@ -3349,9 +3426,9 @@ const apiMethods = {
                 };
             });
 
-        await safeMutate('production_batches', 'DELETE', null, { match: { order_id: id }, noSelect: true });
-        await safeMutate('orders', 'UPDATE', { status: OrderStatus.Ready }, { match: { id }, noSelect: true });
-        await safeMutate('order_delivery_plans', 'UPDATE', {
+        await commitMutation('production_batches', 'DELETE', null, { match: { order_id: id }, noSelect: true });
+        await commitMutation('orders', 'UPDATE', { status: OrderStatus.Ready }, { match: { id }, noSelect: true });
+        await commitMutation('order_delivery_plans', 'UPDATE', {
             plan_status: 'active',
             completed_at: null,
             cancelled_at: null,
@@ -3360,7 +3437,7 @@ const apiMethods = {
         }, { match: { order_id: id }, noSelect: true });
 
         if (batches.length > 0) {
-            await safeMutate('production_batches', 'INSERT', batches, { noSelect: true });
+            await commitMutation('production_batches', 'INSERT', batches, { noSelect: true });
             await safeMutate(
                 'batch_stage_history',
                 'INSERT',
@@ -3389,19 +3466,19 @@ const apiMethods = {
             };
             if (status === OrderStatus.Delivered) planUpdate.completed_at = now;
             if (status === OrderStatus.Cancelled) planUpdate.cancelled_at = now;
-            await safeMutate('order_delivery_plans', 'UPDATE', planUpdate, { match: { order_id: id }, noSelect: true });
+            await commitMutation('order_delivery_plans', 'UPDATE', planUpdate, { match: { order_id: id }, noSelect: true });
         }
         // PartiallyDelivered must NOT delete batches — remaining items are still in production
         if (status === OrderStatus.Delivered || status === OrderStatus.Cancelled || status === OrderStatus.Pending) {
-            await safeMutate('production_batches', 'DELETE', null, { match: { order_id: id } });
+            await commitMutation('production_batches', 'DELETE', null, { match: { order_id: id } });
         }
     },
 
     setProductCollections: async (sku: string, collectionIds: number[]): Promise<void> => {
-        await safeMutate('product_collections', 'DELETE', null, { match: { product_sku: sku } });
+        await commitMutation('product_collections', 'DELETE', null, { match: { product_sku: sku } });
         if (collectionIds.length > 0) {
             const inserts = collectionIds.map(id => ({ product_sku: sku, collection_id: id }));
-            await safeMutate('product_collections', 'INSERT', inserts);
+            await commitMutation('product_collections', 'INSERT', inserts);
         }
     },
 
@@ -3413,11 +3490,11 @@ const apiMethods = {
         const members = Array.from(new Set(skus.map((sku) => sku.trim()).filter(Boolean)));
         const id = groupId || crypto.randomUUID();
         if (groupId) {
-            const { error } = await safeMutate('product_link_members', 'DELETE', null, { match: { group_id: groupId } });
+            const { error } = await commitMutation('product_link_members', 'DELETE', null, { match: { group_id: groupId } });
             if (error) throw error;
         }
         if (members.length < 2) return null;
-        const { error } = await safeMutate(
+        const { error } = await commitMutation(
             'product_link_members',
             'INSERT',
             members.map((product_sku, position) => ({ group_id: id, product_sku, position })),
@@ -3427,13 +3504,13 @@ const apiMethods = {
     },
 
     deleteProductLinkGroup: async (groupId: string): Promise<void> => {
-        const { error } = await safeMutate('product_link_members', 'DELETE', null, { match: { group_id: groupId } });
+        const { error } = await commitMutation('product_link_members', 'DELETE', null, { match: { group_id: groupId } });
         if (error) throw error;
     },
 
     addProductsToCollection: async (items: { product_sku: string, collection_id: number }[]): Promise<void> => {
         if (items.length === 0) return;
-        await safeMutate('product_collections', 'UPSERT', items, {
+        await commitMutation('product_collections', 'UPSERT', items, {
             onConflict: 'product_sku, collection_id',
             ignoreDuplicates: true
         });
@@ -3451,26 +3528,26 @@ const apiMethods = {
             }
         });
 
-        if (!navigator.onLine) {
-            await safeMutate('price_snapshots', 'INSERT', { notes, item_count: items.length, created_at: new Date().toISOString() });
-            return;
-        }
+        // A snapshot without its item rows cannot be restored, so it is never queued offline.
+        if (!navigator.onLine) throw new Error('Το αντίγραφο τιμών απαιτεί ενεργή σύνδεση.');
 
         const { error } = await supabase.rpc('create_price_snapshot_v2', { p_notes: notes, p_items: items });
         if (error) throw error;
     },
 
     deletePriceSnapshot: async (id: string): Promise<void> => {
-        await safeMutate('price_snapshot_items', 'DELETE', null, { match: { snapshot_id: id } });
-        await safeMutate('price_snapshots', 'DELETE', null, { match: { id } });
+        await commitMutation('price_snapshot_items', 'DELETE', null, { match: { snapshot_id: id } });
+        await commitMutation('price_snapshots', 'DELETE', null, { match: { id } });
     },
 
     revertToPriceSnapshot: async (id: string): Promise<void> => {
-        const { data: items } = await supabase.from('price_snapshot_items').select('*').eq('snapshot_id', id);
-        if (!items) return;
-        for (const item of items) {
-            if (item.variant_suffix) await safeMutate('product_variants', 'UPDATE', { selling_price: item.price }, { match: { product_sku: item.product_sku, suffix: item.variant_suffix } });
-            else await safeMutate('products', 'UPDATE', { selling_price: item.price }, { match: { sku: item.product_sku } });
+        // Reads every page: a plain select stops at 1.000 rows and would restore only part of the catalogue.
+        const items = await api.getPriceSnapshotItems(id);
+        if (items.length === 0) throw new Error('Το αντίγραφο δεν περιέχει τιμές.');
+        for (let offset = 0; offset < items.length; offset += 20) {
+            await Promise.all(items.slice(offset, offset + 20).map((item) => (item.variant_suffix
+                ? commitMutation('product_variants', 'UPDATE', { selling_price: item.price }, { match: { product_sku: item.product_sku, suffix: item.variant_suffix }, noSelect: true })
+                : commitMutation('products', 'UPDATE', { selling_price: item.price }, { match: { sku: item.product_sku }, noSelect: true }))));
         }
     },
 
@@ -3490,7 +3567,9 @@ const apiMethods = {
             const local = await offlineDb.getTable('production_batches');
             existingBatches = (local?.filter((b) => b.order_id === order.id) || []) as ProductionBatch[];
         } else {
-            const { data } = await supabase.from('production_batches').select('*').eq('order_id', order.id);
+            const { data, error } = await supabase.from('production_batches').select('*').eq('order_id', order.id);
+            // Treating a failed read as "no batches" would recreate the whole order in production.
+            if (error) throw toMutationError(error, 'production_batches');
             existingBatches = (data || []) as ProductionBatch[];
         }
 
@@ -3514,12 +3593,12 @@ const apiMethods = {
             lineBinding.items.some((item, index) => item.line_id !== order.items[index]?.line_id)
         ) {
             workingOrder = { ...order, items: lineBinding.items };
-            await safeMutate('orders', 'UPDATE', { items: lineBinding.items }, { match: { id: order.id }, noSelect: true });
+            await commitMutation('orders', 'UPDATE', { items: lineBinding.items }, { match: { id: order.id }, noSelect: true });
             if (lineBinding.batchLineIdUpdates.length > 0) {
                 const now = new Date().toISOString();
                 await Promise.all(
                     lineBinding.batchLineIdUpdates.map((update) =>
-                        safeMutate('production_batches', 'UPDATE', { line_id: update.line_id, updated_at: now }, { match: { id: update.batchId }, noSelect: true })
+                        commitMutation('production_batches', 'UPDATE', { line_id: update.line_id, updated_at: now }, { match: { id: update.batchId }, noSelect: true })
                     ),
                 );
                 existingBatches = existingBatches.map((batch) => {
@@ -3561,13 +3640,13 @@ const apiMethods = {
                 ...lineIdMorphs.map((morph) => {
                     const product = allProducts.find((entry) => entry.sku === morph.item.sku);
                     const payload = buildBatchIdentityPayloadFromOrderItem(morph.item, product, allMaterials);
-                    return safeMutate('production_batches', 'UPDATE', payload, { match: { id: morph.batchId }, noSelect: true });
+                    return commitMutation('production_batches', 'UPDATE', payload, { match: { id: morph.batchId }, noSelect: true });
                 }),
                 ...substitutionMorphs.flatMap((morph) => {
                     const product = allProducts.find((entry) => entry.sku === morph.item.sku);
                     const payload = buildBatchIdentityPayloadFromOrderItem(morph.item, product, allMaterials);
                     return morph.batchIds.map((batchId) =>
-                        safeMutate('production_batches', 'UPDATE', payload, { match: { id: batchId }, noSelect: true })
+                        commitMutation('production_batches', 'UPDATE', payload, { match: { id: batchId }, noSelect: true })
                     );
                 }),
             ]);
@@ -3715,14 +3794,14 @@ const apiMethods = {
                 if (update.cord_color !== undefined) payload.cord_color = update.cord_color;
                 if (update.enamel_color !== undefined) payload.enamel_color = update.enamel_color;
                 if (update.line_id !== undefined) payload.line_id = update.line_id;
-                return safeMutate('production_batches', 'UPDATE', payload, { match: { id: update.id }, noSelect: true });
+                return commitMutation('production_batches', 'UPDATE', payload, { match: { id: update.id }, noSelect: true });
             }));
         }
 
         if (batchMetadataUpdates.length > 0) {
             changed = true;
             await Promise.all(batchMetadataUpdates.map((update) =>
-                safeMutate(
+                commitMutation(
                     'production_batches',
                     'UPDATE',
                     {
@@ -3740,7 +3819,7 @@ const apiMethods = {
 
         if (batchesToInsert.length > 0) {
             changed = true;
-            await safeMutate('production_batches', 'INSERT', batchesToInsert);
+            await commitMutation('production_batches', 'INSERT', batchesToInsert);
             await safeMutate(
                 'batch_stage_history',
                 'INSERT',
@@ -4047,8 +4126,13 @@ const apiMethods = {
     splitBatch: async (originalBatchId: string, originalNewQty: number, newBatchData: any, userName?: string): Promise<void> => {
         const sanitizedNew = sanitizeBatchData(newBatchData);
         const now = new Date().toISOString();
-        await safeMutate('production_batches', 'UPDATE', { quantity: originalNewQty, updated_at: now }, { match: { id: originalBatchId } });
-        await safeMutate('production_batches', 'INSERT', sanitizedNew);
+        await commitMutation('production_batches', 'UPDATE', { quantity: originalNewQty, updated_at: now }, { match: { id: originalBatchId } });
+        try {
+            await commitMutation('production_batches', 'INSERT', sanitizedNew);
+        } catch (error) {
+            await commitMutation('production_batches', 'UPDATE', { quantity: originalNewQty + Number(sanitizedNew.quantity || 0), updated_at: now }, { match: { id: originalBatchId } });
+            throw error;
+        }
         await insertBatchStageHistory({
             id: crypto.randomUUID(),
             batch_id: sanitizedNew.id,
@@ -4062,10 +4146,10 @@ const apiMethods = {
 
     mergeBatches: async (targetBatchId: string, sourceBatchIds: string[], totalQty: number): Promise<void> => {
         // Update target
-        await safeMutate('production_batches', 'UPDATE', { quantity: totalQty, updated_at: new Date().toISOString() }, { match: { id: targetBatchId } });
+        await commitMutation('production_batches', 'UPDATE', { quantity: totalQty, updated_at: new Date().toISOString() }, { match: { id: targetBatchId } });
         // Delete sources
         for (const id of sourceBatchIds) {
-            await safeMutate('production_batches', 'DELETE', null, { match: { id } });
+            await commitMutation('production_batches', 'DELETE', null, { match: { id } });
         }
     },
 
@@ -4074,7 +4158,7 @@ const apiMethods = {
     mergeBatchParts: async (batchIds: string[], targetCreatedAt: string): Promise<void> => {
         const now = new Date().toISOString();
         for (const id of batchIds) {
-            await safeMutate(
+            await commitMutation(
                 'production_batches',
                 'UPDATE',
                 { created_at: targetCreatedAt, updated_at: now },
@@ -4104,7 +4188,7 @@ const apiMethods = {
             };
         }
 
-        const queue = await offlineDb.getQueue();
+        const queue = (await offlineDb.getQueue()).filter((item) => !inFlightQueueIds.has(item.id));
         if (queue.length === 0) {
             return {
                 syncedCount: 0,
@@ -4125,6 +4209,8 @@ const apiMethods = {
         let syncedCount = 0;
         let failedCount = 0;
         const syncedTables = new Set<string>();
+        // Rows this run already wrote: their newer server timestamp is our own, not another user's.
+        const rowsWrittenHere = new Set<string>();
         for (const item of queue) {
             try {
                 let query;
@@ -4134,7 +4220,8 @@ const apiMethods = {
                     : sanitizeMutationData(item.table, rawData, { preserveLightweightItems: item.method === 'UPDATE' });
                 const matchTarget = item.match || { id: rawData?.id || rawData?.sku };
 
-                if (['UPDATE', 'UPSERT', 'DELETE'].includes(item.method) && cleanData && cleanData.id && cleanData.updated_at) {
+                const rowKey = `${item.table}:${JSON.stringify(item.match || { id: cleanData?.id })}`;
+                if (!rowsWrittenHere.has(rowKey) && ['UPDATE', 'UPSERT', 'DELETE'].includes(item.method) && cleanData && cleanData.id && cleanData.updated_at) {
                     try {
                         const { data: serverData, error: fetchErr } = await supabase.from(item.table).select('updated_at').match(item.match || { id: cleanData.id }).single();
                         if (!fetchErr && serverData && serverData.updated_at) {
@@ -4167,9 +4254,10 @@ const apiMethods = {
                     await offlineDb.dequeue(item.id);
                     syncedCount++;
                     syncedTables.add(item.table);
+                    rowsWrittenHere.add(rowKey);
                 } else {
                     failedCount++;
-                    if (isPermanentMutationError(error)) {
+                    if (isPermanentMutationError(error, item.method)) {
                         const errCode = error.code || '';
                         await offlineDb.dequeue(item.id);
                         window.dispatchEvent(new CustomEvent('ilios-sync-error', { detail: { message: `Αποτυχία συγχρονισμού για ${item.table} (${errCode}). Η μη έγκυρη εγγραφή αφαιρέθηκε από την ουρά.` } }));
@@ -4292,7 +4380,7 @@ const apiMethods = {
                 message: `Εξαγωγή ${entry?.displayName ?? tableName} (${i + 1}/${totalTables})...`,
             });
             try {
-                tableData[tableName] = await fetchFullTable(tableName, '*', undefined, { bypassInspectionCheck: true });
+                tableData[tableName] = await fetchFullTable(tableName, '*', undefined, { bypassInspectionCheck: true, strict: !isLocalMode });
             } catch (err: any) {
                 failedTables.push({ table: tableName, message: err?.message || String(err) });
             }
@@ -4548,9 +4636,9 @@ const apiMethods = {
     },
 
     getOffers: async (): Promise<Offer[]> => { return fetchFullTable('offers', '*', (q) => q.order('created_at', { ascending: false })); },
-    saveOffer: async (offer: Offer): Promise<void> => { await safeMutate('offers', 'INSERT', offer); },
-    updateOffer: async (offer: Offer): Promise<void> => { await safeMutate('offers', 'UPDATE', offer, { match: { id: offer.id } }); },
-    deleteOffer: async (id: string): Promise<void> => { await safeMutate('offers', 'DELETE', null, { match: { id } }); },
+    saveOffer: async (offer: Offer): Promise<void> => { await commitMutation('offers', 'INSERT', offer); },
+    updateOffer: async (offer: Offer): Promise<void> => { await commitMutation('offers', 'UPDATE', offer, { match: { id: offer.id } }); },
+    deleteOffer: async (id: string): Promise<void> => { await commitMutation('offers', 'DELETE', null, { match: { id } }); },
     convertOfferToOrder: async (offer: Offer, order: Order): Promise<string> => {
         const { inventoryRepository } = await import('../features/inventory/repository');
         const result = await inventoryRepository.convertOfferToOrder({ offer, order });
@@ -4559,7 +4647,7 @@ const apiMethods = {
 
     // Archive an order
     archiveOrder: async (orderId: string, archive: boolean): Promise<void> => {
-        await safeMutate('orders', 'UPDATE', { is_archived: archive }, { match: { id: orderId } });
+        await commitMutation('orders', 'UPDATE', { is_archived: archive }, { match: { id: orderId } });
     },
 
     // --- AUDIT LOGS ---
@@ -4656,7 +4744,7 @@ const apiMethods = {
         const repointedIds: string[] = [];
         try {
             for (const batch of safePlan.batchesToRepoint) {
-                await safeMutate(
+                await requireCloudMutation(
                     'production_batches',
                     'UPDATE',
                     { order_id: freshOrderB.id, updated_at: now },
@@ -4668,7 +4756,7 @@ const apiMethods = {
             // Rollback: re-point already-moved batches back to Order A.
             for (const batchId of repointedIds) {
                 try {
-                    await safeMutate(
+                    await commitMutation(
                         'production_batches',
                         'UPDATE',
                         { order_id: freshOrderA.id, updated_at: now },
@@ -4697,7 +4785,7 @@ const apiMethods = {
             // Rollback: re-point all batches back to Order A.
             for (const batchId of repointedIds) {
                 try {
-                    await safeMutate(
+                    await commitMutation(
                         'production_batches',
                         'UPDATE',
                         { order_id: freshOrderA.id, updated_at: now },
@@ -4717,7 +4805,7 @@ const apiMethods = {
         // items would be counted in both Order A (Delivered) and Order B, causing
         // double-counting of revenue, silver weight, and items-sold statistics.
         try {
-            await safeMutate(
+            await requireCloudMutation(
                 'orders',
                 'UPDATE',
                 {

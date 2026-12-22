@@ -634,7 +634,8 @@ export function buildFinanceLineEvents(
     .forEach((order) => {
       const orderShipments = shipmentsByOrderId.get(order.id) || [];
       const orderShipmentItems = itemsByOrderId.get(order.id) || [];
-      const orderItems = Array.isArray(order.items) ? order.items : [];
+      // Consignment pieces stay ours until they are sold: they are not revenue or pending revenue.
+      const orderItems = (Array.isArray(order.items) ? order.items : []).filter((item) => item.fulfillment_mode !== 'consignment');
 
       orderShipmentItems.forEach((shipmentItem) => {
         const shipment = shipmentsById.get(shipmentItem.shipment_id);
@@ -684,6 +685,10 @@ export function buildFinanceLineEvents(
           }));
         });
       }
+
+      // Archived or delivered orders are closed: pieces never sent are not pending revenue.
+      // The report of a single order still lists them.
+      if (orders.length > 1 && (order.is_archived || order.status === OrderStatus.Delivered)) return;
 
       const shipped = getShippedQuantityMap(order, orderShipments, orderShipmentItems);
       orderItems.forEach((item) => {

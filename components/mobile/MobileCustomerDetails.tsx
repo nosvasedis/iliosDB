@@ -1,5 +1,5 @@
 import { customerPhones } from '../../features/customers/customerPhones';
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -77,11 +77,11 @@ export default function MobileCustomerDetails({ customer, orders, onClose, onEdi
             <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">Καρτέλα πελάτη</p>
             <h1 className="truncate text-lg font-black tracking-tight text-slate-900">{customer.full_name}</h1>
             {customer.customer_code && <p className="mt-0.5 font-mono text-[10px] font-black text-cyan-700">Κωδικός {customer.customer_code}</p>}
-            <p className="mt-0.5 text-[10px] font-semibold text-slate-500">{formatNumber(customerOrders.length)} παραγγελίες · {formatCurrency(totalNet)} καθαρή αξία παραγγελιών</p>
+            <p className="mt-0.5 text-[10px] font-semibold text-slate-500">{formatCount(customerOrders.length, 'παραγγελία', 'παραγγελίες')} · {formatCurrency(totalNet)} καθαρή αξία παραγγελιών</p>
           </div>
           {!isSystemAccount && <button type="button" onClick={onEdit} className="rounded-xl bg-slate-900 p-2.5 text-white shadow-xs active:scale-95" aria-label="Επεξεργασία πελάτη"><Edit3 size={18} /></button>}
         </div>
-        <div className="mt-4 flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 custom-scrollbar" role="tablist" aria-label="Καρτέλα πελάτη">
+        <div className="mt-4 flex gap-1 ilios-no-scrollbar overflow-x-auto rounded-xl bg-slate-100 p-1 custom-scrollbar" role="tablist" aria-label="Καρτέλα πελάτη">
           {tabs.map(item => {
             const Icon = item.icon;
             return <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} aria-controls={`mobile-customer-${item.id}`} onClick={() => setTab(item.id)} className={`inline-flex min-w-max flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-[10px] font-black transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 ${tab === item.id ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'}`}><Icon size={14} />{item.label}</button>;

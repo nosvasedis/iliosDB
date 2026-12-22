@@ -9,7 +9,7 @@ import { StepLaborCosts } from './NewProduct/StepLaborCosts';
 import { StepVariants } from './NewProduct/StepVariants';
 import { StepReview } from './NewProduct/StepReview';
 import { RecipeItemSelectorModal } from './ProductRegistry/RecipeItemSelectorModal';
-import { ArrowLeft, ArrowRight, CheckCircle, Loader2, Tag, Sparkles, Coins, Layers, X, Check, Circle, ClipboardList, FlaskConical, Wrench, CircleDollarSign, Calculator } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle, Loader2, Tag, Sparkles, Coins, Layers, X, Check, Circle, ClipboardList, FlaskConical, Wrench, CircleEuro, Calculator } from 'lucide-react';
 import { useSettings } from '../hooks/api/useSettings';
 import { useSuppliers } from '../hooks/api/useSuppliers';
 import { formatCurrency } from '../utils/pricingEngine';
@@ -20,7 +20,7 @@ const STEP_ICONS: Record<string, React.ElementType> = {
     'Κοστολόγηση': Calculator,
     'Εργατικά': Wrench,
     'Παραλλαγές': Layers,
-    'Τιμολόγηση & Αποθήκευση': CircleDollarSign,
+    'Τιμολόγηση & Αποθήκευση': CircleEuro,
 };
 
 interface Props {

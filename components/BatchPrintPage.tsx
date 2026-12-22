@@ -632,7 +632,7 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
     };
 
     return (
-        <div className="max-w-6xl mx-auto space-y-8">
+        <div className="space-y-6">
             <DesktopPageHeader
                 icon={Printer}
                 title="Μαζική Εκτύπωση"
@@ -719,7 +719,7 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
                             <Zap size={22} className="text-amber-500" />
                         </div>
                         <div>
-                          <h2 className="font-black text-slate-800 uppercase tracking-tighter text-lg bg-linear-to-r from-[#060b00] to-emerald-700 bg-clip-text text-transparent">Έξυπνη Ταχεία Εισαγωγή</h2>
+                          <h2 className="font-black text-slate-800 text-lg bg-linear-to-r from-[#060b00] to-emerald-700 bg-clip-text text-transparent">Έξυπνη Ταχεία Εισαγωγή</h2>
                           <p className="text-[10px] text-slate-400 font-bold tracking-wide">Γρήγορη προσθήκη κωδικών για εκτύπωση</p>
                         </div>
                     </div>
@@ -823,7 +823,7 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
                                                 >
                                                     <span className={fColor}>{finish.code || 'LUSTRE'}</span>
                                                     {stone.code && <span className={sColor}><StoneCodeText code={stone.code} /></span>}
-                                                    <span className="ml-1.5 text-[9px] text-slate-300 font-normal group-hover:text-emerald-400 normal-case">{s.desc}</span>
+                                                    <span className="ml-1.5 text-[9px] text-slate-400 font-normal group-hover:text-emerald-400 normal-case">{s.desc}</span>
                                                 </button>
                                             );
                                         })}

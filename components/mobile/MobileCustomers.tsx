@@ -703,7 +703,7 @@ export default function MobileCustomers({ mode, onPrintSupplierOrder }: Props) {
                 }
             />
 
-            <div className="flex min-h-0 flex-1 flex-col px-4 pb-24 pt-3">
+            <div className="flex min-h-0 flex-1 flex-col px-4 pb-3 pt-3">
             {/* Search */}
             <div className="relative shrink-0">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />

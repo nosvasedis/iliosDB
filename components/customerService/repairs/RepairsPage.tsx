@@ -163,7 +163,7 @@ export default function RepairsPage() {
   );
 
   return (
-    <div className={`${PAGE_CONTAINER} min-h-full bg-slate-50 px-3 py-4 sm:px-5 lg:px-7`}>
+    <div className={`${PAGE_CONTAINER} min-h-full bg-slate-50 px-3 py-4 sm:px-5 md:p-0`}>
       <div className="mx-auto flex w-full max-w-[1700px] flex-col gap-4">
         <DesktopPageHeader
           icon={Wrench}

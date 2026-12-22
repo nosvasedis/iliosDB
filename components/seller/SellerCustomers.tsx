@@ -10,7 +10,7 @@ import CreateCustomerModal from '../CreateCustomerModal';
 import { normalizedIncludes } from '../../utils/greekSearch';
 import { ordersRepository } from '../../features/orders';
 import { useCustomers, useOrders } from '../../hooks/api/useOrders';
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 import { HeaderPrimaryButton } from '../DesktopPageHeader';
 import PageHeader, { SearchField } from '../shell/PageHeader';
 import { useViewport } from '../shell/viewport';
@@ -224,7 +224,7 @@ export default function SellerCustomers() {
             <PageHeader
                 icon={Users}
                 title="Πελατολόγιο"
-                subtitle={customers ? `${formatNumber(sortedCustomers.length)} πελάτες` : 'Φόρτωση…'}
+                subtitle={customers ? `${formatCount(sortedCustomers.length, 'πελάτης', 'πελάτες')}` : 'Φόρτωση…'}
                 actions={isDesktop ? (
                     <HeaderPrimaryButton icon={UserPlus} onClick={openNewCustomer}>Νέος πελάτης</HeaderPrimaryButton>
                 ) : (

@@ -96,7 +96,7 @@ export function LaborSheetRow({
                             onChange={(e) => formula.onRateChange(parseNum(e.target.value))}
                             className={`${cellInput} ${tone}`}
                         />
-                        <span className="text-center text-xs font-bold text-slate-300">×</span>
+                        <span className="text-center text-xs font-bold text-slate-400">×</span>
                         <input
                             type="number"
                             step="0.01"
@@ -108,7 +108,7 @@ export function LaborSheetRow({
                             onChange={weightLocked ? undefined : (e) => formula.onWeightChange?.(parseNum(e.target.value))}
                             className={`${cellInput} ${weightLocked ? inputTone.locked : inputTone.auto}`}
                         />
-                        <span className="text-center text-xs font-bold text-slate-300">=</span>
+                        <span className="text-center text-xs font-bold text-slate-400">=</span>
                     </>
                 ) : (
                     <span className="col-span-4 pr-1 text-right text-[11px] font-medium italic text-slate-400">Σταθερό ποσό</span>

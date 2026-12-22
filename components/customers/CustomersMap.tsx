@@ -628,7 +628,7 @@ export default function CustomersMap({
                   <CustomerAvatar name={point.entry.customer.full_name} seed={point.entry.customer.id} size={30} className="rounded-xl ring-0" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-bold">{point.entry.customer.full_name}</span>
-                    <span className={`block truncate text-[10px] ${active ? 'text-slate-300' : 'text-slate-400'}`}>
+                    <span className={`block truncate text-[10px] ${active ? 'text-slate-400' : 'text-slate-400'}`}>
                       {point.place.kind === 'branch' ? `${point.place.label} · ` : ''}{locationText(point.place.location) ?? '—'}
                     </span>
                   </span>

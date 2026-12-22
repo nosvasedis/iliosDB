@@ -1,6 +1,6 @@
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import OrderCustomerName, { CustomerNameLabel } from '../orders/OrderCustomerName';
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -845,7 +845,7 @@ const SettingStoneModal: React.FC<{
                                 <p className="text-[10px] text-slate-500 font-medium">
                                     {selectedOrderInfo
                                         ? selectedOrderInfo.customerName
-                                        : `${formatNumber(settingBatches.length)} παρτίδες σε εξέλιξη`}
+                                        : `${formatCount(settingBatches.length, 'παρτίδα', 'παρτίδες')} σε εξέλιξη`}
                                 </p>
                             </div>
                         </div>

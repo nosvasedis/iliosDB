@@ -1,7 +1,7 @@
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { getOrderCustomerName } from '../utils/orderCustomer';
 import OrderCustomerName, { CustomerNameLabel } from './orders/OrderCustomerName';
-import { formatNumber } from '../utils/numberFormat';
+import { formatCount, formatNumber } from '../utils/numberFormat';
 
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import ReactDOM from 'react-dom';
@@ -274,7 +274,7 @@ const DesktopSettingStoneModal: React.FC<{
                         </div>
                         <div>
                             <h3 className="font-black text-slate-900 text-lg">Πέτρες Καρφωτή</h3>
-                            <p className="text-xs text-slate-500 font-medium">{formatNumber(settingBatches.length)} παρτίδες στο στάδιο Καρφωτής</p>
+                            <p className="text-xs text-slate-500 font-medium">{formatCount(settingBatches.length, 'παρτίδα', 'παρτίδες')} στο στάδιο Καρφωτής</p>
                         </div>
                     </div>
                     <button onClick={onClose} className="p-2 hover:bg-slate-200 rounded-full text-slate-400 transition-colors">
@@ -308,7 +308,7 @@ const DesktopSettingStoneModal: React.FC<{
                                     )}
                                     <div className={`text-[10px] font-black mt-1 ${
                                         selectedOrderKey === order.key ? 'text-purple-600' : 'text-slate-400'
-                                    }`}>{formatNumber(order.batchCount)} παρτίδες</div>
+                                    }`}>{formatCount(order.batchCount, 'παρτίδα', 'παρτίδες')}</div>
                                 </button>
                             ))}
                             {orderList.length === 0 && (
@@ -888,7 +888,7 @@ const PrintSelectorModal = ({ isOpen, onClose, onConfirm, batches, title, type, 
                                     </div>
                                     <div className="flex-1 min-w-0">
                                         <div className="font-black text-slate-900 text-sm truncate">{group.name}</div>
-                                        <div className="text-[10px] text-slate-400 font-medium mt-0.5">{formatNumber(group.items.length)} παρτίδες · {formatNumber(group.items.reduce((s, b) => s + b.quantity, 0))} τεμάχια</div>
+                                        <div className="text-[10px] text-slate-400 font-medium mt-0.5">{formatCount(group.items.length, 'παρτίδα', 'παρτίδες')} · {formatCount(group.items.reduce((s, b) => s + b.quantity, 0), 'τεμάχιο', 'τεμάχια')}</div>
                                     </div>
                                 </div>
                                 {/* Batch items */}
@@ -930,7 +930,7 @@ const PrintSelectorModal = ({ isOpen, onClose, onConfirm, batches, title, type, 
                 {/* ── Footer ── */}
                 <div className="p-4 border-t border-slate-100 bg-white flex items-center justify-between gap-3">
                     <div className="text-xs text-slate-400 font-medium">
-                        {selectedIds.size} / {formatNumber(visibleBatches.length)} παρτίδες επιλεγμένες
+                        {selectedIds.size} / {formatCount(visibleBatches.length, 'παρτίδα', 'παρτίδες')} επιλεγμένες
                         {showPolishingSubstages && substageFilter !== 'all' && (
                             <span className="ml-1.5 text-[10px] font-black uppercase tracking-wide text-blue-500">
                                 · {substageFilter === 'pending' ? 'Εκκρεμεί Αποστολή' : 'Στον Τεχνίτη'}
@@ -1066,7 +1066,7 @@ const QuickProductionPickerModal = ({
                                         </div>
                                         <div className="flex items-center gap-2 shrink-0">
                                             <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-1 rounded-sm border border-slate-200">
-                                                {formatNumber(entry.batchesCount)} παρτίδες
+                                                {formatCount(entry.batchesCount, 'παρτίδα', 'παρτίδες')}
                                             </span>
                                         </div>
                                     </div>
@@ -1358,7 +1358,7 @@ const AssemblyOrderSelectorModal = ({
                             const active = activeStageFilter.has(ProductionStage.Ready);
                             return (
                                 <>
-                                    <span className="text-slate-300 text-sm select-none">|</span>
+                                    <span className="text-slate-400 text-sm select-none">|</span>
                                     <button
                                         onClick={() => toggleStageFilter(ProductionStage.Ready)}
                                         title={'Τα Έτοιμα δεν περιλαμβάνονται στο "Όλα" — επιλέξτε ρητά αν θέλετε να εκτυπωθούν'}

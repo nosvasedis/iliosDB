@@ -1,5 +1,5 @@
 import { protectOperation } from '../../lib/appUpdates';
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 
 import React, { useMemo, useState } from 'react';
 import { Material, Product, Supplier, SupplierOrder } from '../../types';
@@ -84,7 +84,9 @@ export default function MobileSupplierDetails({ supplier, onClose, onEditSupplie
 
     const handleLinkProduct = async (sku: string) => {
         try {
-            await protectOperation(async () => await supabase.from('products').update({ supplier_id: supplier.id }).eq('sku', sku));
+            const { error } = await protectOperation(async () => await supabase.from('products').update({ supplier_id: supplier.id }).eq('sku', sku));
+
+            if (error) throw error;
             await invalidateProductsAndCatalog(queryClient);
             showToast('Προϊόν συνδέθηκε.', 'success');
         } catch {
@@ -94,7 +96,9 @@ export default function MobileSupplierDetails({ supplier, onClose, onEditSupplie
 
     const handleUnlinkProduct = async (sku: string) => {
         try {
-            await protectOperation(async () => await supabase.from('products').update({ supplier_id: null }).eq('sku', sku));
+            const { error } = await protectOperation(async () => await supabase.from('products').update({ supplier_id: null }).eq('sku', sku));
+
+            if (error) throw error;
             await invalidateProductsAndCatalog(queryClient);
             showToast('Σύνδεση αφαιρέθηκε.', 'success');
         } catch {
@@ -269,7 +273,7 @@ export default function MobileSupplierDetails({ supplier, onClose, onEditSupplie
                                         </span>
                                     </div>
                                     <div className="text-xs text-slate-500 font-medium mb-3">
-                                        {new Date(order.created_at).toLocaleDateString('el-GR')} • {formatNumber(lineCount)} είδη
+                                        {new Date(order.created_at).toLocaleDateString('el-GR')} • {formatCount(lineCount, 'είδος', 'είδη')}
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2">
                                         {onPrintSupplierOrder && (

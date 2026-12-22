@@ -1,4 +1,4 @@
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -1526,7 +1526,7 @@ export default function LegalArchiveWorkspace(props: LegalArchiveWorkspaceProps)
                   <h3 className="font-black">Πιθανό σχετικό Δελτίο Αποστολής</h3>
                 </div>
                 <div className="mt-1 text-sm font-black text-slate-900">
-                  {getLegalDocumentDisplayNumber(record.deliveryNoteCandidate.document)} — {formatNumber(record.deliveryNoteCandidate.uniqueItemCount)} κωδικοί, {formatNumber(record.deliveryNoteCandidate.totalQuantity)} τεμάχια
+                  {getLegalDocumentDisplayNumber(record.deliveryNoteCandidate.document)} — {formatCount(record.deliveryNoteCandidate.uniqueItemCount, 'κωδικός', 'κωδικοί')}, {formatCount(record.deliveryNoteCandidate.totalQuantity, 'τεμάχιο', 'τεμάχια')}
                 </div>
                 <p className="mt-1 text-xs font-medium leading-5 text-amber-900/80">
                   Βρέθηκε ένα μόνο Δελτίο Αποστολής με ακριβώς ίδιο ΑΦΜ και ημερομηνία. Η σύνδεση απαιτεί επιβεβαίωση και δεν αλλάζει το επίσημο τιμολόγιο ή το XML της ΑΑΔΕ.
@@ -1552,7 +1552,7 @@ export default function LegalArchiveWorkspace(props: LegalArchiveWorkspaceProps)
                   <h3 className="font-black">Προϊόντα από συνδεδεμένο Δελτίο Αποστολής</h3>
                 </div>
                 <div className="mt-1 text-xs font-bold text-sky-800">
-                  {getLegalDocumentDisplayNumber(record.linkedDeliveryNote.document)} · {formatNumber(record.linkedDeliveryNote.uniqueItemCount)} κωδικοί · {formatNumber(record.linkedDeliveryNote.totalQuantity)} τεμάχια
+                  {getLegalDocumentDisplayNumber(record.linkedDeliveryNote.document)} · {formatCount(record.linkedDeliveryNote.uniqueItemCount, 'κωδικός', 'κωδικοί')} · {formatCount(record.linkedDeliveryNote.totalQuantity, 'τεμάχιο', 'τεμάχια')}
                 </div>
               </div>
               <ArchiveActionButton
@@ -2198,15 +2198,15 @@ export default function LegalArchiveWorkspace(props: LegalArchiveWorkspaceProps)
             <span className="text-sm font-black">
               {formatNumber(selectedRecords.length)} {selectedRecords.length === 1 ? 'επιλεγμένο' : 'επιλεγμένα'}
             </span>
-            <span className="text-xs font-bold text-slate-300">Καθαρό {money(selectionTotals.net)}</span>
-            <span className="text-xs font-bold text-slate-300">ΦΠΑ {money(selectionTotals.vat)}</span>
+            <span className="text-xs font-bold text-slate-400">Καθαρό {money(selectionTotals.net)}</span>
+            <span className="text-xs font-bold text-slate-400">ΦΠΑ {money(selectionTotals.vat)}</span>
             <span className="text-xs font-black text-emerald-300">Σύνολο {money(selectionTotals.gross)}</span>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setSelectedKeys(new Set())}
-              className="min-h-9 rounded-lg px-3 py-1.5 text-xs font-black text-slate-300 transition hover:bg-white/10 hover:text-white"
+              className="min-h-9 rounded-lg px-3 py-1.5 text-xs font-black text-slate-400 transition hover:bg-white/10 hover:text-white"
             >
               Καθαρισμός
             </button>

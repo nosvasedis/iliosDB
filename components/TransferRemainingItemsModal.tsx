@@ -1,6 +1,6 @@
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import OrderCustomerName from './orders/OrderCustomerName';
-import { formatDecimal, formatNumber } from '../utils/numberFormat';
+import { formatCount, formatDecimal, formatNumber } from '../utils/numberFormat';
 /**
  * TransferRemainingItemsModal.tsx
  *
@@ -323,7 +323,7 @@ export default function TransferRemainingItemsModal({ orderA, onClose, onSuccess
                           </span>
                         </div>
                         <div className="text-sm font-semibold text-slate-800 mt-1">
-                          {formatNumber((o.item_count ?? o.items.length))} είδη · {formatCurrency(o.total_price)}
+                          {formatCount((o.item_count ?? o.items.length), 'είδος', 'είδη')} · {formatCurrency(o.total_price)}
                         </div>
                         <div className="text-xs text-slate-400 mt-0.5">
                           {new Date(o.created_at).toLocaleDateString('el-GR')}
@@ -479,7 +479,7 @@ export default function TransferRemainingItemsModal({ orderA, onClose, onSuccess
                     <div className="text-xs text-slate-500 mt-1">Νέο σύνολο (μετά μεταφοράς)</div>
                     <div className="font-mono font-bold text-emerald-700">{formatCurrency(plan.newOrderBTotal)}</div>
                     <div className="text-xs text-slate-500 mt-1.5">
-                      +{formatNumber(plan.transferItems.length)} είδη · #{formatOrderId(selectedOrderB.id)}
+                      +{formatCount(plan.transferItems.length, 'είδος', 'είδη')} · #{formatOrderId(selectedOrderB.id)}
                     </div>
                   </div>
                 </div>

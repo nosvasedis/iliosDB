@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Gender, GlobalSettings, OrderStatus, Product, ProductionStage } from '../types';
-import { formatNumber, formatDecimal } from '../utils/numberFormat';
+import { formatCount, formatNumber, formatDecimal } from '../utils/numberFormat';
 import { productionKeys, productionRepository } from '../features/production';
 import { useAllShipmentItems, useAllShipments, useOrdersWithItems } from '../hooks/api/useOrders';
 import { getProductionStageLabel } from '../utils/productionStages';
@@ -348,7 +348,7 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
           tailClassName="flex min-w-0 items-center lg:shrink-0 lg:justify-end"
           below={(
             <nav className="flex w-full justify-center px-1" aria-label="Ενότητες πίνακα ελέγχου">
-              <div className="inline-flex max-w-full gap-1 overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1.5 shadow-xs">
+              <div className="inline-flex max-w-full gap-1 ilios-no-scrollbar overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1.5 shadow-xs">
                 {DASHBOARD_TABS.map((tab) => {
                   const isActive = activeTab === tab.id;
                   const badge = tab.id === 'overview' ? attentionItems.filter((item) => item.severity === 'critical' || item.severity === 'warning').length : 0;
@@ -414,7 +414,7 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
                 tone="sky"
                 isLoading={financeLoading}
                 value={<Money value={totals?.backlogNet ?? 0} />}
-                sub={<span>{formatNumber(activeOrderCount)} παραγγελίες · {formatNumber(totals?.backlogPieces ?? 0)} τεμ. προς αποστολή</span>}
+                sub={<span>{formatCount(activeOrderCount, 'παραγγελία', 'παραγγελίες')} · {formatNumber(totals?.backlogPieces ?? 0)} τεμ. προς αποστολή</span>}
                 hint={DASHBOARD_TERM_HINTS.backlogValue}
                 onClick={() => navigate('orders')}
               />
@@ -424,7 +424,7 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
                 tone="amber"
                 isLoading={batchesLoading}
                 value={<span className="tabular-nums">{formatNumber(inProduction.pieces)} <span className="text-base font-bold text-slate-400">τεμ.</span></span>}
-                sub={<span>{formatNumber(inProduction.batches)} παρτίδες · υγεία ροής {formatNumber(productionPulse.healthScore)}%</span>}
+                sub={<span>{formatCount(inProduction.batches, 'παρτίδα', 'παρτίδες')} · υγεία ροής {formatNumber(productionPulse.healthScore)}%</span>}
                 hint={DASHBOARD_TERM_HINTS.inProduction}
                 onClick={() => navigate('production')}
               />
@@ -500,7 +500,7 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
                           key={customer.id}
                           rank={index + 1}
                           title={customer.name}
-                          subtitle={`${formatNumber(customer.orders)} παραγγελίες · ${formatDecimal(share, 1)}% των εσόδων`}
+                          subtitle={`${formatCount(customer.orders, 'παραγγελία', 'παραγγελίες')} · ${formatDecimal(share, 1)}% των εσόδων`}
                           value={<Money value={customer.revenue} />}
                         />
                       );

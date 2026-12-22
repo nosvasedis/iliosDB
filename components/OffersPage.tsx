@@ -558,7 +558,7 @@ export default function OffersPage({ products, materials, settings, collections,
 
     if (isCreating) {
         return (
-            <div className="flex flex-col h-[calc(100vh-100px)] bg-slate-50">
+            <div className="flex flex-col h-[calc(100dvh-4rem)] bg-slate-50">
                 {/* Header */}
                 <div className="bg-white p-6 border-b border-slate-200 flex justify-between items-start shrink-0 shadow-xs z-10">
                     <div>
@@ -826,7 +826,7 @@ export default function OffersPage({ products, materials, settings, collections,
                                                 >
                                                     <span className={fColor}>{finish.code || 'LUSTRE'}</span>
                                                     {stone.code && <span className={sColor}><StoneCodeText code={stone.code} /></span>}
-                                                    <span className="ml-1.5 text-[9px] text-slate-300 font-normal group-hover:text-emerald-400 normal-case">{s.desc}</span>
+                                                    <span className="ml-1.5 text-[9px] text-slate-400 font-normal group-hover:text-emerald-400 normal-case">{s.desc}</span>
                                                 </button>
                                             );
                                         })}
@@ -935,7 +935,7 @@ export default function OffersPage({ products, materials, settings, collections,
 
     // List View
     return (
-        <div className="h-[calc(100vh-100px)] flex flex-col gap-6">
+        <div className="h-[calc(100dvh-4rem)] flex flex-col gap-6">
             <DesktopPageHeader
                 icon={FileText}
                 title="Προσφορές"

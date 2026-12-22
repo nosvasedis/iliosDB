@@ -504,7 +504,7 @@ export default function PriceListPage({ products, collections, onPrint }: Props)
     const rowVirtualizer = useVirtualizer({
         count: rowCount,
         getScrollElement: () => listParentRef.current,
-        estimateSize: () => 100,
+        estimateSize: () => 116,
         overscan: 5
     });
 
@@ -598,7 +598,7 @@ export default function PriceListPage({ products, collections, onPrint }: Props)
     };
 
     return (
-        <div className="h-[calc(100vh-120px)] flex flex-col gap-8">
+        <div className="h-[calc(100dvh-4rem)] flex flex-col gap-6">
             <DesktopPageHeader
                 icon={ScrollText}
                 title="Τιμοκατάλογος"
@@ -614,7 +614,7 @@ export default function PriceListPage({ products, collections, onPrint }: Props)
                 )}
             />
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 min-h-0">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 min-h-0">
                 {/* CONTROLS PANEL (LEFT) */}
                 <div className="lg:col-span-4 flex flex-col bg-white rounded-3xl shadow-md border border-slate-100 overflow-hidden animate-in slide-in-from-left-3 duration-400">
                     {/* TABS HEADER */}
@@ -963,8 +963,10 @@ export default function PriceListPage({ products, collections, onPrint }: Props)
                                     return (
                                         <div
                                             key={virtualRow.key}
-                                            className="absolute top-0 left-0 w-full grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"
-                                            style={{ height: `${virtualRow.size}px`, transform: `translateY(${virtualRow.start}px)` }}
+                                            data-index={virtualRow.index}
+                                            ref={rowVirtualizer.measureElement}
+                                            className="absolute top-0 left-0 w-full pb-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"
+                                            style={{ transform: `translateY(${virtualRow.start}px)` }}
                                         >
                                             {rowItems.map((item, idx) => (
                                                 <div key={startIdx + idx} className="group relative flex flex-col justify-between bg-white p-4 rounded-xl border border-slate-100 shadow-xs text-sm min-h-[80px] hover:border-indigo-300 hover:shadow-md transition-all duration-200">

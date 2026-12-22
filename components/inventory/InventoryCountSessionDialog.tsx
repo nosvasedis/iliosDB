@@ -1239,7 +1239,7 @@ export default function InventoryCountSessionDialog({
                           className="min-w-0 flex-1 bg-transparent py-2.5 text-sm font-semibold text-slate-700 outline-hidden placeholder:text-slate-400"
                         />
                       </label>
-                      <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1" aria-label="Φίλτρο κατάστασης καταμετρήσεων">
+                      <div className="flex max-w-full gap-1 ilios-no-scrollbar overflow-x-auto rounded-xl bg-slate-100 p-1" aria-label="Φίλτρο κατάστασης καταμετρήσεων">
                         {([
                           ['all', 'Όλες'],
                           ['pending', 'Σε αναμονή'],

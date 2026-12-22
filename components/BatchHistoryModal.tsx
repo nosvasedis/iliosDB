@@ -1,3 +1,4 @@
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { formatNumber } from '../utils/numberFormat';
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -94,6 +95,7 @@ const getDurationInStage = (fromDate: string, toDate: string) => {
 };
 
 export default function BatchHistoryModal({ isOpen, onClose, batch, history }: Props) {
+    useEscapeToClose(onClose, !isOpen || !batch);
     const [nowMs, setNowMs] = useState(() => Date.now());
 
     useEffect(() => {

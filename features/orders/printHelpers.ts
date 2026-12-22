@@ -1,6 +1,8 @@
 import { Order, OrderShipment, OrderShipmentItem, Product, ProductVariant, ProductionBatch, ProductionStage, PriceChangeRecord } from '../../types';
 import { ItemIdentityLike, buildItemIdentityKey } from '../../utils/itemIdentity';
 import { getRemainingOrderItems } from '../../utils/shipmentUtils';
+import { getOrderItemMatchKey } from '../../utils/orderItemMatch';
+import { calculateOrderFinancials } from './orderFinancials';
 import { getSpecialCreationProductStub, isSpecialCreationSku } from '../../utils/specialCreationSku';
 
 export interface OrderShipmentSnapshot {
@@ -244,7 +246,9 @@ export function buildOrderRevisions(order: Order): OrderRevision[] {
     for (let r = 0; r < numToRevert; r++) {
       const record = log[r];
       for (const delta of record.itemChanges) {
-        const idx = revertedItems.findIndex(
+        // The exact line first: one code can be on several lines (sizes, colours) with different prices.
+        const exactIdx = delta.lineKey ? revertedItems.findIndex(it => getOrderItemMatchKey(it) === delta.lineKey) : -1;
+        const idx = exactIdx !== -1 ? exactIdx : revertedItems.findIndex(
           it => it.sku === delta.sku && (it.variant_suffix || undefined) === (delta.variantSuffix || undefined)
         );
         if (idx !== -1) {
@@ -254,11 +258,7 @@ export function buildOrderRevisions(order: Order): OrderRevision[] {
     }
 
     // Recalculate totals
-    const subtotal = revertedItems.reduce((acc, it) => acc + it.price_at_order * it.quantity, 0);
-    const discountFactor = 1 - ((order.discount_percent || 0) / 100);
-    const net = subtotal * discountFactor;
-    const vatRate = order.vat_rate !== undefined ? order.vat_rate : 0.24;
-    const grandTotal = net * (1 + vatRate);
+    const grandTotal = calculateOrderFinancials(revertedItems, order.discount_percent || 0, order.vat_rate ?? 0.24).payableNow;
 
     const isOriginal = revNum === 1;
     const isCurrent = revNum === totalRevisions;

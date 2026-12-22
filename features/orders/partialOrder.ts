@@ -1,4 +1,5 @@
 import { Order, ProductionBatch } from '../../types';
+import { calculateOrderFinancials } from './orderFinancials';
 import { buildItemIdentityKey } from '../../utils/itemIdentity';
 
 export function buildPartialOrderFromBatches(order: Order, selectedBatches: ProductionBatch[]): Order {
@@ -16,21 +17,11 @@ export function buildPartialOrderFromBatches(order: Order, selectedBatches: Prod
     partialItems.get(key)!.qty += batch.quantity;
   });
 
-  const partialTotal = Array.from(partialItems.values()).reduce(
-    (sum, { item, qty }) => sum + item.price_at_order * qty,
-    0
-  );
-  const discountFactor = 1 - ((order.discount_percent || 0) / 100);
-  const discountedPartialTotal = partialTotal * discountFactor;
-  const vatRate = order.vat_rate !== undefined ? order.vat_rate : 0.24;
-  const partialGrandTotal = discountedPartialTotal * (1 + vatRate);
+  const items = Array.from(partialItems.values()).map(({ item, qty }) => ({ ...item, quantity: qty }));
 
   return {
     ...order,
-    items: Array.from(partialItems.values()).map(({ item, qty }) => ({
-      ...item,
-      quantity: qty,
-    })),
-    total_price: partialGrandTotal,
+    items,
+    total_price: calculateOrderFinancials(items, order.discount_percent || 0, order.vat_rate ?? 0.24).payableNow,
   };
 }

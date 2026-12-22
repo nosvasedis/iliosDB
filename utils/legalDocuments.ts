@@ -1935,7 +1935,9 @@ export function buildLegalDocumentFromOrder(params: {
   const aadeDocumentType = getAadeDocumentTypeForKind(params.kind, params.aadeDocumentType);
   const lines = buildLinesFromOrderItems({
     documentId: id,
-    items: params.order.items || [],
+    // Consigned pieces are not sold yet: they travel on a delivery note (9.3) and are invoiced from their
+    // own settlement. Charging them here as well would bill the customer twice.
+    items: (params.order.items || []).filter((item) => aadeDocumentType === '9.3' || item.fulfillment_mode !== 'consignment'),
     products: params.products,
     materials: params.materials,
     settings: params.settings,

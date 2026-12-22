@@ -1,3 +1,5 @@
+import { getRegisteredQueryClient } from '../lib/queryClientRegistry';
+import { clearPersistedQueryCache } from '../lib/queryCachePersister';
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
@@ -205,6 +207,9 @@ export const AuthProvider = ({ children }: { children?: React.ReactNode }) => {
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
     applySession(null);
+    // The next person on this device must not see the previous user's customers and prices.
+    getRegisteredQueryClient()?.clear();
+    await clearPersistedQueryCache().catch((cacheError) => console.warn('Saved screen data was not cleared:', cacheError));
   };
 
   const refreshProfile = async () => {

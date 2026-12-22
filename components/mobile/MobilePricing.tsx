@@ -3,7 +3,7 @@ import { formatDecimal } from '../../utils/numberFormat';
 import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/supabase';
-import { Search, DollarSign, TrendingUp, Tag } from 'lucide-react';
+import { Search, Euro, TrendingUp, Tag } from 'lucide-react';
 import { formatCurrency } from '../../utils/pricingEngine';
 import MobileScreenHeader from './MobileScreenHeader';
 
@@ -68,7 +68,7 @@ export default function MobilePricing() {
 
     return (
         <div className="flex h-full min-h-0 flex-col bg-slate-50">
-            <MobileScreenHeader icon={DollarSign} title="Τιμολόγηση" subtitle="Κόστος & χονδρική" iconClassName="text-lime-700" />
+            <MobileScreenHeader icon={Euro} title="Τιμολόγηση" subtitle="Κόστος & χονδρική" iconClassName="text-lime-700" />
 
             <div className="flex min-h-0 flex-1 flex-col px-4 pb-24 pt-3">
             <div className="relative mb-4 shrink-0">

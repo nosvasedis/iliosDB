@@ -163,7 +163,7 @@ const MoldCard: React.FC<MoldCardProps> = ({ mold, highlighted = false, onEdit, 
                     </div>
                     <div className="min-w-0 flex-1">
                         <button onClick={() => onEdit(mold)} className="block text-left font-mono text-base font-black leading-tight text-slate-800 hover:underline">{mold.code}</button>
-                        <div className={`mt-1 truncate text-xs ${mold.description ? 'text-slate-500' : 'italic text-slate-300'}`}>{mold.description || 'Καμία περιγραφή'}</div>
+                        <div className={`mt-1 truncate text-xs ${mold.description ? 'text-slate-500' : 'italic text-slate-400'}`}>{mold.description || 'Καμία περιγραφή'}</div>
                     </div>
                     <div className="flex shrink-0 gap-0.5 opacity-60 transition group-hover:opacity-100">
                         <button onClick={() => onDuplicate(mold)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Νέο με τα ίδια στοιχεία"><Copy size={15} /></button>
@@ -180,7 +180,7 @@ const MoldCard: React.FC<MoldCardProps> = ({ mold, highlighted = false, onEdit, 
                     </div>
                     <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
                         <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-slate-400"><Weight size={10} /> Βάρος</div>
-                        <div className={`font-mono text-sm font-black tabular-nums ${hasWeight(mold) ? 'text-slate-800' : 'text-slate-300'}`}>{formatWeight(mold.weight_g)}</div>
+                        <div className={`font-mono text-sm font-black tabular-nums ${hasWeight(mold) ? 'text-slate-800' : 'text-slate-400'}`}>{formatWeight(mold.weight_g)}</div>
                     </div>
                 </div>
             </div>
@@ -467,7 +467,7 @@ export default function MoldsPage({ products, resourceTab = 'molds', onResourceT
                     )}
                     below={(
                         <div className="flex flex-wrap items-center gap-3">
-                            <div className="inline-flex max-w-full gap-1 overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1 shadow-xs">
+                            <div className="inline-flex max-w-full gap-1 ilios-no-scrollbar overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1 shadow-xs">
                                 <button type="button" onClick={() => onResourceTabChange?.('materials')} className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-bold transition-all duration-200 ${resourceTab === 'materials' ? 'bg-white text-[#060b00] shadow-xs ring-1 ring-slate-200/90' : 'text-slate-500 hover:bg-white/70 hover:text-slate-700'}`}>
                                     <Gem size={16} /> Υλικά
                                 </button>
@@ -609,13 +609,13 @@ export default function MoldsPage({ products, resourceTab = 'molds', onResourceT
                                                     <span className="font-mono font-black text-slate-800 group-hover:underline">{m.code}</span>
                                                 </button>
                                             </td>
-                                            <td className={`max-w-[320px] truncate px-4 py-2.5 text-xs ${m.description ? 'text-slate-600' : 'text-slate-300'}`}>{m.description || '—'}</td>
+                                            <td className={`max-w-[320px] truncate px-4 py-2.5 text-xs ${m.description ? 'text-slate-600' : 'text-slate-400'}`}>{m.description || '—'}</td>
                                             <td className="px-4 py-2.5">
                                                 {hasLocation(m)
                                                     ? <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700">{m.location}</span>
                                                     : <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-600">Άγνωστη</span>}
                                             </td>
-                                            <td className={`px-4 py-2.5 text-right font-mono text-xs font-bold tabular-nums ${hasWeight(m) ? 'text-slate-700' : 'text-slate-300'}`}>{formatWeight(m.weight_g)}</td>
+                                            <td className={`px-4 py-2.5 text-right font-mono text-xs font-bold tabular-nums ${hasWeight(m) ? 'text-slate-700' : 'text-slate-400'}`}>{formatWeight(m.weight_g)}</td>
                                             <td className="px-4 py-2.5 text-right">
                                                 <span className="inline-flex gap-0.5 opacity-0 transition group-hover:opacity-100">
                                                     <button onClick={() => openDuplicate(m)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Νέο με τα ίδια στοιχεία"><Copy size={14} /></button>

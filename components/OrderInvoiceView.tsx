@@ -1,3 +1,4 @@
+import { calculateOrderFinancials } from '../features/orders/orderFinancials';
 import { getOrderCustomerName, isRetailCustomerOrder } from '../utils/orderCustomer';
 import { extractRetailClientFromNotes } from '../utils/retailNotes';
 import { formatDecimal, formatNumber } from '../utils/numberFormat';
@@ -74,13 +75,11 @@ export default function OrderInvoiceView({ order, title, revisionSuffix }: Props
     
     // Dynamic VAT Calculation based on stored rate or default 24%
     const vatRate = order.vat_rate !== undefined ? order.vat_rate : 0.24;
-    const subtotal = order.items.reduce((acc, item) => acc + (item.price_at_order * item.quantity), 0);
+    // Same totals as the order screen: consignment pieces are listed but not charged.
+    const { saleSubtotal: subtotal, discountAmount, saleNet: netAmount, saleVat: vatAmount, payableNow: grandTotal, consignmentSubtotal } =
+        calculateOrderFinancials(order.items, order.discount_percent || 0, vatRate);
     const totalPieces = order.items.reduce((acc, item) => acc + item.quantity, 0);
     const discountPercent = order.discount_percent || 0;
-    const discountAmount = subtotal * (discountPercent / 100);
-    const netAmount = subtotal - discountAmount;
-    const vatAmount = netAmount * vatRate;
-    const grandTotal = netAmount + vatAmount;
     const hasOverriddenPrices = order.items.some(item => item.price_override);
     const displayTitle = title && title.toLocaleUpperCase('el-GR').includes('ΠΑΡΑΓΓΕΛΙΑΣ')
         ? 'ΥΠΟΛΟΙΠΑ ΕΙΔΗ ΠΡΟΣΦΟΡΑΣ'
@@ -123,6 +122,7 @@ export default function OrderInvoiceView({ order, title, revisionSuffix }: Props
                         <div className="flex items-baseline gap-1 min-w-0">
                             <span className={`font-bold truncate ${isSpecialCreationSku(item.sku) ? 'text-violet-900' : 'text-slate-900'}`}>{fullSku}</span>
                             {item.size_info && <span className="text-[9px] bg-slate-100 px-1 rounded-sm text-slate-600 border border-slate-200 font-bold whitespace-nowrap">{item.size_info}</span>}
+                            {item.fulfillment_mode === 'consignment' && <span className="text-[9px] bg-violet-50 px-1 rounded-sm text-violet-700 border border-violet-100 font-bold whitespace-nowrap">Παρακαταθήκη</span>}
                             {item.cord_color && <span className="text-[9px] bg-amber-50 px-1 rounded-sm text-amber-700 border border-amber-100 font-bold whitespace-nowrap">Κορδόνι: {getProductOptionColorLabel(item.cord_color)}</span>}
                             {item.enamel_color && <span className="text-[9px] bg-rose-50 px-1 rounded-sm text-rose-700 border border-rose-100 font-bold whitespace-nowrap">Σμάλτο: {getProductOptionColorLabel(item.enamel_color)}</span>}
                         </div>
@@ -217,11 +217,18 @@ export default function OrderInvoiceView({ order, title, revisionSuffix }: Props
                             vatAmount={vatAmount}
                             grandTotal={grandTotal}
                             trailing={
-                                hasOverriddenPrices ? (
-                                    <p className="mt-1 text-center text-[7px] font-bold text-amber-700">
-                                        * Τιμή ανά τεμάχιο με εξαίρεση για τη συγκεκριμένη παραγγελία.
-                                    </p>
-                                ) : undefined
+                                <>
+                                    {consignmentSubtotal > 0 && (
+                                        <p className="mt-1 text-right text-[8px] font-bold text-violet-700">
+                                            Παρακαταθήκη εκτός χρέωσης: {formatDecimal(consignmentSubtotal, 2)}€ (καθαρή αξία)
+                                        </p>
+                                    )}
+                                    {hasOverriddenPrices && (
+                                        <p className="mt-1 text-center text-[7px] font-bold text-amber-700">
+                                            * Τιμή ανά τεμάχιο με εξαίρεση για τη συγκεκριμένη παραγγελία.
+                                        </p>
+                                    )}
+                                </>
                             }
                         />
                     }

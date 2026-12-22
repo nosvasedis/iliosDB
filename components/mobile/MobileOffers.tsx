@@ -6,7 +6,7 @@ import { buildOrderCustomerFields, getRetailClientName, isRetailCustomerOrder } 
 import RetailClientField from '../orders/RetailClientField';
 import { getOrderCustomerName } from '../../utils/orderCustomer';
 import OrderCustomerName from '../orders/OrderCustomerName';
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -738,7 +738,7 @@ export default function MobileOffers({ onPrintOffer }: Props) {
                                 </span>
                             </div>
                             <div className="flex justify-between items-end border-t border-slate-50 pt-2 mt-2">
-                                <div className="text-xs text-slate-500 font-medium">{new Date(offer.created_at).toLocaleDateString('el-GR')} • {formatNumber(offer.items.length)} είδη</div>
+                                <div className="text-xs text-slate-500 font-medium">{new Date(offer.created_at).toLocaleDateString('el-GR')} • {formatCount(offer.items.length, 'είδος', 'είδη')}</div>
                                 <div className="font-black text-slate-900 text-lg">{formatCurrency(offer.total_price)}</div>
                             </div>
                         </div>

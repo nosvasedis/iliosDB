@@ -778,7 +778,7 @@ export default function MaterialsPage({ settings, products, skuDetails, resource
                     )}
                     below={(
                         <div className="flex flex-wrap items-center gap-3">
-                            <div className="inline-flex max-w-full gap-1 overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1 shadow-xs">
+                            <div className="inline-flex max-w-full gap-1 ilios-no-scrollbar overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1 shadow-xs">
                                 <button type="button" onClick={() => onResourceTabChange?.('materials')} className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-bold transition-all duration-200 ${resourceTab === 'materials' ? 'bg-white text-[#060b00] shadow-xs ring-1 ring-slate-200/90' : 'text-slate-500 hover:bg-white/70 hover:text-slate-700'}`}>
                                     <Gem size={16} /> Υλικά
                                 </button>
@@ -786,7 +786,7 @@ export default function MaterialsPage({ settings, products, skuDetails, resource
                                     <MapPin size={16} /> Λάστιχα
                                 </button>
                             </div>
-                            <div className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1 shadow-xs">
+                            <div className="flex gap-1 ilios-no-scrollbar overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1 shadow-xs">
                                 {TABS.map(tab => {
                                     const active = activeTab === tab.id;
                                     return (
@@ -971,9 +971,9 @@ export default function MaterialsPage({ settings, products, skuDetails, resource
                                                         )}
                                                     </td>
                                                     <td className="px-4 py-2.5 text-right font-mono font-bold tabular-nums text-emerald-700">{strand ? <span className="text-slate-300">—</span> : formatCurrency(stockValue(m))}</td>
-                                                    <td className={`px-4 py-2.5 text-right font-mono text-xs font-bold tabular-nums ${hasWeight(m) ? 'text-slate-600' : 'text-slate-300'}`}>{formatWeight(m.unit_weight_g)}</td>
+                                                    <td className={`px-4 py-2.5 text-right font-mono text-xs font-bold tabular-nums ${hasWeight(m) ? 'text-slate-600' : 'text-slate-400'}`}>{formatWeight(m.unit_weight_g)}</td>
                                                     <td className="px-4 py-2.5 text-center">
-                                                        <button onClick={() => handleEditVariants(m)} className={`rounded-lg px-2 py-1 text-xs font-bold ${variantCount(m) ? 'bg-blue-50 text-blue-700 hover:bg-blue-100' : 'text-slate-300 hover:bg-slate-100 hover:text-slate-600'}`}>
+                                                        <button onClick={() => handleEditVariants(m)} className={`rounded-lg px-2 py-1 text-xs font-bold ${variantCount(m) ? 'bg-blue-50 text-blue-700 hover:bg-blue-100' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-600'}`}>
                                                             {variantCount(m) ? formatNumber(variantCount(m)) : '+'}
                                                         </button>
                                                     </td>
@@ -1069,7 +1069,7 @@ export default function MaterialsPage({ settings, products, skuDetails, resource
                                                 />
                                                 <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-400">€</span>
                                             </div>
-                                            <span className={`w-14 text-right font-mono text-[10px] font-bold ${!Number.isFinite(diff) || diff === 0 ? 'text-slate-300' : diff > 0 ? 'text-rose-500' : 'text-emerald-600'}`}>
+                                            <span className={`w-14 text-right font-mono text-[10px] font-bold ${!Number.isFinite(diff) || diff === 0 ? 'text-slate-400' : diff > 0 ? 'text-rose-500' : 'text-emerald-600'}`}>
                                                 {Number.isFinite(diff) && diff !== 0 ? `${diff > 0 ? '+' : ''}${diff.toFixed(2)}` : '—'}
                                             </span>
                                             <button onClick={() => setVariantPrices(prev => prev.filter((_, i) => i !== idx))} className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-500"><Trash2 size={16} /></button>

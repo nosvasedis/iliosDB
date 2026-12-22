@@ -28,13 +28,20 @@ export function getShipmentValue(
 
   let value = 0;
   shipmentBatches.forEach((batch) => {
-    const item = orderItems.find((orderItem) =>
+    const candidates = orderItems.filter((orderItem) =>
       orderItem.sku === batch.sku &&
       (orderItem.variant_suffix || '') === (batch.variant_suffix || '') &&
       (orderItem.size_info || '') === (batch.size_info || '')
     );
+    // The same code can appear on several lines with different prices (e.g. other cord or enamel colour).
+    const item = candidates.find((candidate) => !!batch.line_id && candidate.line_id === batch.line_id)
+      ?? candidates.find((candidate) =>
+        (candidate.cord_color || '') === (batch.cord_color || '')
+        && (candidate.enamel_color || '') === (batch.enamel_color || ''))
+      ?? candidates[0];
 
-    if (item) {
+    // Consignment pieces are not part of the payable total.
+    if (item && item.fulfillment_mode !== 'consignment') {
       value += item.price_at_order * batch.quantity * discountFactor;
     }
   });

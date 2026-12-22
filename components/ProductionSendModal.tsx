@@ -4,7 +4,7 @@ import { lazyWithChunkRecovery } from '../lib/chunkLoadRecovery';
 import { extractRetailClientFromNotes } from '../utils/retailNotes';
 import { getOrderCustomerName } from '../utils/orderCustomer';
 import OrderCustomerName from './orders/OrderCustomerName';
-import { formatDecimal, formatNumber } from '../utils/numberFormat';
+import { formatCount, formatDecimal, formatNumber } from '../utils/numberFormat';
 import React, { useCallback, useState, useMemo, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { Order, Product, ProductionBatch, Material, ProductionStage, OrderItem, Collection, Gender, ProductionType, BatchStageHistoryEntry, StageBatchPrintData, OrderStatus, OrderShipment, OrderShipmentItem, PriceSyncPreview } from '../types';
@@ -918,7 +918,7 @@ export default function ProductionSendModal({ order: orderProp, products, materi
         const totalQty = batchesToMerge.reduce((sum, b) => sum + b.quantity, 0);
         if (!await confirm({
             title: 'Συγχώνευση Παρτίδων',
-            message: `${formatNumber(batchesToMerge.length)} παρτίδες → 1 × ${formatNumber(totalQty)} τεμ.`,
+            message: `${formatCount(batchesToMerge.length, 'παρτίδα', 'παρτίδες')} → 1 × ${formatNumber(totalQty)} τεμ.`,
             confirmText: 'Συγχώνευση'
         })) return;
         markMoving(ids, true);
@@ -1015,7 +1015,7 @@ export default function ProductionSendModal({ order: orderProp, products, materi
                 bulkNoteBatchIds.map(id => productionRepository.updateBatchNotes(id, bulkNoteText || null))
             );
             await invalidateProductionBatches(queryClient);
-            showToast(`Η σημείωση αποθηκεύτηκε σε ${formatNumber(bulkNoteBatchIds.length)} παρτίδες.`, 'success');
+            showToast(`Η σημείωση αποθηκεύτηκε σε ${formatCount(bulkNoteBatchIds.length, 'παρτίδα', 'παρτίδες')}.`, 'success');
             setBulkNoteOpen(false);
             setBulkNoteText('');
             setBulkNoteBatchIds([]);
@@ -1125,7 +1125,7 @@ export default function ProductionSendModal({ order: orderProp, products, materi
         setPriceSyncPreview(null);
         setIsApplyingPriceSync(false);
         showToast(
-            `Ενημερώθηκαν οι τιμές σε ${formatNumber(priceSyncPreview.updatedCount)} είδη. Θα αποθηκευτούν όταν κλείσετε τη διαχείριση παραγωγής.`,
+            `Ενημερώθηκαν οι τιμές σε ${formatCount(priceSyncPreview.updatedCount, 'είδος', 'είδη')}. Θα αποθηκευτούν όταν κλείσετε τη διαχείριση παραγωγής.`,
             'info'
         );
     }, [priceSyncPreview, order, showToast]);
@@ -1771,7 +1771,7 @@ export default function ProductionSendModal({ order: orderProp, products, materi
                                     ['Υπόλοιπο', orderProgress.remaining, 'bg-amber-400', 'text-amber-700'],
                                 ] as const).map(([label, qty, dot, text]) => (
                                     <div key={label} className="rounded-lg bg-slate-50 px-1 py-1.5">
-                                        <div className={`text-sm font-black tabular-nums leading-none ${qty > 0 ? text : 'text-slate-300'}`}>{formatNumber(qty)}</div>
+                                        <div className={`text-sm font-black tabular-nums leading-none ${qty > 0 ? text : 'text-slate-400'}`}>{formatNumber(qty)}</div>
                                         <div className="mt-1 flex items-center justify-center gap-1 text-[9px] font-bold text-slate-500 leading-none">
                                             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
                                             <span>{label}</span>
@@ -1945,8 +1945,8 @@ export default function ProductionSendModal({ order: orderProp, products, materi
                                     </h3>
                                     <p className="text-white/80 text-xs font-bold uppercase tracking-widest">
                                         {isPopupSearchActive
-                                            ? `${formatNumber(visiblePopupBatches.length)}/${formatNumber(popupBatches.length)} παρτίδες · ${formatNumber(visiblePopupTotalQty)}/${formatNumber(popupTotalQty)} τεμάχια`
-                                            : `${formatNumber(popupTotalQty)} τεμάχια`}
+                                            ? `${formatNumber(visiblePopupBatches.length)}/${formatCount(popupBatches.length, 'παρτίδα', 'παρτίδες')} · ${formatNumber(visiblePopupTotalQty)}/${formatCount(popupTotalQty, 'τεμάχιο', 'τεμάχια')}`
+                                            : `${formatCount(popupTotalQty, 'τεμάχιο', 'τεμάχια')}`}
                                     </p>
                                 </div>
                             </div>
@@ -2041,7 +2041,7 @@ export default function ProductionSendModal({ order: orderProp, products, materi
                                 </div>
                                 <div className="flex items-center gap-2 shrink-0">
                                     <span className="text-[11px] font-black text-slate-500 bg-slate-50 border border-slate-200 rounded-full px-3 py-1.5">
-                                        {formatNumber(visiblePopupBatches.length)}/{formatNumber(popupBatches.length)} παρτίδες
+                                        {formatNumber(visiblePopupBatches.length)}/{formatCount(popupBatches.length, 'παρτίδα', 'παρτίδες')}
                                     </span>
                                     {isPopupSearchActive && (
                                         <span className="text-[11px] font-black text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-3 py-1.5">

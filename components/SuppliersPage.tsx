@@ -1,5 +1,5 @@
 import { protectOperation } from '../lib/appUpdates';
-import { formatNumber } from '../utils/numberFormat';
+import { formatCount, formatNumber } from '../utils/numberFormat';
 import React, { useState, useMemo } from 'react';
 import { Supplier, SupplierOrder } from '../types';
 import { ArrowRight, Clock, Gem, Globe, PackageCheck, Plus, Printer, Search, Store, Wallet, X } from 'lucide-react';
@@ -157,7 +157,7 @@ export default function SuppliersPage() {
     const handleDeleteSupplier = async (supplier: Supplier) => {
         const s = getSupplierStats(stats, supplier.id);
         const links = [
-            s.productCount ? `${formatNumber(s.productCount)} προϊόντα` : '',
+            s.productCount ? `${formatCount(s.productCount, 'προϊόν', 'προϊόντα')}` : '',
             s.materialCount ? `${formatNumber(s.materialCount)} υλικά` : '',
             s.orderCount ? `${formatNumber(s.orderCount)} εντολές` : '',
         ].filter(Boolean).join(', ');
@@ -183,7 +183,9 @@ export default function SuppliersPage() {
     const handleLinkProduct = async (sku: string) => {
         if (!selectedSupplier) return;
         try {
-            await protectOperation(async () => await supabase.from('products').update({ supplier_id: selectedSupplier.id }).eq('sku', sku));
+            const { error } = await protectOperation(async () => await supabase.from('products').update({ supplier_id: selectedSupplier.id }).eq('sku', sku));
+
+            if (error) throw error;
             await invalidateProductsAndCatalog(queryClient);
             showToast(`Το ${sku} συνδέθηκε.`, 'success');
         } catch {
@@ -195,7 +197,9 @@ export default function SuppliersPage() {
         const yes = await confirm({ title: 'Αποσύνδεση προϊόντος', message: `Να αφαιρεθεί ο προμηθευτής από το ${sku};`, confirmText: 'Αποσύνδεση', isDestructive: true });
         if (!yes) return;
         try {
-            await protectOperation(async () => await supabase.from('products').update({ supplier_id: null }).eq('sku', sku));
+            const { error } = await protectOperation(async () => await supabase.from('products').update({ supplier_id: null }).eq('sku', sku));
+
+            if (error) throw error;
             await invalidateProductsAndCatalog(queryClient);
             showToast(`Το ${sku} αποσυνδέθηκε.`, 'success');
         } catch {
@@ -255,17 +259,17 @@ export default function SuppliersPage() {
     ];
 
     return (
-        <div className="flex h-[calc(100vh-100px)] flex-col gap-6">
+        <div className="flex h-[calc(100dvh-4rem)] flex-col gap-6">
             <DesktopPageHeader
                 icon={Globe}
                 title="Προμηθευτές & Συνεργάτες"
                 subtitle="Προμηθευτές, εξωτερικοί συνεργάτες, πάροχοι, εντολές αγοράς και υπόλοιπα."
                 tail={(
                     <>
-                        <div className="relative min-w-48 flex-1 md:max-w-xs md:flex-none">
+                        <div className="relative min-w-48 flex-1 md:w-72 md:flex-none">
                             <input
                                 type="text"
-                                placeholder="Όνομα, υπεύθυνος, τηλέφωνο…"
+                                placeholder="Όνομα ή τηλέφωνο…"
                                 value={searchTerm}
                                 onChange={(event) => setSearchTerm(event.target.value)}
                                 className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-9 text-sm font-bold outline-hidden transition-all focus:border-slate-400 focus:ring-2 focus:ring-slate-900/10"

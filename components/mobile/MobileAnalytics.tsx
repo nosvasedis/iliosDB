@@ -1,4 +1,4 @@
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
@@ -285,7 +285,7 @@ export default function MobileAnalytics({ products, onPrint }: Props) {
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-black text-slate-900">{customer.name}</p>
-                    <p className="text-[11px] font-bold text-slate-500">{formatNumber(customer.orders)} παραγγελίες</p>
+                    <p className="text-[11px] font-bold text-slate-500">{formatCount(customer.orders, 'παραγγελία', 'παραγγελίες')}</p>
                   </div>
                 </div>
                 <p className="text-sm font-black text-slate-900">{formatCurrency(customer.revenue)}</p>

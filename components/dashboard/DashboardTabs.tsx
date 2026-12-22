@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { isSpecialCreationSku } from '../../utils/specialCreationSku';
 import { Gender, Product } from '../../types';
-import { formatDecimal, formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatDecimal, formatNumber } from '../../utils/numberFormat';
 import type { FinanceAnalytics } from '../../utils/financeAnalytics';
 import type { AdminPage } from '../../surfaces/pageIds';
 import type { DashboardPieSlice, DashboardVariantRow } from '../../features/dashboard/dashboardAnalysisViewModels';
@@ -219,7 +219,7 @@ export const SalesTab = memo(function SalesTab({
                   key={seller.id}
                   rank={index + 1}
                   title={seller.name}
-                  subtitle={`${formatNumber(seller.orders)} παραγγελίες`}
+                  subtitle={`${formatCount(seller.orders, 'παραγγελία', 'παραγγελίες')}`}
                   value={<Money value={seller.revenue} />}
                   valueSub={<span>προμ. <Money value={seller.earnedCommission} /></span>}
                 />
@@ -249,7 +249,7 @@ export const SalesTab = memo(function SalesTab({
                 sub={`${formatDecimal(totals.realizedNet > 0 ? (totals.specialNet / totals.realizedNet) * 100 : 0, 1)}% των εσόδων`}
                 tone="violet"
               />
-              <MiniStat label="Δημιουργίες" value={formatNumber(totals.specialCreations)} sub={`${formatNumber(totals.specialPieces)} τεμάχια`} />
+              <MiniStat label="Δημιουργίες" value={formatNumber(totals.specialCreations)} sub={`${formatCount(totals.specialPieces, 'τεμάχιο', 'τεμάχια')}`} />
               <MiniStat label="Μέση τιμή τεμαχίου" value={<Money value={totals.specialPieces > 0 ? totals.specialNet / totals.specialPieces : 0} />} />
               <MiniStat
                 label="Περιθώριο (εκτίμηση)"
@@ -499,7 +499,7 @@ export const FinanceTab = memo(function FinanceTab({
           >
             <div className="text-2xl font-black text-slate-900"><Money value={totals?.backlogNet ?? 0} /></div>
             <p className="mt-1 text-xs font-semibold text-slate-500">
-              {formatNumber(activeOrderCount)} παραγγελίες · {formatNumber(totals?.backlogPieces ?? 0)} τεμάχια
+              {formatCount(activeOrderCount, 'παραγγελία', 'παραγγελίες')} · {formatCount(totals?.backlogPieces ?? 0, 'τεμάχιο', 'τεμάχια')}
             </p>
             <div className="mt-4 grid grid-cols-2 gap-3">
               <MiniStat label="ΦΠΑ" value={<Money value={totals?.backlogVat ?? 0} />} />
@@ -751,7 +751,7 @@ export const OperationsTab = memo(function OperationsTab({
           tone="slate"
           isLoading={inventoryLoading}
           value={formatNumber(valuation.pieces)}
-          sub={<span>{formatNumber(valuation.skuCount)} κωδικοί · {formatNumber(valuation.reserved)} δεσμευμένα</span>}
+          sub={<span>{formatCount(valuation.skuCount, 'κωδικός', 'κωδικοί')} · {formatNumber(valuation.reserved)} δεσμευμένα</span>}
           onClick={() => onNavigate('inventory')}
         />
         <KpiTile
@@ -781,7 +781,7 @@ export const OperationsTab = memo(function OperationsTab({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel
           title="Χαμηλό απόθεμα"
-          subtitle={lowStock.totalLowStock > 0 ? `${formatNumber(lowStock.totalLowStock)} είδη στο ή κάτω από το σημείο αναπαραγγελίας` : 'Σημείο αναπαραγγελίας'}
+          subtitle={lowStock.totalLowStock > 0 ? `${formatCount(lowStock.totalLowStock, 'είδος', 'είδη')} στο ή κάτω από το σημείο αναπαραγγελίας` : 'Σημείο αναπαραγγελίας'}
           icon={AlertTriangle}
           tone="rose"
           isLoading={inventoryLoading}

@@ -124,7 +124,7 @@ export default function CustomerRegionFilter({ counts, selection, onChange, clas
                 >
                   <span className="absolute inset-y-1 left-0 rounded-r-full bg-sky-100/70 transition-all" style={{ width: `${(region.count / max) * 100}%` }} aria-hidden />
                   <span className="relative"><Tick state={regionOn ? 'on' : someUnits ? 'partial' : 'off'} /></span>
-                  <span className={`relative min-w-0 flex-1 truncate text-xs font-bold ${region.count ? 'text-slate-700' : 'text-slate-300'}`}>{region.label}</span>
+                  <span className={`relative min-w-0 flex-1 truncate text-xs font-bold ${region.count ? 'text-slate-700' : 'text-slate-400'}`}>{region.label}</span>
                   <span className="relative text-[11px] font-black tabular-nums text-slate-500">{region.count}</span>
                 </button>
                 {visibleUnits.length > 0 && (
@@ -150,7 +150,7 @@ export default function CustomerRegionFilter({ counts, selection, onChange, clas
                         className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-slate-50"
                       >
                         <Tick state={unitOn ? 'on' : 'off'} />
-                        <span className={`min-w-0 flex-1 truncate text-[11px] font-semibold ${u.count ? 'text-slate-600' : 'text-slate-300'}`}>{u.label}</span>
+                        <span className={`min-w-0 flex-1 truncate text-[11px] font-semibold ${u.count ? 'text-slate-600' : 'text-slate-400'}`}>{u.label}</span>
                         <span className="text-[10px] font-bold tabular-nums text-slate-400">{u.count}</span>
                       </button>
                     );

@@ -2,7 +2,7 @@ import React from 'react';
 import {
   CalendarRange,
   Database as DatabaseIcon,
-  DollarSign,
+  Euro,
   Factory as FactoryIcon,
   FileBadge,
   FileCheck2,
@@ -83,7 +83,7 @@ export const adminNavSections: NavSection<AdminPage>[] = [
   {
     title: 'Τιμές',
     items: [
-      { id: 'pricing', icon: DollarSign, label: 'Τιμολόγηση' },
+      { id: 'pricing', icon: Euro, label: 'Τιμολόγηση' },
       { id: 'pricelist', icon: ScrollText, label: 'Τιμοκατάλογος' },
       { id: 'batch-print', icon: Printer, label: 'Μαζική Εκτύπωση' },
     ],

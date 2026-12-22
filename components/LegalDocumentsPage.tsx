@@ -1,6 +1,6 @@
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { INTERNAL_CUSTOMER_ID } from '../utils/retailConstants';
-import { formatNumber } from '../utils/numberFormat';
+import { formatCount, formatNumber } from '../utils/numberFormat';
 import { canIssueCreditForInvoice, remainingCreditQuantityByLine, reservedCreditLinesForOrigin, SBZ_MOVE_PURPOSES } from '../features/legal/sbz';
 import SbzSettings, { useSbzStatus } from './legal/SbzSettings';
 import CreditDocumentModal from './legal/CreditDocumentModal';
@@ -517,7 +517,7 @@ const TabbedCard = ({
   children: React.ReactNode;
 }) => (
   <section className="min-w-0 rounded-2xl border border-slate-200/80 bg-white shadow-xs">
-    <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-slate-100 px-2 pt-2 sm:px-3">
+    <div role="tablist" className="flex gap-1 ilios-no-scrollbar overflow-x-auto border-b border-slate-100 px-2 pt-2 sm:px-3">
       {tabs.map((tab) => {
         const Icon = tab.icon;
         const selected = tab.id === active;
@@ -555,7 +555,7 @@ type StepState = 'done' | 'active' | 'todo';
 const StepIndicator = ({ steps }: { steps: Array<{ label: string; detail: string; state: StepState }> }) => (
   <ol className="grid gap-2" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
     {steps.map((step, index) => (
-      <li key={step.label} className="flex min-w-0 items-center gap-2">
+      <li key={step.label} className="flex min-w-0 flex-col items-center gap-1 text-center sm:flex-row sm:gap-2 sm:text-left">
         <span
           className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-black transition ${
             step.state === 'done'
@@ -567,8 +567,8 @@ const StepIndicator = ({ steps }: { steps: Array<{ label: string; detail: string
         >
           {step.state === 'done' ? <CheckCircle2 size={16} /> : index + 1}
         </span>
-        <div className="min-w-0">
-          <div className={`truncate text-sm font-black ${step.state === 'todo' ? 'text-slate-400' : 'text-slate-900'}`}>{step.label}</div>
+        <div className="min-w-0 max-w-full">
+          <div className={`truncate text-xs font-black sm:text-sm ${step.state === 'todo' ? 'text-slate-400' : 'text-slate-900'}`}>{step.label}</div>
           <div className="hidden truncate text-[11px] font-medium text-slate-500 sm:block">{step.detail}</div>
         </div>
         {index < steps.length - 1 && (
@@ -1889,6 +1889,10 @@ export default function LegalDocumentsPage({
       userName,
       aadeDocumentType,
     });
+    if (!document.lines?.length) {
+      showToast('Η παραγγελία έχει μόνο είδη παρακαταθήκης. Τιμολογούνται από την εκκαθάριση της παρακαταθήκης.', 'warning');
+      return;
+    }
     openNewLegalDraft(document);
   };
 
@@ -1921,6 +1925,10 @@ export default function LegalDocumentsPage({
       settings,
       userName,
     });
+    if (!proforma.lines?.length) {
+      showToast('Η παραγγελία έχει μόνο είδη παρακαταθήκης. Τιμολογούνται από την εκκαθάριση της παρακαταθήκης.', 'warning');
+      return;
+    }
     setProformaBundle({ document: proforma, lines: proforma.lines || [] });
   };
 
@@ -3178,7 +3186,7 @@ export default function LegalDocumentsPage({
                             )}
                           </td>
                           <td className="px-1 py-2 text-right">
-                            {document.aade_document_type === '9.3' ? <span className="inline-flex h-8 w-full items-center justify-end px-1.5 text-[10px] font-bold text-slate-300">—</span> : (
+                            {document.aade_document_type === '9.3' ? <span className="inline-flex h-8 w-full items-center justify-end px-1.5 text-[10px] font-bold text-slate-400">—</span> : (
                             <input type="number" min="0" max="100" step="0.01" value={line.source_metadata?.discount_percent ?? 0} onChange={(event) => updateDraftBundle((current, lines) => recalculateLegalDocument(current, lines.map((item) => item.id === line.id ? applyLegalLineDiscount(item, Number(item.source_metadata?.original_unit_price ?? item.unit_price), Number(event.target.value) || 0) : item), settingsDraft))} className={`${cellInputClass} text-right tabular-nums`} aria-label={`Έκπτωση γραμμής ${formatNumber(line.line_number)}`} />
                             )}
                           </td>
@@ -3372,7 +3380,7 @@ export default function LegalDocumentsPage({
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-slate-500">
                           <span className="font-mono font-bold">#{formatOrderId(selectedOrder.id)}</span>
                           <span className="inline-flex items-center gap-1"><CalendarDays size={11} /> {new Date(selectedOrder.created_at).toLocaleDateString('el-GR')}</span>
-                          <span className="inline-flex items-center gap-1"><Package size={11} /> {formatNumber(orderItemCount)} είδη</span>
+                          <span className="inline-flex items-center gap-1"><Package size={11} /> {formatCount(orderItemCount, 'είδος', 'είδη')}</span>
                           {selectedCustomer?.vat_number
                             ? <span className="font-bold text-emerald-700">ΑΦΜ {selectedCustomer.vat_number}</span>
                             : <span className="font-bold text-amber-700">Χωρίς ΑΦΜ στην καρτέλα</span>}
@@ -4146,7 +4154,7 @@ export default function LegalDocumentsPage({
         ? [
             `Τιμολόγιο: ${getLegalDocumentDisplayNumber(record.document)}`,
             `Δελτίο Αποστολής: ${getLegalDocumentDisplayNumber(deliveryLink.document)}`,
-            `Προϊόντα: ${formatNumber(deliveryLink.uniqueItemCount)} κωδικοί · ${formatNumber(deliveryLink.totalQuantity)} τεμάχια`,
+            `Προϊόντα: ${formatCount(deliveryLink.uniqueItemCount, 'κωδικός', 'κωδικοί')} · ${formatCount(deliveryLink.totalQuantity, 'τεμάχιο', 'τεμάχια')}`,
             '',
             'Θα εμφανίζονται χωριστά οι κωδικοί και οι ποσότητες του Δελτίου Αποστολής. Το επίσημο τιμολόγιο, οι αξίες και το XML της ΑΑΔΕ δεν θα μεταβληθούν.',
           ].join('\n')
@@ -5321,8 +5329,8 @@ export default function LegalDocumentsPage({
     { label: 'Περιβάλλον', value: statsEnvironmentLabel, icon: ShieldCheck, tone: statsEnvironmentLabel === 'Δοκιμές' ? 'amber' : 'emerald' },
   ];
   const renderStats = (layout: 'chip' | 'tile') => (
-    <div className={layout === 'chip' ? 'flex min-w-0 max-w-full items-center divide-x divide-slate-200/80 overflow-x-auto rounded-xl border border-slate-200/80 bg-white/80 shadow-xs backdrop-blur-sm' : 'grid grid-cols-2 gap-2 md:grid-cols-5'}>
-      {kpis.map((kpi) => <KpiTile key={kpi.label} layout={layout} {...kpi} />)}
+    <div className={layout === 'chip' ? 'flex min-w-0 max-w-full flex-wrap items-center rounded-xl lg:justify-end border border-slate-200/80 bg-white/80 shadow-xs backdrop-blur-sm' : 'grid grid-cols-2 gap-2 md:grid-cols-5'}>
+      {(layout === 'chip' ? kpis.filter((kpi) => kpi.value !== '0') : kpis).map((kpi) => <KpiTile key={kpi.label} layout={layout} {...kpi} />)}
     </div>
   );
 
@@ -5369,7 +5377,7 @@ export default function LegalDocumentsPage({
             </>
           )}
           below={(
-            <div className="inline-flex max-w-full gap-1 overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1.5 shadow-xs">
+            <div className="inline-flex max-w-full gap-1 ilios-no-scrollbar overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1.5 shadow-xs">
               {pageTabs.map((tab) => {
                 const Icon = tab.icon;
                 const active = activeTab === tab.id;

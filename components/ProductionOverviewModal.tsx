@@ -1,5 +1,5 @@
 import { CustomerNameLabel } from './orders/OrderCustomerName';
-import { formatNumber } from '../utils/numberFormat';
+import { formatCount, formatNumber } from '../utils/numberFormat';
 
 import React, { useMemo, useState, useRef, useCallback, useEffect } from 'react';
 import ReactDOM from 'react-dom';
@@ -330,7 +330,7 @@ export default function ProductionOverviewModal({
                         <h2 className="text-xl font-black text-slate-900">{title}</h2>
                         <div className="flex items-center gap-2 mt-1">
                             <span className={`text-xs font-black px-2.5 py-0.5 rounded-full ${badge.bg} ${badge.text}`}>
-                                {formatNumber(filteredBatches.length)} παρτίδες
+                                {formatCount(filteredBatches.length, 'παρτίδα', 'παρτίδες')}
                             </span>
                             <span className="text-xs text-slate-400 font-medium">{formatNumber(totalQty)} τεμ. συνολικά</span>
                         </div>

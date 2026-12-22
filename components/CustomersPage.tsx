@@ -430,7 +430,7 @@ export default function CustomersPage({ onPrintOrder }: Props) {
     );
 
     return (
-        <div className="flex h-[calc(100vh-100px)] flex-col gap-4">
+        <div className="flex h-[calc(100dvh-4rem)] flex-col gap-4">
             <DesktopPageHeader
                 icon={Users}
                 title="Πελάτες"

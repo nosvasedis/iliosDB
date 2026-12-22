@@ -1,4 +1,4 @@
-import { formatNumber } from '../utils/numberFormat';
+import { formatCount, formatNumber } from '../utils/numberFormat';
 import React, { useMemo } from 'react';
 import SpecialCreationNote from './SpecialCreationNote';
 import { AssemblyPrintRow, Product, Material, MaterialType, Mold } from '../types';
@@ -114,7 +114,7 @@ export default function AssemblyPrintView({ rows, allProducts, allMaterials, all
                             {formatNumber(totalOrders)} Εντολές
                         </span>
                         <span className="bg-pink-50 text-pink-700 px-3 py-1 rounded-full font-bold border border-pink-200">
-                            {formatNumber(totalSKUs)} κωδικοί
+                            {formatCount(totalSKUs, 'κωδικός', 'κωδικοί')}
                         </span>
                         <span className="bg-slate-100 text-slate-700 px-3 py-1 rounded-full font-bold border border-slate-200">
                             {formatNumber(totalItems)} τεμ.
@@ -195,7 +195,7 @@ export default function AssemblyPrintView({ rows, allProducts, allMaterials, all
                                                                 className="w-full h-full object-cover"
                                                             />
                                                         ) : (
-                                                            <div className="w-full h-full flex items-center justify-center text-slate-300 text-[8px] text-center px-1">
+                                                            <div className="w-full h-full flex items-center justify-center text-slate-400 text-[8px] text-center px-1">
                                                                 Χωρίς εικόνα
                                                             </div>
                                                         )}

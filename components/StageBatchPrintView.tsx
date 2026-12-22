@@ -1,5 +1,5 @@
 import StoneCodeText from './StoneCodeText';
-import { formatNumber } from '../utils/numberFormat';
+import { formatCount, formatNumber } from '../utils/numberFormat';
 import React from 'react';
 import { getSpecialCreationDisplayNote } from '../utils/specialCreationSku';
 import { ProductionBatch, Product, Gender } from '../types';
@@ -161,7 +161,7 @@ export default function StageBatchPrintView({ data, allProducts }: Props) {
                             color: colors.accentText, padding: '2px 10px',
                             borderRadius: '20px', fontSize: '11px', fontWeight: 900,
                         }}>
-                            {formatNumber(sorted.length)} παρτίδες
+                            {formatCount(sorted.length, 'παρτίδα', 'παρτίδες')}
                         </span>
                         <span style={{
                             background: colors.headerBg, color: '#fff',

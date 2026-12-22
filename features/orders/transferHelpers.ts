@@ -22,6 +22,7 @@ import { Order, OrderItem, OrderShipmentItem, OrderStatus, ProductionBatch, Prod
 import { OrderShipmentSnapshot } from './printHelpers';
 import { getRemainingOrderItems, getShippedQuantities } from '../../utils/shipmentUtils';
 import { ShipmentSafetyIssue, validateReadyMatchesRemainingForTransfer } from '../../utils/shipmentSafety';
+import { calculateOrderFinancials } from './orderFinancials';
 import { buildItemIdentityKey } from '../../utils/itemIdentity';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -37,6 +38,9 @@ export interface TransferItem {
   price_at_order: number;
   line_id?: string | null;
   notes?: string;
+  fulfillment_mode?: OrderItem['fulfillment_mode'];
+  price_mode?: OrderItem['price_mode'];
+  price_override?: OrderItem['price_override'];
 }
 
 /**
@@ -133,15 +137,9 @@ function itemIdentityKey(item: {
   });
 }
 
-function computeOrderTotal(
-  items: Array<{ price_at_order: number; quantity: number }>,
-  discountPercent: number,
-  vatRate: number,
-): number {
-  const subtotal = items.reduce((sum, i) => sum + i.price_at_order * i.quantity, 0);
-  const discountAmount = subtotal * (discountPercent / 100);
-  const net = subtotal - discountAmount;
-  return net * (1 + vatRate);
+/** Matches the order builder: consignment pieces stay out of the payable total. */
+function computeOrderTotal(items: OrderItem[], discountPercent: number, vatRate: number): number {
+  return calculateOrderFinancials(items, discountPercent, vatRate).payableNow;
 }
 
 // ─── Main function ────────────────────────────────────────────────────────────
@@ -217,6 +215,9 @@ export function buildTransferPlan(
       price_at_order: r.price_at_order,
       line_id: r.line_id ?? null,
       notes: originalItem?.notes,
+      fulfillment_mode: originalItem?.fulfillment_mode,
+      price_mode: originalItem?.price_mode,
+      price_override: originalItem?.price_override,
     };
   });
 
@@ -247,6 +248,9 @@ export function buildTransferPlan(
       if (t.enamel_color) orderItemToAdd.enamel_color = t.enamel_color as any;
       if (t.line_id) orderItemToAdd.line_id = t.line_id;
       if (t.notes) orderItemToAdd.notes = t.notes;
+      if (t.fulfillment_mode) orderItemToAdd.fulfillment_mode = t.fulfillment_mode;
+      if (t.price_mode) orderItemToAdd.price_mode = t.price_mode;
+      if (t.price_override) orderItemToAdd.price_override = t.price_override;
       newOrderBItems.push(orderItemToAdd);
     }
   }

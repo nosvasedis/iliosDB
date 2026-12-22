@@ -139,7 +139,7 @@ export default function SkuVariantDetailPanel({ detail, gender, onSelectVariant 
           </div>
         )}
 
-        <nav className="-mb-px mt-4 flex gap-1 overflow-x-auto" aria-label="Ενότητες ανάλυσης">
+        <nav className="-mb-px mt-4 flex gap-1 ilios-no-scrollbar overflow-x-auto" aria-label="Ενότητες ανάλυσης">
           {tabs.map((t) => (
             <button
               key={t.id}

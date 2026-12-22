@@ -4,7 +4,7 @@ import { formatNumber } from '../utils/numberFormat';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Material, MaterialType, GlobalSettings } from '../types';
-import { Trash2, Plus, Save, Gem, Box, Activity, Puzzle, Palette, Scroll, Search, X, Globe, Package, MoreHorizontal, User, CircleDollarSign, Check, XCircle, LayoutGrid, List as ListIcon, Calculator } from 'lucide-react';
+import { Trash2, Plus, Save, Gem, Box, Activity, Puzzle, Palette, Scroll, Search, X, Globe, Package, MoreHorizontal, User, CircleEuro, Check, XCircle, LayoutGrid, List as ListIcon, Calculator } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { api } from '../lib/supabase';
@@ -417,7 +417,9 @@ export default function MaterialsPage({ settings }: Props) {
   const handleDelete = async (id: string) => {
       if (await confirm({ title: 'Διαγραφή', message: 'Είστε σίγουροι;', isDestructive: true })) {
           try {
-              await protectOperation(async () => await supabase.from('materials').delete().eq('id', id));
+              const { error } = await protectOperation(async () => await supabase.from('materials').delete().eq('id', id));
+
+              if (error) throw error;
               queryClient.invalidateQueries({ queryKey: ['materials'] });
               showToast("Διαγράφηκε.", 'info');
           } catch (e) {
@@ -441,7 +443,9 @@ export default function MaterialsPage({ settings }: Props) {
       });
       
       try {
-          await protectOperation(async () => await supabase.from('materials').update({ variant_prices: pricesObj }).eq('id', activeMaterialForVariants.id));
+          const { error } = await protectOperation(async () => await supabase.from('materials').update({ variant_prices: pricesObj }).eq('id', activeMaterialForVariants.id));
+
+          if (error) throw error;
           queryClient.invalidateQueries({ queryKey: ['materials'] });
           setIsVariantModalOpen(false);
           showToast("Ειδικές τιμές αποθηκεύτηκαν.", 'success');

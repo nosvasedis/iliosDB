@@ -27,3 +27,8 @@ export const formatDecimal = (value: number | null | undefined, precision = 2): 
 
 export const formatCurrency = (value: number | null | undefined): string =>
     `${formatDecimal(value, 2)}\u00a0€`;
+
+/** "1 παραγγελία", "1.240 παραγγελίες". */
+export function formatCount(value: number, singular: string, plural: string): string {
+  return `${formatNumber(value)} ${value === 1 ? singular : plural}`;
+}

@@ -43,7 +43,7 @@ import {
   type TerritoryStatus,
 } from '../../features/customers/customerAssortment';
 import { isExclusivityActive, readCustomerProfile } from '../../features/customers/customerProfile';
-import { formatCurrency, formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatCurrency, formatNumber } from '../../utils/numberFormat';
 import { useUI } from '../UIProvider';
 import SkuColorizedText from '../SkuColorizedText';
 import { useAssortmentIndex, useTerritoryPrefs } from './useCustomerTerritory';
@@ -349,8 +349,8 @@ export default function CustomerAssortmentPanel({ customer, onOpenCustomer, onOp
           <div className="space-y-4">
             <div className={`grid gap-3 ${compact ? 'grid-cols-2' : 'grid-cols-2 xl:grid-cols-4'}`}>
               <Stat label="Κωδικοί" value={formatNumber(view.totals.skuCount)} sub={view.totals.newSkuCount ? `${formatNumber(view.totals.newSkuCount)} νέοι στην περίοδο` : 'καμία νέα προσθήκη'} tone="sky" />
-              <Stat label="Συλλογές" value={formatNumber(view.totals.collectionCount)} sub={`${formatNumber(view.totals.kindCount)} είδη κοσμημάτων`} tone="violet" />
-              <Stat label="Τεμάχια" value={formatNumber(view.totals.qty)} sub={`${formatNumber(view.totals.orders)} παραγγελίες`} />
+              <Stat label="Συλλογές" value={formatNumber(view.totals.collectionCount)} sub={`${formatCount(view.totals.kindCount, 'είδος', 'είδη')} κοσμημάτων`} tone="violet" />
+              <Stat label="Τεμάχια" value={formatNumber(view.totals.qty)} sub={`${formatCount(view.totals.orders, 'παραγγελία', 'παραγγελίες')}`} />
               <Stat label="Αξία προϊόντων" value={formatCurrency(view.totals.net)} sub="χωρίς ΦΠΑ, μετά την έκπτωση" tone="emerald" />
             </div>
 
@@ -449,7 +449,7 @@ export default function CustomerAssortmentPanel({ customer, onOpenCustomer, onOp
           <div className="flex flex-wrap items-start gap-3 rounded-2xl border border-sky-100 bg-sky-50/60 px-4 py-3 text-xs text-sky-950">
             <Radar size={16} className="mt-0.5 shrink-0 text-sky-500" />
             <div className="min-w-0 flex-1 leading-relaxed">
-              <b>{formatNumber(neighbors.length)} πελάτες</b> σε ακτίνα {formatRadius(radiusKm)} από τα καταστήματα του {customer.full_name}
+              <b>{formatCount(neighbors.length, 'πελάτης', 'πελάτες')}</b> σε ακτίνα {formatRadius(radiusKm)} από τα καταστήματα του {customer.full_name}
               {overlaps.length ? <> — <b>{formatNumber(overlaps.length)}</b> με επικάλυψη γκάμας στην περίοδο.</> : '.'}
               <span className="block text-sky-800/70">Ίδια πόλη/ΤΚ μετράει ως γειτονιά όταν δεν υπάρχει ακριβής θέση. Για ακρίβεια, τοποθετήστε τα καταστήματα στον χάρτη.</span>
             </div>
@@ -506,7 +506,7 @@ export default function CustomerAssortmentPanel({ customer, onOpenCustomer, onOp
                     <ProductThumb src={r.image} size={36} />
                     <div className="min-w-0 flex-1">
                       <SkuColorizedText sku={r.sku} className="text-xs font-black" />
-                      <div className="truncate text-[10px] text-slate-500">{formatNumber(r.orders)} παραγγελίες · κάθε ~{formatNumber(r.cadenceDays)} ημ. · τελευταία πριν {formatNumber(r.daysSince)} ημ.</div>
+                      <div className="truncate text-[10px] text-slate-500">{formatCount(r.orders, 'παραγγελία', 'παραγγελίες')} · κάθε ~{formatNumber(r.cadenceDays)} ημ. · τελευταία πριν {formatNumber(r.daysSince)} ημ.</div>
                     </div>
                   </div>
                 ))}
@@ -523,7 +523,7 @@ export default function CustomerAssortmentPanel({ customer, onOpenCustomer, onOp
                   <div key={c.id} className="rounded-xl bg-slate-50 px-3 py-2">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="truncate text-xs font-black text-slate-800">{c.name}</span>
-                      <span className="shrink-0 text-[10px] font-bold text-slate-400">{formatNumber(c.peerCount)} πελάτες · {formatNumber(c.peerQty)} τεμ.</span>
+                      <span className="shrink-0 text-[10px] font-bold text-slate-400">{formatCount(c.peerCount, 'πελάτης', 'πελάτες')} · {formatNumber(c.peerQty)} τεμ.</span>
                     </div>
                     <div className="mt-1"><StatusBadge status={c.status} names={c.status === 'blocked' ? c.blockedBy : c.nearbyNames} /></div>
                   </div>

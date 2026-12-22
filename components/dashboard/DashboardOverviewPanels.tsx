@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCurrency } from '../../utils/pricingEngine';
-import { formatDecimal, formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatDecimal, formatNumber } from '../../utils/numberFormat';
 import type { AdminPage } from '../../surfaces/pageIds';
 import type {
   AttentionItem,
@@ -334,7 +334,7 @@ export const StageLoadPanel = memo(function StageLoadPanel({
   return (
     <Panel
       title="Φόρτος παραγωγής"
-      subtitle={`${formatNumber(total)} τεμ. σε ${formatNumber(active.reduce((sum, row) => sum + row.batches, 0))} παρτίδες`}
+      subtitle={`${formatNumber(total)} τεμ. σε ${formatCount(active.reduce((sum, row) => sum + row.batches, 0), 'παρτίδα', 'παρτίδες')}`}
       icon={Factory}
       tone="amber"
       className={className}

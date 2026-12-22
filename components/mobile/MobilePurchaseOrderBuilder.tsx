@@ -1,6 +1,6 @@
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import StoneCodeText from '../StoneCodeText';
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -487,7 +487,7 @@ export default function MobilePurchaseOrderBuilder({ supplier, onClose, initialO
                                 onClick={() => cartSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                 className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-emerald-700 active:scale-[0.98]"
                             >
-                                <PackageCheck size={12} /> {formatNumber(items.length)} είδη · {formatNumber(totalPieces)} τεμ.
+                                <PackageCheck size={12} /> {formatCount(items.length, 'είδος', 'είδη')} · {formatNumber(totalPieces)} τεμ.
                             </button>
                         </div>
                     </div>
@@ -645,7 +645,7 @@ export default function MobilePurchaseOrderBuilder({ supplier, onClose, initialO
                                     <h3 className={sectionTitle}>Περιεχόμενα</h3>
                                 </div>
                                 <p className="mt-1 text-xs font-bold text-slate-500">
-                                    {formatNumber(filteredItems.length)}/{formatNumber(items.length)} γραμμές ορατές · {formatNumber(totalPieces)} τεμάχια
+                                    {formatNumber(filteredItems.length)}/{formatNumber(items.length)} γραμμές ορατές · {formatCount(totalPieces, 'τεμάχιο', 'τεμάχια')}
                                     {hiddenItemCount > 0 ? ` · ${formatNumber(hiddenItemCount)} κρυφές` : ''}
                                 </p>
                             </div>

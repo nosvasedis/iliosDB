@@ -13,6 +13,7 @@ export const productsRepository = withProtectedWrites({
     return products;
   },
   saveProduct: (product: Record<string, unknown>) => api.saveProduct(product),
+  updateProductImage: (sku: string, imageUrl: string | null) => api.updateProductImage(sku, imageUrl),
   saveProductVariant: (input: {
     product_sku: string;
     suffix: string;

@@ -62,7 +62,7 @@ export function HoverTooltip({ label, hint, children }: Props) {
             >
               <div className="max-w-[16rem] rounded-xl bg-slate-900 px-3 py-2 text-center shadow-xl ring-1 ring-black/10">
                 <div className="whitespace-nowrap text-xs font-black text-white">{label}</div>
-                {hint && <div className="mt-0.5 text-[10px] font-semibold leading-snug text-slate-300">{hint}</div>}
+                {hint && <div className="mt-0.5 text-[10px] font-semibold leading-snug text-slate-400">{hint}</div>}
               </div>
               <div className="mx-auto -mt-1 h-2 w-2 rotate-45 bg-slate-900" />
             </div>,

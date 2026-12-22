@@ -7,7 +7,7 @@ import OrderPriceModeToggle from '../OrderBuilder/OrderPriceModeToggle';
 import { getOrderCatalogPrice, getOrderPriceMode, setOrderItemsPriceMode, type OrderPriceMode } from '../../utils/orderPricing';
 import { buildOrderCustomerFields, getRetailClientName, isRetailCustomerOrder } from '../../utils/orderCustomer';
 import RetailClientField from '../orders/RetailClientField';
-import { formatDecimal, formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatDecimal, formatNumber } from '../../utils/numberFormat';
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { Product, ProductVariant, Order, OrderItem, Customer, OrderStatus, VatRegime, Collection } from '../../types';
@@ -145,7 +145,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ products, collections, 
                                 <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 to-transparent" />
                                 <div className="absolute bottom-0 inset-x-0 p-3">
                                     <div className="text-white font-black text-sm leading-tight truncate">{col.name}</div>
-                                    <div className="text-white/60 text-[9px] font-bold mt-0.5">{formatNumber(count)} είδη</div>
+                                    <div className="text-white/60 text-[9px] font-bold mt-0.5">{formatCount(count, 'είδος', 'είδη')}</div>
                                 </div>
                             </button>
                         );
@@ -166,7 +166,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ products, collections, 
                     <ChevronLeft size={16} />
                 </button>
                 <span className="font-black text-slate-800 flex-1 truncate">{selectedCollection?.name}</span>
-                <span className="text-[10px] text-slate-400 font-bold">{formatNumber(filteredProducts.length)} είδη</span>
+                <span className="text-[10px] text-slate-400 font-bold">{formatCount(filteredProducts.length, 'είδος', 'είδη')}</span>
             </div>
             {/* Search */}
             <div className="relative shrink-0">
@@ -1235,7 +1235,7 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
                         {items.length > 0 && (
                             <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${cartExpanded ? 'bg-slate-100 text-slate-600' : 'bg-white/20 text-white'
                                 }`}>
-                                {formatNumber(items.length)} είδη · {formatCurrency(netAmount)}
+                                {formatCount(items.length, 'είδος', 'είδη')} · {formatCurrency(netAmount)}
                             </span>
                         )}
                         <ChevronRight size={14} className={`transition-transform duration-200 ${cartExpanded ? 'rotate-90 text-slate-400' : 'text-slate-400'

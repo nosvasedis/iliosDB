@@ -21,7 +21,7 @@ export function sidebarAsideClass(isCollapsed: boolean, isMobileOpen = false): s
   return [
     'fixed inset-y-0 left-0 z-40 isolate flex flex-col overflow-hidden border-r border-amber-200/[0.07]',
     'bg-[#070c02] text-white',
-    'shadow-[1px_0_0_rgba(251,191,36,0.04),16px_0_48px_rgba(6,11,0,0.42)]',
+    'shadow-[1px_0_0_rgba(6,11,0,0.08),4px_0_16px_-4px_rgba(6,11,0,0.18)]',
     'transition-[width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
     isMobileOpen ? 'translate-x-0 w-[min(18rem,86vw)]' : '-translate-x-full md:translate-x-0',
     isCollapsed ? 'md:w-17' : 'md:w-64',

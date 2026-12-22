@@ -1,3 +1,4 @@
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { productDraftSnapshot } from '../lib/editorSnapshots';
 
@@ -441,6 +442,8 @@ export default function ProductDetails({ product, allProducts, allMaterials, onC
         onClose();
     };
 
+    useEscapeToClose(() => { void requestClose(); }, shortcutBlocked || isZoomOpen);
+
     /** Open a set-mate in this card, asking first when there are unsaved changes. */
     const requestOpenProduct = async (next: Product) => {
         if (!onOpenProduct || isSaving || next.sku === product.sku) return;
@@ -488,7 +491,7 @@ export default function ProductDetails({ product, allProducts, allMaterials, onC
                 const publicUrl = await uploadCatalogPhotoWithChoice(compressedBlob, editedProduct.sku, confirm);
                 if (publicUrl) {
                     setEditedProduct(prev => ({ ...prev, image_url: publicUrl }));
-                    await productsRepository.saveProduct({ ...editedProduct, image_url: publicUrl });
+                    await productsRepository.updateProductImage(editedProduct.sku, publicUrl);
                     productRestart.markSaved((saved: any) => ({ ...saved, product: { ...saved.product, image_url: publicUrl } }));
                     await refreshErpProducts(queryClient, [editedProduct.sku]);
                     showToast("Η φωτογραφία ενημερώθηκε.", "success");
@@ -520,17 +523,14 @@ export default function ProductDetails({ product, allProducts, allMaterials, onC
             const urlParts = editedProduct.image_url.split('/');
             const fileName = urlParts[urlParts.length - 1];
 
+            // The product first: removing the file first would leave a broken photo if this step failed.
+            await productsRepository.updateProductImage(editedProduct.sku, null);
+            setEditedProduct(prev => ({ ...prev, image_url: null }));
             const response = await fetch(`${CLOUDFLARE_WORKER_URL}/${fileName}`, {
                 method: 'DELETE',
                 headers: { ...(await workerAuthHeaders()) }
-            });
-            if (!response.ok) {
-                throw new Error(`Failed to delete image: ${response.status}`);
-            }
-
-            const updatedProduct = { ...editedProduct, image_url: null };
-            setEditedProduct(updatedProduct);
-            await productsRepository.saveProduct(updatedProduct);
+            }).catch((error) => { console.warn('The unused photo file was not removed:', error); return null; });
+            if (response && !response.ok) console.warn('The unused photo file was not removed:', response.status);
             productRestart.markSaved((saved: any) => ({ ...saved, product: { ...saved.product, image_url: null } }));
             // Bring in the updated SKU without a full catalogue download
             await refreshErpProducts(queryClient, [editedProduct.sku]);

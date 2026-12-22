@@ -4,7 +4,7 @@ import type { LegalDocument } from '../../../types';
 import type { LegalOrderPickerRow } from '../../../utils/legalOrderSources';
 import { formatOrderId } from '../../../utils/orderUtils';
 import { getLegalDocumentDisplayNumber } from '../../../utils/legalDocuments';
-import { formatNumber } from '../../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../../utils/numberFormat';
 import { inputBaseClass } from './ui';
 
 const VISIBLE_LIMIT = 40;
@@ -107,7 +107,7 @@ export default function OrderPicker({
         <span>
           {matches.length > VISIBLE_LIMIT
             ? `Εμφανίζονται ${formatNumber(VISIBLE_LIMIT)} από ${formatNumber(matches.length)}. Περιορίστε την αναζήτηση.`
-            : `${formatNumber(matches.length)} παραγγελίες · Enter επιλέγει την πρώτη`}
+            : `${formatCount(matches.length, 'παραγγελία', 'παραγγελίες')} · Enter επιλέγει την πρώτη`}
         </span>
         {transferredCount > 0 ? (
           <button type="button" onClick={() => setShowTransferred((value) => !value)} className="font-bold text-slate-500 hover:text-slate-800">

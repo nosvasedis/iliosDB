@@ -24,7 +24,7 @@ export const TAIL_TAB_CONTAINER =
 
 /** Wrapper for tabs placed in {@code DesktopPageHeaderProps.below} (spacious) */
 export const BELOW_TAB_CONTAINER =
-  'inline-flex max-w-full gap-1 overflow-x-auto rounded-2xl bg-slate-50 p-1.5 border border-slate-200/60 shadow-xs';
+  'inline-flex max-w-full gap-1 ilios-no-scrollbar overflow-x-auto rounded-2xl bg-slate-50 p-1.5 border border-slate-200/60 shadow-xs';
 
 /**
  * Active tab that sits inside one of the tab containers above.

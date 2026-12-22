@@ -1,3 +1,4 @@
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { getOrderCustomerName } from '../utils/orderCustomer';
 import OrderCustomerName from './orders/OrderCustomerName';
 import { formatNumber } from '../utils/numberFormat';
@@ -124,6 +125,7 @@ interface Props {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function ProductionMoldRequirementsModal({ isOpen, onClose, orders, batches, products, molds }: Props) {
+    useEscapeToClose(onClose, !isOpen);
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
     const [selectedStageIds, setSelectedStageIds] = useState<Set<StageFilterId>>(new Set()); // empty = all stages

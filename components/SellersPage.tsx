@@ -1,8 +1,8 @@
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import OrderCustomerName from './orders/OrderCustomerName';
-import { formatDecimal, formatNumber } from '../utils/numberFormat';
+import { formatCount, formatDecimal, formatNumber } from '../utils/numberFormat';
 import React, { useState, useMemo } from 'react';
-import { UserCheck, Plus, Search, X, Mail, Lock, Percent, ToggleLeft, ToggleRight, Pencil, Eye, EyeOff, KeyRound, TrendingUp, ShoppingCart, DollarSign, ArrowUpRight, ArrowDownRight, Minus, Package, Clock } from 'lucide-react';
+import { UserCheck, Plus, Search, X, Mail, Lock, Percent, ToggleLeft, ToggleRight, Pencil, Eye, EyeOff, KeyRound, TrendingUp, ShoppingCart, Euro, ArrowUpRight, ArrowDownRight, Minus, Package, Clock } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/supabase';
 import { useOrdersList } from '../hooks/api/useOrders';
@@ -224,7 +224,7 @@ export default function SellersPage() {
   }
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6">
       <DesktopPageHeader
         icon={UserCheck}
         title="Πλασιέ"
@@ -257,7 +257,7 @@ export default function SellersPage() {
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           <SummaryCard label="Ενεργοί Πλασιέ" value={formatNumber(globalStats.activeSellers)} icon={<UserCheck size={20} />} color="sky" />
           <SummaryCard label="Σύνολο Παραγγελιών" value={formatNumber(globalStats.totalOrders)} icon={<ShoppingCart size={20} />} color="violet" />
-          <SummaryCard label="Πραγματοποιημένα έσοδα" value={formatCurrency(globalStats.totalRevenue)} icon={<DollarSign size={20} />} color="emerald" />
+          <SummaryCard label="Πραγματοποιημένα έσοδα" value={formatCurrency(globalStats.totalRevenue)} icon={<Euro size={20} />} color="emerald" />
           <SummaryCard label="Κερδισμένες προμήθειες" value={formatCurrency(globalStats.totalCommission)} icon={<Percent size={20} />} color="amber" />
           <SummaryCard label="Εκκρεμείς προμήθειες" value={formatCurrency(globalStats.pendingCommission)} icon={<Clock size={20} />} color="violet" />
         </div>
@@ -345,7 +345,7 @@ export default function SellersPage() {
                   <div>
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Τελευταίες 30 Ημέρες</p>
                     <p className="text-xl font-black text-slate-800 mt-1">{formatCurrency(detailStats.last30DaysRevenue)}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{formatNumber(detailStats.last30DaysOrders)} παραγγελίες με αποστολή</p>
+                    <p className="text-xs text-slate-500 mt-0.5">{formatCount(detailStats.last30DaysOrders, 'παραγγελία', 'παραγγελίες')} με αποστολή</p>
                   </div>
                   <TrendBadge current={detailStats.last30DaysRevenue} previous={detailStats.prev30DaysRevenue} />
                 </div>

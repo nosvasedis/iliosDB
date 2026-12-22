@@ -155,7 +155,7 @@ export default function CreateCustomerModal({ draft, onSave, onCancel, tagSugges
                 </div>
 
                 <div className="shrink-0 border-b border-slate-100 bg-slate-50/80 px-3 py-2 sm:px-5">
-                    <div className="flex gap-1 overflow-x-auto rounded-xl bg-slate-200/60 p-1 custom-scrollbar">
+                    <div className="flex gap-1 ilios-no-scrollbar overflow-x-auto rounded-xl bg-slate-200/60 p-1 custom-scrollbar">
                         {tabs.map(t => (
                             <button
                                 key={t.id}

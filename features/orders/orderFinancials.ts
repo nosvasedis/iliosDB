@@ -22,7 +22,7 @@ export function calculateOrderFinancials(
   const consignmentSubtotal = items
     .filter((item) => item.fulfillment_mode === 'consignment')
     .reduce((sum, item) => sum + item.price_at_order * item.quantity, 0);
-  const discountAmount = saleSubtotal * (Math.max(0, discountPercent) / 100);
+  const discountAmount = saleSubtotal * (Math.min(100, Math.max(0, discountPercent)) / 100);
   const saleNet = saleSubtotal - discountAmount;
   const saleVat = saleNet * vatRate;
   const consignmentVat = consignmentSubtotal * vatRate;

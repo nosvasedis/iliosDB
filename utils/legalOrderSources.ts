@@ -43,7 +43,8 @@ export function computeOrderGrandTotal(
 ): number {
   const vatRate = order.vat_rate ?? 0.24;
   const discountPercent = order.discount_percent ?? 0;
-  const items = Array.isArray(order.items) ? order.items : [];
+  // Consignment pieces are invoiced from their own settlement, not with the order.
+  const items = (Array.isArray(order.items) ? order.items : []).filter((item) => item.fulfillment_mode !== 'consignment');
   const subtotal = items.reduce((sum, item) => sum + (item.price_at_order || 0) * (item.quantity || 0), 0);
   const net = subtotal * (1 - discountPercent / 100);
   return roundMoney(net * (1 + vatRate));
@@ -181,11 +182,14 @@ export function buildLegalLineSourceOptions(params: {
 
   const fullQty = getOrderItemQuantityTotal(order);
   const fullTotal = computeOrderGrandTotal(order);
+  const hasConsignment = (order.items || []).some((item) => item.fulfillment_mode === 'consignment');
   options.push({
     value: '',
     group: 'base',
     label: `Όλη η παραγγελία — ${fullQty} τεμ. · ${formatLegalOrderMoney(fullTotal)}`,
-    description: 'Όλα τα τρέχοντα είδη της παραγγελίας',
+    description: hasConsignment
+      ? 'Τα είδη παρακαταθήκης μπαίνουν μόνο σε δελτίο αποστολής. Τιμολογούνται από την εκκαθάρισή τους.'
+      : 'Όλα τα τρέχοντα είδη της παραγγελίας',
   });
 
   if (shouldOfferLegalRemainingSource(order, shipments, shipmentItems)) {

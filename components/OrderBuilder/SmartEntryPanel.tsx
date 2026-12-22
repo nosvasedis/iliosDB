@@ -724,7 +724,7 @@ export const SmartEntryPanel: React.FC<Props> = ({ orderState, isItemsExpanded }
                                                         {hasAvailability && (
                                                             <span
                                                                 title="Διαθέσιμα στην Κεντρική αποθήκη"
-                                                                className={`inline-flex items-center gap-0.5 text-[9px] font-bold tabular-nums ${variantAvailable > 0 ? 'text-emerald-600' : 'text-slate-300'}`}
+                                                                className={`inline-flex items-center gap-0.5 text-[9px] font-bold tabular-nums ${variantAvailable > 0 ? 'text-emerald-600' : 'text-slate-400'}`}
                                                             >
                                                                 <span className={`w-1.5 h-1.5 rounded-full ${variantAvailable > 0 ? 'bg-emerald-500' : 'bg-slate-300'}`} />
                                                                 {formatNumber(variantAvailable)}

@@ -1,4 +1,4 @@
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 import React, { useState, useMemo, useDeferredValue } from 'react';
 import { FolderKanban, ArrowLeft, ChevronRight, PackageOpen } from 'lucide-react';
 import {
@@ -114,7 +114,7 @@ export default function SellerCollections({ products, collections, onAddToOrder 
             <PageHeader
                 icon={FolderKanban}
                 title="Συλλογές"
-                subtitle={`${formatNumber(summaries.length)} συλλογές`}
+                subtitle={`${formatCount(summaries.length, 'συλλογή', 'συλλογές')}`}
                 below={summaries.length > 6 ? <div className="flex"><SearchField value={listFilter} onChange={setListFilter} placeholder="Αναζήτηση συλλογής…" /></div> : undefined}
             />
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain custom-scrollbar">

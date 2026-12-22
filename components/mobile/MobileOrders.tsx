@@ -1,7 +1,7 @@
 import { extractRetailClientFromNotes } from '../../utils/retailNotes';
 import OrderCustomerName from '../orders/OrderCustomerName';
 import { getOrderCustomerName } from '../../utils/orderCustomer';
-import { formatDecimal, formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatDecimal, formatNumber } from '../../utils/numberFormat';
 
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -436,7 +436,7 @@ const OrderPartSelectorSheet: React.FC<{
                                     <div className="min-w-0 flex-1">
                                         <div className="font-black">{label}</div>
                                         <div className="mt-1 text-xs font-medium text-slate-600">
-                                            {formatNumber(shipmentBatches.length)} παρτίδες • {formatNumber(totalQuantity)} τεμ.
+                                            {formatCount(shipmentBatches.length, 'παρτίδα', 'παρτίδες')} • {formatNumber(totalQuantity)} τεμ.
                                         </div>
                                         <div className="mt-2 flex flex-wrap gap-1.5">
                                             {shipmentBatches.slice(0, 6).map((batch) => (
@@ -1024,7 +1024,7 @@ const OrderCard: React.FC<{
 
                 <div className="flex justify-between items-end border-t border-slate-50 pt-3 mt-1">
                     <div className="text-xs text-slate-500 font-medium">
-                        {formatNumber(order.items.length)} είδη
+                        {formatCount(order.items.length, 'είδος', 'είδη')}
                     </div>
                     <div className="flex items-center gap-2">
                         <span className="text-lg font-black text-slate-900">{formatCurrency(netValue)}</span>

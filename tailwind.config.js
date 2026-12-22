@@ -22,8 +22,6 @@ export default {
   theme: {
     extend: {},
   },
-  // animate-in / fade-in / zoom-in-* / slide-in-from-* are tailwindcss-animate
-  // classes. The Play CDN never loaded that plugin, so they have always been
-  // no-ops; they are deliberately left unstyled here to keep behaviour unchanged.
+  // animate-in / fade-in / zoom-in-* / slide-in-from-* are defined in index.css.
   plugins: [],
 };

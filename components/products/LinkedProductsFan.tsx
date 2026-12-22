@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, ExternalLink, ImageIcon, Link2, X, ZoomIn } from 'lucide-react';
 import { Gender } from '../../types';
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 import SkuColorizedText from '../SkuColorizedText';
 
 export interface FanItem {
@@ -169,7 +169,7 @@ export default function LinkedProductsFan({ originSku, sets, anchor, onClose, on
                     <div className="min-w-0">
                         <div className="text-[13px] font-black text-slate-800">Συνδεδεμένα Προϊόντα</div>
                         <div className="truncate text-[11px] font-bold text-slate-400">
-                            {formatNumber(items.length)} κωδικοί στο σετ · {formatNumber(front + 1)}/{formatNumber(items.length)}
+                            {formatCount(items.length, 'κωδικός', 'κωδικοί')} στο σετ · {formatNumber(front + 1)}/{formatNumber(items.length)}
                         </div>
                     </div>
                 </div>

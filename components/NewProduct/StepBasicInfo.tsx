@@ -73,7 +73,7 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
                             <div className="pointer-events-none flex h-full flex-col items-center justify-center gap-2 text-slate-400">
                                 <div className="grid h-14 w-14 place-items-center rounded-2xl bg-white shadow-xs ring-1 ring-slate-200 transition-colors group-hover:text-emerald-500"><ImageIcon size={26} /></div>
                                 <span className="text-xs font-bold">Μεταφόρτωση φωτογραφίας</span>
-                                <span className="text-[10px] font-medium text-slate-300">Κλικ ή σύρετε εδώ</span>
+                                <span className="text-[10px] font-medium text-slate-400">Κλικ ή σύρετε εδώ</span>
                             </div>
                         )}
                         <input type="file" accept={ACCEPTED_IMAGE_INPUT_TYPES} onChange={actions.handleImageSelect} className="absolute inset-0 z-10 cursor-pointer opacity-0" />

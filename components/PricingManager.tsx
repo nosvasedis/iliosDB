@@ -1,11 +1,11 @@
 import { protectOperation } from '../lib/appUpdates';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
-import { formatNumber } from '../utils/numberFormat';
+import { formatCount, formatNumber } from '../utils/numberFormat';
 import { getPricingRules } from '../utils/pricingRules';
 
 import React, { useState, useMemo } from 'react';
 import { Product, GlobalSettings, Material, PriceSnapshot, PriceSnapshotItem } from '../types';
-import { RefreshCw, CheckCircle, AlertCircle, Loader2, DollarSign, ArrowRight, TrendingUp, Percent, History, Save, X, RotateCcw, Eye, Trash2, ArrowUpRight, ArrowDownRight, Anchor, Info, Tag, Layers, Search, Lock, ChevronDown, ChevronUp, Wand2 } from 'lucide-react';
+import { RefreshCw, CheckCircle, AlertCircle, Loader2, Euro, ArrowRight, TrendingUp, Percent, History, Save, X, RotateCcw, Eye, Trash2, ArrowUpRight, ArrowDownRight, Anchor, Info, Tag, Layers, Search, Lock, ChevronDown, ChevronUp, Wand2 } from 'lucide-react';
 import { formatCurrency, formatDecimal, getIliosSuggestedPriceForProduct } from '../utils/pricingEngine';
 import {
   buildBulkPricingPreview,
@@ -452,9 +452,9 @@ export default function PricingManager({ products, settings, materials }: Props)
   };
 
   return (
-    <div className="space-y-2 max-w-6xl mx-auto h-[calc(100vh-56px)] flex flex-col min-h-0">
+    <div className="space-y-2 h-[calc(100dvh-4rem)] flex flex-col min-h-0">
       <DesktopPageHeader
-        icon={DollarSign}
+        icon={Euro}
         title="Διαχείριση Τιμών"
         padding="compact"
         roundedClassName="rounded-2xl"
@@ -784,11 +784,11 @@ export default function PricingManager({ products, settings, materials }: Props)
                                             )}
                                         </div>
                                         <div className="text-[10px] text-slate-400 truncate">{item.name}</div>
-                                        <div className="text-[9px] text-slate-300 truncate">{item.category}</div>
+                                        <div className="text-[9px] text-slate-400 truncate">{item.category}</div>
                                     </div>
                                     <div className="px-2 text-right flex flex-col justify-center">
                                         <span className="text-slate-500 font-mono text-xs">{formatCurrency(item.currentPrice)}</span>
-                                        <span className="text-[9px] text-slate-300 uppercase font-bold">{mode === 'cost' ? 'Κόστος' : 'Τιμή'}</span>
+                                        <span className="text-[9px] text-slate-400 uppercase font-bold">{mode === 'cost' ? 'Κόστος' : 'Τιμή'}</span>
                                     </div>
                                     <div className="flex items-center justify-center text-slate-300"><ArrowRight size={14}/></div>
                                     <div className="px-2 text-right flex flex-col justify-center">
@@ -863,7 +863,7 @@ export default function PricingManager({ products, settings, materials }: Props)
 
                               <div className="flex justify-between items-start mb-2 mr-6">
                                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{new Date(snap.created_at).toLocaleDateString('el-GR')}</span>
-                                  <span className="text-[10px] bg-slate-100 px-2 py-0.5 rounded-sm font-black text-slate-500">{formatNumber(snap.item_count)} είδη</span>
+                                  <span className="text-[10px] bg-slate-100 px-2 py-0.5 rounded-sm font-black text-slate-500">{formatCount(snap.item_count, 'είδος', 'είδη')}</span>
                               </div>
                               <p className="font-bold text-slate-800 text-sm mb-3">{snap.notes}</p>
                               <div className="flex gap-2">

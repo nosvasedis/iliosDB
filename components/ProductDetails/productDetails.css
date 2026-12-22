@@ -1,6 +1,6 @@
 /* Scoped to the SKU card so other registry views keep their own presentation. */
 .sku-details {
-    font-family: "Segoe UI", "Inter", sans-serif;
+    font-family: var(--font-sans);
     color: #334155;
     -webkit-font-smoothing: antialiased;
     font-variant-numeric: tabular-nums;

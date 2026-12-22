@@ -4,7 +4,7 @@ import App from './App';
 import './index.css';
 import { QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
+import { queryCachePersister } from './lib/queryCachePersister';
 import { UIProvider } from './components/UIProvider';
 import { AppUpdateProvider } from './components/AppUpdateProvider';
 import { registerQueryClient } from './lib/queryClientRegistry';
@@ -49,12 +49,6 @@ const PERSISTED_QUERY_ROOT_KEYS = new Set([
   'warehouses',
 ]);
 
-const localStoragePersister = createSyncStoragePersister({
-  storage: window.localStorage,
-  key: PERSIST_CACHE_KEY,
-  throttleTime: 1000,
-});
-
 const rootElement = document.getElementById('root');
 if (!rootElement) {
   throw new Error("Could not find root element to mount to");
@@ -79,17 +73,24 @@ window.addEventListener('vite:preloadError', () => {
   void recoverFromChunkLoadError(import.meta.url);
 });
 
+// iOS zooms the page whenever a small input gets focus unless the scale is capped. It still allows
+// pinch-zoom with this cap; other browsers do not, so the page itself does not ask for one.
+if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+  document.querySelector('meta[name="viewport"]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1');
+}
+
 const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
     <PersistQueryClientProvider
       client={queryClient}
       persistOptions={{
-        persister: localStoragePersister,
+        persister: queryCachePersister,
         maxAge: ONE_DAY_MS,
         dehydrateOptions: {
           shouldDehydrateQuery: (query) => {
-            if (isInspectionModeActive()) {
+            // Only finished reads: a pending one carries a promise, which cannot be stored.
+            if (isInspectionModeActive() || query.state.status !== 'success') {
               return false;
             }
             const key = query.queryKey[0];

@@ -1,6 +1,6 @@
 import { formatDecimal, formatNumber } from '../../utils/numberFormat';
 import React from 'react';
-import { ImageIcon, Tag, Users, Palette, Box, PieChart, TrendingUp, Wand2, Info, Globe, Scale, Puzzle, Hand, CircleDollarSign } from 'lucide-react';
+import { ImageIcon, Tag, Users, Palette, Box, PieChart, TrendingUp, Wand2, Info, Globe, Scale, Puzzle, Hand, CircleEuro } from 'lucide-react';
 import { ProductionType, Gender } from '../../types';
 import { useNewProductState } from '../../hooks/useNewProductState';
 import { formatCurrency } from '../../utils/pricingEngine';
@@ -43,7 +43,7 @@ export const StepReview: React.FC<Props> = ({ formState, settings, materials, pr
         <div className="animate-in fade-in slide-in-from-right-4 duration-300">
             <StepHeader
                 step={state.finalStepId}
-                icon={CircleDollarSign}
+                icon={CircleEuro}
                 title="Τιμολόγηση & Αποθήκευση"
                 subtitle="Ελέγξτε κόστος και περιθώρια πριν την αποθήκευση."
                 aside={<>
@@ -302,7 +302,7 @@ export const StepReview: React.FC<Props> = ({ formState, settings, materials, pr
                                                 </td>
                                                 <td className="p-3 text-right font-mono font-bold text-slate-600">{formatCurrency(cost)}</td>
                                                 <td className="p-3 text-right">
-                                                    {state.isSTX ? <span className="text-xs italic text-slate-300">—</span> : <span className="font-mono text-base font-black text-slate-900">{formatCurrency(price)}</span>}
+                                                    {state.isSTX ? <span className="text-xs italic text-slate-400">—</span> : <span className="font-mono text-base font-black text-slate-900">{formatCurrency(price)}</span>}
                                                 </td>
                                                 <td className="p-3 text-right font-mono font-bold text-emerald-600">{state.isSTX ? '—' : formatCurrency(profit)}</td>
                                                 <td className="p-3 pr-5">

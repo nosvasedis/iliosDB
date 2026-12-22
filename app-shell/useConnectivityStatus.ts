@@ -19,6 +19,9 @@ export interface ConnectivityStatus {
   triggerSync: () => Promise<void>;
 }
 
+const FIRST_RETRY_MS = 30_000;
+const MAX_RETRY_MS = 600_000;
+
 const getInitialOnlineState = () => (typeof navigator !== 'undefined' ? navigator.onLine : true);
 
 /**
@@ -43,11 +46,14 @@ export function useConnectivityStatus(options: UseConnectivityStatusOptions = {}
       return [];
     }
     const queue = await offlineDb.getQueue();
-    setPendingItems(queue);
+    // Polled every couple of seconds: keep the same array when nothing changed so the whole app does not re-render.
+    setPendingItems((current) => (
+      current.length === queue.length && current.every((item, index) => item.id === queue[index].id) ? current : queue
+    ));
     return queue;
   }, []);
 
-  const triggerSync = useCallback(async () => {
+  const runSync = useCallback(async (background: boolean) => {
     if (appUpdates.getSnapshot().restarting || isLocalMode || isInspectionModeActive() || syncingRef.current || !getInitialOnlineState()) return;
     syncingRef.current = true;
     setIsSyncing(true);
@@ -55,7 +61,8 @@ export function useConnectivityStatus(options: UseConnectivityStatusOptions = {}
       const queue = await refreshQueue();
       if (queue.length === 0) return;
       const result = await api.syncOfflineData();
-      if (onSyncCompletedRef.current) {
+      // Automatic retries stay quiet unless something was actually saved.
+      if (onSyncCompletedRef.current && (!background || result.syncedCount > 0)) {
         await onSyncCompletedRef.current(result);
       }
       await refreshQueue();
@@ -64,6 +71,7 @@ export function useConnectivityStatus(options: UseConnectivityStatusOptions = {}
       setIsSyncing(false);
     }
   }, [refreshQueue]);
+  const triggerSync = useCallback(() => runSync(false), [runSync]);
 
   useEffect(() => {
     if (isLocalMode) {
@@ -95,12 +103,28 @@ export function useConnectivityStatus(options: UseConnectivityStatusOptions = {}
 
   useEffect(() => {
     if (isLocalMode) return;
-    void refreshQueue();
-    const interval = window.setInterval(() => {
-      void refreshQueue();
-    }, pollIntervalMs);
+    // A write that failed on a brief network problem used to wait for a reload or an offline/online
+    // switch. Retry it here with a growing pause (30s up to 10min) while anything is still pending.
+    let retryDelay = FIRST_RETRY_MS;
+    let retryAt = 0;
+    const poll = async () => {
+      const queue = await refreshQueue();
+      if (queue.length === 0) {
+        retryDelay = FIRST_RETRY_MS;
+        retryAt = 0;
+        return;
+      }
+      if (retryAt === 0) retryAt = Date.now() + retryDelay;
+      if (Date.now() < retryAt || syncingRef.current || !getInitialOnlineState()) return;
+      retryDelay = Math.min(retryDelay * 2, MAX_RETRY_MS);
+      retryAt = Date.now() + retryDelay;
+      await runSync(true);
+    };
+    const safePoll = () => { poll().catch((error) => console.warn('Sync queue check failed:', error)); };
+    safePoll();
+    const interval = window.setInterval(safePoll, pollIntervalMs);
     return () => window.clearInterval(interval);
-  }, [pollIntervalMs, refreshQueue]);
+  }, [pollIntervalMs, refreshQueue, runSync]);
 
   useEffect(() => {
     if (isLocalMode || !getInitialOnlineState()) return;

@@ -4,7 +4,7 @@ import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import { formatNumber } from '../../utils/numberFormat';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Product, ProductVariant, Warehouse, Gender, PlatingType, MaterialType, RecipeItem } from '../../types';
-import { X, MapPin, Weight, DollarSign, Globe, QrCode, Share2, Scan, ChevronLeft, ChevronRight, Maximize2, Tag, Image as ImageIcon, Copy, ArrowRightLeft, PlusCircle, Settings2, ArrowRight, Save, Hammer, Box, Flame, Gem, Coins, ChevronDown, ChevronUp, Palette, Info, Package, Download, Loader2, Sparkles, Layers, Ruler, Camera, Trash2 } from 'lucide-react';
+import { X, MapPin, Weight, Euro, Globe, QrCode, Share2, Scan, ChevronLeft, ChevronRight, Maximize2, Tag, Image as ImageIcon, Copy, ArrowRightLeft, PlusCircle, Settings2, ArrowRight, Save, Hammer, Box, Flame, Gem, Coins, ChevronDown, ChevronUp, Palette, Info, Package, Download, Loader2, Sparkles, Layers, Ruler, Camera, Trash2 } from 'lucide-react';
 import { formatCurrency, getVariantComponents, transliterateForBarcode } from '../../utils/pricingEngine';
 import { SYSTEM_IDS, CLOUDFLARE_WORKER_URL, supabase, api, R2_PUBLIC_URL, workerAuthHeaders } from '../../lib/supabase';
 import { uploadCatalogPhotoWithChoice } from '../../utils/catalogPhotoUpload';
@@ -251,8 +251,8 @@ export default function MobileProductDetails({ product, onClose, warehouses, set
               const compressedBlob = await prepareUploadSource(file);
               const publicUrl = await uploadCatalogPhotoWithChoice(compressedBlob, product.sku, confirm);
               if (publicUrl) {
+                  await productsRepository.updateProductImage(product.sku, publicUrl);
                   setLocalImageUrl(publicUrl);
-                  await productsRepository.saveProduct({ ...product, image_url: publicUrl });
                   await refreshErpProducts(queryClient, [product.sku]);
                   showToast("Η φωτογραφία ενημερώθηκε.", "success");
               }
@@ -282,16 +282,14 @@ export default function MobileProductDetails({ product, onClose, warehouses, set
       try {
           const urlParts = localImageUrl.split('/');
           const fileName = urlParts[urlParts.length - 1];
+          // The product first: removing the file first would leave a broken photo if this step failed.
+          await productsRepository.updateProductImage(product.sku, null);
+          setLocalImageUrl(null);
           const response = await fetch(`${CLOUDFLARE_WORKER_URL}/${fileName}`, {
               method: 'DELETE',
               headers: { ...(await workerAuthHeaders()) }
-          });
-          if (!response.ok) {
-              throw new Error(`Failed to delete image: ${response.status}`);
-          }
-
-          setLocalImageUrl(null);
-          await productsRepository.saveProduct({ ...product, image_url: null });
+          }).catch((error) => { console.warn('The unused photo file was not removed:', error); return null; });
+          if (response && !response.ok) console.warn('The unused photo file was not removed:', response.status);
           await refreshErpProducts(queryClient, [product.sku]);
           showToast("Η φωτογραφία διαγράφηκε επιτυχώς.", "success");
           setShowImageMenu(false);
@@ -583,7 +581,7 @@ export default function MobileProductDetails({ product, onClose, warehouses, set
               </div>
               <div className="grid grid-cols-2 gap-3 border-t border-slate-50 pt-3">
                   <div className="text-center">
-                      <div className="text-[10px] font-bold text-slate-400 uppercase"><DollarSign size={10} className="inline"/> Τιμή</div>
+                      <div className="text-[10px] font-bold text-slate-400 uppercase"><Euro size={10} className="inline"/> Τιμή</div>
                       <div className="font-black text-slate-900 text-lg">{displayPrice > 0 ? formatCurrency(displayPrice) : '-'}</div>
                   </div>
                   <div className="text-center border-l border-slate-50">

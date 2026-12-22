@@ -1,4 +1,4 @@
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 
 import React, { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { ArrowLeft, ChevronRight, FolderKanban, PackageOpen } from 'lucide-react';
@@ -143,7 +143,7 @@ export default function EmployeeCollections({ setPrintItems }: Props) {
             <PageHeader
                 icon={FolderKanban}
                 title="Συλλογές"
-                subtitle={`${formatNumber(summaries.length)} συλλογές · τιμές λιανικής`}
+                subtitle={`${formatCount(summaries.length, 'συλλογή', 'συλλογές')} · τιμές λιανικής`}
                 below={summaries.length > 6 ? <div className="flex"><SearchField value={listFilter} onChange={setListFilter} placeholder="Αναζήτηση συλλογής…" /></div> : undefined}
             />
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain custom-scrollbar">

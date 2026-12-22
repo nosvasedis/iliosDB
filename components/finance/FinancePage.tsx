@@ -87,8 +87,8 @@ export default function FinancePage({ products, settings, initialTab = 'overview
           </>
         )}
         below={(
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-            <div className="min-w-0"><FinanceTabs tab={tab} onChange={setTab} /></div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="max-w-full"><FinanceTabs tab={tab} onChange={setTab} /></div>
             {/* Presets and the ‹ period › navigator stay on one line; tabs scroll instead of squeezing them. */}
             <div className={`flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap ${isAnalytics ? 'invisible' : ''}`} aria-hidden={isAnalytics || undefined}>
               <div className="inline-flex shrink-0 rounded-xl bg-slate-100 p-0.5 text-xs font-black">
@@ -184,9 +184,9 @@ export default function FinancePage({ products, settings, initialTab = 'overview
 
 function FinanceTabs({ tab, onChange }: { tab: FinanceTab; onChange: (tab: FinanceTab) => void }) {
   return (
-    <div className={`inline-flex max-w-full gap-1 overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1.5`}>
+    <div className={`inline-flex max-w-full gap-1 ilios-no-scrollbar overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1.5`}>
       {TABS.map(([key, label, Icon]) => (
-        <button key={key} type="button" onClick={() => onChange(key)} className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-bold transition-all ${tab === key ? 'bg-white text-[#060b00] shadow-xs ring-1 ring-slate-200/90' : 'text-slate-500 hover:bg-white/70 hover:text-slate-700'}`}>
+        <button key={key} type="button" onClick={() => onChange(key)} className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-bold transition-all ${tab === key ? 'bg-white text-[#060b00] shadow-xs ring-1 ring-slate-200/90' : 'text-slate-500 hover:bg-white/70 hover:text-slate-700'}`}>
           <Icon size={15} /> {label}
         </button>
       ))}

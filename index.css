@@ -35,3 +35,64 @@
     color: var(--color-gray-400);
   }
 }
+
+/* One typeface everywhere. Without this the desktop shell's `font-sans` fell back to the
+   operating system font, so desktop and mobile looked like two different applications. */
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+  --font-weight-black: 800;
+  /* Labels and hints use slate-400 throughout; the stock value is too faint to read on white. */
+  --color-slate-400: #74849c;
+}
+
+@layer base {
+  table { font-variant-numeric: tabular-nums; }
+
+  /* Mouse users only: styling them on a phone would turn its overlay scrollbars into permanent ones. */
+  @media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+    *::-webkit-scrollbar { width: 10px; height: 10px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb {
+      background-color: #cbd5e1;
+      border: 2px solid transparent;
+      border-radius: 999px;
+      background-clip: content-box;
+    }
+    *::-webkit-scrollbar-thumb:hover { background-color: #94a3b8; }
+    *::-webkit-scrollbar-button { display: none; }
+  }
+}
+
+/* Horizontal strips of chips and tabs: they scroll, without a bar underneath. */
+.no-scrollbar, .scrollbar-hide, .scrollbar-none { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar, .scrollbar-hide::-webkit-scrollbar, .scrollbar-none::-webkit-scrollbar { display: none; }
+
+/* Entrance animations (animate-in fade-in zoom-in-95 slide-in-from-bottom-4 …).
+   Only a starting point is defined, so nothing keeps a transform afterwards: a lingering
+   transform on a page wrapper would trap the `fixed` dialogs rendered inside it. */
+@property --enter-opacity { syntax: '*'; inherits: false; initial-value: 1; }
+@property --enter-scale { syntax: '*'; inherits: false; initial-value: 1; }
+@property --enter-x { syntax: '*'; inherits: false; initial-value: 0px; }
+@property --enter-y { syntax: '*'; inherits: false; initial-value: 0px; }
+
+@keyframes ilios-enter {
+  from {
+    opacity: var(--enter-opacity);
+    transform: translate(var(--enter-x), var(--enter-y)) scale(var(--enter-scale));
+  }
+}
+
+@utility animate-in {
+  animation: ilios-enter var(--tw-duration, 200ms) cubic-bezier(0.22, 1, 0.36, 1);
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+@utility fade-in { --enter-opacity: 0; }
+@utility zoom-in { --enter-scale: 0.9; }
+@utility zoom-in-* { --enter-scale: calc(--value(integer) / 100); }
+@utility slide-in-from-bottom { --enter-y: 100%; }
+@utility slide-in-from-bottom-full { --enter-y: 100%; }
+@utility slide-in-from-bottom-* { --enter-y: calc(var(--spacing) * --value(integer)); }
+@utility slide-in-from-top-* { --enter-y: calc(var(--spacing) * --value(integer) * -1); }
+@utility slide-in-from-right { --enter-x: 100%; }
+@utility slide-in-from-right-* { --enter-x: calc(var(--spacing) * --value(integer)); }
+@utility slide-in-from-left-* { --enter-x: calc(var(--spacing) * --value(integer) * -1); }

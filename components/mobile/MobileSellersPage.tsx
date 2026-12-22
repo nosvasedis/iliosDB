@@ -1,11 +1,11 @@
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import OrderCustomerName from '../orders/OrderCustomerName';
-import { formatDecimal, formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatDecimal, formatNumber } from '../../utils/numberFormat';
 import React, { useState, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useOrdersList } from '../../hooks/api/useOrders';
 import { api } from '../../lib/supabase';
-import { UserCheck, Search, Plus, X, Mail, Lock, Percent, Pencil, ToggleLeft, ToggleRight, Eye, EyeOff, KeyRound, TrendingUp, ShoppingCart, DollarSign, ArrowUpRight, ArrowDownRight, Minus, ChevronLeft } from 'lucide-react';
+import { UserCheck, Search, Plus, X, Mail, Lock, Percent, Pencil, ToggleLeft, ToggleRight, Eye, EyeOff, KeyRound, TrendingUp, ShoppingCart, Euro, ArrowUpRight, ArrowDownRight, Minus, ChevronLeft } from 'lucide-react';
 import MobileScreenHeader from './MobileScreenHeader';
 import { UserProfile, Order, OrderStatus } from '../../types';
 import { useUI } from '../UIProvider';
@@ -213,7 +213,7 @@ export default function MobileSellersPage() {
           <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 scrollbar-hide">
             <MiniStat icon={<UserCheck size={14} />} label="Ενεργοί" value={formatNumber(globalStats.activeSellers)} color="sky" />
             <MiniStat icon={<ShoppingCart size={14} />} label="Παραγγελίες" value={formatNumber(globalStats.totalOrders)} color="violet" />
-            <MiniStat icon={<DollarSign size={14} />} label="Πραγμ. έσοδα" value={formatCurrency(globalStats.totalRevenue)} color="emerald" />
+            <MiniStat icon={<Euro size={14} />} label="Πραγμ. έσοδα" value={formatCurrency(globalStats.totalRevenue)} color="emerald" />
             <MiniStat icon={<Percent size={14} />} label="Κερδισμένες" value={formatCurrency(globalStats.totalCommission)} color="amber" />
             <MiniStat icon={<Percent size={14} />} label="Εκκρεμείς" value={formatCurrency(globalStats.pendingCommission)} color="violet" />
           </div>
@@ -358,7 +358,7 @@ export default function MobileSellersPage() {
                   <div>
                     <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Τελευταίες 30 Ημέρες</p>
                     <p className="text-lg font-black text-slate-800 mt-0.5">{formatCurrency(detailStats.last30DaysRevenue)}</p>
-                    <p className="text-[10px] text-slate-500">{formatNumber(detailStats.last30DaysOrders)} παραγγελίες με αποστολή</p>
+                    <p className="text-[10px] text-slate-500">{formatCount(detailStats.last30DaysOrders, 'παραγγελία', 'παραγγελίες')} με αποστολή</p>
                   </div>
                   <MobileTrendBadge current={detailStats.last30DaysRevenue} previous={detailStats.prev30DaysRevenue} />
                 </div>

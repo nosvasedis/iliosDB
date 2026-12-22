@@ -4,7 +4,7 @@ import CustomerVatStatusAlert from './customers/CustomerVatStatusAlert';
 import { useCustomerVatLookup } from './customers/useCustomerVatLookup';
 import CustomerVatProfileSuggestion from './customers/CustomerVatProfileSuggestion';
 import OrderCustomerName from './orders/OrderCustomerName';
-import { formatDecimal, formatNumber } from '../utils/numberFormat';
+import { formatCount, formatDecimal, formatNumber } from '../utils/numberFormat';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Customer, Order, OrderShipmentItem, OrderStatus, VatRegime } from '../types';
 import {
@@ -742,7 +742,7 @@ export default function CustomerDetailsModal({
                     title="Σημειώσεις"
                     action={<button type="button" onClick={() => startEditing()} className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-sky-700 hover:bg-sky-50">Επεξεργασία</button>}
                 />
-                <p className={`whitespace-pre-wrap rounded-xl border border-slate-100 bg-white px-3 py-2.5 text-[13px] leading-relaxed ${customer.notes ? 'text-slate-700' : 'italic text-slate-300'}`}>
+                <p className={`whitespace-pre-wrap rounded-xl border border-slate-100 bg-white px-3 py-2.5 text-[13px] leading-relaxed ${customer.notes ? 'text-slate-700' : 'italic text-slate-400'}`}>
                     {customer.notes || 'Καμία σημείωση.'}
                 </p>
             </section>
@@ -769,7 +769,7 @@ export default function CustomerDetailsModal({
                                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold text-slate-400">
                                         <span>{formatDate(o.created_at)}</span>
                                         <span>·</span>
-                                        <span>{formatNumber(o.items.length)} είδη</span>
+                                        <span>{formatCount(o.items.length, 'είδος', 'είδη')}</span>
                                         {isRetailOverview && <span className="text-sm font-bold text-slate-800"><OrderCustomerName order={o} /></span>}
                                     </div>
                                 </div>
@@ -852,7 +852,7 @@ export default function CustomerDetailsModal({
             <CustomerCategorySummary summary={stats.summary} />
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                 <KpiCard icon={Wallet} label="Καθαρός τζίρος" value={formatCurrency(stats.totalSpent)} sub={`${formatCurrency(stats.last12mSpent)} τους τελευταίους 12 μήνες`} tone="bg-emerald-50 text-emerald-600" />
-                <KpiCard icon={ShoppingBag} label="Παραγγελίες" value={formatNumber(stats.orderCount)} sub={`${formatNumber(stats.totalItems)} τεμάχια συνολικά`} tone="bg-sky-50 text-sky-600" />
+                <KpiCard icon={ShoppingBag} label="Παραγγελίες" value={formatNumber(stats.orderCount)} sub={`${formatCount(stats.totalItems, 'τεμάχιο', 'τεμάχια')} συνολικά`} tone="bg-sky-50 text-sky-600" />
                 <KpiCard icon={TrendingUp} label="Μέση αξία" value={formatCurrency(stats.avgOrderValue)} sub="ανά παραγγελία" tone="bg-violet-50 text-violet-600" />
                 <KpiCard
                     icon={Clock}
@@ -972,7 +972,7 @@ export default function CustomerDetailsModal({
                 </div>
                 <span className="shrink-0 text-xs font-bold text-slate-400">
                     {filteredOrders.length === stats.history.length
-                        ? `${formatNumber(stats.history.length)} παραγγελίες`
+                        ? `${formatCount(stats.history.length, 'παραγγελία', 'παραγγελίες')}`
                         : `${formatNumber(filteredOrders.length)} από ${formatNumber(stats.history.length)}`}
                 </span>
             </div>
@@ -995,7 +995,7 @@ export default function CustomerDetailsModal({
                                     </div>
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-500">
                                         <span className="flex items-center gap-1"><Calendar size={11} /> {formatDate(o.created_at)}</span>
-                                        <span className="flex items-center gap-1"><ShoppingBag size={11} /> {formatNumber(o.items.length)} είδη</span>
+                                        <span className="flex items-center gap-1"><ShoppingBag size={11} /> {formatCount(o.items.length, 'είδος', 'είδη')}</span>
                                         <span className="font-mono text-slate-400">Με ΦΠΑ {formatCurrency(o.total_price)}</span>
                                     </div>
                                 </div>

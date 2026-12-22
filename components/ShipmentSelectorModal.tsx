@@ -1,3 +1,4 @@
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import OrderCustomerName from './orders/OrderCustomerName';
 import { formatNumber } from '../utils/numberFormat';
 import React, { useMemo, useState } from 'react';
@@ -26,6 +27,7 @@ function formatDateTime(dateString: string) {
 }
 
 export default function ShipmentSelectorModal({ order, shipments, shipmentItems, onClose, onSelect, onSelectMultiple }: Props) {
+    useEscapeToClose(onClose);
   const sorted = useMemo(() => {
     return [...(shipments || [])].sort((a, b) => {
       const timeDiff = new Date(b.shipped_at).getTime() - new Date(a.shipped_at).getTime();

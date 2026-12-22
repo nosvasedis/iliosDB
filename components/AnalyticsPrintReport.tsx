@@ -1,4 +1,4 @@
-import { formatNumber } from '../utils/numberFormat';
+import { formatCount, formatNumber } from '../utils/numberFormat';
 import React, { useMemo } from 'react';
 import { formatCurrency, formatDecimal } from '../utils/pricingEngine';
 import { APP_LOGO } from '../constants';
@@ -144,7 +144,7 @@ export default function AnalyticsPrintReport({ stats, title }: Props) {
                 <Kpi label="Εκτιμώμενο κόστος" value={formatCurrency(totals.estimatedCost)} helper="Κόστος για αποσταλμένα τεμάχια." />
                 <Kpi label="Έκπτωση" value={formatCurrency(totals.discount)} helper="Σύνολο εκπτώσεων στην περίοδο." />
                 <Kpi label="ΦΠΑ" value={formatCurrency(totals.vat)} helper={`Μικτή αξία ${formatCurrency(totals.realizedGross)}.`} />
-                <Kpi label="Τεμάχια" value={formatNumber(totals.shippedPieces)} helper={`${formatNumber(totals.realizedOrderCount)} παραγγελίες με αποστολή.`} />
+                <Kpi label="Τεμάχια" value={formatNumber(totals.shippedPieces)} helper={`${formatCount(totals.realizedOrderCount, 'παραγγελία', 'παραγγελίες')} με αποστολή.`} />
             </div>
 
             <div className="mb-5 break-avoid">

@@ -18,7 +18,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Product } from '../types';
-import { formatDecimal, formatNumber } from '../utils/numberFormat';
+import { formatCount, formatDecimal, formatNumber } from '../utils/numberFormat';
 import { FinancePeriodMode } from '../utils/financeAnalytics';
 import { useFinanceAnalytics } from '../hooks/api/useFinanceAnalytics';
 import { requestRegistrySku } from '../utils/registryHandoff';
@@ -279,7 +279,7 @@ export default function AnalyticsView({ products, onBack, onPrint, onNavigate, e
 
   const analyticsTabs = (
     <nav className={`flex w-full px-1 ${embedded ? 'justify-start' : 'justify-center'}`} aria-label="Ενότητες ανάλυσης">
-      <div className="inline-flex max-w-full gap-1 overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1.5 shadow-xs">
+      <div className="inline-flex max-w-full gap-1 ilios-no-scrollbar overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1.5 shadow-xs">
         {TABS.map((tab) => {
           const isActive = activeTab === tab.id;
           const badge = tab.id === 'costs' ? missingCostRows.length + (stats.legal.issuedCount > 0 && Math.abs(stats.legal.netGap) >= 1 ? 1 : 0) : 0;
@@ -380,7 +380,7 @@ export default function AnalyticsView({ products, onBack, onPrint, onNavigate, e
               tone="amber"
               hint={DASHBOARD_TERM_HINTS.backlogValue}
               value={<Money value={totals.backlogNet} />}
-              sub={<span>{formatNumber(totals.activeOrderCount)} παραγγελίες · {formatNumber(totals.backlogPieces)} τεμ.</span>}
+              sub={<span>{formatCount(totals.activeOrderCount, 'παραγγελία', 'παραγγελίες')} · {formatNumber(totals.backlogPieces)} τεμ.</span>}
               onClick={onNavigate ? () => onNavigate('orders') : undefined}
             />
           </div>

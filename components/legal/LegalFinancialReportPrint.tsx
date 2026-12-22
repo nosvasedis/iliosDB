@@ -7,7 +7,7 @@ import { formatPrintDate, formatPrintMoney, getPartyName } from './legalPrintSha
 function Kpi({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
     <div className={`rounded-lg border px-3 py-2 ${strong ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-900'}`}>
-      <p className={`text-[8px] font-black uppercase tracking-widest ${strong ? 'text-slate-300' : 'text-slate-400'}`}>{label}</p>
+      <p className={`text-[8px] font-black uppercase tracking-widest ${strong ? 'text-slate-400' : 'text-slate-400'}`}>{label}</p>
       <p className="mt-0.5 whitespace-nowrap text-[15px] font-black leading-tight">{value}</p>
     </div>
   );

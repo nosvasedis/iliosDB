@@ -5,7 +5,7 @@ import { componentFamilyLabel, type ComponentFamily } from '../features/resource
 import UnassignedCollectionSelect from './catalog/UnassignedCollectionSelect';
 import { getProductCollectionOptions } from '../utils/productCollectionScopes';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
-import { formatDecimal, formatNumber } from '../utils/numberFormat';
+import { formatCount, formatDecimal, formatNumber } from '../utils/numberFormat';
 
 import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { Product, ProductVariant, GlobalSettings, Collection, Material, Mold, Gender, PlatingType, ProductionType } from '../types';
@@ -169,7 +169,7 @@ const RegistryPagination: React.FC<{
                 <div className="hidden items-center gap-1 md:flex">
                     {getPaginationRange(page, totalPages).map((val, idx) => (
                         val === '...' ? (
-                            <span key={`sep-${idx}`} className="select-none px-1 text-xs font-bold text-slate-300">…</span>
+                            <span key={`sep-${idx}`} className="select-none px-1 text-xs font-bold text-slate-400">…</span>
                         ) : (
                             <button
                                 type="button"
@@ -1060,7 +1060,7 @@ export default function ProductRegistry({ setPrintItems }: Props) {
                 <RegistryPagination
                     page={gridPage}
                     totalPages={totalGridPages}
-                    summary={`${formatNumber(filteredProducts.length)} προϊόντα`}
+                    summary={`${formatCount(filteredProducts.length, 'προϊόν', 'προϊόντα')}`}
                     onPageChange={(page) => { setGridPage(page); scrollListToTop(); }}
                 />
             )}

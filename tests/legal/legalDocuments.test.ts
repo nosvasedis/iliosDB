@@ -221,6 +221,27 @@ describe('legal document helpers', () => {
     expect(getLegalProductLineDescription(product)).toBe('Δαχτυλίδι · Ασήμι 925° · 2,00gr');
   });
 
+  it('invoices only sold pieces and keeps consigned pieces on the delivery note', () => {
+    const params = {
+      order: {
+        ...baseOrder,
+        discount_percent: 0,
+        items: [
+          { sku: product.sku, quantity: 1, price_at_order: 100, line_id: 'sale' },
+          { sku: product.sku, quantity: 2, price_at_order: 100, line_id: 'cons', fulfillment_mode: 'consignment' as const },
+        ],
+      },
+      customer,
+      products: [product],
+      settings,
+    };
+    const invoice = buildLegalDocumentFromOrder({ ...params, kind: 'invoice', aadeDocumentType: '1.1' });
+    expect(invoice.lines.map((line) => line.line_id)).toEqual(['sale']);
+    expect(invoice.totals.net).toBe(100);
+    const note = buildLegalDocumentFromOrder({ ...params, kind: 'delivery_note', aadeDocumentType: '9.3' });
+    expect(note.lines.map((line) => line.line_id)).toEqual(['sale', 'cons']);
+  });
+
   it('uses the stone phrase in invoice and catalog lines with a stone suffix', () => {
     const pendant: Product = { ...product, sku: 'PN001', prefix: 'PN', category: 'Μενταγιόν' };
     const document = buildLegalDocumentFromOrder({

@@ -1125,7 +1125,7 @@ export default function SettingsPage() {
                             <span className="h-2 w-2 rounded-full bg-amber-400" /> Υπάρχουν μη αποθηκευμένες αλλαγές
                         </span>
                         <div className="flex items-center gap-2">
-                            <button type="button" onClick={handleDiscardChanges} disabled={isSaving} className="flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50">
+                            <button type="button" onClick={handleDiscardChanges} disabled={isSaving} className="flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-400 transition hover:bg-white/10 hover:text-white disabled:opacity-50">
                                 <RotateCcw size={16} /> Απόρριψη
                             </button>
                             <button type="button" onClick={handleSaveSettings} disabled={isSaving} className="flex items-center gap-2 rounded-xl bg-linear-to-br from-emerald-400 to-teal-500 px-5 py-2.5 text-sm font-bold text-[#060b00] shadow-lg transition hover:brightness-105 disabled:opacity-50">

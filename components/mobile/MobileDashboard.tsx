@@ -1,5 +1,5 @@
 import OrderCustomerName from '../orders/OrderCustomerName';
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 import React, { useMemo, useState } from 'react';
 import { Product, GlobalSettings, OrderStatus } from '../../types';
 import { Activity, Factory, Plus, ScanBarcode, Package, ShoppingCart, Users, ScrollText, Settings, CheckCircle, Truck } from 'lucide-react';
@@ -217,7 +217,7 @@ export default function MobileDashboard({ products, settings, onNavigate }: Prop
                                     </div>
                                     <div className="text-right">
                                         <div className="font-black text-slate-900 text-sm">{formatCurrency(netValue)}</div>
-                                        <div className="text-[10px] text-slate-400 font-bold">{formatNumber(order.items.length)} είδη</div>
+                                        <div className="text-[10px] text-slate-400 font-bold">{formatCount(order.items.length, 'είδος', 'είδη')}</div>
                                     </div>
                                 </div>
 

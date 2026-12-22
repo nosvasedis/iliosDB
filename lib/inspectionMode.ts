@@ -88,6 +88,8 @@ export async function purgeInspectionSensitiveState(queryClient?: QueryClient | 
   if (typeof localStorage !== 'undefined') {
     localStorage.removeItem(INSPECTION_PERSIST_CACHE_KEY);
   }
+  const { clearPersistedQueryCache } = await import('./queryCachePersister');
+  await clearPersistedQueryCache();
 
   await purgeOfflineInspectionStores();
 }

@@ -1,6 +1,6 @@
 import { formatNumber } from '../../utils/numberFormat';
 import React from 'react';
-import { Activity, Calculator, Coins, DollarSign, Gem, Globe, Hammer, Info, ShoppingBag, Tag, TrendingUp, Weight } from 'lucide-react';
+import { Activity, Calculator, Coins, Euro, Gem, Globe, Hammer, Info, ShoppingBag, Tag, TrendingUp, Weight } from 'lucide-react';
 import { Product, Supplier } from '../../types';
 import { formatCurrency, formatDecimal } from '../../utils/pricingEngine';
 import { InvoiceTotalWeightResult } from '../../utils/invoiceTotalWeight';
@@ -125,7 +125,7 @@ export default function OverviewImportedPanel({
 
             <DetailsSection
                 tone="policy"
-                icon={DollarSign}
+                icon={Euro}
                 title="Εμπορική πολιτική"
                 actions={(
                     <DetailsButton icon={Calculator} pressed={showRepriceTool} onClick={toggleRepriceTool} title="Εργαλείο ανατιμολόγησης">

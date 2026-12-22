@@ -14,7 +14,7 @@ import {
   type OverlapSeverity,
 } from '../../features/customers/customerAssortment';
 import { placeKey } from '../../features/customers/customerLocation';
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 import SkuColorizedText from '../SkuColorizedText';
 import { ProductThumb } from './customerUi';
 import { useTerritoryPrefs } from './useCustomerTerritory';
@@ -126,7 +126,7 @@ export default function CustomerOverlapsPanel({ index, onClose, onOpenCustomer, 
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${meta.dot}`} />
                   <button type="button" onClick={() => onOpenCustomer(o.aId)} className="max-w-[40%] truncate text-sm font-black text-slate-900 hover:text-sky-700">{aName}</button>
-                  <span className="text-xs font-bold text-slate-300">↔</span>
+                  <span className="text-xs font-bold text-slate-400">↔</span>
                   <button type="button" onClick={() => onOpenCustomer(o.bId)} className="max-w-[40%] truncate text-sm font-black text-slate-900 hover:text-sky-700">{bName}</button>
                   <span className={`ml-auto rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${meta.tone}`}>{meta.label}</span>
                 </div>
@@ -150,7 +150,7 @@ export default function CustomerOverlapsPanel({ index, onClose, onOpenCustomer, 
                         <button type="button" onClick={() => prefs.toggleIgnored(ignoreSkuKey(s.sku))} className="rounded-sm p-0.5 text-slate-300 opacity-0 transition hover:text-slate-600 group-hover:opacity-100" title="Αγνόηση κωδικού στους ελέγχους"><EyeOff size={11} /></button>
                       </span>
                     ))}
-                    {o.sharedSkus.length > 8 && <span className="self-center text-[11px] font-bold text-slate-400">+{formatNumber(o.sharedSkus.length - 8)} κωδικοί</span>}
+                    {o.sharedSkus.length > 8 && <span className="self-center text-[11px] font-bold text-slate-400">+{formatCount(o.sharedSkus.length - 8, 'κωδικός', 'κωδικοί')}</span>}
                   </div>
                 )}
                 {o.sharedCollections.length > 0 && (

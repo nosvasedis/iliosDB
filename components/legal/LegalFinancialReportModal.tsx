@@ -33,7 +33,7 @@ import {
   type LegalReportType,
 } from '../../features/legal/financialReport';
 import { useRestartBlocker } from '../../hooks/useRestartBlocker';
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 import { formatPrintMoney } from './legalPrintShared';
 import { printLegalFinancialReport } from './printLegalFinancialReport';
 
@@ -311,7 +311,7 @@ export default function LegalFinancialReportModal({ records, initialKeys, onClos
                           key={label}
                           type="button"
                           aria-pressed={active}
-                          title={`${formatNumber(monthCounts[month])} παραστατικά`}
+                          title={`${formatCount(monthCounts[month], 'παραστατικό', 'παραστατικά')}`}
                           onClick={() => choosePeriod({ kind: 'month', year: viewYear, month })}
                           className={pillClass(active, monthCounts[month] === 0)}
                         >

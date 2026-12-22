@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ExternalLink, ImageIcon, Link2, Loader2, Plus, Sparkles, Trash2, X, ZoomIn } from 'lucide-react';
 import type { Product } from '../../types';
 import { expandSkuRange, findProductByScannedCode, formatCurrency } from '../../utils/pricingEngine';
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 import { searchMastersByPrefix } from '../../features/orders/skuPrefixSearch';
 import { getLinkedSets, useProductLinkIndex } from '../../features/products/productLinks';
 import { useDeleteProductLinkGroup, useSaveProductLinkGroup } from '../../hooks/api/useProducts';
@@ -227,7 +227,7 @@ export default function LinkedProductsPanel({ sku, allProducts, onOpenProduct, s
                                 <div key={set.groupId} className="rounded-2xl border border-violet-100 bg-linear-to-b from-violet-50/60 to-white p-3.5">
                                     <div className="mb-3 flex items-center justify-between gap-2">
                                         <div className="text-[12px] font-black uppercase tracking-wide text-violet-700">
-                                            Σετ {formatNumber(setIndex + 1)} · {formatNumber(set.skus.length)} κωδικοί
+                                            Σετ {formatNumber(setIndex + 1)} · {formatCount(set.skus.length, 'κωδικός', 'κωδικοί')}
                                         </div>
                                         <button
                                             type="button"
@@ -340,7 +340,7 @@ export default function LinkedProductsPanel({ sku, allProducts, onOpenProduct, s
                             className="inline-flex items-center gap-2 rounded-xl bg-[#060b00] px-4 py-2.5 text-sm font-black text-white shadow-xs transition hover:bg-slate-800 disabled:opacity-40"
                         >
                             {busy ? <Loader2 size={15} className="animate-spin" /> : <Link2 size={15} />}
-                            Δημιουργία σετ ({formatNumber(draft.length + 1)} κωδικοί)
+                            Δημιουργία σετ ({formatCount(draft.length + 1, 'κωδικός', 'κωδικοί')})
                         </button>
                     </div>
                 </div>

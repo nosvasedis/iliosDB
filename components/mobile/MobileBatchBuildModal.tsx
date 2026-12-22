@@ -1,5 +1,5 @@
 import { CustomerNameLabel } from '../orders/OrderCustomerName';
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 import React, { useMemo, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { X, Image as ImageIcon, StickyNote, Box, MapPin, PauseCircle, PlayCircle, User, Edit, History, LayoutList, Layers, Wrench } from 'lucide-react';
@@ -221,7 +221,7 @@ export default function MobileBatchBuildModal({
                                 )}
                                 <div className="flex flex-wrap gap-2 text-[10px] font-black text-slate-500 uppercase">
                                     {buildData.recipe.length > 0 && (
-                                        <span className="bg-white border border-slate-200 px-2 py-1 rounded-lg">{formatNumber(buildData.recipe.length)} είδη υλικών</span>
+                                        <span className="bg-white border border-slate-200 px-2 py-1 rounded-lg">{formatCount(buildData.recipe.length, 'είδος', 'είδη')} υλικών</span>
                                     )}
                                     {buildData.molds.length > 0 && (
                                         <span className="bg-white border border-slate-200 px-2 py-1 rounded-lg">{formatNumber(buildData.molds.length)} λάστιχα</span>

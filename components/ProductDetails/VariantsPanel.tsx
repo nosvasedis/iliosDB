@@ -151,7 +151,7 @@ export default function VariantsPanel({
                                                 <td className="px-3 py-2 text-right">
                                                     {price > 0
                                                         ? <span className={`rounded-md px-2 py-0.5 text-xs font-bold ${tone.bg} ${tone.text}`}>{formatDecimal(margin, 1)}%</span>
-                                                        : <span className="text-xs text-slate-300">—</span>}
+                                                        : <span className="text-xs text-slate-400">—</span>}
                                                 </td>
                                             )}
                                             <td className="px-2 py-2">

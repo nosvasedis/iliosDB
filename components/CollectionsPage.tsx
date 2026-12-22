@@ -129,14 +129,14 @@ function CollectionCover({ images, total }: { images: string[]; total: number })
     const hidden = total - images.length;
 
     return (
-        <div className={`grid h-36 gap-0.5 bg-slate-100 ${gridClass}`}>
+        <div className={`grid h-44 gap-0.5 bg-slate-100 ${gridClass}`}>
             {images.map((src, i) => (
-                <div key={i} className="relative overflow-hidden bg-slate-50">
+                <div key={i} className="relative overflow-hidden bg-white">
                     <img
                         src={src}
                         alt=""
                         loading="lazy"
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        className="h-full w-full object-contain p-1.5 transition-transform duration-500 group-hover:scale-105"
                     />
                     {i === images.length - 1 && hidden > 0 && (
                         <div className="absolute inset-0 flex items-center justify-center bg-[#060b00]/45 text-sm font-black text-white backdrop-blur-[1px]">
@@ -621,7 +621,7 @@ export default function CollectionsPage({ products: allProducts, onPrint }: Prop
     );
 
     return (
-        <div className="max-w-7xl mx-auto h-[calc(100vh-120px)] flex flex-col gap-5">
+        <div className="h-[calc(100dvh-4rem)] flex flex-col gap-5">
             {/* ── PAGE HEADER ─────────────────────────────────────────────── */}
             <DesktopPageHeader
                 icon={FolderKanban}
@@ -709,10 +709,10 @@ export default function CollectionsPage({ products: allProducts, onPrint }: Prop
                                                         {productCountLabel(preview.total)}
                                                     </span>
                                                 </div>
-                                                <p className={`mt-1.5 line-clamp-2 text-xs font-medium leading-relaxed ${c.description ? 'text-slate-500' : 'italic text-slate-300'}`}>
+                                                <p className={`mt-1.5 line-clamp-2 text-xs font-medium leading-relaxed ${c.description ? 'text-slate-500' : 'italic text-slate-400'}`}>
                                                     {c.description || 'Χωρίς περιγραφή'}
                                                 </p>
-                                                <div className="mt-auto flex items-center gap-1 pt-4 text-xs font-bold text-slate-300 transition-colors group-hover:text-[#060b00]">
+                                                <div className="mt-auto flex items-center gap-1 pt-4 text-xs font-bold text-slate-400 transition-colors group-hover:text-[#060b00]">
                                                     Άνοιγμα
                                                     <ArrowRight size={14} className="transition-transform group-hover:translate-x-1" />
                                                 </div>

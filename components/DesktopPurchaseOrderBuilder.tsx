@@ -1,6 +1,6 @@
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import StoneCodeText from './StoneCodeText';
-import { formatNumber } from '../utils/numberFormat';
+import { formatCount, formatNumber } from '../utils/numberFormat';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -571,7 +571,7 @@ export default function DesktopPurchaseOrderBuilder({ supplier, onClose, initial
                         <span className="min-w-0">
                             <span className="block text-sm font-black text-slate-800">{title}</span>
                             <span className="mt-0.5 block truncate text-xs font-semibold text-slate-500">
-                                {formatNumber(needs.length)} κωδικοί · {formatNumber(pieces)} τεμ. · {subtitle}
+                                {formatCount(needs.length, 'κωδικός', 'κωδικοί')} · {formatNumber(pieces)} τεμ. · {subtitle}
                             </span>
                         </span>
                         <ChevronDown size={18} className={`ml-auto shrink-0 text-slate-400 transition-transform ${open ? '' : '-rotate-90'}`} aria-hidden />
@@ -867,7 +867,7 @@ export default function DesktopPurchaseOrderBuilder({ supplier, onClose, initial
                                         <h3 className={panelTitle}>Περιεχόμενα εντολής</h3>
                                     </div>
                                     <p className="mt-1 text-xs font-bold text-slate-500">
-                                        {formatNumber(items.length)} γραμμές · {formatNumber(totalPieces)} τεμάχια
+                                        {formatNumber(items.length)} γραμμές · {formatCount(totalPieces, 'τεμάχιο', 'τεμάχια')}
                                         {hiddenItemCount > 0 ? ` · ${formatNumber(hiddenItemCount)} κρυφές` : ''}
                                     </p>
                                 </div>

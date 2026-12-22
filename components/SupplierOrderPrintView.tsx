@@ -129,7 +129,7 @@ export default function SupplierOrderPrintView({ order, products }: Props) {
             <div className="bg-slate-50 p-2 rounded-lg border border-slate-100 text-xs italic text-slate-600 min-h-[36px]">
                 {order.notes || "Δεν υπάρχουν επιπλέον σημειώσεις."}
             </div>
-            <div className="mt-3 text-center text-[7px] text-slate-300 uppercase tracking-widest">
+            <div className="mt-3 text-center text-[7px] text-slate-400 uppercase tracking-widest">
                 Ilios Kosmima ERP • Generated Purchase Order
             </div>
         </div>
