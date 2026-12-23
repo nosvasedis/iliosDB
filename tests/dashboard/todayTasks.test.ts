@@ -64,6 +64,51 @@ describe('buildTodayTasks', () => {
     expect(tasks.map((task) => task.id)).toEqual(['document:none']);
   });
 
+  describe('documents per shipment', () => {
+    const sent = (id: string, date: string, orderId = 'a') => ({ id, order_id: orderId, shipped_at: date }) as OrderShipment;
+    const two = [sent('s1', at(12, 5)), sent('s2', at(12, 15))];
+    const run = (documents: LegalDocumentLink[], extra: Partial<Parameters<typeof buildTodayTasks>[0]> = {}) =>
+      build({ orders: [order('a')], shipments: two, documents, ...extra });
+
+    it('still asks for the second shipment when only the first was invoiced', () => {
+      const tasks = run([doc({ order_id: 'a', shipment_id: 's1' })]);
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0].request).toEqual({ kind: 'invoice', orderId: 'a', shipmentId: 's2' });
+      expect(tasks[0].detail).toContain('πριν 8 ημέρες');
+    });
+
+    it('still asks for the first when only the last was invoiced, and stops when both are', () => {
+      expect(run([doc({ order_id: 'a', shipment_id: 's2' })])[0].request).toMatchObject({ shipmentId: 's1' });
+      expect(run([doc({ order_id: 'a', shipment_id: 's1' }), doc({ id: 'e', order_id: 'a', shipment_id: 's2' })])).toEqual([]);
+    });
+
+    it('accepts one document for the whole order, and says how many are missing without one', () => {
+      expect(run([doc({ order_id: 'a', order_link_mode: 'whole' })])).toEqual([]);
+      const [task] = run([]);
+      expect(task.detail).toContain('2 αποστολές χωρίς παραστατικό');
+      expect(task.request).toEqual({ kind: 'invoice', orderId: 'a' });
+    });
+
+    it('never counts a trial document as a real one', () => {
+      expect(run([doc({ order_id: 'a', environment: 'dev' })])).toHaveLength(1);
+      expect(run([doc({ counterpart_customer_id: 'c-a', issue_date: '2026-12-20', environment: 'dev' })])).toHaveLength(1);
+      expect(run([doc({ order_id: 'a', environment: 'prod' })])).toEqual([]);
+    });
+
+    it('counts a partly linked document only for the pieces it was linked to', () => {
+      const shipmentItems = [{ shipment_id: 's1', sku: 'DA1', quantity: 2 }, { shipment_id: 's2', sku: 'DA2', quantity: 1 }] as never;
+      const partial = doc({ order_id: 'a', order_link_mode: 'partial', order_line_allocations: [{ orderLineKey: 'k', sku: 'DA2', quantity: 1 }] });
+      expect(run([partial], { shipmentItems })[0].request).toMatchObject({ shipmentId: 's1' });
+    });
+
+    it('counts a hand-typed document for what had been sent by then', () => {
+      const typed = (date: string) => doc({ counterpart_customer_id: 'c-a', issue_date: date });
+      expect(run([typed('2026-12-10')])[0].request).toMatchObject({ shipmentId: 's2' });
+      expect(run([typed('2026-12-20')])).toEqual([]);
+      expect(run([typed('2026-12-03')])[0].request).toMatchObject({ shipmentId: 's2' });
+    });
+  });
+
   it('stays silent about debts until collections are recorded', () => {
     const orders = [order('before'), order('after')];
     const shared = { orders, shipments: [shipment('before', at(10, 1)), shipment('after', at(12, 1))], customers: [] };

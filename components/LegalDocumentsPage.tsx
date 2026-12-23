@@ -1209,7 +1209,7 @@ export default function LegalDocumentsPage({
   );
 
   // From «Τι κάνω σήμερα»: the order is chosen, nothing is written until the user goes on.
-  useOpenRequest('invoice', !isInspectionPresentation && !loadingOrders && orders.length > 0, ({ orderId }) => {
+  useOpenRequest('invoice', !isInspectionPresentation && !loadingOrders && orders.length > 0 && !shipmentsQuery.isLoading, ({ orderId, shipmentId }) => {
     if (draftBundle || proformaBundle) {
       showToast('Ολοκληρώστε ή κλείστε πρώτα το παραστατικό που έχετε ανοιχτό.', 'info');
       return;
@@ -1217,7 +1217,7 @@ export default function LegalDocumentsPage({
     setCreationSource('order');
     setCreationDocumentType('invoice');
     setSelectedOrderId(orderId);
-    setSelectedShipmentId('');
+    setSelectedShipmentId(shipmentId || '');
     setActiveTab('new');
   });
 

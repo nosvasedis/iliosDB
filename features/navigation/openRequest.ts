@@ -10,7 +10,7 @@ export type OpenRequest =
   | { kind: 'product'; sku: string }
   | { kind: 'delivery'; orderId: string }
   | { kind: 'receipt'; orderId: string }
-  | { kind: 'invoice'; orderId: string }
+  | { kind: 'invoice'; orderId: string; shipmentId?: string }
   | { kind: 'new-order' }
   | { kind: 'new-offer' }
   | { kind: 'new-customer' }

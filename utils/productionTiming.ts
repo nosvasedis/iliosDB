@@ -1,3 +1,4 @@
+import { getPlanDeadlineTimestamp } from './deliveryScheduling';
 import { isInternalOrder } from './orderCustomer';
 import { BatchStageHistoryEntry, Order, OrderDeliveryPlan, ProductionBatch, ProductionStage, ProductionTimingStatus } from '../types';
 
@@ -150,8 +151,8 @@ export interface ProductionTimingContext {
 }
 
 function planDueMs(plan: OrderDeliveryPlan): number | null {
-  const value = plan.target_at || plan.window_end || plan.window_start;
-  const ms = value ? new Date(value).getTime() : NaN;
+  if (!plan.target_at && !plan.window_end && !plan.window_start) return null;
+  const ms = getPlanDeadlineTimestamp(plan);
   return Number.isFinite(ms) ? ms : null;
 }
 

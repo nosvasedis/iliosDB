@@ -1600,13 +1600,17 @@ const apiMethods = {
     getLegalDocumentLinks: async (sinceDate: string): Promise<LegalDocumentLink[]> => {
         const rows = await fetchFullTable(
             'legal_documents',
-            'id,order_id,document_kind,status,issue_date,counterpart_customer_id,counterpart_vat:counterpart->>vat_number',
+            'id,environment,order_id,shipment_id,order_link_mode,order_line_allocations,document_kind,status,issue_date,counterpart_customer_id,counterpart_vat:counterpart->>vat_number',
             (q) => q.gte('issue_date', sinceDate).order('id'),
             { rowFilter: (row) => String(row.issue_date) >= sinceDate },
         );
         return rows.map((row) => ({
             id: row.id,
+            environment: row.environment ?? null,
             order_id: row.order_id ?? null,
+            shipment_id: row.shipment_id ?? null,
+            order_link_mode: row.order_link_mode ?? null,
+            order_line_allocations: row.order_line_allocations ?? null,
             document_kind: row.document_kind,
             status: row.status,
             issue_date: row.issue_date,

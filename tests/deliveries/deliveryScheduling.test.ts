@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSingleCallReminder, getAttentionItems, getReminderUrgency } from '../../utils/deliveryScheduling';
+import { buildSingleCallReminder, computeDeliveryPlanWindow, getAttentionItems, getDeliveryUrgency, getPlanDeadlineTimestamp, getReminderUrgency } from '../../utils/deliveryScheduling';
 import { EnrichedDeliveryItem, OrderDeliveryPlan, OrderDeliveryReminder, Order } from '../../types';
 
 function makeReminder(overrides: Partial<OrderDeliveryReminder> & { trigger_at: string }): OrderDeliveryReminder {
@@ -113,5 +113,27 @@ describe('getAttentionItems', () => {
     expect(getAttentionItems([completedPlan], now)).toHaveLength(0);
     expect(getAttentionItems([activePlan], now)).toHaveLength(1);
     expect(getAttentionItems([activePlan], now)[0].reminder.id).toBe('r-active');
+  });
+});
+
+describe('agreed periods', () => {
+  const plan = (extra: Partial<OrderDeliveryPlan>) => {
+    const base = { id: 'p', order_id: 'o', plan_status: 'active', created_at: '2026-11-01T00:00:00.000Z', ...extra } as OrderDeliveryPlan;
+    const window = computeDeliveryPlanWindow(base);
+    return { ...base, target_at: window.targetAt, window_start: window.windowStart, window_end: window.windowEnd } as OrderDeliveryPlan;
+  };
+  const month = plan({ planning_mode: 'month', window_start: new Date(2026, 11, 1, 9).toISOString() });
+
+  it('are late only after their last day', () => {
+    expect(getDeliveryUrgency(month, [], new Date(2026, 11, 23, 12))).toBe('upcoming');
+    expect(getDeliveryUrgency(month, [], new Date(2026, 11, 31, 12))).toBe('today');
+    expect(getDeliveryUrgency(month, [], new Date(2027, 0, 1, 12))).toBe('overdue');
+  });
+
+  it('end on 31 December for the Christmas period, and on the date itself for an exact one', () => {
+    const christmas = new Date(getPlanDeadlineTimestamp(plan({ planning_mode: 'holiday_anchor', holiday_anchor: 'orthodox_christmas', holiday_year: 2026 })));
+    expect([christmas.getMonth(), christmas.getDate()]).toEqual([11, 31]);
+    const exact = { planning_mode: 'exact', target_at: '2026-12-10T09:00:00.000Z', window_end: '2026-12-31T00:00:00.000Z' } as OrderDeliveryPlan;
+    expect(getPlanDeadlineTimestamp(exact)).toBe(new Date('2026-12-10T09:00:00.000Z').getTime());
   });
 });

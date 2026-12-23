@@ -58,4 +58,18 @@ describe('production delays', () => {
     expect(result.get('customer')?.isDelayed).toBe(true);
     expect(verdict(batches, { orders, plans: [plan('o-own', at(12, 1))] }).get('own')?.isDelayed).toBe(true);
   });
+
+  it('keeps to the end of an agreed period, not to its middle', () => {
+    const month = (now: Date) => {
+      const batch = { id: 'm', order_id: 'o-m', sku: 'DA1', quantity: 1, current_stage: ProductionStage.Waxing, created_at: now.toISOString(), updated_at: now.toISOString() } as unknown as ProductionBatch;
+      const agreed = {
+        id: 'p', order_id: 'o-m', plan_status: 'active', planning_mode: 'month', target_at: new Date(2026, 11, 15, 9).toISOString(),
+        window_start: new Date(2026, 11, 1).toISOString(), window_end: new Date(2026, 11, 31, 23, 59, 59).toISOString(),
+      } as unknown as OrderDeliveryPlan;
+      return buildBatchTimingMap({ batches: [batch], history: [], plans: [agreed], now: now.getTime() }).get('m')!;
+    };
+    expect(month(new Date(2026, 11, 16, 12))).toMatchObject({ isDelayed: false, timingStatus: 'normal' });
+    expect(month(new Date(2026, 11, 31, 12)).isDelayed).toBe(false);
+    expect(month(new Date(2027, 0, 1, 12)).isDelayed).toBe(true);
+  });
 });

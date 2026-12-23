@@ -189,6 +189,17 @@ export function getPlanTargetTimestamp(plan: OrderDeliveryPlan): number {
   return new Date(plan.target_at || plan.window_start || plan.created_at).getTime();
 }
 
+/** The last moment that still keeps the promise: the end of an agreed period, or the agreed date itself. */
+export function getPlanDeadlineTimestamp(plan: OrderDeliveryPlan): number {
+  if (plan.planning_mode === 'exact') return getPlanTargetTimestamp(plan);
+  const end = new Date(computeDeliveryPlanWindow(plan).windowEnd || plan.window_end || NaN);
+  if (!Number.isFinite(end.getTime())) return getPlanTargetTimestamp(plan);
+  // Holiday periods are kept in UTC; their last day is that date here too, not two hours into the next one.
+  return plan.planning_mode === 'holiday_anchor'
+    ? new Date(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate(), 23, 59, 59, 999).getTime()
+    : end.getTime();
+}
+
 export function getDeliveryUrgency(plan: OrderDeliveryPlan, reminders: OrderDeliveryReminder[], now = new Date()): DeliveryUrgency {
   if (plan.plan_status !== 'active') return 'completed';
   const pendingReminders = reminders.filter((reminder) => isReminderPending(reminder, now));
@@ -198,7 +209,9 @@ export function getDeliveryUrgency(plan: OrderDeliveryPlan, reminders: OrderDeli
   if (reminderUrgencies.includes('today')) return 'today';
   if (reminderUrgencies.includes('soon')) return 'soon';
 
-  const targetTime = getPlanTargetTimestamp(plan);
+  // Past the middle of a period, what counts is when the period ends.
+  const aim = getPlanTargetTimestamp(plan);
+  const targetTime = aim < startOfDay(now).getTime() ? getPlanDeadlineTimestamp(plan) : aim;
   if (targetTime < startOfDay(now).getTime()) return 'overdue';
   if (targetTime <= endOfDay(now).getTime()) return 'today';
   if (targetTime <= now.getTime() + (3 * DAY_MS)) return 'soon';

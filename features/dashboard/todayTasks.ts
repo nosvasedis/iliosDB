@@ -3,15 +3,17 @@ import type { OpenRequest } from '../navigation/openRequest';
 import {
   OrderStatus,
   type Customer,
+  type LegalOrderLineAllocation,
   type Order,
   type OrderShipment,
+  type OrderShipmentItem,
   type ProductionBatch,
 } from '../../types';
 import { formatCount } from '../../utils/numberFormat';
 import { getOrderCustomerName, isInternalOrder, isRetailCustomerOrder } from '../../utils/orderCustomer';
 import { formatOrderId } from '../../utils/orderUtils';
 import { getProductionStageLabel } from '../../utils/productionStages';
-import { getPlanTargetTimestamp, startOfDay, type DeliveryAttentionEntry } from '../../utils/deliveryScheduling';
+import { getPlanDeadlineTimestamp, startOfDay, type DeliveryAttentionEntry } from '../../utils/deliveryScheduling';
 import { DELIVERY_ACTION_LABELS } from '../../utils/deliveryLabels';
 import type { ProductionTimingInfo } from '../../utils/productionTiming';
 import type { EnrichedDeliveryItem } from '../../types';
@@ -40,6 +42,11 @@ export interface TodayTask {
 export interface LegalDocumentLink {
   id: string;
   order_id: string | null;
+  shipment_id?: string | null;
+  /** Trial documents («dev») were never really issued. */
+  environment?: string | null;
+  order_link_mode?: string | null;
+  order_line_allocations?: LegalOrderLineAllocation[] | null;
   document_kind: string;
   status: string;
   issue_date: string;
@@ -81,7 +88,7 @@ function deliveryTasks(attention: DeliveryAttentionEntry[], items: EnrichedDeliv
   items.forEach((item) => {
     if (item.plan.plan_status !== 'active' || tasks.has(item.order.id)) return;
     const hasDate = item.plan.target_at || item.plan.window_start;
-    const target = item.plan.window_end ? new Date(item.plan.window_end).getTime() : getPlanTargetTimestamp(item.plan);
+    const target = getPlanDeadlineTimestamp(item.plan);
     if (!hasDate || !Number.isFinite(target) || target >= tomorrow) return;
     const overdue = target < today;
     tasks.set(item.order.id, {
@@ -164,51 +171,119 @@ function overdueTasks(params: {
     }));
 }
 
+const pieceKey = (sku: string, variant?: string | null): string => `${sku}|${variant || ''}`;
+
+/**
+ * The shipments that a real document already covers. Each document counts for what it was issued for:
+ * its own shipment, the whole order, the chosen pieces, or, when typed by hand, what the customer had received by then.
+ */
+function findDocumentedShipments(params: {
+  shipments: OrderShipment[]; shipmentItems: readonly OrderShipmentItem[]; documents: LegalDocumentLink[];
+  orderById: Map<string, Order>; customerById: Map<string, Customer>;
+}): Set<string> {
+  const covered = new Set<string>();
+  const oldestFirst = [...params.shipments].sort((a, b) => a.shipped_at.localeCompare(b.shipped_at));
+  const open = () => oldestFirst.filter((shipment) => !covered.has(shipment.id));
+  const documents = [...params.documents].sort((a, b) => a.issue_date.localeCompare(b.issue_date));
+
+  documents.forEach((document) => { if (document.shipment_id) covered.add(document.shipment_id); });
+
+  const general = documents.filter((document) => !document.shipment_id);
+  general.forEach((document) => {
+    if (!document.order_id || document.order_link_mode === 'partial') return;
+    oldestFirst.forEach((shipment) => { if (shipment.order_id === document.order_id) covered.add(shipment.id); });
+  });
+
+  const pieces = new Map<string, Map<string, number>>();
+  params.shipmentItems.forEach((item) => {
+    const own = pieces.get(item.shipment_id) || new Map<string, number>();
+    const key = pieceKey(item.sku, item.variant_suffix);
+    own.set(key, (own.get(key) || 0) + item.quantity);
+    pieces.set(item.shipment_id, own);
+  });
+  const chosen = new Map<string, Map<string, number>>();
+  general.forEach((document) => {
+    if (!document.order_id || document.order_link_mode !== 'partial') return;
+    const pool = chosen.get(document.order_id) || new Map<string, number>();
+    (document.order_line_allocations || []).forEach((line) => {
+      const key = pieceKey(line.sku, line.variantSuffix);
+      pool.set(key, (pool.get(key) || 0) + line.quantity);
+    });
+    chosen.set(document.order_id, pool);
+  });
+  open().forEach((shipment) => {
+    const pool = chosen.get(shipment.order_id);
+    const own = pieces.get(shipment.id);
+    if (!pool || !own || ![...own].every(([key, quantity]) => (pool.get(key) || 0) >= quantity)) return;
+    own.forEach((quantity, key) => pool.set(key, pool.get(key)! - quantity));
+    covered.add(shipment.id);
+  });
+
+  // A document typed by hand names the customer but not the order.
+  general.forEach((document) => {
+    if (document.order_id) return;
+    const documentVat = digits(document.counterpart_vat);
+    const theirs = open().filter((shipment) => {
+      const customerId = params.orderById.get(shipment.order_id)?.customer_id || '';
+      const vat = digits(params.customerById.get(customerId)?.vat_number);
+      return (!!customerId && document.counterpart_customer_id === customerId) || (vat.length >= 9 && documentVat === vat);
+    });
+    const issued = startOfDay(new Date(document.issue_date)).getTime();
+    const received = theirs.filter((shipment) => new Date(shipment.shipped_at).getTime() < issued + DAY_MS);
+    if (received.length > 0) received.forEach((shipment) => covered.add(shipment.id));
+    // Issued a few days ahead: it belongs to the next shipment only.
+    else if (theirs[0] && new Date(theirs[0].shipped_at).getTime() <= issued + 8 * DAY_MS) covered.add(theirs[0].id);
+  });
+  return covered;
+}
+
 function documentTasks(params: {
-  orderById: Map<string, Order>; shipments: OrderShipment[]; customers: Customer[];
+  orderById: Map<string, Order>; shipments: OrderShipment[]; shipmentItems: readonly OrderShipmentItem[]; customers: Customer[];
   documents: LegalDocumentLink[]; finance?: FinanceWorkspace; now: Date;
 }): TodayTask[] {
   const from = startOfDay(params.now).getTime() - DOCUMENT_LOOKBACK_DAYS * DAY_MS;
-  const lastShipment = new Map<string, OrderShipment>();
-  params.shipments.forEach((shipment) => {
-    if (new Date(shipment.shipped_at).getTime() < from) return;
-    const known = lastShipment.get(shipment.order_id);
-    if (!known || known.shipped_at < shipment.shipped_at) lastShipment.set(shipment.order_id, shipment);
-  });
-  const valid = params.documents.filter((document) =>
-    document.document_kind !== 'credit' && document.document_kind !== 'delivery_note'
-    && (document.status === 'issued' || document.status === 'submitted'));
   const customerById = new Map(params.customers.map((customer) => [customer.id, customer]));
   const billing = new Map((params.finance?.orderBilling || []).map((row) => [row.order_id, row]));
   const terms = new Map((params.finance?.customerTerms || []).map((row) => [row.customer_id, row]));
+  const needsDocument = (order: Order | undefined): order is Order => !!order && order.status !== OrderStatus.Cancelled
+    && !isInternalOrder(order) && !isRetailCustomerOrder(order) && resolveOrderSplit(order, billing, terms).split.tPercent > 0;
 
-  return [...lastShipment.values()]
+  const shipments = params.shipments.filter((shipment) =>
+    new Date(shipment.shipped_at).getTime() >= from && needsDocument(params.orderById.get(shipment.order_id)));
+  const covered = findDocumentedShipments({
+    ...params,
+    shipments,
+    customerById,
+    documents: params.documents.filter((document) =>
+      document.environment !== 'dev'
+      && document.document_kind !== 'credit' && document.document_kind !== 'delivery_note'
+      && (document.status === 'issued' || document.status === 'submitted')),
+  });
+
+  const missing = new Map<string, OrderShipment[]>();
+  shipments.filter((shipment) => !covered.has(shipment.id))
     .sort((a, b) => b.shipped_at.localeCompare(a.shipped_at))
-    .flatMap((shipment) => {
-      const order = params.orderById.get(shipment.order_id);
-      if (!order || order.status === OrderStatus.Cancelled || isInternalOrder(order) || isRetailCustomerOrder(order)) return [];
-      if (resolveOrderSplit(order, billing, terms).split.tPercent <= 0) return [];
-      const vat = digits(customerById.get(order.customer_id || '')?.vat_number);
-      const shippedAt = new Date(shipment.shipped_at).getTime();
-      const invoiced = valid.some((document) => document.order_id === order.id
-        // A document typed by hand names the customer but not the order.
-        || (!document.order_id
-          && new Date(document.issue_date).getTime() >= shippedAt - 7 * DAY_MS
-          && ((!!order.customer_id && document.counterpart_customer_id === order.customer_id)
-            || (vat.length >= 9 && digits(document.counterpart_vat) === vat))));
-      if (invoiced) return [];
-      const days = Math.floor((startOfDay(params.now).getTime() - startOfDay(new Date(shippedAt)).getTime()) / DAY_MS);
-      return [{
-        id: `document:${order.id}`,
-        kind: 'document' as const,
-        urgent: false,
-        title: getOrderCustomerName(order),
-        detail: `Χωρίς παραστατικό · στάλθηκε ${daysAgo(days)}`,
-        actionLabel: 'Παραστατικό',
-        page: 'legal' as const,
-        request: { kind: 'invoice' as const, orderId: order.id },
-      }];
-    });
+    .forEach((shipment) => missing.set(shipment.order_id, [...(missing.get(shipment.order_id) || []), shipment]));
+
+  return [...missing.entries()].map(([orderId, open]) => {
+    const order = params.orderById.get(orderId)!;
+    const days = Math.floor((startOfDay(params.now).getTime() - startOfDay(new Date(open[0].shipped_at)).getTime()) / DAY_MS);
+    // The whole order is the right choice only when all of it left and none of it has a document.
+    const wholeOrder = order.status === OrderStatus.Delivered
+      && params.shipments.every((shipment) => shipment.order_id !== orderId || open.includes(shipment));
+    return {
+      id: `document:${orderId}`,
+      kind: 'document' as const,
+      urgent: false,
+      title: getOrderCustomerName(order),
+      detail: open.length > 1
+        ? `${open.length} αποστολές χωρίς παραστατικό · η τελευταία ${daysAgo(days)}`
+        : `Χωρίς παραστατικό · στάλθηκε ${daysAgo(days)}`,
+      actionLabel: 'Παραστατικό',
+      page: 'legal' as const,
+      request: { kind: 'invoice' as const, orderId, ...(wholeOrder ? {} : { shipmentId: open[open.length - 1].id }) },
+    };
+  });
 }
 
 export function buildTodayTasks(params: {
