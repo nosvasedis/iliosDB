@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('../../components/UIProvider', () => ({ useUI: () => ({ showToast: mocks.showToast, confirm: mocks.confirm }) }));
 vi.mock('../../hooks/api/useOrders', () => ({ useOrderShipmentsForOrder: () => ({ data: mocks.shipments, isLoading: false }) }));
-vi.mock('../../hooks/api/useProductionBatches', () => ({ useBatchStageHistoryEntries: () => ({ data: mocks.history }) }));
+vi.mock('../../hooks/api/useProductionBatches', () => ({ useBatchStageHistoryEntries: () => ({ data: mocks.history }), useProductionTimingContext: () => null }));
 vi.mock('../../hooks/api/useSettings', () => ({ useSettings: mocks.settings }));
 vi.mock('../../hooks/api/useMolds', () => ({ useMolds: mocks.molds }));
 vi.mock('../../components/PrintContext', () => ({ usePrint: () => ({ setPrintItems: mocks.print }) }));

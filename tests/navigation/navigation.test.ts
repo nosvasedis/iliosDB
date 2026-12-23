@@ -33,6 +33,7 @@ describe('admin areas', () => {
     const phone = mobileAdminNavAreas.flatMap((area) => area.items.map((item) => item.id));
     expect(new Set(phone).size).toBe(phone.length);
     expect(phone).toEqual(expect.arrayContaining([...adminNavAreas.flatMap((area) => area.items.map((item) => item.id)), 'analytics']));
+    expect(mobileAdminDockItems.map((item) => item.id)).toEqual(['dashboard', 'registry', 'orders']);
     mobileAdminDockItems.forEach((item) => expect(phone).toContain(item.id));
   });
 

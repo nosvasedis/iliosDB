@@ -92,7 +92,7 @@ function ImageZoom({ src, alt, onClose }: { src: string; alt: string; onClose: (
 }
 
 interface BatchCardProps {
-    batch: ProductionBatch & { customer_name?: string; stageEnteredAt?: string; timingStatus?: 'normal' | 'attention' | 'delayed' | 'critical'; timingLabel?: string; reminderKey?: string };
+    batch: ProductionBatch & { customer_name?: string; stageEnteredAt?: string; timingStatus?: 'normal' | 'attention' | 'delayed' | 'critical'; timingLabel?: string; timingReason?: string; reminderKey?: string };
     onDragStart?: (e: React.DragEvent<HTMLDivElement>, batchId: string) => void;
     onPrint?: (batch: ProductionBatch) => void;
     onNextStage?: (batch: ProductionBatch) => void;
@@ -247,7 +247,7 @@ export const ProductionBatchCard: React.FC<BatchCardProps> = ({
                         ) : (
                             <span
                                 className={`flex shrink-0 items-center gap-1 text-xs tabular-nums leading-5 ${TIMING_TEXT[timingStatus] ?? TIMING_TEXT.normal}`}
-                                title={`Χρόνος στο στάδιο: ${timingLabel} · ${getProductionTimingStatusLabel(timingStatus)}`}
+                                title={`Χρόνος στο στάδιο: ${timingLabel} · ${getProductionTimingStatusLabel(timingStatus)}${batch.timingReason ? ` · ${batch.timingReason}` : ''}`}
                             >
                                 <Clock size={12} aria-hidden /> {timingLabel}
                                 {timingStatus !== 'normal' && <span className="sr-only">, {getProductionTimingStatusLabel(timingStatus)}</span>}
@@ -370,6 +370,7 @@ function batchCardPropsAreEqual(prev: BatchCardProps, next: BatchCardProps): boo
         a.pending_dispatch === b.pending_dispatch &&
         a.timingLabel === b.timingLabel &&
         a.timingStatus === b.timingStatus &&
+        a.timingReason === b.timingReason &&
         a.stageEnteredAt === b.stageEnteredAt &&
         prev.hideActions === next.hideActions &&
         prev.isSelected === next.isSelected &&

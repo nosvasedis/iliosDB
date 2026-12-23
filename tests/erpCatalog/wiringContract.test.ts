@@ -11,7 +11,7 @@ describe('ERP catalogue wiring contracts', () => {
     expect(source).toContain('ERP_CATALOG_REALTIME_TABLES');
     expect(source).toContain('createErpCatalogRealtimeScheduler');
     expect(source).toContain('refreshErpProducts');
-    expect(source).toContain('shouldRefreshErpCatalog');
+    expect(source).toContain('catchUpSoon(group.tables)');
   });
 
   it('uses SKU refresh on product mutation hooks', () => {

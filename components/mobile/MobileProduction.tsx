@@ -55,7 +55,7 @@ import { useMaterials } from '../../hooks/api/useMaterials';
 import { useMolds } from '../../hooks/api/useMolds';
 import IliosLoader from '../ui/IliosLoader';
 import { useOrdersWithItems } from '../../hooks/api/useOrders';
-import { useBatchStageHistoryEntries, useProductionBatches } from '../../hooks/api/useProductionBatches';
+import { useBatchStageHistoryEntries, useProductionBatches, useProductionTimingContext } from '../../hooks/api/useProductionBatches';
 import { productionKeys, productionRepository } from '../../features/production';
 import { findMatchingOrderItemForBatch } from '../../features/production/boardViewModel';
 import { invalidateProductionBatches } from '../../lib/queryInvalidation';
@@ -789,6 +789,7 @@ export default function MobileProduction({ allProducts, onPrintAggregated, onPri
     const { showToast } = useUI();
     const { promptAssignment, assignmentPrompt } = useStageAssignmentPrompt();
     const [timingNow, setTimingNow] = useState(() => Date.now());
+    const timingContext = useProductionTimingContext();
 
     const [openLane, setOpenLane] = useState<string | null>(null);
     const scrollLaneIntoView = useCallback((node: HTMLButtonElement | null) => { node?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, []);
@@ -849,7 +850,7 @@ export default function MobileProduction({ allProducts, onPrintAggregated, onPri
             const hasZircons = hasZirconsFromSuffix || hasZirconsFromRecipe || requiresSettingStage(b.sku);
 
             const order = orders.find(o => o.id === b.order_id);
-            const timingInfo = getProductionTimingInfo(b, batchHistoryLookup.get(b.id), timingNow);
+            const timingInfo = getProductionTimingInfo(b, batchHistoryLookup.get(b.id), timingNow, timingContext);
 
             // Check if assembly stage is required based on SKU
             const requires_assembly = isSpecialCreationSku(b.sku) ? false : requiresAssemblyStage(b.sku);
@@ -878,11 +879,12 @@ export default function MobileProduction({ allProducts, onPrintAggregated, onPri
                 timeInStageHours: timingInfo.timeInStageHours,
                 timingStatus: timingInfo.timingStatus,
                 timingLabel: timingInfo.timingLabel,
+                timingReason: timingInfo.timingReason,
                 reminderKey: timingInfo.reminderKey,
                 overridden_price,
             };
         });
-    }, [batches, allProducts, materials, orders, batchHistoryLookup, timingNow]);
+    }, [batches, allProducts, materials, orders, batchHistoryLookup, timingNow, timingContext]);
 
     const assemblyOrderCandidates = useMemo<AssemblyOrderCandidate[]>(() => {
         if (!orders) return [];

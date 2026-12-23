@@ -411,7 +411,7 @@ function ErpAppContent() {
   const handleLogout = () => { localStorage.removeItem('ILIOS_LOCAL_MODE'); signOut(); };
 
   const adminPageRegistry: Record<AdminPage, React.ReactNode> = {
-    dashboard: <Dashboard products={products} settings={settings} onNavigate={handleNav} />,
+    dashboard: <Dashboard products={products} settings={settings} onNavigate={handleNav} onOpen={openOn} />,
     registry: <ProductRegistry setPrintItems={setPrintItems} />,
     inventory: <Inventory products={products} onOpenConsignments={() => handleNav('consignments')} />,
     pricing: <PricingManager products={products} settings={settings} materials={materials} />,

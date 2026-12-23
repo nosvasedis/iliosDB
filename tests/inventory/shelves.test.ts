@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildInventoryItems, buildShelves, isWanted, type InventoryAvailability } from '../../features/inventory';
+import { buildInventoryItems, buildShelves, buildWantedEntries, type InventoryAvailability } from '../../features/inventory';
 
 const row = (over: Partial<InventoryAvailability>): InventoryAvailability => ({
   productSku: 'RN001', variantSuffix: 'P', sizeInfo: '', warehouseId: 'central', warehouseName: 'Κεντρική', warehouseType: 'Central',
@@ -27,11 +27,25 @@ describe('warehouse shelves', () => {
     expect(buildShelves([], places).map((shelf) => shelf.entries)).toEqual([[], []]);
   });
 
+  const wanted = (...rows: Array<Partial<InventoryAvailability>>) => buildWantedEntries(buildInventoryItems(rows.map(row), new Map(), 'customers'))
+    .map((entry) => [entry.quantity, entry.rows.map((line) => [line.warehouseId, line.sizeInfo, line.onHand])]);
+
   it('calls a code wanted only when a free piece can serve an open order', () => {
-    const wanted = (over: Partial<InventoryAvailability>) => isWanted(buildInventoryItems([row(over)], new Map(), 'customers')[0]);
-    expect(wanted({ onHand: 1, available: 1, outstandingDemand: 2 })).toBe(true);
-    expect(wanted({ onHand: 1, reserved: 1, outstandingDemand: 2 })).toBe(false);
-    expect(wanted({ onHand: 1, available: 1 })).toBe(false);
-    expect(wanted({ warehouseId: 'customers', onHand: 1, available: 1, outstandingDemand: 2 })).toBe(false);
+    expect(wanted({ onHand: 1, available: 1, outstandingDemand: 2 })).toEqual([[1, [['central', '', 1]]]]);
+    expect(wanted({ onHand: 1, reserved: 1, outstandingDemand: 2 })).toEqual([]);
+    expect(wanted({ onHand: 1, available: 1 })).toEqual([]);
+    expect(wanted({ warehouseId: 'customers', onHand: 1, available: 1, outstandingDemand: 2 })).toEqual([]);
+  });
+
+  it('never offers one size for an order of another', () => {
+    expect(wanted({ sizeInfo: '52', onHand: 5, available: 5 }, { sizeInfo: '60', outstandingDemand: 2 })).toEqual([]);
+  });
+
+  it('counts no more pieces than the orders ask, across places and spellings of a size', () => {
+    expect(wanted({ sizeInfo: '52', onHand: 5, available: 5, outstandingDemand: 2 })).toEqual([[2, [['central', '52', 2]]]]);
+    expect(wanted(
+      { sizeInfo: '17 cm', onHand: 1, available: 1, outstandingDemand: 3 },
+      { sizeInfo: '17cm', warehouseId: 'show', onHand: 4, available: 4 },
+    )).toEqual([[3, [['central', '17 cm', 1], ['show', '17cm', 2]]]]);
   });
 });

@@ -15,6 +15,7 @@ import {
   shouldRetryRealtimeChannelOnStatus,
 } from '../realtimeChannelLifecycle';
 import { createRealtimeInvalidationScheduler } from './realtimeInvalidationScheduler';
+import { createHiddenTabQueue, type LiveChange } from './hiddenTabQueue';
 import {
   createSellerCatalogRealtimeScheduler,
   SELLER_CATALOG_REALTIME_TABLES,
@@ -23,9 +24,7 @@ import { refreshSellerCatalog } from '../../features/sellerCatalog/sync';
 import {
   createErpCatalogRealtimeScheduler,
   ERP_CATALOG_REALTIME_TABLES,
-  getErpCatalogFullSyncedAt,
   refreshErpProducts,
-  shouldRefreshErpCatalog,
 } from '../../features/erpCatalog';
 
 export const CORE_REALTIME_TABLES = [
@@ -103,6 +102,10 @@ const CHANNEL_NAME = 'realtime:app-data';
 const RETRY_MS = 3000;
 const READY_REFRESH_MIN_INTERVAL_MS = 30000;
 const LEGAL_CATALOG_SETTLE_MS = 2000;
+/** The channels become ready one after the other; their catch-up refresh runs once for all of them. */
+const READY_GATHER_MS = 1200;
+/** What the user is waiting to see loads first; the catch-up starts after it, or after this long at the latest. */
+const READY_MAX_WAIT_MS = 10000;
 /** What the issuing catalogue is computed from. */
 const LEGAL_CATALOG_TABLES = new Set(['products', 'product_variants', 'recipes', 'materials']);
 
@@ -320,35 +323,76 @@ export function useRealtimeInvalidation(scope: RealtimeScope = 'erp'): void {
       legalCatalogTimer = setTimeout(() => { void queryClient.invalidateQueries({ queryKey: ['legal_catalog'] }); }, LEGAL_CATALOG_SETTLE_MS);
     };
 
-    const handleChange = (payload: {
-      table?: string;
-      eventType?: string;
-      new?: Record<string, unknown>;
-      old?: Record<string, unknown>;
-    }) => {
-      if (isInspectionModeActive()) {
-        void queryClient.invalidateQueries({ queryKey: ['inspection'] });
-      }
-      if (scope === 'seller'
-        && payload.table
-        && (SELLER_CATALOG_REALTIME_TABLES as readonly string[]).includes(payload.table)) {
+    const isCatalogueTable = (table: string) => scope === 'seller'
+      ? (SELLER_CATALOG_REALTIME_TABLES as readonly string[]).includes(table)
+      : table === 'inventory_balances' || (ERP_CATALOG_REALTIME_TABLES as readonly string[]).includes(table);
+
+    /** Everything that downloads: runs now, or when the user returns to a hidden tab. */
+    const refreshAfterChange = (payload: LiveChange) => {
+      if (disposed || !payload.table) return;
+      if (scope === 'seller' && isCatalogueTable(payload.table)) {
         sellerCatalogSchedulerRef.current?.schedule(payload);
         return;
       }
-      if (scope === 'erp' && payload.table && LEGAL_CATALOG_TABLES.has(payload.table)) refreshLegalCatalogSoon();
-      if (tryPatchRealtimeCache(queryClient, payload as any)) {
+      if (scope === 'erp' && LEGAL_CATALOG_TABLES.has(payload.table)) refreshLegalCatalogSoon();
+      if (erpCatalogSchedulerRef.current && isCatalogueTable(payload.table)) {
+        erpCatalogSchedulerRef.current.schedule(payload);
+        // The products above, by SKU; here only the warehouse figures.
+        if (payload.table === 'inventory_balances') schedulerRef.current?.schedule('inventory', 'inventory_events');
         return;
       }
-      if (scope !== 'seller'
-        && payload.table
-        && (ERP_CATALOG_REALTIME_TABLES as readonly string[]).includes(payload.table)) {
-        erpCatalogSchedulerRef.current?.schedule(payload);
-        return;
-      }
-      if (!payload.table) return;
       const domains = getRealtimeInvalidationDomainsForTable(payload.table);
       domains.forEach((domain) => schedulerRef.current?.schedule(domain, payload.table));
     };
+
+    const hiddenTab = createHiddenTabQueue({
+      isHidden: () => document.visibilityState === 'hidden' && !isInspectionModeActive(),
+      keepsRow: isCatalogueTable,
+      fullCatalogueChange: { table: 'collections' },
+      apply: refreshAfterChange,
+    });
+
+    const handleChange = (payload: LiveChange) => {
+      if (isInspectionModeActive()) {
+        void queryClient.invalidateQueries({ queryKey: ['inspection'] });
+      }
+      const sellerCatalogue = scope === 'seller' && !!payload.table && isCatalogueTable(payload.table);
+      // Rows that can be corrected in place are, even while hidden: it costs no request.
+      if (!sellerCatalogue && tryPatchRealtimeCache(queryClient, payload as any)) return;
+      hiddenTab.change(payload);
+    };
+
+    let readyTimer: ReturnType<typeof setTimeout> | undefined;
+    const readyTables = new Set<string>();
+    const catchUp = async (domains: ReturnType<typeof getRealtimeDomainsForTables>) => {
+      if (disposed) return;
+      if (scope === 'seller') {
+        await refetchRealtimeDomains(queryClient, ['orders', 'contacts']);
+        return;
+      }
+      await refetchRealtimeDomains(queryClient, domains);
+    };
+    /** Changes made while disconnected are not replayed, so what is on screen is read again once. */
+    const catchUpSoon = (tables: readonly string[]) => {
+      tables.forEach((table) => readyTables.add(table));
+      const latest = Date.now() + READY_MAX_WAIT_MS;
+      const start = () => {
+        if (queryClient.isFetching() > 0 && Date.now() < latest) {
+          readyTimer = setTimeout(start, 250);
+          return;
+        }
+        hiddenTab.task('catch-up', () => {
+          const domains = getRealtimeDomainsForTables([...readyTables]);
+          readyTables.clear();
+          void catchUp(domains);
+        });
+      };
+      clearTimeout(readyTimer);
+      readyTimer = setTimeout(start, READY_GATHER_MS);
+    };
+
+    const handleVisibility = () => { if (document.visibilityState !== 'hidden') hiddenTab.flush(); };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     const scheduleRetry = (group: RealtimeChannelGroup) => {
       if (disposed || retryTimerRefs.current.has(group.id)) return;
@@ -379,22 +423,7 @@ export function useRealtimeInvalidation(scope: RealtimeScope = 'erp'): void {
           const lastReadyRefresh = lastReadyRefreshRef.current.get(group.id) ?? 0;
           if (now - lastReadyRefresh >= READY_REFRESH_MIN_INTERVAL_MS) {
             lastReadyRefreshRef.current.set(group.id, now);
-            void (async () => {
-              if (scope === 'seller') {
-                await refetchRealtimeDomains(queryClient, ['orders', 'contacts']);
-                return;
-              }
-              const domains = getRealtimeDomainsForTables(group.tables);
-              if (group.id === 'products' || domains.includes('products')) {
-                const fullSyncedAt = await getErpCatalogFullSyncedAt();
-                if (!shouldRefreshErpCatalog(fullSyncedAt, now)) {
-                  const rest = domains.filter((domain) => domain !== 'products');
-                  if (rest.length > 0) await refetchRealtimeDomains(queryClient, rest);
-                  return;
-                }
-              }
-              await refetchRealtimeDomains(queryClient, domains);
-            })();
+            catchUpSoon(group.tables);
           }
         }
         if (shouldRetryRealtimeChannelOnStatus(status)) {
@@ -414,6 +443,8 @@ export function useRealtimeInvalidation(scope: RealtimeScope = 'erp'): void {
     return () => {
       disposed = true;
       clearTimeout(legalCatalogTimer);
+      clearTimeout(readyTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
       schedulerRef.current?.dispose();
       schedulerRef.current = null;
       sellerCatalogSchedulerRef.current?.dispose();

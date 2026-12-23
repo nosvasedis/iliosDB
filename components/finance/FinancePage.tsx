@@ -1,3 +1,4 @@
+import { isOpenRequested } from '../../features/navigation/openRequest';
 import React, { useState } from 'react';
 import { BarChart3, ChevronLeft, ChevronRight, Handshake, HandCoins, LayoutDashboard, Plus, Receipt, Wallet } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -60,7 +61,7 @@ interface Props {
 
 /** Οικονομικός Έλεγχος: Έσοδα Χ/Τ, Έξοδα, Συνεργάτες, Αναλύσεις — one admin hub. */
 export default function FinancePage({ products, settings, initialTab = 'overview', onNavigate, onPrintAnalytics }: Props) {
-  const [tab, setTab] = useState<FinanceTab>(initialTab);
+  const [tab, setTab] = useState<FinanceTab>(() => (isOpenRequested('receipt') ? 'income' : initialTab));
   const [preset, setPreset] = useState<FinancePeriodPreset>('month');
   const [anchor, setAnchor] = useState(toIsoDate(new Date()));
   const [billingFilter, setBillingFilter] = useState<FinanceBilling | 'all'>('all');

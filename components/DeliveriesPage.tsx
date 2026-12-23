@@ -1,3 +1,4 @@
+import { useOpenRequest } from '../features/navigation/openRequest';
 import { formatNumber } from '../utils/numberFormat';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -68,6 +69,12 @@ export default function DeliveriesPage({ pendingOrderId, onConsumePendingOrderId
       onConsumePendingOrderId?.();
     }
   }, [ordersQuery.data, onConsumePendingOrderId, pendingOrderId]);
+
+  useOpenRequest('delivery', !isLoading, ({ orderId }) => {
+    const item = enrichedItems.find((candidate) => candidate.order.id === orderId && candidate.plan.plan_status === 'active')
+      || enrichedItems.find((candidate) => candidate.order.id === orderId);
+    if (item) setSelectedItem(item);
+  });
 
   // Keep selected item in sync with refreshed enriched data
   useEffect(() => {

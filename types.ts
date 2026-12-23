@@ -953,6 +953,8 @@ export interface EnhancedProductionBatch extends ProductionBatch {
   timeInStageHours?: number;
   timingStatus?: ProductionTimingStatus;
   timingLabel?: string;
+  /** Why the batch has this timing status, in words. */
+  timingReason?: string;
   reminderKey?: string;
   /** Price from the originating order item when it was manually overridden (or for SP items). Used to print the correct price on χονδρική labels. */
   overridden_price?: number;

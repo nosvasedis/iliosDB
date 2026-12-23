@@ -1,3 +1,6 @@
+import { createSharedReads } from './sharedReads';
+import { withSlimOrderItems } from '../features/orders/orderLineProduct';
+import type { LegalDocumentLink } from '../features/dashboard/todayTasks';
 import { requestAppRestart, protectOperation, withProtectedWrites } from './appUpdates';
 import { withCustomerPhones } from '../features/customers/customerPhones';
 import { INTERNAL_CUSTOMER_ID, INTERNAL_CUSTOMER_NAME, isReservedCustomerName, isSystemCustomerId, RETAIL_CUSTOMER_ID, RETAIL_CUSTOMER_NAME } from '../utils/retailConstants';
@@ -502,6 +505,8 @@ const TABLE_PAGE_TIMEOUT_MS: Record<string, number> = {
     product_variants: 12000,
     recipes: 10000,
     product_stock: 10000,
+    // Every document carries its XML.
+    legal_documents: 12000,
 };
 
 export function getTablePageTimeoutMs(tableName: string): number {
@@ -509,6 +514,13 @@ export function getTablePageTimeoutMs(tableName: string): number {
 }
 
 const FETCH_PAGE_RETRIES = 3;
+
+/** A read that timed out gets longer the next time: asking again at once with the same limit only adds load. */
+export function getPageAttemptTimeoutMs(tableName: string, attempt: number): number {
+    return getTablePageTimeoutMs(tableName) * Math.min(attempt + 1, 2);
+}
+
+const shareRead = createSharedReads();
 
 function blobToDataUrl(blob: Blob): Promise<string> {
     return new Promise((resolve, reject) => {
@@ -737,13 +749,12 @@ async function fetchFullTable(
         if (options?.strict) throw new Error('Δεν υπάρχει σύνδεση στο διαδίκτυο.');
         baseData = matching(await offlineDb.getTable(tableName) || []);
     } else {
-        try {
+        const applyOrder = filter ?? TABLE_DEFAULT_ORDER[tableName];
+        const readAllPages = async (): Promise<any[]> => {
             let allData: any[] = [];
             let from = 0;
             let to = 999;
             let hasMore = true;
-            const pageTimeoutMs = getTablePageTimeoutMs(tableName);
-            const applyOrder = filter ?? TABLE_DEFAULT_ORDER[tableName];
 
             while (hasMore) {
                 let lastErr: unknown = null;
@@ -753,7 +764,7 @@ async function fetchFullTable(
                     try {
                         let query = supabase.from(tableName).select(select).range(from, to);
                         if (applyOrder) query = applyOrder(query);
-                        const { data, error } = await fetchWithTimeout(query, pageTimeoutMs, controller.signal);
+                        const { data, error } = await fetchWithTimeout(query, getPageAttemptTimeoutMs(tableName, attempt), controller.signal);
                         if (error) throw error;
                         pageData = data;
                         lastErr = null;
@@ -773,11 +784,19 @@ async function fetchFullTable(
                     else { from += 1000; to += 1000; }
                 } else hasMore = false;
             }
-            baseData = allData;
             if (isFullRowSelect && !rowFilter && !isInspectionModeActive()) {
                 void offlineDb.saveTable(tableName, allData)
                     .catch((error) => console.warn(`Offline copy not saved [${tableName}]:`, error));
             }
+            return allData;
+        };
+        try {
+            // The address of the request says everything about it: table, columns, filters and order.
+            const firstPage: any = supabase.from(tableName).select(select).range(0, 999);
+            const address = (applyOrder ? applyOrder(firstPage) : firstPage)?.url?.href as string | undefined;
+            baseData = address && !options?.strict
+                ? [...await shareRead(`${isInspectionModeActive()}|${Boolean(rowFilter)}|${address}`, readAllPages)]
+                : await readAllPages();
         } catch (err) {
             if (isInspectionModeActive() || options?.strict) throw err;
             console.warn(`fetchFullTable fallback to offline cache [${tableName}]:`, err);
@@ -1360,6 +1379,19 @@ async function getProductsUncached(): Promise<Product[]> {
         return legalCatalogProducts((await loadLegalCatalog()).items);
     }
 
+    // None of these needs the products first, so they load side by side.
+    const relations = Promise.all([
+        fetchFullTable('product_variants', '*', (q) => q.order('product_sku').order('suffix')),
+        fetchFullTable('recipes', '*', (q) => q.order('parent_sku')),
+        fetchFullTable('product_molds', '*', (q) => q.order('product_sku').order('mold_code')),
+        fetchFullTable('product_collections', '*', (q) => q.order('product_sku').order('collection_id')),
+        // Sets are additive metadata: a missing table (migration not yet applied) must never block the catalogue.
+        fetchFullTable('product_link_members', '*', (q) => q.order('group_id').order('product_sku')).catch(() => []),
+        fetchFullTable('inventory_balances', '*', (q) => q.order('product_sku').order('variant_suffix').order('size_info'))
+            .catch(() => fetchFullTable('product_stock', '*', (q) => q.order('product_sku').order('variant_suffix', { nullsFirst: true }))),
+    ]);
+    relations.catch(() => undefined); // Reported by the await below; an empty catalogue returns before it.
+
     const [prodData, suppliersData] = await Promise.all([
         fetchFullTable('products', '*', (q) => q.order('sku')),
         fetchFullTable('suppliers', '*', (q) => q.order('name')),
@@ -1370,16 +1402,7 @@ async function getProductsUncached(): Promise<Product[]> {
 
     const prodWithSuppliers = attachSuppliersToProductRows(visibleProdData, suppliersData as any[]);
 
-    const [varData, recData, prodMoldsData, prodCollData, linkData, stockData] = await Promise.all([
-        fetchFullTable('product_variants', '*', (q) => q.order('product_sku').order('suffix')),
-        fetchFullTable('recipes', '*', (q) => q.order('parent_sku')),
-        fetchFullTable('product_molds', '*', (q) => q.order('product_sku').order('mold_code')),
-        fetchFullTable('product_collections', '*', (q) => q.order('product_sku').order('collection_id')),
-        // Sets are additive metadata: a missing table (migration not yet applied) must never block the catalogue.
-        fetchFullTable('product_link_members', '*', (q) => q.order('group_id').order('product_sku')).catch(() => []),
-        fetchFullTable('inventory_balances', '*', (q) => q.order('product_sku').order('variant_suffix').order('size_info'))
-            .catch(() => fetchFullTable('product_stock', '*', (q) => q.order('product_sku').order('variant_suffix', { nullsFirst: true }))),
-    ]);
+    const [varData, recData, prodMoldsData, prodCollData, linkData, stockData] = await relations;
     return mapProductsWithRelations(
         prodWithSuppliers as any,
         {
@@ -1559,6 +1582,37 @@ const apiMethods = {
         return (rows as LegalDocument[]).filter((document) =>
             isWholesaleAadeDocumentType(document.aade_document_type),
         );
+    },
+
+    /** What the revenue figures compare against; the XML, over four fifths of each document, stays on the server. */
+    getLegalDocumentTotals: async (): Promise<LegalDocument[]> => {
+        const rows = await fetchFullTable(
+            'legal_documents',
+            'id,environment,document_kind,aade_document_type,status,issue_date,created_at,order_id,totals',
+            (q) => q
+                .in('aade_document_type', [...AADE_WHOLESALE_ARCHIVE_DOCUMENT_TYPES])
+                .order('created_at', { ascending: false }),
+        );
+        return (rows as LegalDocument[]).filter((document) => isWholesaleAadeDocumentType(document.aade_document_type));
+    },
+
+    /** Only what tells whether a recent shipment has its document; the documents themselves stay on the server. */
+    getLegalDocumentLinks: async (sinceDate: string): Promise<LegalDocumentLink[]> => {
+        const rows = await fetchFullTable(
+            'legal_documents',
+            'id,order_id,document_kind,status,issue_date,counterpart_customer_id,counterpart_vat:counterpart->>vat_number',
+            (q) => q.gte('issue_date', sinceDate).order('id'),
+            { rowFilter: (row) => String(row.issue_date) >= sinceDate },
+        );
+        return rows.map((row) => ({
+            id: row.id,
+            order_id: row.order_id ?? null,
+            document_kind: row.document_kind,
+            status: row.status,
+            issue_date: row.issue_date,
+            counterpart_customer_id: row.counterpart_customer_id ?? null,
+            counterpart_vat: row.counterpart_vat ?? row.counterpart?.vat_number ?? null,
+        }));
     },
 
     getLegalDocumentLines: async (documentId: string): Promise<LegalDocumentLine[]> => {
@@ -2408,15 +2462,24 @@ const apiMethods = {
     },
 
     getOrders: async (): Promise<Order[]> => {
-        return fetchFullTable('orders', '*', (q) => q.order('created_at', { ascending: false }));
+        const rows = await fetchFullTable('orders', '*', (q) => q.order('created_at', { ascending: false }));
+        return (rows as Order[]).map(withSlimOrderItems);
     },
 
+    /** Same request as `getOrders`, so the two lists share one download when both are needed. */
     getProductionBoardOrders: async (): Promise<Order[]> => {
-        return fetchFullTable(
-            'orders',
-            'id,customer_id,customer_name,status,notes,items,created_at,is_archived,vat_rate,discount_percent',
-            (q) => q.order('created_at', { ascending: false })
-        );
+        return (await api.getOrders()).map((order) => ({
+            id: order.id,
+            customer_id: order.customer_id,
+            customer_name: order.customer_name,
+            status: order.status,
+            notes: order.notes,
+            items: order.items,
+            created_at: order.created_at,
+            is_archived: order.is_archived,
+            vat_rate: order.vat_rate,
+            discount_percent: order.discount_percent,
+        }) as Order);
     },
 
     getOrderDeliveryPlans: async (): Promise<OrderDeliveryPlan[]> => {

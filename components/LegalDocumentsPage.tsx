@@ -1,3 +1,4 @@
+import { useOpenRequest } from '../features/navigation/openRequest';
 import Spinner from './ui/Spinner';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { INTERNAL_CUSTOMER_ID } from '../utils/retailConstants';
@@ -1206,6 +1207,19 @@ export default function LegalDocumentsPage({
     () => legalOrderPickerRows.find((row) => row.order.id === selectedOrderId) || null,
     [legalOrderPickerRows, selectedOrderId]
   );
+
+  // From «Τι κάνω σήμερα»: the order is chosen, nothing is written until the user goes on.
+  useOpenRequest('invoice', !isInspectionPresentation && !loadingOrders && orders.length > 0, ({ orderId }) => {
+    if (draftBundle || proformaBundle) {
+      showToast('Ολοκληρώστε ή κλείστε πρώτα το παραστατικό που έχετε ανοιχτό.', 'info');
+      return;
+    }
+    setCreationSource('order');
+    setCreationDocumentType('invoice');
+    setSelectedOrderId(orderId);
+    setSelectedShipmentId('');
+    setActiveTab('new');
+  });
 
   const lineSourceOptions = useMemo(() => {
     if (!selectedOrder) return [];

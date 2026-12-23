@@ -25,7 +25,7 @@ import {
   formatInventoryInteger,
   inventoryRepository,
   inventoryVariantKey as variantKey,
-  isWanted,
+  buildWantedEntries,
   parseStockEntryInput,
 } from '../../features/inventory';
 import {
@@ -218,7 +218,7 @@ export default function InventoryWorkspace({ products = [], compact = false, onP
     entries: stocked.filter((item) => item.atCustomers > 0).map((item) => ({ item, quantity: item.atCustomers, reserved: 0, rows: [] })),
   }), [stocked, totals.atCustomers]);
   const wantedShelf = useMemo(() => {
-    const entries = stocked.filter(isWanted).map((item) => ({ item, quantity: item.available, reserved: 0, rows: item.rows.filter((row) => row.onHand > 0) }));
+    const entries = buildWantedEntries(stocked);
     return { id: WANTED, name: 'Ζητούνται', quantity: entries.reduce((sum, entry) => sum + entry.quantity, 0), entries };
   }, [stocked]);
 
@@ -242,9 +242,9 @@ export default function InventoryWorkspace({ products = [], compact = false, onP
   const listedItems = useMemo(() => {
     if (activePlace === 'all') return stocked;
     if (activePlace === AT_CUSTOMERS) return stocked.filter((item) => item.atCustomers > 0);
-    if (activePlace === WANTED) return stocked.filter(isWanted);
+    if (activePlace === WANTED) return wantedShelf.entries.map((entry) => entry.item);
     return stocked.filter((item) => item.rows.some((row) => row.warehouseId === activePlace && (row.onHand !== 0 || row.reserved !== 0)));
-  }, [activePlace, stocked]);
+  }, [activePlace, stocked, wantedShelf]);
   const filteredItems = answers ?? listedItems;
 
   const openItem = openItemKey ? items.find((item) => item.key === openItemKey) : undefined;

@@ -4,6 +4,7 @@ import {
   buildPartialDeliveryProgressSegments,
   isOrderReadyForShipment,
 } from '../../utils/orderReadiness';
+import type { ProductionTimingInfo } from '../../utils/productionTiming';
 import type { InventoryAvailability } from '../inventory';
 
 export interface ProductionPulseSummary {
@@ -49,12 +50,12 @@ export interface ReadyOrdersSummary {
   entries: ReadyOrderEntry[];
 }
 
-const DELAYED_HOURS = 48;
-
-export function buildProductionPulse(batches: ProductionBatch[] | undefined): ProductionPulseSummary {
+export function buildProductionPulse(
+  batches: ProductionBatch[] | undefined,
+  timing: ReadonlyMap<string, ProductionTimingInfo>,
+): ProductionPulseSummary {
   const list = batches ?? [];
   const active = list.filter((b) => b.current_stage !== ProductionStage.Ready);
-  const now = Date.now();
 
   let delayed = 0;
   let onHold = 0;
@@ -69,9 +70,7 @@ export function buildProductionPulse(batches: ProductionBatch[] | undefined): Pr
       onHold += 1;
       return;
     }
-    const lastUpdate = new Date(batch.updated_at).getTime();
-    const diffHours = (now - lastUpdate) / (1000 * 60 * 60);
-    if (diffHours > DELAYED_HOURS) delayed += 1;
+    if (timing.get(batch.id)?.isDelayed) delayed += 1;
   });
 
   const inProgress = active.length - onHold;

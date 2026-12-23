@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js';
 import { orderKeys } from '../features/orders/keys';
 import { productionKeys } from '../features/production/keys';
+import { withSlimOrderItems } from '../features/orders/orderLineProduct';
 import { normalizeInventorySizeInfo } from '../features/inventory/posting';
 import { applyInventoryAvailabilityToProducts } from '../features/inventory/productProjection';
 import { mergeInventoryCountTargetedAvailability } from '../features/inventory/countSession';
@@ -294,8 +295,8 @@ function patchInventoryEventCache(queryClient: QueryClient, payload: RealtimeRow
 }
 
 function mergeRealtimeOrderRow(existing: Order | undefined, row: Order): Order {
-    if (!existing) return row;
-    const merged = { ...existing, ...row };
+    if (!existing) return withSlimOrderItems(row);
+    const merged = withSlimOrderItems({ ...existing, ...row });
     if (!Array.isArray(row.items) && Array.isArray(existing.items)) {
         merged.items = existing.items;
     }

@@ -53,6 +53,8 @@ export const legalRepository = withProtectedWrites({
     api.applyLegalNumberingAlignment(expectedPreviewToken),
   getCarriers: (): Promise<LegalCarrier[]> => api.getLegalCarriers(),
   saveCarrier: (carrier: LegalCarrier): Promise<void> => api.saveLegalCarrier(carrier),
+  getDocumentLinks: (sinceDate: string) => api.getLegalDocumentLinks(sinceDate),
+  getDocumentTotals: (): Promise<LegalDocument[]> => api.getLegalDocumentTotals(),
   getDocuments: (): Promise<LegalDocument[]> => api.getLegalDocuments(),
   getDocumentLines: (documentId: string): Promise<LegalDocumentLine[]> => api.getLegalDocumentLines(documentId),
   getAllDocumentLines: (): Promise<LegalDocumentLine[]> => api.getAllLegalDocumentLines(),

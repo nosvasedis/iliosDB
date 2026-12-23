@@ -1,3 +1,4 @@
+import { slimOrderItems } from '../orders/orderLineProduct';
 import { withProtectedWrites } from '../../lib/appUpdates';
 import type { Offer, Order, SupplierOrder, Warehouse } from '../../types';
 import { SYSTEM_IDS, isLocalMode, supabase } from '../../lib/supabase';
@@ -76,7 +77,7 @@ export function normalizeOrderInventoryIdentities(order: Order): Order {
 
   return {
     ...writableOrder,
-    items: order.items.map((item) => ({
+    items: slimOrderItems(order.items).map((item) => ({
       ...item,
       size_info: normalizeInventorySizeInfo(item.size_info) || undefined,
     })),

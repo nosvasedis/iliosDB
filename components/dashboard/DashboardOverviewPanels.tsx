@@ -326,7 +326,7 @@ export const StageLoadPanel = memo(function StageLoadPanel({
       className={className}
       isLoading={isLoading}
       action={{ label: 'Παραγωγή', onClick: () => onNavigate('production') }}
-      hint={`Τρέχουσα κατανομή όλων των παρτίδων ανά στάδιο. Υγεία ροής = ποσοστό ενεργών παρτίδων που κινήθηκαν τις τελευταίες 48 ώρες.`}
+      hint={`Τρέχουσα κατανομή όλων των παρτίδων ανά στάδιο. ${DASHBOARD_TERM_HINTS.productionPulse}`}
     >
       {total === 0 ? (
         <EmptyNote message="Δεν υπάρχουν παρτίδες στην παραγωγή." icon={Factory} />
@@ -524,7 +524,7 @@ export const StuckBatchesPanel = memo(function StuckBatchesPanel({
   return (
     <Panel
       title="Κολλημένες παρτίδες"
-      subtitle={total > 0 ? `${formatNumber(total)} σε αναμονή ή ακίνητες >48ω` : 'Αναμονή ή ακίνητες >48ω'}
+      subtitle={total > 0 ? `${formatNumber(total)} σε αναμονή ή εκτός ορίου` : 'Σε αναμονή ή εκτός ορίου'}
       className={className}
       isLoading={isLoading}
       action={{ label: 'Παραγωγή', onClick: () => onNavigate('production') }}

@@ -15,12 +15,17 @@ import { OrderStatusPill } from '../orders/OrderStatusPill';
 import EmptyState from '../ui/EmptyState';
 import { Button, MetricStrip } from '../ui/kit';
 import { useFinanceAnalytics } from '../../hooks/api/useFinanceAnalytics';
+import { useTodayTasks } from '../../hooks/useTodayTasks';
+import type { OpenRequest } from '../../features/navigation/openRequest';
+import { TodayPanel } from '../dashboard/TodayPanel';
 import SilverMarketPanel from '../silverMarket/SilverMarketPanel';
 
 interface Props {
     products: Product[];
     settings: GlobalSettings;
     onNavigate?: (page: string) => void;
+    /** Opens the page and, on it, the very thing the line is about. */
+    onOpen?: (page: string, request: OpenRequest) => void;
 }
 
 /** Pages that are one tap away; the main action has its own button above them. */
@@ -41,7 +46,7 @@ const PrivateAmount = ({ value, visible }: { value: number; visible: boolean }) 
     </span>
 );
 
-export default function MobileDashboard({ products, settings, onNavigate }: Props) {
+export default function MobileDashboard({ products, settings, onNavigate, onOpen }: Props) {
     const { data: orders } = useOrdersWithItems();
     const { data: batches } = useQuery({
         queryKey: productionKeys.batches(),
@@ -52,6 +57,7 @@ export default function MobileDashboard({ products, settings, onNavigate }: Prop
         settings,
         period: { mode: 'current_year' },
     });
+    const { tasks, timing, isLoading: tasksLoading } = useTodayTasks();
     const { profile } = useAuth();
     const [showPendingRevenue, setShowPendingRevenue] = useState(false);
     const [showYearRevenue, setShowYearRevenue] = useState(false);
@@ -65,11 +71,7 @@ export default function MobileDashboard({ products, settings, onNavigate }: Prop
 
         // Production
         const activeBatches = batches?.filter(b => b.current_stage !== 'Ready') || [];
-        const delayedBatches = activeBatches.filter(b => {
-            const lastUpdate = new Date(b.updated_at).getTime();
-            const diffHours = (Date.now() - lastUpdate) / (1000 * 60 * 60);
-            return diffHours > 48;
-        }).length;
+        const delayedBatches = activeBatches.filter(b => !b.on_hold && timing.get(b.id)?.isDelayed).length;
 
         // Recent ACTIVE Activity
         const activeRecentOrders = activeOrders
@@ -86,7 +88,7 @@ export default function MobileDashboard({ products, settings, onNavigate }: Prop
             delayedBatches,
             recentOrders: activeRecentOrders
         };
-    }, [products, orders, batches, financeStats]);
+    }, [products, orders, batches, financeStats, timing]);
 
     return (
         <div className="min-h-full bg-slate-50 pb-6">
@@ -98,6 +100,13 @@ export default function MobileDashboard({ products, settings, onNavigate }: Prop
             />
 
             <div className="space-y-5 px-4 pt-4">
+            <TodayPanel
+                tasks={tasks}
+                isLoading={tasksLoading}
+                onSelect={(task) => (onOpen ? onOpen(task.page, task.request) : onNavigate?.(task.page))}
+                renderAmount={(value) => (showPendingRevenue ? formatCurrency(value) : <span className="select-none blur-[6px]" aria-label="Κρυφό ποσό">{formatCurrency(value)}</span>)}
+            />
+
             <MetricStrip
                 label="Βασικά μεγέθη"
                 items={[
@@ -120,7 +129,7 @@ export default function MobileDashboard({ products, settings, onNavigate }: Prop
                         label: 'Παρτίδες σε παραγωγή',
                         value: formatNumber(stats.activeBatchesCount),
                         hint: stats.delayedBatches > 0
-                            ? <span className="font-semibold text-amber-700">{formatNumber(stats.delayedBatches)} καθυστερήσεις</span>
+                            ? <span className="font-semibold text-amber-700">{formatCount(stats.delayedBatches, 'εκτός ορίου', 'εκτός ορίου')}</span>
                             : 'Ομαλή ροή',
                     },
                 ]}

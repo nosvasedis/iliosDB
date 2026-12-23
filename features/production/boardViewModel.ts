@@ -14,7 +14,7 @@ import {
 } from '../../types';
 import { getOrderCustomerName, isRetailCustomerOrder } from '../../utils/orderCustomer';
 import { getVariantComponents } from '../../utils/pricingEngine';
-import { getProductionTimingInfo } from '../../utils/productionTiming';
+import { getProductionTimingInfo, type ProductionTimingContext } from '../../utils/productionTiming';
 import { getSpecialCreationProductStub, isSpecialCreationSku } from '../../utils/specialCreationSku';
 import { getBatchStageChronologyTimestamp } from './selectors';
 
@@ -23,7 +23,7 @@ const NON_ZIRCON_STONE_CODES = ['TKO', 'TPR', 'TMP'];
 
 export type ProductionTimingSnapshot = Pick<
   EnhancedProductionBatch,
-  'diffHours' | 'isDelayed' | 'stageEnteredAt' | 'timeInStageHours' | 'timingStatus' | 'timingLabel' | 'reminderKey'
+  'diffHours' | 'isDelayed' | 'stageEnteredAt' | 'timeInStageHours' | 'timingStatus' | 'timingLabel' | 'timingReason' | 'reminderKey'
 >;
 
 export type ProductionQuickPickViewEntry = {
@@ -139,10 +139,11 @@ export function buildProductionTimingSnapshots(
   batches: EnhancedProductionBatch[],
   batchHistoryLookup: Map<string, BatchStageHistoryEntry[]>,
   now: number,
+  context?: ProductionTimingContext | null,
 ): Map<string, ProductionTimingSnapshot> {
   const timingByBatchId = new Map<string, ProductionTimingSnapshot>();
   batches.forEach((batch) => {
-    const timingInfo = getProductionTimingInfo(batch, batchHistoryLookup.get(batch.id), now);
+    const timingInfo = getProductionTimingInfo(batch, batchHistoryLookup.get(batch.id), now, context);
     timingByBatchId.set(batch.id, {
       diffHours: timingInfo.timeInStageHours,
       isDelayed: timingInfo.isDelayed,
@@ -150,6 +151,7 @@ export function buildProductionTimingSnapshots(
       timeInStageHours: timingInfo.timeInStageHours,
       timingStatus: timingInfo.timingStatus,
       timingLabel: timingInfo.timingLabel,
+      timingReason: timingInfo.timingReason,
       reminderKey: timingInfo.reminderKey,
     });
   });

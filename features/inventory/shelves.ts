@@ -1,4 +1,5 @@
 import type { Product } from '../../types';
+import { normalizeInventorySizeInfo } from './posting';
 import type { InventoryAvailability } from './types';
 
 /** One code (product and variant) with everything the warehouse knows about it. */
@@ -15,6 +16,8 @@ export interface InventoryVariantItem {
   atCustomers: number;
   /** Pieces that open orders still wait for, in any size. */
   demand: number;
+  /** The same, by size in its shared spelling. */
+  demandBySize: ReadonlyMap<string, number>;
 }
 
 export interface ShelfEntry {
@@ -37,15 +40,19 @@ export const inventoryVariantKey = (productSku: string, variantSuffix: string) =
 const collator = new Intl.Collator('el-GR', { numeric: true });
 
 export function buildInventoryItems(rows: InventoryAvailability[], productsBySku: ReadonlyMap<string, Product>, consignmentWarehouseId: string): InventoryVariantItem[] {
-  const map = new Map<string, InventoryVariantItem>();
+  const map = new Map<string, InventoryVariantItem & { demandBySize: Map<string, number> }>();
   rows.forEach((row) => {
     const key = inventoryVariantKey(row.productSku, row.variantSuffix);
     let item = map.get(key);
     if (!item) {
-      item = { key, productSku: row.productSku, variantSuffix: row.variantSuffix, product: productsBySku.get(row.productSku), rows: [], onHand: 0, available: 0, reserved: 0, atCustomers: 0, demand: 0 };
+      item = { key, productSku: row.productSku, variantSuffix: row.variantSuffix, product: productsBySku.get(row.productSku), rows: [], onHand: 0, available: 0, reserved: 0, atCustomers: 0, demand: 0, demandBySize: new Map() };
       map.set(key, item);
     }
-    item.demand += row.outstandingDemand;
+    if (row.outstandingDemand > 0) {
+      const size = normalizeInventorySizeInfo(row.sizeInfo);
+      item.demand += row.outstandingDemand;
+      item.demandBySize.set(size, (item.demandBySize.get(size) || 0) + row.outstandingDemand);
+    }
     if (row.warehouseId === consignmentWarehouseId) {
       item.atCustomers += row.onHand;
       return;
@@ -83,5 +90,25 @@ export function buildShelves(items: InventoryVariantItem[], places: ReadonlyArra
   return Array.from(shelves.values());
 }
 
-/** Pieces that are ready while an open order waits for the same code. */
-export const isWanted = (item: InventoryVariantItem) => item.available > 0 && item.demand > 0;
+/**
+ * The free pieces that open orders wait for: size by size, and never more than the orders ask.
+ * `onHand` of a returned row is the part of its pieces that is wanted.
+ */
+export function wantedRows(item: InventoryVariantItem): InventoryAvailability[] {
+  const open = new Map(item.demandBySize);
+  return item.rows.flatMap((row) => {
+    const size = normalizeInventorySizeInfo(row.sizeInfo);
+    const wanted = Math.min(Math.max(0, row.available), open.get(size) || 0);
+    if (wanted <= 0) return [];
+    open.set(size, (open.get(size) || 0) - wanted);
+    return [{ ...row, onHand: wanted }];
+  });
+}
+
+/** What can go to an open order right now. */
+export function buildWantedEntries(items: InventoryVariantItem[]): ShelfEntry[] {
+  return items.flatMap((item) => {
+    const rows = wantedRows(item);
+    return rows.length > 0 ? [{ item, quantity: rows.reduce((sum, row) => sum + row.onHand, 0), reserved: 0, rows }] : [];
+  });
+}

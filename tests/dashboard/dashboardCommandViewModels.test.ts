@@ -43,8 +43,6 @@ function event(overrides: Partial<FinanceLineEvent>): FinanceLineEvent {
   };
 }
 
-const EMPTY_READY = { total: 0, fullCount: 0, partialCount: 0, entries: [] };
-
 describe('resolvePeriodComparison', () => {
   it('compares the elapsed part of the month with the same span of the previous month', () => {
     const period: ResolvedFinancePeriod = {
@@ -140,16 +138,14 @@ describe('buildMissingCostRows', () => {
 describe('buildAttentionItems', () => {
   it('routes missing costs to the in-dashboard drill-down and orders by severity', () => {
     const items = buildAttentionItems({
-      deliveryAttention: [],
       stageLoad: [],
-      readyOrders: { ...EMPTY_READY, total: 2 },
       lowStockCount: 0,
       demandPressureCount: 0,
       pendingOffers: 1,
       legalGap: null,
       costWarningCount: 1,
     });
-    expect(items.map((item) => item.id)).toEqual(['cost', 'ready', 'offers']);
+    expect(items.map((item) => item.id)).toEqual(['cost', 'offers']);
     expect(items[0].opens).toBe('missing-costs');
   });
 });

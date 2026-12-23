@@ -1,3 +1,4 @@
+import { useOpenRequest } from '../../features/navigation/openRequest';
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, BarChart3, Camera, CheckCircle2, ChevronDown, Info, Wallet } from 'lucide-react';
 import type { GlobalSettings, Product } from '../../types';
@@ -34,6 +35,10 @@ export default function MobileFinance({ products, settings, onOpenAnalytics }: {
   const period = resolvePeriod(preset, toIsoDate(new Date()));
   const hub = useFinanceHub({ products, settings, period, billingFilter });
   const derived = hub.derived;
+  useOpenRequest('receipt', !!derived, ({ orderId }) => {
+    const income = derived?.orderIncome.find((row) => row.order.id === orderId);
+    if (income) setReceiptFor(income);
+  });
   const purchaseExpenses = useMemo(() => (hub.workspace?.expenses || []).filter((expense) => inPeriod(expense.expense_date, period) && (billingFilter === 'all' || expense.billing === billingFilter)), [hub.workspace?.expenses, period.from, period.to, billingFilter]);
 
   const owed = derived?.orderIncome

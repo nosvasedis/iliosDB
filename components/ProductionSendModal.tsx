@@ -48,7 +48,7 @@ import {
 import { buildOrderItemIdentityKey } from '../features/orders/printHelpers';
 import { getSpecialCreationProductStub, isSpecialCreationSku } from '../utils/specialCreationSku';
 import { useOrderShipmentsForOrder } from '../hooks/api/useOrders';
-import { useBatchStageHistoryEntries } from '../hooks/api/useProductionBatches';
+import { useBatchStageHistoryEntries, useProductionTimingContext } from '../hooks/api/useProductionBatches';
 import { ordersRepository } from '../features/orders';
 import { productionRepository, productionKeys } from '../features/production';
 import { invalidateAndRefetchAfterShipmentChange, invalidateOrdersAndBatches, invalidateProductionBatches } from '../lib/queryInvalidation';
@@ -105,6 +105,7 @@ export default function ProductionSendModal({ order: orderProp, products, materi
     }, [orderProp]);
     const { data: shipmentSnapshot, isLoading: isLoadingShipments } = useOrderShipmentsForOrder(order.id);
     const { data: batchStageHistoryEntries = [] } = useBatchStageHistoryEntries();
+    const timingContext = useProductionTimingContext();
     const [isSending, setIsSending] = useState(false);
     const [isWorking, setIsWorking] = useState(false);
     // Per-batch in-flight tracking so individual rows show a syncing overlay
@@ -124,14 +125,13 @@ export default function ProductionSendModal({ order: orderProp, products, materi
     const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
     const [selectedProductDetails, setSelectedProductDetails] = useState<{ product: Product; suffix?: string } | null>(null);
     const handleOpenProduct = useCallback((sku: string, suffix?: string) => {
-        const product = products.find(candidate => candidate.sku === sku)
-            || order.items.find(item => item.sku === sku)?.product_details;
+        const product = products.find(candidate => candidate.sku === sku);
         if (!product || isSpecialCreationSku(sku)) {
             showToast('Δεν υπάρχουν στοιχεία καταλόγου για αυτό το SKU.', 'info');
             return;
         }
         setSelectedProductDetails({ product, suffix });
-    }, [products, order.items, showToast]);
+    }, [products, showToast]);
     const [zoomImageAlt, setZoomImageAlt] = useState<string>('');
 
     // Filters
@@ -221,8 +221,8 @@ export default function ProductionSendModal({ order: orderProp, products, materi
     }, [batchStageHistoryEntries, orderBatchIds]);
 
     const getBatchTiming = useCallback((batch: ProductionBatch) => {
-        return getProductionTimingInfo(batch, batchHistoryLookup.get(batch.id));
-    }, [batchHistoryLookup]);
+        return getProductionTimingInfo(batch, batchHistoryLookup.get(batch.id), Date.now(), timingContext);
+    }, [batchHistoryLookup, timingContext]);
 
     // Order Financials
     const vatRate = order.vat_rate !== undefined ? order.vat_rate : 0.24;

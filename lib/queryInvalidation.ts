@@ -284,11 +284,10 @@ export function invalidateOrdersAndBatches(queryClient: QueryClient): Promise<vo
  * does not wait for realtime or a page reload.
  */
 export async function invalidateAndRefetchAfterOrderMutation(queryClient: QueryClient): Promise<void> {
+    // Started together, so both rounds share one download per table (see lib/sharedReads).
     await Promise.all([
         invalidateOrdersAndBatches(queryClient),
         invalidateInventory(queryClient),
-    ]);
-    await Promise.all([
         queryClient.refetchQueries({ queryKey: orderKeys.all, type: 'active' }),
         queryClient.refetchQueries({ queryKey: orderKeys.list(), type: 'active' }),
         queryClient.refetchQueries({ queryKey: orderKeys.productionBoard(), type: 'active' }),
@@ -323,8 +322,9 @@ export async function invalidateAndRefetchAfterShipmentChange(
     queryClient: QueryClient,
     orderId?: string,
 ): Promise<void> {
-    await invalidateShipmentUndoQueries(queryClient, orderId);
+    // Started together, so both rounds share one download per table (see lib/sharedReads).
     await Promise.all([
+        invalidateShipmentUndoQueries(queryClient, orderId),
         queryClient.refetchQueries({ queryKey: orderKeys.all, type: 'active' }),
         queryClient.refetchQueries({ queryKey: orderKeys.list(), type: 'active' }),
         queryClient.refetchQueries({ queryKey: orderKeys.productionBoard(), type: 'active' }),
@@ -487,7 +487,11 @@ export function invalidateRealtimeDomain(
         case 'offers':
             return invalidateOffers(queryClient);
         case 'inventory':
-            return invalidateInventory(queryClient);
+            // Stock on the products comes only from the balances. Orders, shipments, reservations and movements
+            // change the warehouse figures, never the catalogue, so they must not download it again.
+            return sourceTables?.length && !sourceTables.includes('inventory_balances')
+                ? queryClient.invalidateQueries({ queryKey: ['inventory'] }).then(() => undefined)
+                : invalidateInventory(queryClient);
         case 'legal':
             return invalidateLegal(queryClient);
         case 'consignments':

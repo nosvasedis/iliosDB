@@ -8,6 +8,9 @@ export type OpenRequest =
   | { kind: 'order'; id: string }
   | { kind: 'customer'; id: string }
   | { kind: 'product'; sku: string }
+  | { kind: 'delivery'; orderId: string }
+  | { kind: 'receipt'; orderId: string }
+  | { kind: 'invoice'; orderId: string }
   | { kind: 'new-order' }
   | { kind: 'new-offer' }
   | { kind: 'new-customer' }
@@ -25,6 +28,9 @@ function set(next: OpenRequest | null) {
 export const requestOpen = (request: OpenRequest): void => set(request);
 /** An ordinary visit to a page drops a request nobody picked up. */
 export const clearOpenRequest = (): void => set(null);
+
+/** Lets a page with several tabs start on the one that will answer the request. */
+export const isOpenRequested = (kind: OpenRequest['kind']): boolean => pending?.kind === kind;
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);

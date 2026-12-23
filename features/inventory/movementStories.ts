@@ -111,7 +111,8 @@ export function groupMovementStories(movements: InventoryMovement[], isReversed:
       known.movements.push(movement);
       continue;
     }
-    if (stories.size >= maxStories) break;
+    // Older lines may still belong to a story that is already told.
+    if (stories.size >= maxStories) continue;
     const story: MovementStory = { id, title, direction: movement.direction, from, to, quantity: movement.quantity, reversed, movements: [movement] };
     stories.set(id, story);
     const last = days.find((entry) => entry.day === day);

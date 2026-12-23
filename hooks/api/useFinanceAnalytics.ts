@@ -132,7 +132,7 @@ export function useFinanceAnalytics({ products, settings, period }: UseFinanceAn
   const materialsQuery = useQuery({ queryKey: ['materials'], queryFn: api.getMaterials });
   const collectionsQuery = useCollections();
   const sellersQuery = useSellers();
-  const legalDocumentsQuery = useQuery({ queryKey: legalKeys.documents(), queryFn: legalRepository.getDocuments });
+  const legalDocumentsQuery = useQuery({ queryKey: legalKeys.documentTotals(), queryFn: legalRepository.getDocumentTotals });
   const settingsQuery = useSettings();
   const effectiveSettings = settings || settingsQuery.data || null;
 

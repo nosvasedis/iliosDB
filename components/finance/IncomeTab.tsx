@@ -1,3 +1,4 @@
+import { useOpenRequest } from '../../features/navigation/openRequest';
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Percent, Trash2 } from 'lucide-react';
 import { OrderStatus, type LegalDocument } from '../../types';
@@ -60,6 +61,10 @@ export default function IncomeTab({ workspace, orderIncome, customerBalances, le
   const [filter, setFilter] = useState<OrderFilter>('owed');
   const [search, setSearch] = useState('');
   const [receiptFor, setReceiptFor] = useState<{ income?: OrderIncome; balance?: CustomerBalance } | null>(null);
+  useOpenRequest('receipt', orderIncome.length > 0, ({ orderId }) => {
+    const income = orderIncome.find((row) => row.order.id === orderId);
+    if (income) setReceiptFor({ income });
+  });
   const [billingFor, setBillingFor] = useState<OrderIncome | null>(null);
   const [termsFor, setTermsFor] = useState<CustomerBalance | null>(null);
   const removeReceipt = useFinanceMutation((id: string) => financeRepository.deleteReceipt(id));

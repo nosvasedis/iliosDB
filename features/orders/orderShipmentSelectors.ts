@@ -1,4 +1,5 @@
 import { Order, OrderItem, ProductionBatch } from '../../types';
+import { buildItemIdentityKey, type ItemIdentityLike } from '../../utils/itemIdentity';
 
 export interface ShipmentSummary {
   totalItems: number;
@@ -18,13 +19,13 @@ export function getShipmentStageBreakdown(shipmentBatches: ProductionBatch[]): R
   }, {});
 }
 
+/** Code, variant and size in the shared spelling, so that `17 cm` and `17cm` are the same piece. */
+const codeKey = ({ sku, variant_suffix, size_info }: ItemIdentityLike) => buildItemIdentityKey({ sku, variant_suffix, size_info });
+
 /** The order line a production batch belongs to; older batches have no `line_id`. */
 export function findOrderItemOfBatch(orderItems: OrderItem[], batch: ProductionBatch): OrderItem | undefined {
-  const sameCode = orderItems.filter((orderItem) =>
-    orderItem.sku === batch.sku &&
-    (orderItem.variant_suffix || '') === (batch.variant_suffix || '') &&
-    (orderItem.size_info || '') === (batch.size_info || '')
-  );
+  const batchCode = codeKey(batch);
+  const sameCode = orderItems.filter((orderItem) => codeKey(orderItem) === batchCode);
   const byLineId = sameCode.find((item) => !!batch.line_id && item.line_id === batch.line_id);
   if (byLineId) return byLineId;
 

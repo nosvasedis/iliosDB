@@ -9,6 +9,7 @@ import {
     getProductionTimingStatusLabel,
 } from '../utils/productionTiming';
 import { getProductionStageLabel } from '../utils/productionStages';
+import { useProductionTimingContext } from '../hooks/api/useProductionBatches';
 import SpecialCreationNote from './SpecialCreationNote';
 import { Button, StatusPill } from './ui/kit';
 import EmptyState from './ui/EmptyState';
@@ -49,6 +50,7 @@ const getDurationInStage = (fromDate: string, toDate: string) => {
 
 export default function BatchHistoryModal({ isOpen, onClose, batch, history }: Props) {
     const [nowMs, setNowMs] = useState(() => Date.now());
+    const timingContext = useProductionTimingContext();
 
     useEffect(() => {
         const intervalId = window.setInterval(() => setNowMs(Date.now()), 60_000);
@@ -98,7 +100,7 @@ export default function BatchHistoryModal({ isOpen, onClose, batch, history }: P
 
     if (!isOpen || !batch) return null;
 
-    const currentTiming = getProductionTimingInfo(batch, timelineHistory, nowMs);
+    const currentTiming = getProductionTimingInfo(batch, timelineHistory, nowMs, timingContext);
     const currentStageLabel = getProductionStageLabel(batch.current_stage);
     const currentStageSinceLabel = formatDateTime(currentTiming.stageEnteredAt);
     const currentStatusLabel = getProductionTimingStatusLabel(currentTiming.timingStatus);
@@ -136,6 +138,12 @@ export default function BatchHistoryModal({ isOpen, onClose, batch, history }: P
                             <dd className={`text-sm font-semibold tabular-nums ${tone ?? 'text-slate-900'}`}>{value}</dd>
                         </div>
                     ))}
+                    {currentTiming.timingReason ? (
+                        <div className="col-span-2 sm:col-span-3">
+                            <dt className="text-xs text-slate-500">Πώς κρίνεται</dt>
+                            <dd className="text-sm tabular-nums text-slate-700">{currentTiming.timingReason}</dd>
+                        </div>
+                    ) : null}
                 </dl>
 
                 {sortedHistory.length === 0 ? (

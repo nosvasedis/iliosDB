@@ -40,7 +40,8 @@ export function resolveErpProductRealtimePayload(
     case 'product_variants':
     case 'product_collections':
     case 'product_link_members':
-    case 'product_molds': {
+    case 'product_molds':
+    case 'inventory_balances': {
       const skus = stringsFromRows(payload, 'product_sku');
       return skus.length > 0 ? { type: 'skus', skus } : { type: 'full' };
     }

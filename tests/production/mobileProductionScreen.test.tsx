@@ -18,6 +18,7 @@ vi.mock('../../hooks/api/useOrders', () => ({ useOrdersWithItems: () => ({ data:
 vi.mock('../../hooks/api/useProductionBatches', () => ({
   useProductionBatches: () => ({ data: [batch], isLoading: false }),
   useBatchStageHistoryEntries: () => ({ data: [] }),
+  useProductionTimingContext: () => null,
 }));
 vi.mock('../../features/production', () => ({
   productionKeys: { batches: () => ['batches'], boardBatches: () => ['board'] },

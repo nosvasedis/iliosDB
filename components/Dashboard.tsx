@@ -20,14 +20,15 @@ import { Button, IconButton, PageTabs } from './ui/kit';
 import SilverMarketPanel from './silverMarket/SilverMarketPanel';
 import FinancePeriodSelector from './FinancePeriodSelector';
 import TopVariantsAnalyticsModal from './dashboard/TopVariantsAnalyticsModal';
-import { useOrderDeliveryPlans } from '../hooks/api/useOrderDeliveryPlans';
-import { getAttentionItems } from '../utils/deliveryScheduling';
+import { useTodayTasks } from '../hooks/useTodayTasks';
+import type { TodayTask } from '../features/dashboard/todayTasks';
+import type { OpenRequest } from '../features/navigation/openRequest';
+import { TodayPanel } from './dashboard/TodayPanel';
 import { api } from '../lib/supabase';
 import {
   buildProductionPulse,
   buildCanonicalInventoryRiskRows,
   buildCanonicalDemandPressureRows,
-  buildReadyOrdersSummary,
 } from '../features/dashboard/dashboardMosaicViewModels';
 import {
   buildAttentionItems,
@@ -45,7 +46,6 @@ import {
 } from '../features/dashboard/dashboardCommandViewModels';
 import { useInventoryAvailability } from '../hooks/api/useInventory';
 import { DASHBOARD_TERM_HINTS } from '../features/dashboard/dashboardTermHints';
-import { buildShippedQtyByOrderId } from '../utils/shipmentUtils';
 import { useSellers } from '../hooks/api/useSellers';
 import {
   buildCategoryChartData,
@@ -78,6 +78,8 @@ interface Props {
   products: Product[];
   settings: GlobalSettings;
   onNavigate?: (page: AdminPage) => void;
+  /** Opens the page and, on it, the very thing the line is about. */
+  onOpen?: (page: AdminPage, request: OpenRequest) => void;
 }
 
 type DashboardTab = 'overview' | 'sales' | 'finance' | 'operations';
@@ -113,7 +115,7 @@ function todayLabel(): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-export default function Dashboard({ products, settings, onNavigate }: Props) {
+export default function Dashboard({ products, settings, onNavigate, onOpen }: Props) {
   const [activeTab, setActiveTab] = useState<DashboardTab>(() => {
     const stored = readStored(TAB_STORAGE_KEY);
     return DASHBOARD_TABS.some((tab) => tab.id === stored) ? (stored as DashboardTab) : 'overview';
@@ -138,7 +140,7 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
     queryFn: productionRepository.getProductionBatches,
   });
   const { data: batches, isLoading: batchesLoading } = batchesQuery;
-  const { enrichedItems: deliveryItems, isLoading: deliveryLoading } = useOrderDeliveryPlans();
+  const { tasks: todayTasks, timing, readyOrders, deliveryAttention, isLoading: todayLoading } = useTodayTasks();
   const offersQuery = useQuery({ queryKey: ['offers'], queryFn: api.getOffers });
   const { data: offers, isLoading: offersLoading } = offersQuery;
   const { data: inventoryAvailability = [], isLoading: inventoryLoading } = useInventoryAvailability();
@@ -175,18 +177,9 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
   }, [totals, previous]);
 
   // ── Operations ───────────────────────────────────────────────────────────
-  const shippedQtyByOrderId = useMemo(
-    () => buildShippedQtyByOrderId(allShipments, allShipmentItems),
-    [allShipments, allShipmentItems],
-  );
-  const readyOrders = useMemo(
-    () => buildReadyOrdersSummary(orders, batches, shippedQtyByOrderId),
-    [orders, batches, shippedQtyByOrderId],
-  );
-  const deliveryAttention = useMemo(() => getAttentionItems(deliveryItems), [deliveryItems]);
-  const productionPulse = useMemo(() => buildProductionPulse(batches), [batches]);
-  const stageLoad = useMemo(() => buildStageLoad(batches), [batches]);
-  const stuckBatches = useMemo(() => buildStuckBatches(batches), [batches]);
+  const productionPulse = useMemo(() => buildProductionPulse(batches, timing), [batches, timing]);
+  const stageLoad = useMemo(() => buildStageLoad(batches, timing), [batches, timing]);
+  const stuckBatches = useMemo(() => buildStuckBatches(batches, timing), [batches, timing]);
   const inProduction = useMemo(() => {
     const active = (batches ?? []).filter((batch) => batch.current_stage !== ProductionStage.Ready);
     return { pieces: active.reduce((sum, batch) => sum + batch.quantity, 0), batches: active.length };
@@ -220,16 +213,14 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
   const attentionItems = useMemo(
     () =>
       buildAttentionItems({
-        deliveryAttention,
         stageLoad,
-        readyOrders,
         lowStockCount: lowStock.totalLowStock,
         demandPressureCount: demandPressure.totalPressure,
         pendingOffers: pipeline[0]?.count ?? 0,
         legalGap: finance && finance.legal.issuedCount > 0 ? finance.legal.netGap : null,
         costWarningCount: missingCostRows.length,
       }),
-    [deliveryAttention, stageLoad, readyOrders, lowStock.totalLowStock, demandPressure.totalPressure, pipeline, finance, missingCostRows.length],
+    [stageLoad, lowStock.totalLowStock, demandPressure.totalPressure, pipeline, finance, missingCostRows.length],
   );
 
   const handleAttentionSelect = useCallback(
@@ -238,6 +229,10 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
       else navigate(item.page);
     },
     [navigate],
+  );
+  const handleTodaySelect = useCallback(
+    (task: TodayTask) => { if (onOpen) onOpen(task.page, task.request); else navigate(task.page); },
+    [navigate, onOpen],
   );
   const openRegistryForSku = useCallback(
     (sku: string) => {
@@ -304,14 +299,14 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
   }
 
   const opsLoading = ordersLoading || batchesLoading || shipmentsLoading || shipmentItemsLoading;
-  const attentionLoading = opsLoading || deliveryLoading || inventoryLoading;
+  const attentionLoading = opsLoading || todayLoading || inventoryLoading;
   const comparisonLabel = comparison?.label;
-  const attentionCount = attentionItems.filter((item) => item.severity === 'critical' || item.severity === 'warning').length;
+  const attentionCount = todayTasks.length;
   const tabs = DASHBOARD_TABS.map((tab) => ({
     value: tab.id,
     label: tab.label,
     icon: tab.icon,
-    count: tab.id === 'overview' && attentionCount > 0 && !attentionLoading ? attentionCount : undefined,
+    count: tab.id === 'overview' && attentionCount > 0 && !todayLoading ? attentionCount : undefined,
   }));
 
   return (
@@ -347,6 +342,8 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
 
         {activeTab === 'overview' && (
           <div className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            <TodayPanel tasks={todayTasks} isLoading={todayLoading} onSelect={handleTodaySelect} renderAmount={(value) => <Money value={value} />} />
+
             <AttentionStrip items={attentionItems} isLoading={attentionLoading} onSelect={handleAttentionSelect} />
 
             <KpiStrip label="Βασικά μεγέθη">
@@ -404,7 +401,7 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
               <StageLoadPanel rows={stageLoad} healthScore={productionPulse.healthScore} isLoading={batchesLoading} onNavigate={navigate} compact />
-              <DeliveryRemindersPanel entries={deliveryAttention} isLoading={deliveryLoading} onNavigate={navigate} />
+              <DeliveryRemindersPanel entries={deliveryAttention} isLoading={todayLoading} onNavigate={navigate} />
               <ReadyOrdersPanel summary={readyOrders} isLoading={opsLoading} onNavigate={navigate} className="md:col-span-2 xl:col-span-1" />
             </div>
 

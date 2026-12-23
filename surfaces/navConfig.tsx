@@ -121,8 +121,8 @@ export const mobileAdminNavAreas: NavArea<MobileAdminPage>[] = adminNavAreas.map
 /** The three pages of the phone dock; everything else is one tap further, in the menu. */
 export const mobileAdminDockItems: SurfaceNavItem<MobileAdminPage>[] = [
   { id: 'dashboard', icon: House, label: 'Αρχική' },
+  { id: 'registry', icon: DatabaseIcon, label: 'Μητρώο' },
   { id: 'orders', icon: ShoppingCart, label: 'Παραγγελίες' },
-  { id: 'production', icon: FactoryIcon, label: 'Παραγωγή' },
 ];
 
 export const employeeNavSections: NavSection<EmployeePage>[] = [

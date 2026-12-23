@@ -41,6 +41,13 @@ describe('movement stories', () => {
     expect(groupMovementStories(movements, undefined, 1).flatMap((day) => day.stories)).toHaveLength(1);
   });
 
+  it('finishes the stories it tells even when no new one fits', () => {
+    const movements = pairInventoryMovements([
+      event({ productSku: 'A' }), event({ productSku: 'B', onHandDelta: -1 }), event({ productSku: 'C', onHandDelta: 4 }),
+    ]);
+    expect(groupMovementStories(movements, undefined, 1).flatMap((day) => day.stories).map((story) => [story.direction, story.quantity])).toEqual([['in', 5]]);
+  });
+
   it('uses plain words and falls back to the ledger label', () => {
     expect(movementTitle('consignment_return_in')).toBe('Επιστροφή από πελάτη');
     expect(movementTitle('repair_consumption')).toBe('Ανάλωση υλικού επισκευής');

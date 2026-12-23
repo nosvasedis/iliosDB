@@ -212,7 +212,7 @@ export default function MobileApp({ isOnline = true, isSyncing = false, pendingI
   };
 
   const pageRegistry: Record<MobileAdminPage, React.ReactNode> = {
-    dashboard: <MobileDashboard products={products} settings={settings} onNavigate={handleNavigate} />,
+    dashboard: <MobileDashboard products={products} settings={settings} onNavigate={handleNavigate} onOpen={(page, request) => { handleNavigate(page); requestOpen(request); }} />,
     orders: (
       <MobileOrders
         onCreate={handleCreateOrder}

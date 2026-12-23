@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { seedFromQuery } from '../../lib/seedQuery';
 import { orderKeys, ordersRepository } from '../../features/orders';
 import { Order, OrderShipment, OrderShipmentItem } from '../../types';
 import { inspectionQueryKey } from '../../features/inspection/queryScope';
@@ -42,10 +43,12 @@ export const useOrderDetail = (orderId: string | null | undefined) => {
 };
 
 export const useProductionBoardOrders = () => {
+  const queryClient = useQueryClient();
   return useQuery<Order[]>({
     queryKey: orderKeys.productionBoard(),
     queryFn: ordersRepository.getProductionBoardOrders,
     staleTime: THIRTY_MINUTES_MS,
+    ...seedFromQuery<Order[]>(queryClient, orderKeys.all),
   });
 };
 

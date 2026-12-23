@@ -58,7 +58,7 @@ import { useRepairData } from '../hooks/api/useRepairs';
 import { repairRepository } from '../features/repairs/repository';
 import { isRepairProductionBatch, REPAIR_READY_CONFIRM, repairReadyConfirmMessage } from '../features/repairs';
 import { ordersRepository } from '../features/orders';
-import { useProductionBoardBatches, useProductionBoardBatchStageHistoryEntries } from '../hooks/api/useProductionBatches';
+import { useProductionBoardBatches, useProductionBoardBatchStageHistoryEntries, useProductionTimingContext } from '../hooks/api/useProductionBatches';
 import { productionKeys, productionRepository } from '../features/production';
 import { auditRepository } from '../features/audit';
 import {
@@ -1495,6 +1495,7 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
     const { data: repairData } = useRepairData();
     const { data: customers = [] } = useCustomers();
     const [timingNow, setTimingNow] = useState(() => Date.now());
+    const timingContext = useProductionTimingContext();
     const [showRepairIntake, setShowRepairIntake] = useState(false);
     const [workflowFilter, setWorkflowFilter] = useState<'all' | 'repair' | 'consignment'>('all');
 
@@ -1630,8 +1631,8 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
     );
 
     const timingByBatchId = useMemo(
-        () => buildProductionTimingSnapshots(enhancedBatches, batchHistoryLookup, timingNow),
-        [enhancedBatches, batchHistoryLookup, timingNow]
+        () => buildProductionTimingSnapshots(enhancedBatches, batchHistoryLookup, timingNow, timingContext),
+        [enhancedBatches, batchHistoryLookup, timingNow, timingContext]
     );
 
     const timedEnhancedBatches = useMemo(

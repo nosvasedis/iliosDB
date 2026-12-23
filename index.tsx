@@ -20,14 +20,15 @@ import { isInspectionModeActive } from './lib/inspectionMode';
 const PERSIST_CACHE_KEY = 'ilios-react-query-cache';
 // Do this before the persister can restore the ordinary ERP catalogue on a reload.
 if (isInspectionModeActive()) window.localStorage.removeItem(PERSIST_CACHE_KEY);
-const ONE_DAY_MS = 1000 * 60 * 60 * 24;
+/** Long enough for a weekend or a holiday: the app opens at once with the saved data and refreshes it behind. */
+const SAVED_DATA_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 4;
 const THIRTY_MINUTES_MS = 1000 * 60 * 30;
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: THIRTY_MINUTES_MS,
-      gcTime: ONE_DAY_MS,
+      gcTime: SAVED_DATA_MAX_AGE_MS,
       refetchOnWindowFocus: false,
     },
   },
@@ -86,7 +87,7 @@ root.render(
       client={queryClient}
       persistOptions={{
         persister: queryCachePersister,
-        maxAge: ONE_DAY_MS,
+        maxAge: SAVED_DATA_MAX_AGE_MS,
         dehydrateOptions: {
           shouldDehydrateQuery: (query) => {
             // Only finished reads: a pending one carries a promise, which cannot be stored.

@@ -8,14 +8,11 @@ import {
 import { PRODUCTION_STAGES } from '../../utils/productionStages';
 import { isInternalOrder } from '../../utils/orderCustomer';
 import { isSpecialCreationSku } from '../../utils/specialCreationSku';
-import type { DeliveryAttentionEntry } from '../../utils/deliveryScheduling';
+import type { ProductionTimingInfo } from '../../utils/productionTiming';
 import type { InventoryAvailability } from '../inventory';
 import type { ReadyOrdersSummary } from './dashboardMosaicViewModels';
 import type { AdminPage } from '../../surfaces/pageIds';
 
-const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
-export const DELAYED_BATCH_HOURS = 48;
 
 // ─── Period comparison ─────────────────────────────────────────────────────────
 
@@ -151,13 +148,9 @@ export interface StageLoadRow {
   onHold: number;
 }
 
-function hoursSince(dateValue: string | undefined, now: number): number {
-  const time = dateValue ? new Date(dateValue).getTime() : NaN;
-  return Number.isFinite(time) ? (now - time) / HOUR_MS : 0;
-}
+type BatchTiming = ReadonlyMap<string, ProductionTimingInfo>;
 
-export function buildStageLoad(batches: ProductionBatch[] | undefined, now: Date = new Date()): StageLoadRow[] {
-  const nowMs = now.getTime();
+export function buildStageLoad(batches: ProductionBatch[] | undefined, timing: BatchTiming): StageLoadRow[] {
   const rows = new Map<string, StageLoadRow>(
     PRODUCTION_STAGES.map((meta) => [
       meta.id,
@@ -171,7 +164,7 @@ export function buildStageLoad(batches: ProductionBatch[] | undefined, now: Date
     row.batches += 1;
     if (batch.current_stage === ProductionStage.Ready) return;
     if (batch.on_hold) row.onHold += 1;
-    else if (hoursSince(batch.updated_at, nowMs) > DELAYED_BATCH_HOURS) row.delayed += 1;
+    else if (timing.get(batch.id)?.isDelayed) row.delayed += 1;
   });
   return Array.from(rows.values());
 }
@@ -188,16 +181,15 @@ export interface StuckBatchRow {
   priority: boolean;
 }
 
-/** Active batches that have not moved for the longest time (on-hold first). */
-export function buildStuckBatches(batches: ProductionBatch[] | undefined, limit = 6, now: Date = new Date()): {
+/** Batches on hold, then the late ones, longest in their stage first. */
+export function buildStuckBatches(batches: ProductionBatch[] | undefined, timing: BatchTiming, limit = 6): {
   total: number;
   rows: StuckBatchRow[];
 } {
-  const nowMs = now.getTime();
   const candidates = (batches ?? [])
     .filter((batch) => batch.current_stage !== ProductionStage.Ready)
-    .map((batch) => ({ batch, idleHours: hoursSince(batch.updated_at, nowMs) }))
-    .filter(({ batch, idleHours }) => batch.on_hold || idleHours > DELAYED_BATCH_HOURS)
+    .map((batch) => ({ batch, idleHours: timing.get(batch.id)?.timeInStageHours ?? 0 }))
+    .filter(({ batch }) => batch.on_hold || timing.get(batch.id)?.isDelayed)
     .sort((a, b) => Number(Boolean(b.batch.on_hold)) - Number(Boolean(a.batch.on_hold)) || b.idleHours - a.idleHours);
 
   return {
@@ -207,7 +199,7 @@ export function buildStuckBatches(batches: ProductionBatch[] | undefined, limit 
       label: `${batch.sku}${batch.variant_suffix || ''}${batch.size_info ? ` · ${batch.size_info}` : ''}`,
       stage: batch.current_stage,
       quantity: batch.quantity,
-      idleDays: Math.floor((idleHours * HOUR_MS) / DAY_MS),
+      idleDays: Math.floor(idleHours / 24),
       onHold: Boolean(batch.on_hold),
       holdReason: batch.on_hold_reason,
       customerName: batch.customer_name,
@@ -313,12 +305,11 @@ export interface AttentionItem {
   opens?: 'missing-costs';
 }
 
+/** Standing matters; what has to be done today is its own list (see todayTasks). */
 const SEVERITY_ORDER: Record<AttentionSeverity, number> = { critical: 0, warning: 1, action: 2, info: 3 };
 
 export function buildAttentionItems(params: {
-  deliveryAttention: DeliveryAttentionEntry[];
   stageLoad: StageLoadRow[];
-  readyOrders: ReadyOrdersSummary;
   lowStockCount: number;
   demandPressureCount: number;
   pendingOffers: number;
@@ -326,23 +317,8 @@ export function buildAttentionItems(params: {
   costWarningCount: number;
 }): AttentionItem[] {
   const items: AttentionItem[] = [];
-  const overdue = params.deliveryAttention.filter((entry) => entry.urgency === 'overdue').length;
-  const today = params.deliveryAttention.length - overdue;
-  const delayed = params.stageLoad.reduce((sum, row) => sum + row.delayed, 0);
   const onHold = params.stageLoad.reduce((sum, row) => sum + row.onHold, 0);
 
-  if (overdue > 0) {
-    items.push({ id: 'overdue', severity: 'critical', count: overdue, title: 'Εκπρόθεσμες υπενθυμίσεις', detail: 'Παραδόσεις που έπρεπε να έχουν γίνει', page: 'deliveries' });
-  }
-  if (today > 0) {
-    items.push({ id: 'today', severity: 'warning', count: today, title: 'Παραδόσεις σήμερα', detail: 'Υπενθυμίσεις με λήξη σήμερα', page: 'deliveries' });
-  }
-  if (params.readyOrders.total > 0) {
-    items.push({ id: 'ready', severity: 'action', count: params.readyOrders.total, title: 'Έτοιμες για αποστολή', detail: 'Παραγγελίες 100% έτοιμες', page: 'orders' });
-  }
-  if (delayed > 0) {
-    items.push({ id: 'delayed', severity: 'warning', count: delayed, title: 'Καθυστερημένες παρτίδες', detail: `Ακίνητες πάνω από ${DELAYED_BATCH_HOURS} ώρες`, page: 'production' });
-  }
   if (onHold > 0) {
     items.push({ id: 'hold', severity: 'warning', count: onHold, title: 'Παρτίδες σε αναμονή', detail: 'Παγωμένες στην παραγωγή', page: 'production' });
   }
