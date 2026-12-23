@@ -110,6 +110,15 @@ function mapAvailability(row: AvailabilityRow): InventoryAvailability {
   };
 }
 
+/**
+ * Almost every balance is zero in every column (17 of 7.270 hold pieces), and the view is computed again
+ * for each page. Only the others are read. The count is verified on the same filter, so a balance that is
+ * missing from a complete answer is a real zero.
+ */
+const BALANCE_SAYS_SOMETHING = ['on_hand', 'reserved', 'incoming', 'outstanding_demand', 'open_order_quantity', 'reorder_point']
+  .map((column) => `${column}.neq.0`)
+  .join(',');
+
 function availabilityRowIdentity(row: AvailabilityRow): string {
   return [
     row.product_sku,
@@ -166,12 +175,14 @@ function mapInventoryEvent(row: any): InventoryEvent {
 }
 
 export const inventoryRepository = withProtectedWrites({
+  /** Every balance that is not zero. A code or place without a row has nothing. */
   async getAvailability(): Promise<InventoryAvailability[]> {
     const rows = await loadAllInventoryAvailabilityPages<AvailabilityRow>(
       async (from, to, includeCount): Promise<InventoryAvailabilityPage<AvailabilityRow>> => {
         const { data, error, count } = await supabase
           .from('inventory_availability_v')
           .select('*', includeCount ? { count: 'exact' } : undefined)
+          .or(BALANCE_SAYS_SOMETHING)
           .order('product_sku')
           .order('variant_suffix')
           .order('size_info')

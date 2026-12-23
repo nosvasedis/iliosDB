@@ -1,6 +1,7 @@
 // Synthetic development fixture. No provider, authentication or database writes.
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import '../../index.css';
 import InspectionWorkspace, { InspectionStatusPanel, type InspectionExtraTab } from '../../components/inspection/InspectionWorkspace';
 import { offlineDb } from '../../lib/offlineDb';
 import { transformVault, sealInspectionLocalData, restoreInspectionLocalData } from '../../lib/inspectionLocalVault';

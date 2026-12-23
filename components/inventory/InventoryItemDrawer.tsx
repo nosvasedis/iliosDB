@@ -1,21 +1,20 @@
 import Spinner from '../ui/Spinner';
 import React, { useMemo, useState } from 'react';
-import { ArrowLeftRight, Check, ExternalLink, PackagePlus, RotateCcw } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, Check, ExternalLink, Image as ImageIcon, PackagePlus } from 'lucide-react';
 import type { Product, Warehouse } from '../../types';
 import type { InventoryAvailability, InventoryEvent } from '../../features/inventory';
 import {
-  formatInventoryDateTime,
   formatInventoryInteger,
   formatSizeLabel,
-  getInventoryEventReversalState,
-  getInventoryOperationLabel,
   inventoryRepository,
 } from '../../features/inventory';
 import { useInventoryItemEvents } from '../../hooks/api/useInventory';
 import { useUI } from '../UIProvider';
-import { Button, IconButton, MetricStrip } from '../ui/kit';
+import { variantLabel } from '../catalog/VariantDot';
+import { Button, IconButton } from '../ui/kit';
+import { ItemMovements } from './MovementStories';
 import { MovementReversalDialog } from './InventoryAdminDialogs';
-import { InventorySheet, ProductThumb, QtyStepper, SkuLabel, StockChange } from './ui/StockControls';
+import { InventorySheet, QtyStepper, SkuLabel, StockChange } from './ui/StockControls';
 
 interface BucketRowProps {
   row: InventoryAvailability;
@@ -174,7 +173,8 @@ export default function InventoryItemDrawer({
   const warehouseNames = useMemo(() => new Map([
     ...manualWarehouses.map((warehouse) => [warehouse.id, warehouse.name] as const),
     ...rows.map((row) => [row.warehouseId, row.warehouseName] as const),
-  ]), [manualWarehouses, rows]);
+    [consignmentWarehouseId, 'Σε πελάτες'] as const,
+  ]), [consignmentWarehouseId, manualWarehouses, rows]);
 
   const atCustomers = rows
     .filter((row) => row.warehouseId === consignmentWarehouseId)
@@ -188,21 +188,15 @@ export default function InventoryItemDrawer({
     groups.forEach((list) => list.sort((left, right) => (left.sizeInfo === '' ? -1 : right.sizeInfo === '' ? 1 : left.sizeInfo.localeCompare(right.sizeInfo, 'el-GR', { numeric: true }))));
     return groups;
   }, [manualRows]);
+  const demand = rows.reduce((sum, row) => sum + row.outstandingDemand, 0);
   const onHand = manualRows.reduce((sum, row) => sum + row.onHand, 0);
   const available = manualRows.reduce((sum, row) => sum + row.available, 0);
   const reserved = manualRows.reduce((sum, row) => sum + row.reserved, 0);
 
   return (
     <InventorySheet
-      title={(
-        <span className="flex items-center gap-3">
-          <ProductThumb product={product} />
-          <span className="min-w-0">
-            <SkuLabel product={product} sku={productSku} variantSuffix={variantSuffix} className="font-sans text-lg" />
-            {product?.category && <span className="block truncate font-sans text-sm font-normal text-slate-500">{product.category}</span>}
-          </span>
-        </span>
-      )}
+      title={<SkuLabel product={product} sku={productSku} variantSuffix={variantSuffix} className="font-sans text-lg" />}
+      subtitle={product ? [product.category, variantLabel(variantSuffix, product.gender)].filter(Boolean).join(' · ') : undefined}
       onClose={onClose}
       width="max-w-xl"
       footer={(isAdmin || (product && onProductSelect)) && (
@@ -217,19 +211,32 @@ export default function InventoryItemDrawer({
       )}
     >
       <div className="space-y-5">
-        <MetricStrip
-          label="Σύνολα κωδικού"
-          items={[
-            { id: 'on-hand', label: 'Στην αποθήκη', value: formatInventoryInteger(onHand) },
-            { id: 'available', label: 'Διαθέσιμα', value: formatInventoryInteger(available), hint: reserved > 0 ? `${formatInventoryInteger(reserved)} δεσμευμένα` : undefined },
-            { id: 'customers', label: 'Σε πελάτες', value: formatInventoryInteger(atCustomers), tone: atCustomers > 0 ? 'external' : 'neutral', hint: onOpenConsignments ? 'Άνοιγμα παρακαταθηκών' : undefined, onClick: onOpenConsignments },
-          ]}
-        />
+        {/* The question this window answers: is there one, and how many. */}
+        <div className="flex items-stretch gap-4">
+          <span className="grid h-32 w-32 shrink-0 place-items-center overflow-hidden rounded-2xl bg-slate-100 sm:h-36 sm:w-36">
+            {product?.image_url ? <img src={product.image_url} alt="" className="h-full w-full object-cover" /> : <ImageIcon size={28} className="text-slate-300" aria-hidden="true" />}
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col justify-center">
+            <p className="flex items-baseline gap-2">
+              <strong className={`text-4xl font-semibold leading-none tabular-nums ${available > 0 ? 'text-slate-900' : available < 0 ? 'text-red-700' : 'text-slate-400'}`}>{formatInventoryInteger(available)}</strong>
+              <span className="text-sm text-slate-600">{available === 1 ? 'διαθέσιμο' : 'διαθέσιμα'}</span>
+            </p>
+            <ul className="mt-2.5 space-y-1 text-sm">
+              {reserved > 0 && <li className="text-amber-800">{formatInventoryInteger(reserved)} {reserved === 1 ? 'δεσμευμένο' : 'δεσμευμένα'}, {formatInventoryInteger(onHand)} συνολικά στην αποθήκη</li>}
+              {demand > 0 && <li className="text-sky-700">{formatInventoryInteger(demand)} σε ανοιχτές παραγγελίες</li>}
+              {atCustomers > 0 && (
+                <li className="text-violet-700">
+                  {onOpenConsignments
+                    ? <button type="button" onClick={onOpenConsignments} className="inline-flex min-h-11 items-center gap-1 font-medium underline-offset-2 hover:underline sm:min-h-0">{formatInventoryInteger(atCustomers)} σε πελάτες <ArrowRight size={14} aria-hidden="true" /></button>
+                    : <>{formatInventoryInteger(atCustomers)} σε πελάτες</>}
+                </li>
+              )}
+            </ul>
+          </div>
+        </div>
 
         {byWarehouse.size === 0 ? (
-          <p className="py-4 text-center text-sm text-slate-500">
-            Δεν υπάρχει απόθεμα σε καμία αποθήκη.
-          </p>
+          <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">Δεν υπάρχει τεμάχιο σε καμία αποθήκη.</p>
         ) : (
           Array.from(byWarehouse.entries()).map(([warehouseId, list]) => (
             <section key={warehouseId}>
@@ -263,27 +270,7 @@ export default function InventoryItemDrawer({
           ) : events.length === 0 ? (
             <p className="py-3 text-sm text-slate-500">Καμία κίνηση ακόμη.</p>
           ) : (
-            <ul className="divide-y divide-slate-100">
-              {events.map((event) => {
-                const reversalState = getInventoryEventReversalState(event, events, isAdmin);
-                return (
-                  <li key={event.id} className="flex items-center gap-2 py-2 text-sm">
-                    <span className={`w-12 shrink-0 text-right font-semibold tabular-nums ${event.onHandDelta > 0 ? 'text-emerald-700' : event.onHandDelta < 0 ? 'text-red-700' : 'text-slate-400'}`}>
-                      {event.onHandDelta > 0 ? '+' : ''}{formatInventoryInteger(event.onHandDelta)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className={`block truncate font-medium ${reversalState.isReversed ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{getInventoryOperationLabel(event.operationType)}</span>
-                      <span className="block truncate text-xs text-slate-500">
-                        {warehouseNames.get(event.warehouseId) || '—'} · {formatSizeLabel(event.sizeInfo)} · {formatInventoryDateTime(event.createdAt)}
-                      </span>
-                    </span>
-                    {reversalState.canReverse && (
-                      <IconButton icon={RotateCcw} label="Ακύρωση κίνησης" danger size="sm" onClick={() => setReversal(event)} className="max-sm:h-11 max-sm:w-11" />
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="pt-3"><ItemMovements events={events} names={warehouseNames} isAdmin={isAdmin} onReverse={setReversal} /></div>
           )}
         </section>
       </div>

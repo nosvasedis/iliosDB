@@ -2,7 +2,7 @@ import Spinner from '../ui/Spinner';
 import React, { useState } from 'react';
 import { Building2, CheckCircle, ChevronRight, LockKeyhole, PencilLine, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { Warehouse } from '../../types';
+import type { Product, Warehouse } from '../../types';
 import type { InventoryEvent, InventoryReconciliationIssue } from '../../features/inventory';
 import {
   formatInventoryDateTime,
@@ -92,11 +92,15 @@ export function MovementReversalDialog({
 }
 
 export function InventoryHistoryDialog({
+  productsBySku,
+  placeNames,
   warehouses,
   isAdmin,
   onClose,
   onRefresh,
 }: {
+  productsBySku: ReadonlyMap<string, Product>;
+  placeNames: ReadonlyMap<string, string>;
   warehouses: Warehouse[];
   isAdmin: boolean;
   onClose: () => void;
@@ -107,8 +111,10 @@ export function InventoryHistoryDialog({
   const eventsQuery = useInventoryEvents(true, limit, !isAdmin);
   const events = eventsQuery.data || [];
   return (
-    <InventorySheet title="Ιστορικό κινήσεων" onClose={onClose} width="max-w-5xl">
+    <InventorySheet title="Ιστορικό κινήσεων" onClose={onClose} width="max-w-3xl">
       <InventoryMovementsPanel
+        productsBySku={productsBySku}
+        placeNames={placeNames}
         events={events}
         loading={eventsQuery.isLoading}
         fetching={eventsQuery.isFetching}

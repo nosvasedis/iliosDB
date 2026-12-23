@@ -47,7 +47,7 @@ describe('InspectionModeShell', () => {
     expect(useMaterials).not.toHaveBeenCalled();
     expect(html).toContain('legal-documents');
     expect(html).toContain('Τιμολόγηση χονδρικής μέσω SBZ, πιστωτικά και αρχείο');
-    expect(html).toContain('SBZ ΠΑΡΑΓΩΓΗ');
+    expect(html).toContain('SBZ Παραγωγή');
     expect(html).toContain('3 εκκρεμείς τοπικές εργασίες');
     expect(html).toContain('Συγχρονισμός');
     expect(html).not.toContain('Συγχρονισμός ΑΑΔΕ');

@@ -102,6 +102,9 @@ export const CORE_REALTIME_TABLES = [
 const CHANNEL_NAME = 'realtime:app-data';
 const RETRY_MS = 3000;
 const READY_REFRESH_MIN_INTERVAL_MS = 30000;
+const LEGAL_CATALOG_SETTLE_MS = 2000;
+/** What the issuing catalogue is computed from. */
+const LEGAL_CATALOG_TABLES = new Set(['products', 'product_variants', 'recipes', 'materials']);
 
 type CoreRealtimeTable = typeof CORE_REALTIME_TABLES[number];
 const STORE_REALTIME_GROUPS = new Set(['products', 'inventory', 'production', 'resources', 'contacts-settings', 'consignments', 'repairs']);
@@ -311,6 +314,12 @@ export function useRealtimeInvalidation(scope: RealtimeScope = 'erp'): void {
       });
     }
 
+    let legalCatalogTimer: ReturnType<typeof setTimeout> | undefined;
+    const refreshLegalCatalogSoon = () => {
+      clearTimeout(legalCatalogTimer);
+      legalCatalogTimer = setTimeout(() => { void queryClient.invalidateQueries({ queryKey: ['legal_catalog'] }); }, LEGAL_CATALOG_SETTLE_MS);
+    };
+
     const handleChange = (payload: {
       table?: string;
       eventType?: string;
@@ -326,6 +335,7 @@ export function useRealtimeInvalidation(scope: RealtimeScope = 'erp'): void {
         sellerCatalogSchedulerRef.current?.schedule(payload);
         return;
       }
+      if (scope === 'erp' && payload.table && LEGAL_CATALOG_TABLES.has(payload.table)) refreshLegalCatalogSoon();
       if (tryPatchRealtimeCache(queryClient, payload as any)) {
         return;
       }
@@ -403,6 +413,7 @@ export function useRealtimeInvalidation(scope: RealtimeScope = 'erp'): void {
 
     return () => {
       disposed = true;
+      clearTimeout(legalCatalogTimer);
       schedulerRef.current?.dispose();
       schedulerRef.current = null;
       sellerCatalogSchedulerRef.current?.dispose();

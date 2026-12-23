@@ -22,6 +22,7 @@ import { PrintManager } from './components/PrintManager';
 import { SyncStatusIndicator } from './components/SyncStatusIndicator';
 import { LiveActivityFeed } from './components/LiveActivityFeed';
 import { useLiveActivity } from './hooks/useLiveActivity';
+import { usePrefetchLegalCatalog } from './hooks/api/useInspection';
 import { useRealtimeInvalidation } from './hooks/api/useRealtimeInvalidation';
 import { lazyWithChunkRecovery } from './lib/chunkLoadRecovery';
 
@@ -176,6 +177,7 @@ function ErpAppContent() {
   const { badgeCount: deliveryBadgeCount } = useDeliveryNavBadge(loadAdminOrderData);
   const { notifications: liveNotifications, dismiss: dismissLiveNotification } = useLiveActivity(!isStore);
   useRealtimeInvalidation(profile?.role === 'seller' ? 'seller' : isStore ? 'store' : 'erp');
+  usePrefetchLegalCatalog(profile?.role === 'admin');
 
   const {
     setPrintItems, setOrderToPrint, setOrdersToPrint, setRemainingOrderToPrint, setShipmentToPrint, setShipmentsToPrint, setOfferToPrint,

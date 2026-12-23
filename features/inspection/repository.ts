@@ -19,9 +19,20 @@ export function validateInspectionSnapshot(value: any, filters: InspectionFilter
   }
 }
 
+const snapshotKey = async (filters: InspectionFilters) => `inspection:v1:${await owner()}:snapshot:${JSON.stringify(filters)}`;
+
+/** The copy kept on this device, to show something at once while the live one is on its way. */
+export async function loadSavedInspectionSnapshot(filters: InspectionFilters): Promise<InspectionSnapshot | null> {
+  if (isLocalMode) return null;
+  const saved = await offlineDb.getValue<InspectionSnapshot>(await snapshotKey(filters));
+  if (!saved) return null;
+  try { validateInspectionSnapshot(saved, filters); } catch { return null; }
+  return { ...saved, status: { ...saved.status, source: 'saved', state: 'saved' } };
+}
+
 export async function loadInspectionSnapshot(filters: InspectionFilters, signal?: AbortSignal): Promise<InspectionSnapshot> {
   if (isLocalMode) throw new Error('Η λειτουργία ελέγχου χρειάζεται τα πραγματικά στοιχεία της συνδεδεμένης βάσης.');
-  const key = `inspection:v1:${await owner()}:snapshot:${JSON.stringify(filters)}`;
+  const key = await snapshotKey(filters);
   try {
     const snapshot = await api.callSbz('/inspection/snapshot', filters, signal);
     validateInspectionSnapshot(snapshot, filters);

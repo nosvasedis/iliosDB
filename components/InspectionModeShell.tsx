@@ -87,13 +87,12 @@ const InspectionModeShell: React.FC = () => {
 
   const issuerName = legalSettings?.issuer?.business_name || legalSettings?.issuer?.name;
   const isProduction = ['new','sync','settings'].includes(activeTab) ? legalSettings?.environment === 'prod' : filters.environment === 'prod';
-  const environment = isProduction ? 'ΠΑΡΑΓΩΓΗ' : 'ΔΟΚΙΜΕΣ';
+  const environment = isProduction ? 'Παραγωγή' : 'Δοκιμές';
 
   return (
     <>
       <LegalOnlyPrintManager />
       <div id="app-container" className="flex h-screen overflow-hidden text-[#060b00] bg-slate-50 font-sans">
-        {/* As before, below tablet width only the documents are shown. */}
         <div className="hidden md:contents">
           <NavRail<InspectionTab>
             entries={inspectionRailEntries}
@@ -105,7 +104,7 @@ const InspectionModeShell: React.FC = () => {
 
         <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
           <header className="shrink-0 px-4 pt-5 md:px-7">
-            <div className="max-w-[1600px] mx-auto flex flex-col gap-1 md:flex-row md:items-end md:justify-between">
+            <div className="mx-auto flex max-w-[1600px] items-end justify-between gap-4">
               <div>
                 <h1 className="font-display text-2xl font-bold leading-tight text-slate-900">
                   {tabTitles[activeTab]}
@@ -114,18 +113,18 @@ const InspectionModeShell: React.FC = () => {
                   Τιμολόγηση χονδρικής μέσω SBZ, πιστωτικά και αρχείο
                 </p>
               </div>
-              <div className="text-sm text-slate-500 md:text-right">
-                <p className="font-medium text-slate-700">
-                  {issuerName ? `Σύστημα Παραστατικών · ${issuerName}` : 'Σύστημα Παραστατικών'} · SBZ {environment}
-                </p>
-                {new Date().toLocaleDateString('el-GR', {
-                  weekday: 'long',
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric',
-                })}
-              </div>
+              <p className="hidden text-right text-sm md:block">
+                <span className="block font-semibold text-slate-800">{issuerName || 'Σύστημα Παραστατικών'}</span>
+                <span className="block text-slate-500">SBZ {environment} · {new Date().toLocaleDateString('el-GR', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+              </p>
             </div>
+            {/* Phones have no rail: the same sections, sliding sideways. */}
+            <nav aria-label="Ενότητες" className="ilios-no-scrollbar -mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 pb-1 md:hidden">
+              {inspectionNavItems.map((item) => (
+                <button key={item.id} type="button" aria-current={activeTab === item.id ? 'page' : undefined} onClick={() => setActiveTab(item.id)}
+                  className={`h-11 shrink-0 rounded-full px-4 text-sm font-semibold transition-colors ${activeTab === item.id ? 'bg-laurel-600 text-white' : 'bg-white text-slate-700'}`}>{item.short}</button>
+              ))}
+            </nav>
           </header>
 
           <div className="flex-1 overflow-y-auto p-4 md:px-7 md:py-5 scroll-smooth">
@@ -134,7 +133,7 @@ const InspectionModeShell: React.FC = () => {
                 filters={filters} onFilters={setFilters} onRefresh={() => void snapshotQuery.refetch()} />
               {['registry', 'readiness', 'inventory', 'third_parties'].includes(activeTab) ? (
                 snapshotQuery.data ? <InspectionWorkspace tab={activeTab as InspectionExtraTab} snapshot={snapshotQuery.data} onOpenDocument={(id) => { setDocumentToOpen(id); setActiveTab('archive'); }} />
-                  : <p className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">{snapshotQuery.isFetching ? 'Ανάκτηση…' : 'Τα στοιχεία δεν είναι διαθέσιμα. Χρησιμοποιήστε την Ανανέωση στοιχείων.'}</p>
+                  : <p className="rounded-2xl bg-white p-5 text-sm text-slate-600">{snapshotQuery.isFetching ? 'Ανάκτηση…' : 'Τα στοιχεία δεν είναι διαθέσιμα. Χρησιμοποιήστε την Ανανέωση στοιχείων.'}</p>
               ) : (
               <Suspense fallback={<IliosLoader withHeader variant="section" detail={tabTitles[activeTab]} />}>
                 <LegalDocumentsPage

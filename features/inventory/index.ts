@@ -8,3 +8,5 @@ export * from './productProjection';
 export * from './availabilityPagination';
 export * from './repository';
 export * from './stockEntry';
+export * from './shelves';
+export * from './movementStories';

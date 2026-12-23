@@ -53,6 +53,17 @@ and the gold of the Ilios sun. The jewellery photographs and the numbers are the
 - Filters sit beside the photographs on a desktop and in a bottom sheet on a phone (`FilterSheet`, `FilterToggle`).
 - Zoom has a light background: the photograph grows out of its card and returns to it.
 
+## Warehouse (`components/inventory`)
+
+- It answers three questions, in this order: do we have it (search over the whole catalogue), what is where (one shelf of photographs per place), what moved (latest movements).
+- `PlaceRail` carries the counts; a shelf heading does not repeat them. Empty places stay out of it. Pieces at customers are a shelf of their own, violet, never editable here.
+- Movements are told as people remember them (`movementStories.ts`): per day, one story for the same act and the same way, with the photographs of what moved. Ledger details open under the story.
+- Zero balances are not downloaded (`getAvailability`): a code without a row has nothing.
+
+## Issuing documents
+
+- The page never waits for the catalogue. `useLegalCatalog().ensure` waits at the moment a line takes its price, on the button that was pressed.
+
 ## Logo, waiting, scanning
 
 - `BrandMark` is the only app mark: splash, sign-in, menu, phone home header. Printed documents keep their own logo.

@@ -904,7 +904,7 @@ export default function LegalDocumentsPage({
     onActiveTabChange?.(tab);
   };
   const isInspectionPresentation = presentation === 'inspection';
-  const { query: catalogQuery, canRefresh: canRefreshCatalog, ready: catalogReady } = useLegalCatalog(activeTab === 'new');
+  const { query: catalogQuery, canRefresh: canRefreshCatalog, ready: catalogReady, ensure: ensureCatalog } = useLegalCatalog(activeTab === 'new');
   const catalogItems = catalogQuery.data?.items;
   const products = useMemo<Product[]>(() => {
     if (catalogItems) return mapLegalCatalogProducts(catalogItems);
@@ -986,17 +986,26 @@ export default function LegalDocumentsPage({
     [products, settingsDraft.system_items],
   );
 
-  const { data: orders = [], isLoading: loadingOrders } = useOrdersWithItems();
-  const { data: customers = [] } = useCustomers();
+  const ordersQuery = useOrdersWithItems();
+  const { data: orders = [], isLoading: loadingOrders } = ordersQuery;
+  const customersQuery = useCustomers();
+  const { data: customers = [] } = customersQuery;
   /** We never issue documents to ourselves: the internal-orders account is not a counterpart. */
   const invoiceableCustomers = useMemo(() => customers.filter(customer => customer.id !== INTERNAL_CUSTOMER_ID), [customers]);
   const { data: sellers = [], isLoading: loadingSellers } = useSellers();
   /** Partners («Προμηθευτές & Συνεργάτες»): carriers link to them for logo and details. */
   const { data: suppliers = [] } = useSuppliers();
   const activeSuppliers = useMemo(() => suppliers.filter((supplier) => supplier.is_active !== false), [suppliers]);
-  const { data: shipments = [] } = useAllShipments();
-  const { data: shipmentItems = [] } = useAllShipmentItems();
-  const { data: legalSettings } = useLegalSettings();
+  const shipmentsQuery = useAllShipments();
+  const { data: shipments = [] } = shipmentsQuery;
+  const shipmentItemsQuery = useAllShipmentItems();
+  const { data: shipmentItems = [] } = shipmentItemsQuery;
+  const settingsQuery = useLegalSettings();
+  const { data: legalSettings } = settingsQuery;
+  /** A document must never be composed while the customer, the settings or what was already shipped are still unknown. */
+  const composeSources = [ordersQuery, customersQuery, shipmentsQuery, shipmentItemsQuery, settingsQuery];
+  const composeFailed = composeSources.filter((source) => source.isError && source.data === undefined);
+  const composeReady = composeSources.every((source) => !source.isPending && !(source.isError && source.data === undefined));
   const { data: sbzStatus, refetch: refreshSbzStatus } = useSbzStatus();
   const saveEnvironment = useSaveLegalEnvironment();
   /** The environment saved on the server — the one new documents are issued in. */
@@ -1555,10 +1564,29 @@ export default function LegalDocumentsPage({
     }
   };
 
-  const applyCatalogToLegalLine = (lineId: string, selection: SkuProductSelection) => {
+  const [composing, setComposing] = useState(false);
+  type IssuingCatalog = { products: Product[]; items: Product[] };
+  /** Runs at once when the server has confirmed the catalogue, otherwise as soon as it does. */
+  const withConfirmedCatalog = async (run: (catalog: IssuingCatalog) => void) => {
+    if (catalogReady) {
+      run({ products, items: legalCatalogProducts });
+      return;
+    }
+    setComposing(true);
+    try {
+      const confirmed = mapLegalCatalogProducts((await ensureCatalog()).items);
+      run({ products: confirmed, items: getLegalDocumentCatalogProducts(confirmed, settingsDraft.system_items) });
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Δεν ανακτήθηκε ο κατάλογος έκδοσης.', 'error');
+    } finally {
+      setComposing(false);
+    }
+  };
+
+  const applyCatalogToLegalLine = (lineId: string, selection: SkuProductSelection) => void withConfirmedCatalog(({ products, items }) => {
     updateDraftBundle((current, lines) => recalculateLegalDocument(current, lines.map((line) => {
       if (line.id !== lineId) return line;
-      const product = legalCatalogProducts.find((item) => item.sku === selection.sku);
+      const product = items.find((item) => item.sku === selection.sku);
       if (!product) {
         return applyAutomaticLegalItemClassification({
           ...line,
@@ -1577,12 +1605,12 @@ export default function LegalDocumentsPage({
         },
       }, settingsDraft.system_items);
     }), settingsDraft));
-  };
+  });
 
-  const applyCatalogToProformaLine = (lineId: string, selection: SkuProductSelection) => {
+  const applyCatalogToProformaLine = (lineId: string, selection: SkuProductSelection) => void withConfirmedCatalog(({ products, items }) => {
     updateProformaBundle((current, lines) => recalculateProforma(current, lines.map((line) => {
       if (line.id !== lineId) return line;
-      const product = legalCatalogProducts.find((item) => item.sku === selection.sku);
+      const product = items.find((item) => item.sku === selection.sku);
       if (!product) {
         return {
           ...applyAutomaticLegalItemClassification({
@@ -1604,7 +1632,7 @@ export default function LegalDocumentsPage({
         },
       };
     }), settingsDraft));
-  };
+  });
 
   const appendLegalLineAfter = (lineId: string) => {
     if (!draftBundle || !isLegalDocumentEditable(draftBundle.document)) return;
@@ -1686,8 +1714,13 @@ export default function LegalDocumentsPage({
   };
 
   const handleGenerateDraft = () => {
+    if (!composeReady || !canRefreshCatalog) return;
+    void withConfirmedCatalog(({ products }) => composeDraft(products));
+  };
+
+  const composeDraft = (products: Product[]) => {
     if (creationDocumentType === 'proforma') {
-      handleGenerateProforma();
+      composeProforma(products);
       return;
     }
     const settings = settingsDraft;
@@ -1774,7 +1807,7 @@ export default function LegalDocumentsPage({
     openNewLegalDraft(document);
   };
 
-  const handleGenerateProforma = (source: DocumentCreationSource = creationSource) => {
+  const composeProforma = (products: Product[], source: DocumentCreationSource = creationSource) => {
     const settings = settingsDraft;
     setCreationDocumentType('proforma');
     setDraftBundle(null);
@@ -2501,8 +2534,9 @@ export default function LegalDocumentsPage({
   const environmentChip = renderEnvironmentChip(persistedEnvironment);
 
   const renderLegalActions = (document: LegalDocument, lines: LegalDocumentLine[]) => {
-    const issueBlocked = validationErrors.length > 0;
-    const busy = submitDocument.isPending || saveDraft.isPending || !!issuingDocument;
+    const issueBlocked = validationErrors.length > 0 || !canRefreshCatalog;
+    // While a chosen code waits for its confirmed price, the line on screen is still the old one.
+    const busy = submitDocument.isPending || saveDraft.isPending || !!issuingDocument || composing;
     return (
       <>
         <ActionButton variant="secondary" onClick={handleSaveDraft} disabled={!draftBundle || busy}>
@@ -2517,7 +2551,7 @@ export default function LegalDocumentsPage({
         <ActionButton
           onClick={() => void handleSubmitDraft()}
           disabled={!draftBundle || issueBlocked || busy}
-          title={issueBlocked ? `Διορθώστε πρώτα ${validationErrors.length === 1 ? 'το σφάλμα' : `τα ${formatNumber(validationErrors.length)} σφάλματα`} του ελέγχου.` : undefined}
+          title={!canRefreshCatalog ? 'Η έκδοση χρειάζεται σύνδεση στο διαδίκτυο.' : issueBlocked ? `Διορθώστε πρώτα ${validationErrors.length === 1 ? 'το σφάλμα' : `τα ${formatNumber(validationErrors.length)} σφάλματα`} του ελέγχου.` : undefined}
         >
           {submitDocument.isPending || issuingDocument ? <Spinner size={16} /> : <Send size={16} />}
           {document.status === 'failed' ? 'Νέα αποστολή μέσω SBZ' : 'Έκδοση μέσω SBZ'}
@@ -3200,7 +3234,8 @@ export default function LegalDocumentsPage({
         onCounterpart={(choice) => { setManualCounterpart(choice); clearWorkspace(); }}
         statusLabel={statusLabel}
         environment={environmentChip}
-        canStart={!loadingOrders && (creationSource !== 'order' || (Boolean(selectedOrder) && canUseSelectedOrder))}
+        starting={composing}
+        canStart={composeReady && canRefreshCatalog && (creationSource !== 'order' || (Boolean(selectedOrder) && canUseSelectedOrder))}
         onStart={handleGenerateDraft}
         drafts={resumableDrafts.length > 0 ? (
             <EditorSection icon={History} title="Συνέχεια εργασίας" bodyClassName="p-2">
@@ -4682,37 +4717,29 @@ export default function LegalDocumentsPage({
         <DesktopPageHeader
           icon={FileCheck2}
           title="Παραστατικά"
-          tail={persistedEnvironment === 'dev' ? undefined : <StatusPill tone="success" icon={ShieldCheck}>Περιβάλλον: Παραγωγή</StatusPill>}
+          tail={persistedEnvironment === 'dev' || settingsQuery.isPending ? undefined : <StatusPill tone="success" icon={ShieldCheck}>Περιβάλλον: Παραγωγή</StatusPill>}
           below={<PageTabs label="Ενότητες παραστατικών" value={activeTab} options={pageTabs} onChange={selectTab} />}
         />
       )}
-      {persistedEnvironment === 'dev' && !isInspectionPresentation && (
+      {persistedEnvironment === 'dev' && !settingsQuery.isPending && !isInspectionPresentation && (
         <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-amber-400 bg-amber-100 px-3.5 py-2 text-sm text-amber-950">
           <span className="inline-flex items-center gap-2 font-semibold"><FlaskConical size={16} aria-hidden /> Δοκιμαστικό περιβάλλον</span>
           <span className="min-w-0 flex-1 basis-72">Τα νέα παραστατικά εκδίδονται στις Δοκιμές της SBZ, με ξεχωριστή αρίθμηση και χωρίς φορολογική ισχύ.</span>
           {activeTab !== 'settings' ? <button type="button" className="inline-flex min-h-8 items-center font-semibold underline underline-offset-4 hover:no-underline" onClick={() => { setSettingsSection('connection'); setActiveTab('settings'); }}>Αλλαγή περιβάλλοντος</button> : null}
         </div>
       )}
-      {activeTab === 'new' && !catalogReady && !issuingDocument && !outcomeDocument && (
-        <Notice
-          role="status"
-          tone={catalogQuery.isFetching && canRefreshCatalog ? 'slate' : 'amber'}
-          icon={catalogQuery.isFetching && canRefreshCatalog ? RefreshCw : AlertTriangle}
-          action={canRefreshCatalog ? (
-            <ActionButton variant="secondary" disabled={catalogQuery.isFetching} onClick={() => void catalogQuery.refetch({ cancelRefetch: false })}>
-              {catalogQuery.isFetching ? <><Spinner size={16} /> Ενημέρωση…</> : 'Ανανέωση καταλόγου'}
-            </ActionButton>
-          ) : undefined}
-        >
-          {!canRefreshCatalog
-            ? 'Η δημιουργία παραστατικού θα είναι διαθέσιμη μόλις επανέλθει η σύνδεση και ενημερωθεί ο κατάλογος.'
-            : catalogQuery.isFetching
-              ? 'Ενημερώνεται ο κατάλογος έκδοσης…'
-              : catalogQuery.data?.saved
-                ? 'Χρησιμοποιείται αποθηκευμένος κατάλογος. Η ενημέρωση θα επαναληφθεί αυτόματα.'
-                : 'Δεν ανακτήθηκε ο κατάλογος έκδοσης. Θα γίνει αυτόματα νέα προσπάθεια.'}
-        </Notice>
-      )}
+      {activeTab === 'new' && !issuingDocument && !outcomeDocument && (!canRefreshCatalog ? (
+        <Notice role="status" tone="amber" icon={AlertTriangle}>Χωρίς σύνδεση. Η σύνθεση και η έκδοση θα συνεχιστούν μόλις επανέλθει.</Notice>
+      ) : composeFailed.length > 0 ? (
+        <Notice role="alert" tone="amber" icon={AlertTriangle} action={(
+          <ActionButton variant="secondary" onClick={() => composeFailed.forEach((source) => void source.refetch())}>Νέα προσπάθεια</ActionButton>
+        )}>Δεν φορτώθηκαν όλα τα στοιχεία που χρειάζεται ένα νέο παραστατικό.</Notice>
+      ) : !catalogReady && !catalogQuery.isFetching ? (
+        // While it is on its way nothing is said: the page works, and composing waits for it if it must.
+        <Notice role="status" tone="amber" icon={AlertTriangle} action={(
+          <ActionButton variant="secondary" onClick={() => void catalogQuery.refetch({ cancelRefetch: false })}>Νέα προσπάθεια</ActionButton>
+        )}>Ο διακομιστής δεν έδωσε τις τρέχουσες τιμές. Η προσπάθεια επαναλαμβάνεται αυτόματα.</Notice>
+      ) : null)}
       {issueConfirm && (
         <IssueConfirmModal
           document={issueConfirm.document}
@@ -4723,7 +4750,7 @@ export default function LegalDocumentsPage({
         />
       )}
       <div key={activeTab} className="animate-in fade-in duration-200">
-        {activeTab === 'new' && (catalogReady || issuingDocument || outcomeDocument) && renderNewTab()}
+        {activeTab === 'new' && <div inert={composing && !workspaceInProgress}>{renderNewTab()}</div>}
         {activeTab === 'archive' && (isInspectionPresentation && !inspectionSnapshot
           ? <p className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">{inspectionSnapshotPending ? 'Ανάκτηση στιγμιότυπου αρχείου…' : 'Δεν ανακτήθηκε το αρχείο. Χρησιμοποιήστε την Ανανέωση στοιχείων.'}</p>
           : renderArchiveTab())}

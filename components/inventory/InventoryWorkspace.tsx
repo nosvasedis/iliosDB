@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
@@ -6,8 +6,11 @@ import {
   ClipboardList,
   Download,
   History,
+  LayoutGrid,
+  List,
   MoreHorizontal,
   PackagePlus,
+  PackageSearch,
   RefreshCw,
   ScanBarcode,
   Warehouse as WarehouseIcon,
@@ -16,9 +19,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { Product } from '../../types';
 import type { ParsedStockEntry } from '../../features/inventory';
 import {
+  buildInventoryItems,
+  buildShelves,
   ensureCatalogInventoryAvailability,
   formatInventoryInteger,
   inventoryRepository,
+  inventoryVariantKey as variantKey,
+  isWanted,
   parseStockEntryInput,
 } from '../../features/inventory';
 import {
@@ -28,6 +35,7 @@ import {
   refreshInventoryAvailability,
   useActiveInventoryCountSessions,
   useInventoryAvailability,
+  useInventoryEvents,
   useInventoryReconciliationStatus,
 } from '../../hooks/api/useInventory';
 import { useWarehouses, warehouseKeys } from '../../hooks/api/useWarehouses';
@@ -40,21 +48,32 @@ import { PAGE_CONTAINER } from '../ui/designTokens';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import IliosLoader from '../ui/IliosLoader';
 import PageErrorState from '../ui/PageErrorState';
-import { Button, FilterChip, IconButton, SearchField } from '../ui/kit';
+import EmptyState from '../ui/EmptyState';
+import { Button, IconButton, SearchField, SegmentedControl } from '../ui/kit';
 import BarcodeScanner from '../BarcodeScanner';
 import { searchSkuProductOptions, type SkuPickerOption } from '../../utils/skuProductPicker';
-import InventoryStockList, { type InventoryVariantItem } from './InventoryStockList';
+import { matchingVariants, parseCatalogQuery } from '../../features/catalog/catalogSearch';
+import InventoryStockList from './InventoryStockList';
+import { PLACE_ICONS, PlaceRail, ShelfSection, type Place } from './InventoryShelves';
+import { RecentMovements } from './MovementStories';
 import InventoryItemDrawer from './InventoryItemDrawer';
 import StockEntryDialog from './StockEntryDialog';
 import InventoryCountSessionDialog from './InventoryCountSessionDialog';
 import { InventoryHistoryDialog, ReconciliationDialog, WarehousesDialog } from './InventoryAdminDialogs';
 import { downloadInventoryCsv } from './inventoryCsv';
-import { TOOLBAR_SELECT } from '../resources/ResourcePageParts';
 
 /** Locations owned by another workflow; manual stock commands never target them. */
 const CONSIGNMENT_WAREHOUSE_ID = SYSTEM_IDS.CONSIGNMENTS;
 const WORKFLOW_OWNED_WAREHOUSE_IDS: ReadonlySet<string> = new Set([CONSIGNMENT_WAREHOUSE_ID]);
 const AT_CUSTOMERS = '__customers';
+/** Ready pieces that an open order waits for. */
+const WANTED = '__wanted';
+const VIEW_KEY = 'ilios.inventory.view';
+
+type StockView = 'photos' | 'list';
+const readView = (): StockView => {
+  try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'photos'; } catch { return 'photos'; }
+};
 
 type ScanPurpose = 'navigate' | 'entry' | 'count-session';
 type Panel = 'history' | 'warehouses' | 'reconciliation' | null;
@@ -64,10 +83,6 @@ interface InventoryWorkspaceProps {
   compact?: boolean;
   onProductSelect?: (product: Product) => void;
   onOpenConsignments?: () => void;
-}
-
-function variantKey(productSku: string, variantSuffix: string) {
-  return `${productSku}::${variantSuffix}`;
 }
 
 function OverflowMenu({ items }: { items: Array<{ label: string; icon: React.ElementType; onClick: () => void; badge?: number; hidden?: boolean }> }) {
@@ -102,44 +117,6 @@ function OverflowMenu({ items }: { items: Array<{ label: string; icon: React.Ele
   );
 }
 
-interface LocationOption { id: string; label: string; count?: number }
-
-/** Locations as chips while they fit on one line, otherwise as a select. Phones scroll the chips sideways. */
-function LocationFilter({ options, value, onChange }: { options: LocationOption[]; value: string; onChange: (id: string) => void }) {
-  const frameRef = useRef<HTMLDivElement>(null);
-  const chipsRef = useRef<HTMLDivElement>(null);
-  const [fits, setFits] = useState(true);
-  useLayoutEffect(() => {
-    const frame = frameRef.current;
-    const chips = chipsRef.current;
-    if (!frame || !chips || typeof ResizeObserver === 'undefined') return undefined;
-    // The chips stay mounted (hidden) at their natural width, so they return when there is room again.
-    const measure = () => setFits(chips.offsetWidth <= frame.clientWidth);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(frame);
-    observer.observe(chips);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <div ref={frameRef} className="ilios-no-scrollbar relative -mx-4 min-w-0 overflow-x-auto px-4 sm:mx-0 lg:flex-1 sm:overflow-hidden sm:px-0">
-      <div ref={chipsRef} role="group" aria-label="Αποθήκη" className={`flex w-max gap-1.5 ${fits ? '' : 'sm:invisible sm:absolute sm:left-0 sm:top-0'}`}>
-        {options.map((option) => (
-          <FilterChip key={option.id} active={value === option.id} onClick={() => onChange(option.id)} count={option.count} className="max-sm:h-10">{option.label}</FilterChip>
-        ))}
-      </div>
-      {!fits && (
-        <select aria-label="Αποθήκη" value={value} onChange={(event) => onChange(event.target.value)} className={`${TOOLBAR_SELECT} max-w-72! max-sm:hidden`}>
-          {options.map((option) => (
-            <option key={option.id} value={option.id}>{option.id === 'all' ? 'Όλες οι αποθήκες' : `${option.label} (${formatInventoryInteger(option.count || 0)})`}</option>
-          ))}
-        </select>
-      )}
-    </div>
-  );
-}
-
 export default function InventoryWorkspace({ products = [], compact = false, onProductSelect, onOpenConsignments }: InventoryWorkspaceProps) {
   const queryClient = useQueryClient();
   const { profile } = useAuth();
@@ -150,7 +127,7 @@ export default function InventoryWorkspace({ products = [], compact = false, onP
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
   const [warehouseFilter, setWarehouseFilter] = useState<string>('all');
-  const [showAll, setShowAll] = useState(false);
+  const [view, setView] = useState<StockView>(readView);
   const [openItemKey, setOpenItemKey] = useState<string | null>(null);
   const [entry, setEntry] = useState<{ entries: ParsedStockEntry[]; warehouseId?: string } | null>(null);
   const [incomingScan, setIncomingScan] = useState<{ entry: ParsedStockEntry; nonce: number } | null>(null);
@@ -162,6 +139,7 @@ export default function InventoryWorkspace({ products = [], compact = false, onP
 
   const availabilityQuery = useInventoryAvailability();
   const reconciliationQuery = useInventoryReconciliationStatus(isAdmin);
+  const eventsQuery = useInventoryEvents(true, 60, !isAdmin);
   const activeSessionsQuery = useActiveInventoryCountSessions(isAdmin);
   const warehousesQuery = useWarehouses();
   const rows = availabilityQuery.data || [];
@@ -172,29 +150,7 @@ export default function InventoryWorkspace({ products = [], compact = false, onP
   const navigationRows = useMemo(() => ensureCatalogInventoryAvailability(rows, products, defaultWarehouse), [rows, products, defaultWarehouse]);
   const blockingIssues = reconciliationQuery.data?.blockingCount || 0;
 
-  const items = useMemo<InventoryVariantItem[]>(() => {
-    const map = new Map<string, InventoryVariantItem>();
-    navigationRows.forEach((row) => {
-      const key = variantKey(row.productSku, row.variantSuffix);
-      let item = map.get(key);
-      if (!item) {
-        item = { key, productSku: row.productSku, variantSuffix: row.variantSuffix, product: productsBySku.get(row.productSku), rows: [], onHand: 0, available: 0, reserved: 0, atCustomers: 0 };
-        map.set(key, item);
-      }
-      if (row.warehouseId === CONSIGNMENT_WAREHOUSE_ID) {
-        item.atCustomers += row.onHand;
-        return;
-      }
-      item.rows.push(row);
-      item.onHand += row.onHand;
-      item.available += row.available;
-      item.reserved += row.reserved;
-    });
-    return Array.from(map.values()).sort((left, right) => (
-      left.productSku.localeCompare(right.productSku, 'el-GR', { numeric: true })
-      || left.variantSuffix.localeCompare(right.variantSuffix, 'el-GR')
-    ));
-  }, [navigationRows, productsBySku]);
+  const items = useMemo(() => buildInventoryItems(navigationRows, productsBySku, CONSIGNMENT_WAREHOUSE_ID), [navigationRows, productsBySku]);
 
   const totals = useMemo(() => items.reduce((sum, item) => ({
     onHand: sum.onHand + item.onHand,
@@ -224,26 +180,72 @@ export default function InventoryWorkspace({ products = [], compact = false, onP
       .sort((left, right) => (order.get(left.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(right.id) ?? Number.MAX_SAFE_INTEGER));
   }, [items, manualWarehouses]);
 
-  const searchTerm = deferredSearch.trim().toLocaleUpperCase('el-GR');
-  const filteredItems = useMemo(() => {
-    // `RN001P 62` searches the variant; the size tail only narrows nothing further.
-    const term = searchTerm.split(/[\s-]+/)[0] || '';
-    return items.filter((item) => {
-      if (term) {
-        const haystack = [
-          `${item.productSku}${item.variantSuffix}`,
-          item.product?.category,
-          item.product?.description,
-          item.product?.variants?.find((variant) => variant.suffix === item.variantSuffix)?.description,
-        ].map((value) => String(value || '').toLocaleUpperCase('el-GR'));
-        if (!haystack.some((value) => value.includes(term))) return false;
-      }
-      if (warehouseFilter === AT_CUSTOMERS) return item.atCustomers > 0;
-      if (warehouseFilter !== 'all') return item.rows.some((row) => row.warehouseId === warehouseFilter && (row.onHand !== 0 || row.reserved !== 0));
-      if (!term && !showAll) return item.onHand !== 0 || item.reserved !== 0 || item.atCustomers > 0;
-      return true;
-    });
-  }, [items, searchTerm, warehouseFilter, showAll]);
+  const searchTerm = deferredSearch.trim();
+  /** A search asks «do we have it?» about the whole catalogue, wherever the piece may be. What exists comes first. */
+  const answers = useMemo(() => {
+    if (!searchTerm) return null;
+    const exact = parseStockEntryInput(searchTerm, products);
+    const exactKey = exact.ok ? variantKey(exact.entry.product.sku, exact.entry.variantSuffix) : null;
+    const query = parseCatalogQuery(searchTerm);
+    const upper = searchTerm.toLocaleUpperCase('el-GR');
+    const matched = new Map<string, ReadonlySet<string>>();
+    if (query) {
+      products.forEach((product) => {
+        // «διαθέσιμα» is answered here from the balances, not from the copy kept on the product.
+        const found = matchingVariants(product, { ...query, inStock: false });
+        if (found.length > 0) matched.set(product.sku, new Set(found.map((index) => product.variants?.[index]?.suffix ?? '')));
+      });
+    }
+    const rank = (item: (typeof items)[number]) => (item.key === exactKey ? 0 : item.onHand > 0 ? 1 : item.atCustomers > 0 ? 2 : 3);
+    return items
+      .filter((item) => {
+        if (query?.inStock && item.available <= 0) return false;
+        return item.key === exactKey
+          || matched.get(item.productSku)?.has(item.variantSuffix)
+          || [`${item.productSku}${item.variantSuffix}`, item.product?.description, item.product?.variants?.find((variant) => variant.suffix === item.variantSuffix)?.description]
+            .some((value) => String(value || '').toLocaleUpperCase('el-GR').includes(upper));
+      })
+      .sort((left, right) => rank(left) - rank(right));
+  }, [items, products, searchTerm]);
+
+  const placeNames = useMemo(() => new Map(warehouses.map((warehouse) => [warehouse.id, warehouse.id === CONSIGNMENT_WAREHOUSE_ID ? 'Σε πελάτες' : warehouse.name])), [warehouses]);
+  const stocked = useMemo(() => items.filter((item) => item.onHand !== 0 || item.reserved !== 0 || item.atCustomers > 0), [items]);
+  const shelves = useMemo(() => buildShelves(stocked, manualWarehouses), [stocked, manualWarehouses]);
+  const customerShelf = useMemo(() => ({
+    id: AT_CUSTOMERS,
+    name: 'Σε πελάτες',
+    quantity: totals.atCustomers,
+    entries: stocked.filter((item) => item.atCustomers > 0).map((item) => ({ item, quantity: item.atCustomers, reserved: 0, rows: [] })),
+  }), [stocked, totals.atCustomers]);
+  const wantedShelf = useMemo(() => {
+    const entries = stocked.filter(isWanted).map((item) => ({ item, quantity: item.available, reserved: 0, rows: item.rows.filter((row) => row.onHand > 0) }));
+    return { id: WANTED, name: 'Ζητούνται', quantity: entries.reduce((sum, entry) => sum + entry.quantity, 0), entries };
+  }, [stocked]);
+
+  const places = useMemo<Place[]>(() => {
+    const photosOf = (list: Array<{ item: (typeof items)[number] }>) => Array.from(new Set(list.map(({ item }) => item.product?.image_url).filter((url): url is string => Boolean(url)))).slice(0, 3);
+    const types = new Map(warehouses.map((warehouse) => [warehouse.id, warehouse.type]));
+    return [
+      { id: 'all', name: 'Όλα τα τεμάχια', quantity: totals.onHand + totals.atCustomers, icon: PLACE_ICONS.all, photos: [] },
+      ...(wantedShelf.entries.length > 0 ? [{ id: WANTED, name: wantedShelf.name, quantity: wantedShelf.quantity, icon: PLACE_ICONS.wanted, photos: photosOf(wantedShelf.entries) }] : []),
+      // An empty place is offered only while it is the one on screen; all of them are under «Αποθήκες».
+      ...shelves.filter((shelf) => shelf.entries.length > 0 || shelf.id === warehouseFilter)
+        .map((shelf) => ({ id: shelf.id, name: shelf.name, quantity: shelf.quantity, icon: PLACE_ICONS[types.get(shelf.id) || 'Other'] || PLACE_ICONS.Other, photos: photosOf(shelf.entries) })),
+      ...(customerShelf.entries.length > 0 || warehouseFilter === AT_CUSTOMERS ? [{ id: AT_CUSTOMERS, name: customerShelf.name, quantity: customerShelf.quantity, icon: PLACE_ICONS.customers, photos: photosOf(customerShelf.entries), tone: 'external' as const }] : []),
+    ];
+  }, [customerShelf, shelves, totals, wantedShelf, warehouseFilter, warehouses]);
+
+  // The last ready piece may leave while its place is on screen.
+  const activePlace = places.some((place) => place.id === warehouseFilter) ? warehouseFilter : 'all';
+  const visibleShelves = [...(activePlace === WANTED ? [wantedShelf] : []), ...shelves, customerShelf]
+    .filter((shelf) => (activePlace === 'all' ? shelf.entries.length > 0 : shelf.id === activePlace));
+  const listedItems = useMemo(() => {
+    if (activePlace === 'all') return stocked;
+    if (activePlace === AT_CUSTOMERS) return stocked.filter((item) => item.atCustomers > 0);
+    if (activePlace === WANTED) return stocked.filter(isWanted);
+    return stocked.filter((item) => item.rows.some((row) => row.warehouseId === activePlace && (row.onHand !== 0 || row.reserved !== 0)));
+  }, [activePlace, stocked]);
+  const filteredItems = answers ?? listedItems;
 
   const openItem = openItemKey ? items.find((item) => item.key === openItemKey) : undefined;
   const openItemRows = useMemo(
@@ -334,76 +336,106 @@ export default function InventoryWorkspace({ products = [], compact = false, onP
     );
   }
 
-  // The chips below carry the count of each location, so the totals need only one line.
-  const summary = [
-    totals.onHand === 1 ? '1 τεμάχιο στις αποθήκες' : `${formatInventoryInteger(totals.onHand)} τεμάχια στις αποθήκες`,
-    totals.reserved > 0 ? `${formatInventoryInteger(totals.reserved)} δεσμευμένα, ${formatInventoryInteger(totals.available)} διαθέσιμα` : '',
-    totals.atCustomers > 0 ? `${formatInventoryInteger(totals.atCustomers)} σε πελάτες` : '',
-  ].filter(Boolean).join(' · ');
-
-  const catalogToggle = !searchTerm && warehouseFilter === 'all' ? (
-    <Button variant="quiet" size="sm" onClick={() => setShowAll((current) => !current)}>
-      {showAll ? 'Μόνο κωδικοί με απόθεμα' : 'Εμφάνιση όλου του καταλόγου'}
-    </Button>
-  ) : null;
+  const openSession = activeSessionsQuery.data?.length || 0;
+  const changeView = (next: StockView) => {
+    setView(next);
+    try { localStorage.setItem(VIEW_KEY, next); } catch { /* The choice simply is not remembered. */ }
+  };
+  const stockList = (
+    <InventoryStockList
+      items={filteredItems}
+      locations={stockLocations}
+      showReserved={totals.reserved > 0}
+      showAtCustomers={totals.atCustomers > 0}
+      activeLocationId={activePlace}
+      resetKey={`${searchTerm}|${activePlace}`}
+      emptyHint={answers ? 'Δεν βρέθηκε κωδικός.' : 'Δεν υπάρχει απόθεμα εδώ.'}
+      onOpen={(item) => setOpenItemKey(item.key)}
+    />
+  );
+  const addHere = (warehouseId?: string) => (isAdmin ? <Button icon={PackagePlus} onClick={() => openEntry([], warehouseId)}>Προσθήκη τεμαχίων</Button> : undefined);
 
   return (
     <div className={PAGE_CONTAINER}>
       {compact ? (
-        <MobileScreenHeader icon={WarehouseIcon} title="Αποθήκη" subtitle={summary} sticky={false} right={actions} />
+        <MobileScreenHeader icon={WarehouseIcon} title="Αποθήκη" sticky={false} right={actions} />
       ) : (
-        <DesktopPageHeader icon={WarehouseIcon} title="Αποθήκη & Στοκ" subtitle={summary} tail={actions} className="z-30" />
+        <DesktopPageHeader icon={WarehouseIcon} title="Αποθήκη & Στοκ" tail={actions} className="z-30" />
       )}
 
-      <div className="space-y-4 px-4 sm:px-0">
+      <div className="space-y-5 px-4 sm:px-0">
         {isAdmin && blockingIssues > 0 && (
-          <button type="button" onClick={() => setPanel('reconciliation')} className="flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-900 transition-colors hover:border-amber-300">
+          <button type="button" onClick={() => setPanel('reconciliation')} className="flex w-full items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-left text-sm text-amber-900 transition-colors hover:bg-amber-100">
             <AlertTriangle size={18} className="shrink-0" aria-hidden="true" />
             <span className="flex-1"><strong>{formatInventoryInteger(blockingIssues)} εκκρεμότητες συμφωνίας</strong> μπλοκάρουν κινήσεις σε κάποια είδη.</span>
             <span className="font-semibold">Άνοιγμα</span>
           </button>
         )}
+        {isAdmin && openSession > 0 && (
+          <button type="button" onClick={() => setCountSessionOpen(true)} className="flex w-full items-center gap-3 rounded-2xl bg-sky-50 px-4 py-3 text-left text-sm text-sky-900 transition-colors hover:bg-sky-100">
+            <ClipboardCheck size={18} className="shrink-0" aria-hidden="true" />
+            <span className="flex-1">{openSession === 1 ? 'Μία απογραφή δεν έχει ολοκληρωθεί.' : `${formatInventoryInteger(openSession)} απογραφές δεν έχουν ολοκληρωθεί.`}</span>
+            <span className="font-semibold">Συνέχεια</span>
+          </button>
+        )}
 
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="flex shrink-0 gap-2 lg:w-64 xl:w-80">
-            <SearchField
-              value={search}
-              onChange={setSearch}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter') return;
-                const parsed = parseStockEntryInput(search, products);
-                if (parsed.ok) setOpenItemKey(variantKey(parsed.entry.product.sku, parsed.entry.variantSuffix));
-              }}
-              placeholder="SKU ή κατηγορία…"
-              label="Αναζήτηση SKU, κατηγορίας"
-              size={compact ? 'lg' : 'md'}
-              className="flex-1"
-            />
-            <IconButton icon={ScanBarcode} label="Σάρωση" onClick={() => setScanPurpose('navigate')} bordered className={compact ? 'h-12 w-12' : ''} />
-          </div>
-          <LocationFilter
-            value={warehouseFilter}
-            onChange={setWarehouseFilter}
-            options={[
-              { id: 'all', label: 'Όλες', count: totals.onHand },
-              ...manualWarehouses.map((warehouse) => ({ id: warehouse.id, label: warehouse.name, count: warehouseTotals.get(warehouse.id)?.onHand || 0 })),
-              { id: AT_CUSTOMERS, label: 'Σε πελάτες', count: totals.atCustomers },
-            ]}
+        <div className="flex items-center gap-2">
+          <SearchField
+            value={search}
+            onChange={setSearch}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return;
+              const parsed = parseStockEntryInput(search, products);
+              if (parsed.ok) setOpenItemKey(variantKey(parsed.entry.product.sku, parsed.entry.variantSuffix));
+            }}
+            placeholder={compact ? 'Το έχουμε; Κωδικός ή είδος' : 'Το έχουμε; Κωδικός, είδος, μέταλλο ή πέτρα'}
+            label="Αναζήτηση κωδικού ή είδους σε όλες τις αποθήκες"
+            size="lg"
+            className="flex-1 lg:max-w-xl"
           />
+          <IconButton icon={ScanBarcode} label="Σάρωση" onClick={() => setScanPurpose('navigate')} bordered className="h-12 w-12" />
+          {!compact && !answers && stocked.length > 0 && (
+            <SegmentedControl<StockView>
+              label="Εμφάνιση"
+              value={view}
+              onChange={changeView}
+              options={[{ value: 'photos', label: 'Φωτογραφίες', icon: LayoutGrid, iconOnly: true }, { value: 'list', label: 'Λίστα', icon: List, iconOnly: true }]}
+              className="ml-auto"
+            />
+          )}
         </div>
 
-        <InventoryStockList
-          items={filteredItems}
-          locations={stockLocations}
-          showReserved={totals.reserved > 0}
-          showAtCustomers={totals.atCustomers > 0}
-          activeLocationId={warehouseFilter}
-          resetKey={`${searchTerm}|${warehouseFilter}|${showAll}`}
-          emptyHint={searchTerm ? 'Δεν βρέθηκε κωδικός.' : 'Δεν υπάρχει απόθεμα εδώ.'}
-          emptyAction={catalogToggle}
-          footer={catalogToggle ? <div className="flex justify-center border-t border-slate-100 py-2">{catalogToggle}</div> : null}
-          onOpen={(item) => setOpenItemKey(item.key)}
-        />
+        {answers ? stockList : (
+          <>
+            {stocked.length > 0 && <PlaceRail places={places} value={activePlace} onChange={setWarehouseFilter} />}
+            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_23rem]">
+              <div className="min-w-0 space-y-6">
+                {stocked.length === 0 ? (
+                  <EmptyState icon={PackageSearch} title="Δεν υπάρχουν τεμάχια σε καμία αποθήκη." hint="Αναζητήστε έναν κωδικό ή καταχωρίστε όσα έχετε έτοιμα." action={addHere()} />
+                ) : view === 'list' && !compact ? stockList : visibleShelves.map((shelf) => (shelf.entries.length === 0 ? (
+                  <EmptyState key={shelf.id} icon={PackageSearch} title={`Δεν υπάρχουν τεμάχια: ${shelf.name}`} action={shelf.id === AT_CUSTOMERS ? undefined : addHere(shelf.id)} />
+                ) : (
+                  <ShelfSection
+                    key={shelf.id}
+                    shelf={shelf}
+                    external={shelf.id === AT_CUSTOMERS}
+                    onAdd={isAdmin && shelf.id !== AT_CUSTOMERS && shelf.id !== WANTED ? () => openEntry([], shelf.id) : undefined}
+                    onOpenPlace={shelf.id === AT_CUSTOMERS ? onOpenConsignments : undefined}
+                    onOpen={(shelfEntry) => setOpenItemKey(shelfEntry.item.key)}
+                  />
+                )))}
+              </div>
+              <RecentMovements
+                events={eventsQuery.data || []}
+                loading={eventsQuery.isLoading}
+                productsBySku={productsBySku}
+                placeNames={placeNames}
+                onOpen={(event) => setOpenItemKey(variantKey(event.productSku, event.variantSuffix))}
+                onOpenAll={() => setPanel('history')}
+              />
+            </div>
+          </>
+        )}
       </div>
 
       {openItem && (
@@ -453,7 +485,7 @@ export default function InventoryWorkspace({ products = [], compact = false, onP
       )}
 
       {panel === 'history' && (
-        <InventoryHistoryDialog warehouses={warehouses} isAdmin={isAdmin} onClose={() => setPanel(null)} onRefresh={refreshInventory} />
+        <InventoryHistoryDialog productsBySku={productsBySku} placeNames={placeNames} warehouses={warehouses} isAdmin={isAdmin} onClose={() => setPanel(null)} onRefresh={refreshInventory} />
       )}
       {panel === 'warehouses' && (
         <WarehousesDialog

@@ -48,6 +48,8 @@ interface Props<T extends string> {
   statusLabel: Record<string, string>;
   environment: React.ReactNode;
   canStart: boolean;
+  /** Το πάτημα έγινε και το παραστατικό ετοιμάζεται. */
+  starting?: boolean;
   onStart: () => void;
   /** Κάτω από το χαρτί: πρόχειρα που περιμένουν. */
   drafts?: React.ReactNode;
@@ -222,10 +224,11 @@ export default function CreationSetup<T extends string>(props: Props<T>) {
               <button
                 type="button"
                 onClick={props.onStart}
-                disabled={!props.canStart}
+                disabled={!props.canStart || props.starting}
+                aria-busy={props.starting || undefined}
                 className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-laurel-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-laurel-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {props.loadingOrders ? <Spinner size={16} /> : null} {source === 'order' ? 'Σύνθεση' : 'Έναρξη καταχώρισης'} <ArrowRight size={16} aria-hidden />
+                {props.loadingOrders || props.starting ? <Spinner size={16} /> : null} {props.starting ? 'Ετοιμάζεται…' : source === 'order' ? 'Σύνθεση' : 'Έναρξη καταχώρισης'} <ArrowRight size={16} aria-hidden />
               </button>
               {picked && (
                 <button type="button" onClick={() => (source === 'order' ? props.onOrder('') : props.onCounterpart(null))} className="min-h-11 w-full rounded-xl text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 min-[1100px]:min-h-9">

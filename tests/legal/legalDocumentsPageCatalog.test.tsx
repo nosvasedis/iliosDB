@@ -101,23 +101,35 @@ describe('legal document page catalog loading', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders the workspace when a pending server catalog arrives', async () => {
+  it('opens at once and composes only with prices the server has confirmed', async () => {
     const response = deferred<ReturnType<typeof catalog>>();
     mocks.loadLegalCatalog.mockReturnValue(response.promise);
-    await mount();
-    expect(text()).toContain('Ενημερώνεται ο κατάλογος έκδοσης');
-    expect(view!.getByRole<HTMLButtonElement>('button', { name: 'Ενημέρωση…' }).disabled).toBe(true);
-    expect(text()).not.toContain('Δημιουργία βήμα προς βήμα');
-    await settle(() => { response.resolve(catalog()); });
+    // The price the app holds is old: it must never reach the document.
+    await mount({ products: legalCatalogProducts([{ ...item, selling_price: 1 }]) });
     expect(text()).toContain('Δημιουργία βήμα προς βήμα');
-    expect(text()).not.toContain('Ανανέωση καταλόγου');
+    expect(text()).not.toContain('κατάλογο');
     await click('Πελάτης');
     await click('Έναρξη καταχώρισης');
+    expect(button('Ετοιμάζεται').disabled).toBe(true);
+    expect(view!.queryByTestId('sku-picker')).toBeNull();
+    await settle(() => { response.resolve(catalog()); });
     expect(view!.queryByTestId('sku-picker')).not.toBeNull();
+    expect(mocks.loadLegalCatalog).toHaveBeenCalledTimes(1);
     expect(mocks.pickerProps.mock.calls.at(-1)![0].products.find((product: Product) => product.sku === item.sku)).toMatchObject({
       selling_price: 100, resolved_invoice_weight: { value: 9 }, variants: [{ suffix: 'H', selling_price: 120 }],
     });
     expect(mocks.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('keeps an open draft on screen when a later refresh fails', async () => {
+    mocks.loadLegalCatalog.mockResolvedValueOnce(catalog()).mockResolvedValue(catalog(true));
+    await mount();
+    await click('Πελάτης');
+    await click('Έναρξη καταχώρισης');
+    await settle(async () => { await client.invalidateQueries({ queryKey: ['legal_catalog'] }); });
+    expect(mocks.loadLegalCatalog.mock.calls.length).toBeGreaterThan(1);
+    expect(view!.queryByTestId('sku-picker')).not.toBeNull();
+    expect(client.getQueryData<{ saved: boolean }>(['legal_catalog', 'owner'])?.saved).toBe(false);
   });
 
   it('shows field-level checks and keeps issuing locked until they pass', async () => {
@@ -189,38 +201,43 @@ describe('legal document page catalog loading', () => {
     expect(text()).not.toContain('Παλιά απόρριψη');
   });
 
-  it('allows one manual retry and shows progress until the server answers', async () => {
+  it('says so when the server fails, and one press tries again', async () => {
     const retry = deferred<ReturnType<typeof catalog>>();
     mocks.loadLegalCatalog.mockRejectedValueOnce(new Error('server unavailable')).mockReturnValue(retry.promise);
     await mount();
-    expect(text()).toContain('Δεν ανακτήθηκε ο κατάλογος έκδοσης');
-    expect(text()).not.toContain('Δημιουργία βήμα προς βήμα');
-    await click('Ανανέωση καταλόγου');
-    expect(view!.getByRole<HTMLButtonElement>('button', { name: 'Ενημέρωση…' }).disabled).toBe(true);
+    expect(text()).toContain('δεν έδωσε τις τρέχουσες τιμές');
+    expect(text()).toContain('Δημιουργία βήμα προς βήμα');
+    await click('Νέα προσπάθεια');
+    expect(text()).not.toContain('δεν έδωσε τις τρέχουσες τιμές');
     await settle(() => vi.advanceTimersByTimeAsync(8_000).then(() => undefined));
     expect(mocks.loadLegalCatalog).toHaveBeenCalledTimes(2);
     await settle(() => { retry.resolve(catalog()); });
-    expect(text()).toContain('Δημιουργία βήμα προς βήμα');
+    expect(text()).not.toContain('δεν έδωσε τις τρέχουσες τιμές');
   });
 
-  it.each(['default', 'inspection'] as const)('automatically refreshes a saved catalog before allowing creation in %s mode', async (presentation) => {
-    mocks.loadLegalCatalog.mockResolvedValueOnce(catalog(true)).mockResolvedValue(catalog());
+  it.each(['default', 'inspection'] as const)('never composes from a saved catalog and recovers by itself in %s mode', async (presentation) => {
+    mocks.loadLegalCatalog.mockResolvedValueOnce(catalog(true)).mockResolvedValueOnce(catalog(true)).mockResolvedValue(catalog());
     await mount({ presentation, products: legalCatalogProducts([item]) });
-    expect(text()).toContain('Χρησιμοποιείται αποθηκευμένος κατάλογος');
-    expect(text()).not.toContain('Δημιουργία βήμα προς βήμα');
+    expect(text()).toContain('δεν έδωσε τις τρέχουσες τιμές');
+    await click('Πελάτης');
+    await click('Έναρξη καταχώρισης');
+    expect(view!.queryByTestId('sku-picker')).toBeNull();
+    expect(mocks.showToast).toHaveBeenCalledWith(expect.stringContaining('δεν απάντησε'), 'error');
     await settle(() => vi.advanceTimersByTimeAsync(8_000).then(() => undefined));
-    expect(text()).toContain('Δημιουργία βήμα προς βήμα');
-    expect(mocks.loadLegalCatalog).toHaveBeenCalledTimes(2);
+    expect(text()).not.toContain('δεν έδωσε τις τρέχουσες τιμές');
+    await click('Έναρξη καταχώρισης');
+    expect(view!.queryByTestId('sku-picker')).not.toBeNull();
     expect(mocks.mutateAsync).not.toHaveBeenCalled();
   });
 
-  it('keeps Inspector creation gated offline and refreshes when the connection returns', async () => {
+  it('does not compose offline and resumes when the connection returns', async () => {
     mocks.loadLegalCatalog.mockResolvedValueOnce(catalog(true)).mockResolvedValue(catalog());
     const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
     await mount({ presentation: 'inspection' });
     await settle(() => { window.dispatchEvent(new Event('offline')); });
-    expect(text()).toContain('μόλις επανέλθει η σύνδεση');
-    expect(text()).not.toContain('Δημιουργία βήμα προς βήμα');
+    expect(text()).toContain('Χωρίς σύνδεση');
+    await click('Πελάτης');
+    expect(button('Έναρξη καταχώρισης').disabled).toBe(true);
     await settle(() => vi.advanceTimersByTimeAsync(8_000).then(() => undefined));
     expect(mocks.loadLegalCatalog).toHaveBeenCalledTimes(1);
 
@@ -228,7 +245,8 @@ describe('legal document page catalog loading', () => {
       online.mockReturnValue(true);
       window.dispatchEvent(new Event('online'));
     });
-    expect(text()).toContain('Δημιουργία βήμα προς βήμα');
+    expect(text()).not.toContain('Χωρίς σύνδεση');
+    expect(button('Έναρξη καταχώρισης').disabled).toBe(false);
     expect(mocks.loadLegalCatalog).toHaveBeenCalledTimes(2);
     expect(mocks.mutateAsync).not.toHaveBeenCalled();
   });

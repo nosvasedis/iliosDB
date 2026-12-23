@@ -388,7 +388,8 @@ export default function MobileProductDetails({ product, onClose, warehouses, set
               && row.sizeInfo === adjustModal.sizeInfo
               && row.warehouseId === warehouseId
           ));
-          if (!confirmedRow || confirmedRow.onHand !== expectedOnHand) {
+          // A complete reading leaves out the balances that are zero.
+          if (Number(confirmedRow?.onHand || 0) !== expectedOnHand) {
               throw new Error('Η νέα ποσότητα δεν επιβεβαιώθηκε από το κανονικό υπόλοιπο.');
           }
           showToast("Η διόρθωση αποθέματος καταχωρίστηκε και το υπόλοιπο ενημερώθηκε.", "success");
@@ -433,8 +434,8 @@ export default function MobileProductDetails({ product, onClose, warehouses, set
           const confirmedRows = await refreshInventoryAvailability(queryClient);
           const sourceAfter = confirmedRows.find((row) => identityMatches(row, sourceId));
           const targetAfter = confirmedRows.find((row) => identityMatches(row, targetId));
-          const sourceConfirmed = sourceAfter?.onHand === Number(sourceBefore?.onHand || 0) - qty;
-          const targetConfirmed = targetAfter?.onHand === Number(targetBefore?.onHand || 0) + qty;
+          const sourceConfirmed = Number(sourceAfter?.onHand || 0) === Number(sourceBefore?.onHand || 0) - qty;
+          const targetConfirmed = Number(targetAfter?.onHand || 0) === Number(targetBefore?.onHand || 0) + qty;
           if (!sourceConfirmed || !targetConfirmed) {
               throw new Error('Τα νέα υπόλοιπα της ενδοδιακίνησης δεν επιβεβαιώθηκαν.');
           }

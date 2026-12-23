@@ -32,6 +32,22 @@ describe('complete inventory availability pagination', () => {
     expect(loader).toHaveBeenNthCalledWith(3, 2_000, 2_999, false);
   });
 
+  it('asks for the remaining pages together and keeps their order', async () => {
+    let open = 0;
+    let most = 0;
+    const loader = vi.fn(async (from: number, to: number, includeCount: boolean) => {
+      open += 1;
+      most = Math.max(most, open);
+      // The later the page, the sooner it answers.
+      await new Promise((resolve) => setTimeout(resolve, 20 - from / 2));
+      open -= 1;
+      return { rows: Array.from({ length: 45 }, (_, index) => index).slice(from, to + 1), totalCount: includeCount ? 45 : null };
+    });
+    const rows = await loadAllInventoryAvailabilityPages(loader, String, 10);
+    expect(rows).toEqual(Array.from({ length: 45 }, (_, index) => index));
+    expect(most).toBe(2);
+  });
+
   it('rejects a partial result instead of allowing missing SKUs to appear as zero', async () => {
     const loader = vi
       .fn()

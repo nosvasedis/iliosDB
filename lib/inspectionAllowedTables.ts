@@ -26,6 +26,7 @@ export const INSPECTION_ALLOWED_TABLES = new Set([
 /** React Query root keys that may remain cached during inspection mode. */
 export const INSPECTION_ALLOWED_QUERY_ROOTS = new Set([
   'inspection',
+  'inspection-saved',
   'legal_catalog',
   'legal_sbz_status',
   'legal_settings',

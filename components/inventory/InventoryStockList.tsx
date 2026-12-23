@@ -1,24 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Handshake, PackageSearch } from 'lucide-react';
-import type { Product } from '../../types';
-import type { InventoryAvailability } from '../../features/inventory';
+import type { InventoryVariantItem } from '../../features/inventory';
+import { variantLabel } from '../catalog/VariantDot';
 import { formatInventoryInteger, summarizeSizes } from '../../features/inventory';
 import EmptyState from '../ui/EmptyState';
 import { TABLE_HEAD } from '../ui/kit';
 import { ProductThumb, SkuLabel } from './ui/StockControls';
-
-export interface InventoryVariantItem {
-  key: string;
-  productSku: string;
-  variantSuffix: string;
-  product?: Product;
-  /** Balances in manual warehouses (the consignment location excluded). */
-  rows: InventoryAvailability[];
-  onHand: number;
-  available: number;
-  reserved: number;
-  atCustomers: number;
-}
 
 const PAGE = 60;
 /** With more locations than this the columns get too narrow, so the places are written as text. */
@@ -44,7 +31,6 @@ export default function InventoryStockList({
   resetKey,
   emptyHint,
   emptyAction,
-  footer,
   onOpen,
 }: {
   items: InventoryVariantItem[];
@@ -57,7 +43,6 @@ export default function InventoryStockList({
   resetKey: string;
   emptyHint: string;
   emptyAction?: React.ReactNode;
-  footer?: React.ReactNode;
   onOpen: (item: InventoryVariantItem) => void;
 }) {
   const [visible, setVisible] = useState(PAGE);
@@ -81,7 +66,7 @@ export default function InventoryStockList({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white" style={gridStyle}>
+    <div className="overflow-hidden rounded-2xl bg-white" style={gridStyle}>
       <div aria-hidden="true" className={`${TABLE_HEAD} hidden items-end gap-x-4 px-4 py-2.5 lg:grid lg:grid-cols-(--stock-cols)`}>
         <span>Κωδικός</span>
         {asColumns
@@ -122,6 +107,8 @@ export default function InventoryStockList({
                   <ProductThumb product={item.product} />
                   <span className="min-w-0 flex-1">
                     <SkuLabel product={item.product} sku={item.productSku} variantSuffix={item.variantSuffix} className="text-base" />
+                    {item.product && <span className="block truncate text-xs text-slate-500">{variantLabel(item.variantSuffix, item.product.gender)}</span>}
+                    {item.demand > 0 && <span className="block text-xs font-medium text-sky-700">{formatInventoryInteger(item.demand)} σε ανοιχτές παραγγελίες</span>}
                     {/* Phones and narrow windows: the places as one quiet line under the code. */}
                     {(places.length > 0 || item.atCustomers > 0) && (
                       <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-slate-500 lg:hidden">
@@ -161,7 +148,6 @@ export default function InventoryStockList({
           Εμφάνιση περισσότερων ({formatInventoryInteger(items.length - visible)})
         </button>
       )}
-      {footer}
     </div>
   );
 }
