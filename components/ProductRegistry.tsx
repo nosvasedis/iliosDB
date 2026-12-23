@@ -1,3 +1,4 @@
+import { useOpenRequest } from '../features/navigation/openRequest';
 import { ThemeFilter, ComponentFamilyFilter, ComponentFamilyBadge } from './catalog/ProductClassificationFilters';
 import { isStoneResource } from '../features/resources/stoneFamilies';
 import { productThemeLabel } from '../features/products/productThemes';
@@ -9,7 +10,7 @@ import { formatCount, formatDecimal, formatNumber } from '../utils/numberFormat'
 
 import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { Product, ProductVariant, GlobalSettings, Collection, Material, Mold, Gender, PlatingType, ProductionType } from '../types';
-import { Search, Layers, Database, ImageIcon, User, Users as UsersIcon, Edit3, TrendingUp, Tag, Puzzle, Gem, Palette, X, LayoutGrid, List, CheckSquare, Printer, Factory, ShoppingBag, FolderOpen, Lock, ChevronLeft, ChevronRight, Plus, ScanLine, SlidersHorizontal, Sparkles, Link2 } from 'lucide-react';
+import { Check, Database, ImageIcon, Edit3, Tag, Puzzle, X, LayoutGrid, List, Printer, Factory, ShoppingBag, Lock, ChevronLeft, ChevronRight, Plus, ScanLine, SlidersHorizontal, Wand2 } from 'lucide-react';
 import ProductDetails from './ProductDetails';
 import NewProduct from './NewProduct';
 import BarcodeScanner from './BarcodeScanner';
@@ -20,7 +21,6 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { invalidateProductsAndCatalog } from '../lib/queryInvalidation';
 import { calculateProductCost, getPrevalentVariant, formatCurrency, findProductByScannedCode, estimateVariantCost } from '../utils/pricingEngine';
 import { useUI } from './UIProvider';
-import { Info } from 'lucide-react';
 import { useCollections } from '../hooks/api/useCollections';
 import { useMaterials } from '../hooks/api/useMaterials';
 import { useMolds } from '../hooks/api/useMolds';
@@ -45,6 +45,10 @@ import {
     type RegistrySortMode,
 } from '../features/products';
 import EmptyState from './ui/EmptyState';
+import IliosLoader from './ui/IliosLoader';
+import { HoverTooltip } from './ui/HoverTooltip';
+import { Button, DIALOG, DialogFooter, DialogHeader, DRAWER, FilterChip, IconButton, INPUT, OVERLAY, SearchField, SegmentedControl, TABLE_HEAD } from './ui/kit';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import ImageZoomButton from './products/ImageZoomButton';
 import LinkedProductsBadge from './products/LinkedProductsBadge';
 import { useProductQuickViews } from './products/useProductQuickViews';
@@ -71,11 +75,11 @@ interface TableVariant {
     image: string | null;
 }
 
-const genderFilters: { label: string; value: 'All' | Gender; icon: React.ReactNode }[] = [
-    { label: 'Όλα', value: 'All', icon: <Layers size={16} /> },
-    { label: 'Ανδρικά', value: Gender.Men, icon: <User size={16} /> },
-    { label: 'Γυναικεία', value: Gender.Women, icon: <User size={16} /> },
-    { label: 'Ουδέτερα', value: Gender.Unisex, icon: <UsersIcon size={16} /> },
+const genderFilters: { label: string; value: 'All' | Gender }[] = [
+    { label: 'Όλα', value: 'All' },
+    { label: 'Ανδρικά', value: Gender.Men },
+    { label: 'Γυναικεία', value: Gender.Women },
+    { label: 'Unisex', value: Gender.Unisex },
 ];
 
 const platingFilters = [
@@ -94,7 +98,7 @@ const stoneFilters = [
 
 const getPaginationRange = (current: number, total: number) => {
     const range: (number | string)[] = [];
-    const delta = 4;
+    const delta = 2;
 
     for (let i = 0; i < total; i++) {
         if (
@@ -113,88 +117,73 @@ const getPaginationRange = (current: number, total: number) => {
     return range.filter((item, pos, self) => item !== '...' || self[pos - 1] !== '...');
 };
 
-const SubFilterButton: React.FC<{
-    label: string;
-    value: string;
-    activeValue: string;
-    onClick: (value: string) => void;
-}> = React.memo(({ label, value, activeValue, onClick }) => (
-    <button
-        onClick={() => onClick(value)}
-        type="button"
-        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border active:scale-95
-            ${activeValue === value
-                ? 'bg-[#060b00] text-white border-[#060b00] shadow-md shadow-[#060b00]/15'
-                : 'bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-800 border-slate-200'}
-        `}
-    >
-        {label}
-    </button>
-));
+/** One group of the filter drawer. */
+const FilterGroup: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+    <section className="space-y-3 border-b border-slate-100 py-5 first:pt-0 last:border-b-0 last:pb-0">
+        <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+        {children}
+    </section>
+);
 
-/**
- * Floating pagination pill. It is sticky to the bottom of the page scroller, so it is always
- * reachable while browsing and settles into the normal flow once the end of the list is reached.
- */
-const RegistryPagination: React.FC<{
-    page: number;
-    totalPages: number;
-    summary: string;
-    onPageChange: (page: number) => void;
-    /** Lift the pill above the fixed bulk-selection bar. */
-    raised?: boolean;
-}> = ({ page, totalPages, summary, onPageChange, raised }) => (
-    <div className={`pointer-events-none sticky z-30 flex justify-center pt-2 transition-[bottom] duration-300 ${raised ? 'bottom-28' : 'bottom-4'}`}>
-        <nav
-            aria-label="Σελίδες"
-            className="pointer-events-auto flex max-w-full items-center gap-2 rounded-2xl border border-slate-200/80 bg-white/85 p-1.5 shadow-[0_12px_40px_-12px_rgba(15,23,42,0.35)] ring-1 ring-white/60 backdrop-blur-xl sm:gap-3 sm:pl-4"
-        >
-            <span className="hidden whitespace-nowrap text-xs font-bold text-slate-400 sm:inline">
-                {summary}
-            </span>
-            <div className="flex items-center gap-1 rounded-xl bg-slate-100/80 p-1">
-                <button
-                    type="button"
-                    onClick={() => onPageChange(Math.max(0, page - 1))}
-                    disabled={page === 0}
-                    className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition-all hover:bg-white hover:text-slate-900 hover:shadow-xs disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:shadow-none"
-                    aria-label="Προηγούμενη σελίδα"
-                >
-                    <ChevronLeft size={16} />
-                </button>
-                {/* Small screens: compact "3 / 38" indicator instead of the number strip. */}
-                <span className="px-2 text-xs font-black tabular-nums text-slate-700 md:hidden">
-                    {formatNumber(page + 1)} <span className="font-bold text-slate-400">/ {formatNumber(totalPages)}</span>
+/** Same columns for the list header and every row. Weight, cost and margin join from `md`. */
+const TABLE_GRID = 'grid grid-cols-[2.25rem_3.5rem_minmax(0,1fr)_9rem] items-center gap-3 px-3 md:grid-cols-[2.25rem_3.5rem_minmax(0,1fr)_7.5rem_6rem_5.5rem_10rem]';
+
+const COST_LINES: { label: string; value: (breakdown: any) => number; always?: boolean }[] = [
+    { label: 'Μέταλλο', value: (b) => b.silver, always: true },
+    { label: 'Χυτήριο', value: (b) => b.details.casting_cost },
+    { label: 'Τεχνίτης', value: (b) => b.details.technician_cost },
+    { label: 'Επιμετάλλωση', value: (b) => b.details.plating_cost },
+    { label: 'Πέτρες / Υλικά', value: (b) => b.materials },
+    { label: 'Καρφωτικά', value: (b) => b.details.setter_cost },
+    { label: 'Φασόν / STX', value: (b) => (b.details.subcontract_cost || 0) + (b.details.components || 0) },
+];
+
+const CostBreakdownTip: React.FC<{ breakdown: any; total: number }> = ({ breakdown, total }) => (
+    <span className="block w-48 text-left">
+        <span className="mb-2 block text-slate-300">Ανάλυση κόστους</span>
+        {COST_LINES.map(({ label, value, always }) => {
+            const amount = value(breakdown);
+            if (!always && !(amount > 0)) return null;
+            return (
+                <span key={label} className="flex justify-between gap-4 py-0.5 font-normal">
+                    <span className="text-slate-300">{label}</span>
+                    <span className="tabular-nums">{formatCurrency(amount)}</span>
                 </span>
-                <div className="hidden items-center gap-1 md:flex">
-                    {getPaginationRange(page, totalPages).map((val, idx) => (
-                        val === '...' ? (
-                            <span key={`sep-${idx}`} className="select-none px-1 text-xs font-bold text-slate-400">…</span>
-                        ) : (
-                            <button
-                                type="button"
-                                key={val}
-                                onClick={() => onPageChange(val as number)}
-                                aria-current={val === page ? 'page' : undefined}
-                                className={`h-8 min-w-8 rounded-lg px-2 text-xs font-black tabular-nums transition-all ${val === page ? 'bg-[#060b00] text-white shadow-md shadow-[#060b00]/20' : 'text-slate-500 hover:bg-white hover:text-slate-900 hover:shadow-xs'}`}
-                            >
-                                {formatNumber((val as number) + 1)}
-                            </button>
-                        )
-                    ))}
-                </div>
-                <button
-                    type="button"
-                    onClick={() => onPageChange(Math.min(totalPages - 1, page + 1))}
-                    disabled={page >= totalPages - 1}
-                    className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition-all hover:bg-white hover:text-slate-900 hover:shadow-xs disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:shadow-none"
-                    aria-label="Επόμενη σελίδα"
-                >
-                    <ChevronRight size={16} />
-                </button>
-            </div>
-        </nav>
-    </div>
+            );
+        })}
+        <span className="mt-1.5 flex justify-between gap-4 border-t border-white/20 pt-1.5">
+            <span>Σύνολο</span>
+            <span className="tabular-nums">{formatCurrency(total)}</span>
+        </span>
+    </span>
+);
+
+const Pager: React.FC<{ page: number; totalPages: number; onPageChange: (page: number) => void }> = ({ page, totalPages, onPageChange }) => (
+    <nav aria-label="Σελίδες" className="flex items-center gap-0.5">
+        <IconButton icon={ChevronLeft} size="sm" label="Προηγούμενη σελίδα" onClick={() => onPageChange(Math.max(0, page - 1))} disabled={page === 0} />
+        {/* Small screens: compact "3 / 38" indicator instead of the number strip. */}
+        <span className="px-2 text-xs font-medium tabular-nums text-slate-700 lg:hidden">
+            {formatNumber(page + 1)} / {formatNumber(totalPages)}
+        </span>
+        <div className="hidden items-center gap-0.5 lg:flex">
+            {getPaginationRange(page, totalPages).map((val, idx) => (
+                val === '...' ? (
+                    <span key={`sep-${idx}`} className="select-none px-1 text-xs text-slate-400">…</span>
+                ) : (
+                    <button
+                        type="button"
+                        key={val}
+                        onClick={() => onPageChange(val as number)}
+                        aria-current={val === page ? 'page' : undefined}
+                        className={`h-8 min-w-8 rounded-lg px-2 text-xs font-semibold tabular-nums transition-colors ${val === page ? 'bg-laurel-600 text-white' : 'text-slate-600 hover:bg-slate-200/60 hover:text-slate-900'}`}
+                    >
+                        {formatNumber((val as number) + 1)}
+                    </button>
+                )
+            ))}
+        </div>
+        <IconButton icon={ChevronRight} size="sm" label="Επόμενη σελίδα" onClick={() => onPageChange(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1} />
+    </nav>
 );
 
 export default function ProductRegistry({ setPrintItems }: Props) {
@@ -250,21 +239,8 @@ export default function ProductRegistry({ setPrintItems }: Props) {
     // Distance from the top of the page scroller's content to the list (header + toolbar height).
     const [listOffset, setListOffset] = useState(0);
     const headerRef = useRef<HTMLDivElement>(null);
-
-    // Virtualization calculations
-    const [columns, setColumns] = useState(5);
-    useEffect(() => {
-        const updateCols = () => {
-            const w = window.innerWidth;
-            if (w < 640) setColumns(1);
-            else if (w < 1024) setColumns(2);
-            else if (w < 1280) setColumns(4);
-            else setColumns(5);
-        };
-        updateCols();
-        window.addEventListener('resize', updateCols);
-        return () => window.removeEventListener('resize', updateCols);
-    }, []);
+    /** The virtualized rows, below the list's sticky column header. */
+    const rowsRef = useRef<HTMLDivElement>(null);
 
     const productsMap = useMemo(() => {
         const map = new Map<string, Product>();
@@ -419,7 +395,7 @@ export default function ProductRegistry({ setPrintItems }: Props) {
     const rowCount = tableVariants.length;
 
     const measureListOffset = useCallback(() => {
-        const list = listRef.current;
+        const list = rowsRef.current ?? listRef.current;
         const scroller = getPageScroller();
         if (!list || !scroller) return;
         const offset = Math.round(list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop);
@@ -440,7 +416,7 @@ export default function ProductRegistry({ setPrintItems }: Props) {
     const rowVirtualizer = useVirtualizer({
         count: rowCount,
         getScrollElement: getPageScroller,
-        estimateSize: () => 72,
+        estimateSize: () => 64,
         overscan: 8,
         scrollMargin: listOffset,
     });
@@ -449,7 +425,7 @@ export default function ProductRegistry({ setPrintItems }: Props) {
     const scrollListToTop = () => {
         const scroller = getPageScroller();
         if (!scroller) return;
-        const target = Math.max(0, listOffset - 16);
+        const target = Math.max(0, listOffset - (rowsRef.current ? 56 : 16));
         if (scroller.scrollTop > target) scroller.scrollTo({ top: target });
     };
 
@@ -483,6 +459,18 @@ export default function ProductRegistry({ setPrintItems }: Props) {
             showToast(`Ο κωδικός ${handoffSku} δεν υπάρχει στο Μητρώο.`, 'info');
         }
     }, [handoffSku, products, showToast]);
+
+    // From the search window. A product being written is never replaced.
+    const wizardBusy = () => {
+        if (!isCreating) return false;
+        showToast('Ολοκληρώστε ή κλείστε πρώτα το προϊόν που έχετε ανοιχτό.', 'info');
+        return true;
+    };
+    useOpenRequest('product', !!products, ({ sku }) => {
+        const product = products?.find(p => p.sku === sku);
+        if (product && !wizardBusy()) handleProductSelect(product);
+    });
+    useOpenRequest('new-product', true, () => { if (!wizardBusy()) setIsCreating(true); });
 
     const handleGlobalScan = (code: string) => {
         if (!products) return;
@@ -527,8 +515,11 @@ export default function ProductRegistry({ setPrintItems }: Props) {
         return { codes: baseProducts.length, variants, inHouse, imported, unpriced };
     }, [filteredProducts, baseProducts.length]);
 
+    useEscapeToClose(() => setShowPrintModal(false), !showPrintModal);
+    useEscapeToClose(() => setShowFiltersSidebar(false), !showFiltersSidebar);
+
     if (loadingProducts || loadingMaterials || loadingMolds || !settings || !products || !materials || !molds || !collections) {
-        return null;
+        return <IliosLoader shape="cards" withHeader label="Φόρτωση μητρώου" />;
     }
 
     const toggleSelection = (sku: string) => {
@@ -672,146 +663,90 @@ export default function ProductRegistry({ setPrintItems }: Props) {
         setLinkedOnly(false);
     };
 
-    const segmentBase = 'relative flex items-center justify-center gap-2 rounded-[10px] text-sm font-bold transition-all duration-200';
-    const segmentOn = 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.08),0_4px_12px_-4px_rgba(15,23,42,0.12)] ring-1 ring-slate-900/5';
-    const segmentOff = 'text-slate-500 hover:bg-white/60 hover:text-slate-800';
+    const rangeText = (page: number, size: number, total: number) =>
+        `${formatNumber(page * size + 1)}–${formatNumber(Math.min(total, (page + 1) * size))} από ${formatNumber(total)}`;
+    const isTable = viewMode === 'table';
+    const totalPages = isTable ? totalTablePages : totalGridPages;
+    const allOnPageSelected = tableVariants.length > 0 && selectedSkus.size === tableVariants.length;
+    const hasSelection = isTable && selectedSkus.size > 0;
 
     return (
-        <div className="flex flex-col space-y-5">
+        <div className="flex flex-col gap-4">
             <DesktopPageHeader
                 ref={headerRef}
                 icon={showStxOnly ? Puzzle : Database}
                 title="Μητρώο Κωδικών"
-                subtitle={showStxOnly ? 'Προβολή εξαρτημάτων (STX).' : 'Διαχείριση προδιαγραφών και κοστολόγησης.'}
-                tailClassName="flex w-full min-w-0 flex-1 flex-wrap items-center gap-2.5 lg:ml-auto lg:max-w-none lg:justify-end"
                 tail={(
                     <>
-                        <div className="flex rounded-xl border border-slate-200/80 bg-slate-100/80 p-1 backdrop-blur-sm" role="tablist" aria-label="Τύπος κωδικών">
-                            <button type="button" role="tab" aria-selected={!showStxOnly} onClick={() => setShowStxOnly(false)} className={`${segmentBase} px-3.5 py-2 ${!showStxOnly ? segmentOn : segmentOff}`}>
-                                <Database size={15} className={!showStxOnly ? 'text-emerald-600' : ''} /> Προϊόντα
-                            </button>
-                            <button type="button" role="tab" aria-selected={showStxOnly} onClick={() => setShowStxOnly(true)} className={`${segmentBase} px-3.5 py-2 ${showStxOnly ? segmentOn : segmentOff}`}>
-                                <Puzzle size={15} className={showStxOnly ? 'text-indigo-600' : ''} /> Εξαρτήματα
-                            </button>
-                        </div>
-                        <div className="flex rounded-xl border border-slate-200/80 bg-slate-100/80 p-1 backdrop-blur-sm" role="tablist" aria-label="Προβολή">
-                            <button type="button" role="tab" aria-selected={viewMode === 'grid'} title="Κάρτες" onClick={() => setViewMode('grid')} className={`${segmentBase} h-9 w-10 ${viewMode === 'grid' ? `${segmentOn} text-emerald-600!` : segmentOff}`}>
-                                <LayoutGrid size={17} />
-                            </button>
-                            <button type="button" role="tab" aria-selected={viewMode === 'table'} title="Λίστα παραλλαγών" onClick={() => setViewMode('table')} className={`${segmentBase} h-9 w-10 ${viewMode === 'table' ? `${segmentOn} text-emerald-600!` : segmentOff}`}>
-                                <List size={17} />
-                            </button>
-                        </div>
-                        <div className="hidden h-8 w-px bg-slate-200 md:block" aria-hidden />
-                        <button type="button" onClick={() => setShowScanner(true)} className="group flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white/90 pl-1.5 pr-4 text-sm font-bold text-slate-700 shadow-xs transition-all hover:-translate-y-px hover:border-slate-300 hover:shadow-md active:translate-y-0">
-                            <span className="grid h-8 w-8 place-items-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-emerald-50 group-hover:text-emerald-600"><ScanLine size={17} /></span>
-                            <span className="hidden sm:inline">Σάρωση</span>
-                        </button>
-                        <HeaderPrimaryButton icon={Plus} onClick={() => setIsCreating(true)}>
-                            <span className="whitespace-nowrap">Νέο Προϊόν</span>
-                        </HeaderPrimaryButton>
+                        <SegmentedControl<'products' | 'stx'>
+                            label="Τύπος κωδικών"
+                            value={showStxOnly ? 'stx' : 'products'}
+                            onChange={(value) => setShowStxOnly(value === 'stx')}
+                            options={[
+                                { value: 'products', label: 'Προϊόντα' },
+                                { value: 'stx', label: 'Εξαρτήματα' },
+                            ]}
+                        />
+                        <Button icon={ScanLine} onClick={() => setShowScanner(true)}>Σάρωση</Button>
+                        <HeaderPrimaryButton icon={Plus} onClick={() => setIsCreating(true)}>Νέο Προϊόν</HeaderPrimaryButton>
                     </>
                 )}
                 below={(
                     <div className="space-y-3">
-                        <div className="flex flex-col gap-3 md:flex-row md:items-center">
-                            <div className="group relative w-full flex-1">
-                                <Search className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-emerald-500" size={19} />
-                                <input
-                                    ref={searchInputRef}
-                                    type="text"
-                                    placeholder="Αναζήτηση κωδικού (π.χ. K14300) ή κατηγορίας..."
-                                    value={searchTerm}
-                                    onChange={(e) => setSearchTerm(e.target.value)}
-                                    onKeyDown={(e) => { if (e.key === 'Escape') { setSearchTerm(''); e.currentTarget.blur(); } }}
-                                    className="w-full rounded-xl border border-slate-200 bg-white/80 py-3 pl-12 pr-12 font-medium text-slate-900 shadow-inner shadow-slate-100 outline-hidden backdrop-blur-sm transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-500/15"
-                                />
-                                {searchTerm ? (
-                                    <button type="button" onClick={() => setSearchTerm('')} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700" aria-label="Καθαρισμός αναζήτησης">
-                                        <X size={15} />
-                                    </button>
-                                ) : (
-                                    <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-400 shadow-xs md:block">/</kbd>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <SearchField
+                                ref={searchInputRef}
+                                label="Αναζήτηση κωδικού ή κατηγορίας"
+                                placeholder="Αναζήτηση κωδικού (π.χ. K14300) ή κατηγορίας..."
+                                value={searchTerm}
+                                onChange={setSearchTerm}
+                                onKeyDown={(e) => { if (e.key === 'Escape') { setSearchTerm(''); e.currentTarget.blur(); } }}
+                                trailing={<kbd className="mr-1.5 hidden rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-500 md:block">/</kbd>}
+                                className="min-w-64 flex-1"
+                            />
+                            <RegistrySortSelect value={sortBy} onChange={setSortBy} className="w-52" />
+                            <Button icon={SlidersHorizontal} onClick={() => setShowFiltersSidebar(true)} aria-haspopup="dialog" className={activeFilterChips.length > 0 ? 'border-laurel-500! bg-laurel-50!' : ''}>
+                                Φίλτρα
+                                {activeFilterChips.length > 0 && (
+                                    <span className="grid h-5 min-w-5 place-items-center rounded-full bg-laurel-600 px-1 text-[11px] tabular-nums text-white">{formatNumber(activeFilterChips.length)}</span>
                                 )}
-                            </div>
-                            <div className="flex w-full gap-2 md:w-auto">
-                                <RegistrySortSelect
-                                    value={sortBy}
-                                    onChange={setSortBy}
-                                    className="flex-1 md:w-44"
-                                />
-                                <button type="button" onClick={() => setShowFiltersSidebar(true)} className={`relative flex flex-1 items-center justify-center gap-2 rounded-xl border px-5 py-3 text-sm font-bold transition-all md:flex-none ${activeFilterChips.length > 0 ? 'border-[#060b00] bg-[#060b00] text-white shadow-md' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'}`}>
-                                    <SlidersHorizontal size={17} />
-                                    <span>Φίλτρα</span>
-                                    {activeFilterChips.length > 0 && (
-                                        <span className="ml-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-emerald-400 px-1 text-[11px] font-black text-[#060b00]">{formatNumber(activeFilterChips.length)}</span>
-                                    )}
-                                </button>
-                            </div>
+                            </Button>
+                            <SegmentedControl<'grid' | 'table'>
+                                label="Προβολή"
+                                value={viewMode}
+                                onChange={setViewMode}
+                                options={[
+                                    { value: 'grid', label: 'Κάρτες', icon: LayoutGrid, iconOnly: true },
+                                    { value: 'table', label: 'Λίστα παραλλαγών', icon: List, iconOnly: true },
+                                ]}
+                            />
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                            <div className="flex items-center gap-1.5 rounded-lg border border-emerald-100 bg-emerald-50/70 px-2.5 py-1 text-xs font-bold text-emerald-800">
-                                <Sparkles size={12} className="text-emerald-500" />
-                                <span className="font-mono tabular-nums">{formatNumber(filteredProducts.length)}</span>
-                                <span className="font-medium text-emerald-700/70">/ {formatNumber(registryStats.codes)} {showStxOnly ? 'εξαρτήματα' : 'κωδικοί'}</span>
-                            </div>
-                            <div className="flex items-center gap-1.5 rounded-lg border border-amber-100 bg-amber-50/60 px-2.5 py-1 text-xs font-bold text-amber-900" title="Παραλλαγές των κωδικών που εμφανίζονται">
-                                <Layers size={12} className="text-amber-500" />
-                                <span className="font-mono tabular-nums">{formatNumber(registryStats.variants)}</span>
-                                <span className="font-medium text-amber-800/60">παραλλαγές</span>
-                            </div>
-                            {!showStxOnly && (
-                                <div className="flex items-center rounded-lg border border-slate-200 bg-white/70 p-0.5 text-xs font-bold" role="group" aria-label="Τύπος παραγωγής">
-                                    {[
-                                        { value: 'InHouse', label: 'Ιδιοπαραγωγή', count: registryStats.inHouse, icon: Factory, tone: 'text-slate-700', on: 'bg-slate-800 text-white' },
-                                        { value: 'Imported', label: 'Εισαγωγή', count: registryStats.imported, icon: ShoppingBag, tone: 'text-violet-700', on: 'bg-violet-600 text-white' },
-                                    ].map(({ value, label, count, icon: TypeIcon, tone, on }) => {
-                                        const isOn = subFilters.productionType === value;
-                                        return (
-                                            <button
-                                                key={value}
-                                                type="button"
-                                                aria-pressed={isOn}
-                                                onClick={() => setSubFilters(p => ({ ...p, productionType: isOn ? 'all' : value }))}
-                                                title={isOn ? 'Εμφάνιση όλων' : `Μόνο ${label}`}
-                                                className={`flex items-center gap-1.5 rounded-md px-2 py-0.5 transition-colors ${isOn ? on : `${tone} hover:bg-slate-100`}`}
-                                            >
-                                                <TypeIcon size={12} className={isOn ? '' : 'opacity-60'} />
-                                                <span className="font-mono tabular-nums">{formatNumber(count)}</span>
-                                                <span className={`font-medium ${isOn ? 'text-white/70' : 'text-slate-400'}`}>{label}</span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                            {registryStats.unpriced > 0 && (
-                                <div className="flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700" title="Κωδικοί χωρίς τιμή χονδρικής σε κανένα σημείο">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
-                                    <span className="font-mono tabular-nums">{formatNumber(registryStats.unpriced)}</span>
-                                    <span className="font-medium text-rose-600/70">χωρίς τιμή</span>
-                                </div>
-                            )}
-
+                        <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-500">
+                            <p className="tabular-nums">
+                                <span className="font-semibold text-slate-900">{formatNumber(filteredProducts.length)}</span>
+                                {filteredProducts.length !== registryStats.codes ? ` από ${formatNumber(registryStats.codes)}` : ''} {showStxOnly ? 'εξαρτήματα' : 'κωδικοί'}
+                                <span title="Παραλλαγές των κωδικών που εμφανίζονται"> · {formatNumber(registryStats.variants)} παραλλαγές</span>
+                                {registryStats.unpriced > 0 && (
+                                    <span className="font-semibold text-red-700" title="Κωδικοί χωρίς τιμή χονδρικής σε κανένα σημείο"> · {formatNumber(registryStats.unpriced)} χωρίς τιμή</span>
+                                )}
+                            </p>
                             {activeFilterChips.length > 0 && (
-                                <>
-                                    <span className="mx-1 hidden h-5 w-px bg-slate-200 sm:block" aria-hidden />
+                                <div className="flex flex-wrap items-center gap-1.5">
                                     {activeFilterChips.map(chip => (
                                         <button
                                             key={chip.key}
                                             type="button"
                                             onClick={chip.clear}
-                                            className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white py-1 pl-3 pr-1.5 text-xs font-bold text-slate-700 shadow-xs transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                                            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white pl-3 pr-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:text-slate-900"
                                             title="Αφαίρεση φίλτρου"
                                         >
                                             {chip.label}
-                                            <span className="grid h-4 w-4 place-items-center rounded-full bg-slate-100 text-slate-400 group-hover:bg-rose-100 group-hover:text-rose-600"><X size={10} strokeWidth={3} /></span>
+                                            <X size={13} className="text-slate-400" aria-hidden />
                                         </button>
                                     ))}
-                                    <button type="button" onClick={clearAllFilters} className="text-xs font-bold text-slate-400 underline-offset-2 transition-colors hover:text-slate-700 hover:underline">
-                                        Καθαρισμός όλων
-                                    </button>
-                                </>
+                                    <Button size="sm" variant="quiet" onClick={clearAllFilters}>Καθαρισμός όλων</Button>
+                                </div>
                             )}
                         </div>
                     </div>
@@ -823,8 +758,8 @@ export default function ProductRegistry({ setPrintItems }: Props) {
                     /* ── GRID (PAGINATED) ── */
                     filteredProducts.length > 0 ? (
                         <div
-                            className="grid gap-6"
-                            style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+                            className="grid gap-4"
+                            style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 210px), 1fr))' }}
                         >
                             {pagedProducts.map(product => (
                                 <div key={product.sku}>
@@ -849,12 +784,31 @@ export default function ProductRegistry({ setPrintItems }: Props) {
                             icon={Database}
                             title="Δεν βρέθηκαν κωδικοί με αυτά τα κριτήρια."
                             hint="Δοκιμάστε άλλη αναζήτηση ή καθαρίστε τα φίλτρα."
+                            action={activeFilterChips.length > 0 ? <Button onClick={clearAllFilters}>Καθαρισμός φίλτρων</Button> : undefined}
                         />
                     )
                 ) : (
                     /* ── TABLE (VIRTUALIZED) ── */
                     allTableVariants.length > 0 ? (
-                        <div style={{ height: `${rowVirtualizer.getTotalSize()}px`, width: '100%', position: 'relative' }}>
+                        <div role="table" aria-label="Λίστα παραλλαγών" className="rounded-2xl border border-slate-200 bg-white">
+                            <div role="row" className={`${TABLE_GRID} sticky -top-4 z-20 h-10 md:-top-6 rounded-t-2xl ${TABLE_HEAD}`}>
+                                <span role="columnheader" className="grid place-items-center">
+                                    <input
+                                        type="checkbox"
+                                        checked={allOnPageSelected}
+                                        onChange={handleSelectAll}
+                                        aria-label="Επιλογή όλων στη σελίδα"
+                                        className="h-4 w-4 cursor-pointer accent-ink"
+                                    />
+                                </span>
+                                <span role="columnheader" className="sr-only">Φωτογραφία</span>
+                                <span role="columnheader" className="col-start-3">Κωδικός</span>
+                                <span role="columnheader" className="hidden text-right md:block">Βάρος</span>
+                                <span role="columnheader" className="hidden text-right md:block">Κόστος</span>
+                                <span role="columnheader" className="hidden text-right md:block">Περιθώριο</span>
+                                <span role="columnheader" className="text-right">Χονδρική</span>
+                            </div>
+                            <div ref={rowsRef} role="rowgroup" style={{ height: `${rowVirtualizer.getTotalSize()}px`, width: '100%', position: 'relative' }}>
                             {rowVirtualizer.getVirtualItems().map((virtualRow) => {
                                 const item = tableVariants[virtualRow.index];
                                 if (!item) return null;
@@ -862,218 +816,165 @@ export default function ProductRegistry({ setPrintItems }: Props) {
                                 const profit = item.price - item.cost;
                                 const margin = item.price > 0 ? (profit / item.price) * 100 : 0;
                                 const invoiceTotalWeight = item.invoiceWeight;
+                                const isManualPrice = item.variant ? item.variant.selling_price_manual_override : item.product.selling_price_manual_override;
 
                                 const prevItem = virtualRow.index > 0 ? tableVariants[virtualRow.index - 1] : null;
                                 const isFirstInTeam = !prevItem || prevItem.masterSku !== item.masterSku;
 
                                 return (
                                     <div key={item.variantSku} className="absolute top-0 left-0 w-full" style={{ height: `${virtualRow.size}px`, transform: `translateY(${virtualRow.start - rowVirtualizer.options.scrollMargin}px)` }}>
-                                        <div className={`flex items-center justify-between p-4 border-b border-slate-100 transition-colors h-[72px] ${isSelected ? 'bg-emerald-50/60 shadow-[inset_3px_0_0_0_rgb(16,185,129)]' : `${isFirstInTeam ? 'bg-white' : 'bg-slate-50/40'} hover:bg-slate-50`}`}>
-                                            <div className="flex items-center gap-4 flex-1">
-                                                <button onClick={(e) => { e.stopPropagation(); toggleSelection(item.variantSku); }} className={`text-slate-400 hover:text-emerald-600 transition-colors ${isSelected ? 'text-emerald-600' : ''}`}>
-                                                    <CheckSquare size={20} className={isSelected ? 'fill-emerald-100' : ''} />
-                                                </button>
-                                                <div className={`group relative h-12 w-12 rounded-lg shrink-0 cursor-pointer flex items-center justify-center ${isFirstInTeam ? 'bg-slate-100 overflow-hidden' : ''}`} onClick={() => handleProductSelect(item.product)}>
-                                                    {isFirstInTeam && item.image && (
+                                        <div role="row" className={`${TABLE_GRID} h-16 transition-colors ${isFirstInTeam && virtualRow.index > 0 ? 'border-t border-slate-200' : ''} ${isSelected ? 'bg-laurel-50' : 'hover:bg-slate-50'}`}>
+                                            <label className="grid h-full cursor-pointer place-items-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isSelected}
+                                                    onChange={() => toggleSelection(item.variantSku)}
+                                                    aria-label={`Επιλογή ${item.variantSku}`}
+                                                    className="h-4 w-4 cursor-pointer accent-ink"
+                                                />
+                                            </label>
+                                            {isFirstInTeam ? (
+                                                <div className="group relative h-13 w-13 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white" onClick={() => handleProductSelect(item.product)}>
+                                                    {item.image
+                                                        ? <img src={item.image} alt={item.variantSku} loading="lazy" className="h-full w-full object-cover" />
+                                                        : <div className="grid h-full w-full place-items-center bg-slate-50 text-slate-400"><ImageIcon size={16} /></div>}
+                                                    {item.image && (
                                                         <ImageZoomButton size="sm" onZoom={() => handleZoomImage(item.product)} className="absolute inset-0 m-auto" />
                                                     )}
-                                                    {isFirstInTeam ? (
-                                                        item.image ? <img src={item.image} alt={item.variantSku} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-slate-300"><ImageIcon size={16} /></div>
-                                                    ) : (
-                                                        <div className="w-1.5 h-1.5 rounded-full bg-slate-100"></div>
+                                                </div>
+                                            ) : <span aria-hidden />}
+                                            <div className="min-w-0 cursor-pointer" onClick={() => handleProductSelect(item.product)}>
+                                                <div className="flex items-center gap-2 text-sm">
+                                                    <button type="button" className="cursor-pointer truncate text-left" onClick={(e) => { e.stopPropagation(); handleProductSelect(item.product); }}>
+                                                        <SkuColorizedText sku={item.variantSku} gender={item.product.gender} className="cursor-pointer!" />
+                                                    </button>
+                                                    {isFirstInTeam && linkedSkusBySku.has(item.masterSku) && (
+                                                        <LinkedProductsBadge
+                                                            tone="light"
+                                                            size="sm"
+                                                            linkedSkus={linkedSkusBySku.get(item.masterSku)!}
+                                                            onOpen={(anchor) => handleOpenLinks(item.product, anchor)}
+                                                        />
                                                     )}
                                                 </div>
-                                                <div className="flex-1 min-w-0 pr-4 cursor-pointer" onClick={() => handleProductSelect(item.product)}>
-                                                    <div className="font-black text-slate-800 text-sm truncate flex items-center gap-2">
-                                                        <SkuColorizedText sku={item.variantSku} gender={item.product.gender} />
-                                                        {isFirstInTeam && linkedSkusBySku.has(item.masterSku) && (
-                                                            <LinkedProductsBadge
-                                                                tone="light"
-                                                                size="sm"
-                                                                linkedSkus={linkedSkusBySku.get(item.masterSku)!}
-                                                                onOpen={(anchor) => handleOpenLinks(item.product, anchor)}
-                                                            />
-                                                        )}
-                                                    </div>
-                                                    <div className="text-xs text-slate-500 truncate flex items-center gap-2">
-                                                        {isFirstInTeam && (
-                                                            <>
-                                                                <span>{item.product.category}</span><ComponentFamilyBadge product={item.product} />
-                                                                <span className="text-slate-300">•</span>
-                                                            </>
-                                                        )}
-                                                        <span className="font-medium text-slate-600">{item.label}</span>
-                                                    </div>
+                                                <div className="flex items-center gap-1.5 truncate text-xs text-slate-500">
+                                                    <span className="truncate">{item.label}{isFirstInTeam ? ` · ${item.product.category}` : ''}</span>
+                                                    {isFirstInTeam && <ComponentFamilyBadge product={item.product} />}
                                                 </div>
                                             </div>
-                                            <div className="hidden md:flex items-center gap-8 px-4 flex-1 justify-center">
-                                                <div className="text-center w-24">
-                                                    {isFirstInTeam && (
-                                                        <>
-                                                            <div className="text-[10px] uppercase font-bold text-slate-400">Βάρος</div>
-                                                            <div className="text-sm font-bold tabular-nums text-slate-700">
-                                                                {item.product.skip_casting ? SKIP_CASTING_LABEL : `${formatRegistryWeight(item.weight)}g`}
-                                                            </div>
-                                                            {item.product.skip_casting && item.weight > 0 && (
-                                                                <div className="text-[9px] font-semibold tabular-nums text-slate-500">{formatRegistryWeight(item.weight)}g</div>
-                                                            )}
-                                                            <div className={`mt-0.5 truncate text-[9px] font-semibold ${invoiceTotalWeight.source === 'missing' ? 'text-amber-600' : 'text-slate-400'}`} title="Συνολικό Βάρος">
-                                                                Σ&nbsp;{invoiceTotalWeight.value === null ? '—' : `${formatRegistryWeight(invoiceTotalWeight.value)}g`}
-                                                            </div>
-                                                        </>
-                                                    )}
-                                                </div>
-                                                <div className="text-center relative group/cost cursor-help">
-                                                    <div className="text-[10px] uppercase font-bold text-slate-400 flex items-center justify-center gap-1">
-                                                        Κόστος <Info size={8} />
-                                                    </div>
-                                                    <div className="text-sm font-bold text-slate-700">{formatCurrency(item.cost)}</div>
-
-                                                    {/* Detailed Cost Tooltip */}
-                                                    <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/cost:block z-100 w-56 bg-[#060b00] text-white p-4 rounded-2xl shadow-2xl animate-in fade-in zoom-in-95 duration-200 border border-white/10 ring-1 ring-white/5">
-                                                        <div className="text-[10px] font-black uppercase tracking-widest text-emerald-400 mb-3 border-b border-white/10 pb-1.5">Ανάλυση Κόστους</div>
-                                                        {showStxOnly
-                                ? <ComponentFamilyFilter value={subFilters.componentFamily} onChange={value => setSubFilters(previous => ({ ...previous, componentFamily: value }))} />
-                                : <ThemeFilter value={subFilters.theme} onChange={value => setSubFilters(previous => ({ ...previous, theme: value }))} />}
-
-                            <div className="space-y-2">
-                                                            <div className="flex justify-between text-[11px]">
-                                                                <span className="text-white/50">Μέταλλο:</span>
-                                                                <span className="font-bold">{formatCurrency(item.costBreakdown.silver)}</span>
-                                                            </div>
-
-                                                            {/* Analytical Labor Breakdown */}
-                                                            {item.costBreakdown.details.casting_cost > 0 && (
-                                                                <div className="flex justify-between text-[11px]">
-                                                                    <span className="text-white/50">Χυτήριο:</span>
-                                                                    <span className="font-bold">{formatCurrency(item.costBreakdown.details.casting_cost)}</span>
-                                                                </div>
-                                                            )}
-
-                                                            {item.costBreakdown.details.technician_cost > 0 && (
-                                                                <div className="flex justify-between text-[11px]">
-                                                                    <span className="text-white/50">Τεχνίτης:</span>
-                                                                    <span className="font-bold">{formatCurrency(item.costBreakdown.details.technician_cost)}</span>
-                                                                </div>
-                                                            )}
-
-                                                            {item.costBreakdown.details.plating_cost > 0 && (
-                                                                <div className="flex justify-between text-[11px]">
-                                                                    <span className="text-white/50">Επιμετάλλωση:</span>
-                                                                    <span className="font-bold">{formatCurrency(item.costBreakdown.details.plating_cost)}</span>
-                                                                </div>
-                                                            )}
-
-                                                            {item.costBreakdown.materials > 0 && (
-                                                                <div className="flex justify-between text-[11px]">
-                                                                    <span className="text-white/50">Πέτρες / Υλικά:</span>
-                                                                    <span className="font-bold">{formatCurrency(item.costBreakdown.materials)}</span>
-                                                                </div>
-                                                            )}
-
-                                                            {item.costBreakdown.details.setter_cost > 0 && (
-                                                                <div className="flex justify-between text-[11px]">
-                                                                    <span className="text-white/50">Καρφωτικά:</span>
-                                                                    <span className="font-bold">{formatCurrency(item.costBreakdown.details.setter_cost)}</span>
-                                                                </div>
-                                                            )}
-
-                                                            {(item.costBreakdown.details.subcontract_cost > 0 || item.costBreakdown.details.components > 0) && (
-                                                                <div className="flex justify-between text-[11px]">
-                                                                    <span className="text-white/50">Φασόν / STX:</span>
-                                                                    <span className="font-bold">{formatCurrency((item.costBreakdown.details.subcontract_cost || 0) + (item.costBreakdown.details.components || 0))}</span>
-                                                                </div>
-                                                            )}
-
-                                                            <div className="pt-2 mt-2 border-t border-white/10 flex justify-between text-xs font-black text-emerald-400">
-                                                                <span className="uppercase tracking-wider">Σύνολο:</span>
-                                                                <span>{formatCurrency(item.cost)}</span>
-                                                            </div>
+                                            <div className="hidden text-right text-sm tabular-nums text-slate-700 md:block">
+                                                {isFirstInTeam && (
+                                                    <>
+                                                        <div className={item.product.skip_casting ? 'text-xs' : ''}>
+                                                            {item.product.skip_casting ? SKIP_CASTING_LABEL : `${formatRegistryWeight(item.weight)}g`}
                                                         </div>
-                                                        {/* Tooltip Arrow */}
-                                                        <div className="absolute top-full left-1/2 -translate-x-1/2 border-8 border-transparent border-t-[#060b00]"></div>
-                                                    </div>
-                                                </div>
-                                                <div className="text-center">
-                                                    <div className="text-[10px] uppercase font-bold text-slate-400">Περιθώριο</div>
-                                                    <div className={`text-sm font-bold flex items-center gap-1 justify-center ${margin < 30 ? 'text-red-500' : 'text-emerald-600'}`}>
-                                                        <TrendingUp size={12} /> {formatDecimal(margin, 0)}%
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center justify-end flex-1 min-w-[120px]">
-                                                <div className="text-right flex flex-col items-end">
-                                                    <div className="text-[10px] uppercase font-bold text-slate-400 mb-0.5 flex items-center justify-end gap-1">
-                                                        Χονδρικη
-                                                        {(item.variant?.selling_price_manual_override || (!item.variant && item.product.selling_price_manual_override)) && (
-                                                            <span className="inline-flex items-center gap-0.5 text-amber-600 normal-case font-bold">
-                                                                <Lock size={10} /> Χειροκίνητη
+                                                        <div className="truncate text-[11px] text-slate-500">
+                                                            {item.product.skip_casting && item.weight > 0 ? `${formatRegistryWeight(item.weight)}g · ` : ''}
+                                                            <span className={invoiceTotalWeight.source === 'missing' ? 'font-medium text-amber-700' : ''} title="Συνολικό βάρος">
+                                                                σύνολο {invoiceTotalWeight.value === null ? '—' : `${formatRegistryWeight(invoiceTotalWeight.value)}g`}
                                                             </span>
-                                                        )}
+                                                        </div>
+                                                    </>
+                                                )}
+                                            </div>
+                                            <div className="hidden justify-self-end md:block">
+                                                <HoverTooltip label={<CostBreakdownTip breakdown={item.costBreakdown} total={item.cost} />}>
+                                                    <button type="button" aria-label={`Ανάλυση κόστους ${item.variantSku}`} className="cursor-help text-sm tabular-nums text-slate-700 underline decoration-slate-300 decoration-dotted underline-offset-4">
+                                                        {formatCurrency(item.cost)}
+                                                    </button>
+                                                </HoverTooltip>
+                                            </div>
+                                            <div className={`hidden text-right text-sm font-semibold tabular-nums md:block ${item.price <= 0 ? 'text-slate-400' : margin < 30 ? 'text-red-700' : margin < 50 ? 'text-amber-700' : 'text-emerald-700'}`}>
+                                                {item.price > 0 ? `${formatDecimal(margin, 0)}%` : '—'}
+                                            </div>
+                                            <div className="text-right">
+                                                {editingPrice?.sku === item.variantSku ? (
+                                                    <div className="flex items-center justify-end gap-1">
+                                                        <IconButton
+                                                            icon={Wand2}
+                                                            size="sm"
+                                                            label="Υπολογισμός με Ilios Formula (Προτεινόμενη Τιμή)"
+                                                            onMouseDown={(e) => e.preventDefault()}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setPriceEditUsedFormula(item.variantSku);
+                                                                setEditingPrice({ sku: item.variantSku, price: item.suggestedPrice.toString() });
+                                                            }}
+                                                        />
+                                                        <input
+                                                            autoFocus
+                                                            type="text"
+                                                            inputMode="decimal"
+                                                            aria-label={`Χονδρική τιμή ${item.variantSku}`}
+                                                            className={`${INPUT} h-9 w-24! text-right font-semibold tabular-nums`}
+                                                            value={editingPrice.price}
+                                                            onChange={e => setEditingPrice({ sku: item.variantSku, price: e.target.value })}
+                                                            onKeyDown={e => { if (e.key === 'Enter') handleSavePrice(item.variantSku); if (e.key === 'Escape') setEditingPrice(null); }}
+                                                            onBlur={() => handleSavePrice(item.variantSku)}
+                                                        />
                                                     </div>
-                                                    {editingPrice?.sku === item.variantSku ? (
-                                                        <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
-                                                            <button
-                                                                title="Υπολογισμός με Ilios Formula (Προτεινόμενη Τιμή)"
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    setPriceEditUsedFormula(item.variantSku);
-                                                                    setEditingPrice({ sku: item.variantSku, price: item.suggestedPrice.toString() });
-                                                                }}
-                                                                className="p-1 rounded-sm bg-amber-50 text-amber-500 hover:bg-amber-100 hover:text-amber-600 transition-colors border border-amber-200 mr-1"
-                                                            >
-                                                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08" /><path d="M7.07 14.94L5.5 16.5a2.85 2.85 0 0 0 4.03 4.03l1.56-1.57" /><path d="m3.46 10.54.92.92" /><path d="m11.54 3.46.92.92" /><path d="m4.46  4.46 1.84 1.84" /><path d="m17.7 17.7 1.84 1.84" /></svg>
-                                                            </button>
-                                                            <input autoFocus type="text" className="w-20 text-right font-black text-lg bg-emerald-50 text-emerald-700 border border-emerald-500 rounded-lg px-2 py-1 outline-hidden"
-                                                                value={editingPrice.price}
-                                                                onChange={e => setEditingPrice({ sku: item.variantSku, price: e.target.value })}
-                                                                onKeyDown={e => { if (e.key === 'Enter') handleSavePrice(item.variantSku); if (e.key === 'Escape') setEditingPrice(null); }}
-                                                                onBlur={() => handleSavePrice(item.variantSku)}
-                                                            />
-                                                        </div>
-                                                    ) : (
-                                                        <div className="text-lg font-black text-slate-900 group relative flex items-center justify-end gap-2 cursor-pointer hover:text-emerald-600 transition-colors"
-                                                            onClick={(e) => { e.stopPropagation(); setPriceEditUsedFormula(null); setEditingPrice({ sku: item.variantSku, price: item.price.toString() }); }}>
-                                                            {formatCurrency(item.price)}
-                                                            <Edit3 size={12} className="opacity-0 group-hover:opacity-100 absolute -left-4 text-emerald-500 transition-opacity" />
-                                                        </div>
-                                                    )}
-                                                </div>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        title="Αλλαγή τιμής"
+                                                        className="group -mr-2 inline-flex items-center gap-2 rounded-lg px-2 py-1 text-base font-semibold tabular-nums text-slate-900 transition-colors hover:bg-slate-200/60"
+                                                        onClick={(e) => { e.stopPropagation(); setPriceEditUsedFormula(null); setEditingPrice({ sku: item.variantSku, price: item.price.toString() }); }}
+                                                    >
+                                                        <Edit3 size={13} className="text-slate-400 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
+                                                        {formatCurrency(item.price)}
+                                                    </button>
+                                                )}
+                                                {isManualPrice && (
+                                                    <div className="flex items-center justify-end gap-1 text-[11px] font-medium text-amber-700"><Lock size={11} aria-hidden /> Χειροκίνητη</div>
+                                                )}
                                             </div>
                                         </div>
                                     </div>
                                 );
                             })}
+                            </div>
                         </div>
                     ) : (
                         <EmptyState
                             icon={Database}
                             title="Δεν βρέθηκαν κωδικοί με αυτά τα κριτήρια."
                             hint="Δοκιμάστε άλλη αναζήτηση ή καθαρίστε τα φίλτρα."
+                            action={activeFilterChips.length > 0 ? <Button onClick={clearAllFilters}>Καθαρισμός φίλτρων</Button> : undefined}
                         />
                     )
                 )}
             </div>
 
-            {/* Grid Pagination Controls */}
-            {viewMode === 'grid' && totalGridPages > 1 && (
-                <RegistryPagination
-                    page={gridPage}
-                    totalPages={totalGridPages}
-                    summary={`${formatCount(filteredProducts.length, 'προϊόν', 'προϊόντα')}`}
-                    onPageChange={(page) => { setGridPage(page); scrollListToTop(); }}
-                />
-            )}
-
-            {/* Table Pagination Controls */}
-            {viewMode === 'table' && totalTablePages > 1 && (
-                <RegistryPagination
-                    page={tablePage}
-                    totalPages={totalTablePages}
-                    summary={`${formatNumber(allTableVariants.length)} παραλλαγές`}
-                    raised={selectedSkus.size > 0}
-                    onPageChange={(page) => { setTablePage(page); scrollListToTop(); }}
-                />
+            {/* Page footer: stays at the edge of the window as a solid strip, so no card is ever half hidden behind it. */}
+            {(totalPages > 1 || showFab || hasSelection) && (
+                <div className="sticky -bottom-4 z-30 -mx-4 -mb-4 flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-slate-200 bg-slate-50 px-4 py-2 md:-bottom-6 md:-mx-7 md:-mb-6 md:px-7">
+                    {hasSelection ? (
+                        <div className="flex items-center gap-2" aria-live="polite">
+                            <span className="text-sm font-semibold tabular-nums text-slate-900">{formatCount(selectedSkus.size, 'επιλεγμένο', 'επιλεγμένα')}</span>
+                            <Button size="sm" onClick={handleSelectAll}>{allOnPageSelected ? 'Αποεπιλογή' : 'Όλα της σελίδας'}</Button>
+                            <Button size="sm" variant="quiet" onClick={() => setSelectedSkus(new Set())}>Ακύρωση</Button>
+                        </div>
+                    ) : (
+                        <span className="text-sm tabular-nums text-slate-500">
+                            {isTable
+                                ? allTableVariants.length > 0 && `${rangeText(tablePage, TABLE_PAGE_SIZE, allTableVariants.length)} παραλλαγές`
+                                : filteredProducts.length > 0 && `${rangeText(gridPage, GRID_PAGE_SIZE, filteredProducts.length)} ${showStxOnly ? 'εξαρτήματα' : 'προϊόντα'}`}
+                        </span>
+                    )}
+                    {totalPages > 1 && (
+                        <Pager
+                            page={isTable ? tablePage : gridPage}
+                            totalPages={totalPages}
+                            onPageChange={(page) => { (isTable ? setTablePage : setGridPage)(page); scrollListToTop(); }}
+                        />
+                    )}
+                    {/* Keeps its width while hidden, so the page numbers do not jump. */}
+                    {hasSelection ? (
+                        <Button variant="primary" icon={Printer} onClick={() => setShowPrintModal(true)}>Εκτύπωση</Button>
+                    ) : (
+                        <Button variant="primary" icon={Plus} onClick={() => setIsCreating(true)} className={showFab ? '' : 'invisible'}>Νέο Προϊόν</Button>
+                    )}
+                </div>
             )}
 
             {selectedProduct && (
@@ -1106,249 +1007,177 @@ export default function ProductRegistry({ setPrintItems }: Props) {
 
             {showScanner && <BarcodeScanner products={products} onScan={handleGlobalScan} onClose={() => setShowScanner(false)} />}
 
-            {viewMode === 'table' && selectedSkus.size > 0 && (
-                <div className="fixed bottom-0 left-0 right-0 md:left-72 z-100 bg-white border-t border-slate-200 shadow-[0_-10px_40px_rgba(0,0,0,0.1)] p-4 flex flex-col sm:flex-row items-center justify-between gap-4 animate-in slide-in-from-bottom-8">
-                    <div className="flex items-center gap-4">
-                        <div className="bg-emerald-100 text-emerald-700 px-4 py-2 rounded-xl font-black text-lg">
-                            {selectedSkus.size} <span className="text-emerald-600/70 text-sm font-bold">Επιλεγμένα</span>
-                        </div>
-                        <button onClick={() => setSelectedSkus(new Set())} className="text-slate-500 hover:text-slate-800 font-bold text-sm transition-colors">
-                            Ακύρωση
-                        </button>
-                    </div>
-                    <div className="flex items-center gap-3 w-full sm:w-auto">
-                        <button onClick={handleSelectAll} className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
-                            <CheckSquare size={18} /> {selectedSkus.size === filteredProducts.length ? 'Αποεπιλογή' : 'Όλα'}
-                        </button>
-                        <button onClick={() => setShowPrintModal(true)} className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold bg-[#060b00] hover:bg-black text-white shadow-lg transition-all hover:-translate-y-0.5">
-                            <Printer size={18} /> Εκτύπωση
-                        </button>
-                    </div>
-                </div>
-            )}
-
-            <div className={`fixed bottom-8 right-8 z-50 transition-all duration-300 ${showFab && selectedSkus.size === 0 ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'}`}>
-                <button onClick={() => setIsCreating(true)} className="flex items-center justify-center gap-3 bg-linear-to-br from-[#1c2812] via-[#0b1204] to-[#060b00] text-white rounded-full font-bold shadow-2xl shadow-[#060b00]/30 ring-1 ring-inset ring-white/10 transition-all duration-200 ease-in-out transform hover:-translate-y-1 hover:scale-105 h-16 w-16 sm:w-auto sm:h-auto sm:py-2.5 sm:pl-2.5 sm:pr-6">
-                    <span className="grid h-11 w-11 place-items-center rounded-full bg-linear-to-br from-emerald-400 to-teal-500"><Plus size={22} strokeWidth={2.75} /></span> <span className="hidden sm:inline whitespace-nowrap">Νέο Προϊόν</span>
-                </button>
-            </div>
-
             {/* Print Format Modal */}
             {showPrintModal && (
-                <div className="fixed inset-0 z-300 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs" onClick={() => setShowPrintModal(false)}>
-                    <div className="bg-white rounded-3xl shadow-2xl p-8 w-full max-w-sm text-center animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
-                        <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-5">
-                            <Printer size={28} className="text-slate-700" />
+                <div className={`fixed inset-0 z-300 flex items-center justify-center p-4 ${OVERLAY}`} onClick={() => setShowPrintModal(false)}>
+                    <div role="dialog" aria-modal="true" aria-labelledby="registry-print-title" className={`${DIALOG} w-full max-w-md`} onClick={e => e.stopPropagation()}>
+                        <DialogHeader
+                            icon={Printer}
+                            titleId="registry-print-title"
+                            title="Εκτύπωση ετικετών"
+                            description={formatCount(selectedSkus.size, 'κωδικός επιλεγμένος', 'κωδικοί επιλεγμένοι')}
+                            onClose={() => setShowPrintModal(false)}
+                        />
+                        <div className="divide-y divide-slate-100">
+                            {([
+                                { format: 'standard', title: 'Χονδρική', hint: 'Η ετικέτα γράφει τιμή χονδρικής' },
+                                { format: 'retail', title: 'Λιανική', hint: 'Η ετικέτα γράφει τιμή λιανικής' },
+                            ] as const).map(({ format, title, hint }) => (
+                                <button key={format} type="button" onClick={() => handleBulkPrint(format)} className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-slate-50">
+                                    <Tag size={18} className="shrink-0 text-slate-400" aria-hidden />
+                                    <span className="flex-1">
+                                        <span className="block text-sm font-semibold text-slate-900">{title}</span>
+                                        <span className="block text-sm text-slate-500">{hint}</span>
+                                    </span>
+                                    <ChevronRight size={18} className="shrink-0 text-slate-400" aria-hidden />
+                                </button>
+                            ))}
                         </div>
-                        <h3 className="text-xl font-black text-slate-800 mb-1">Εκτύπωση Ετικετών</h3>
-                        <p className="text-sm text-slate-400 mb-6">{selectedSkus.size} κωδικοί επιλεγμένοι</p>
-                        <div className="grid grid-cols-2 gap-3">
-                            <button
-                                onClick={() => handleBulkPrint('standard')}
-                                className="flex flex-col items-center gap-2 p-5 rounded-2xl border-2 border-slate-200 hover:border-slate-900 hover:bg-slate-50 transition-all group"
-                            >
-                                <span className="text-3xl">🏷️</span>
-                                <span className="font-black text-slate-800 text-sm">Χονδρική</span>
-                                <span className="text-[10px] text-slate-400 font-medium">Τιμή χονδρικής</span>
-                            </button>
-                            <button
-                                onClick={() => handleBulkPrint('retail')}
-                                className="flex flex-col items-center gap-2 p-5 rounded-2xl border-2 border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 transition-all group"
-                            >
-                                <span className="text-3xl">🛍️</span>
-                                <span className="font-black text-slate-800 text-sm">Λιανική</span>
-                                <span className="text-[10px] text-slate-400 font-medium">Τιμή λιανικής</span>
-                            </button>
-                        </div>
-                        <button onClick={() => setShowPrintModal(false)} className="mt-4 text-xs text-slate-400 hover:text-slate-600 font-bold transition-colors">Ακύρωση</button>
+                        <DialogFooter><Button onClick={() => setShowPrintModal(false)}>Ακύρωση</Button></DialogFooter>
                     </div>
                 </div>
             )}
 
             {/* Sidebar Filters Drawer */}
             {showFiltersSidebar && (
-                <div className="fixed inset-0 z-200 flex justify-end bg-slate-900/20 backdrop-blur-xs transition-opacity" onClick={() => setShowFiltersSidebar(false)}>
-                    <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right" onClick={e => e.stopPropagation()}>
-                        <div className="relative flex items-center justify-between overflow-hidden border-b border-slate-100 bg-linear-to-br from-white to-emerald-50/50 p-6">
-                            <div className="absolute inset-x-0 top-0 h-[3px] bg-linear-to-r from-emerald-400 via-teal-400 to-amber-300"></div>
-                            <div className="flex items-center gap-3">
-                                <span className="grid h-10 w-10 place-items-center rounded-xl bg-linear-to-br from-[#1c2812] to-[#060b00] text-white shadow-md"><SlidersHorizontal size={18} /></span>
-                                <div>
-                                    <h2 className="text-lg font-black tracking-tight text-slate-900">Προηγμένα Φίλτρα</h2>
-                                    <p className="text-xs font-medium text-slate-500">{formatNumber(filteredProducts.length)} αποτελέσματα{activeFilterChips.length > 0 ? ` · ${formatNumber(activeFilterChips.length)} ενεργά φίλτρα` : ''}</p>
-                                </div>
-                            </div>
-                            <button type="button" onClick={() => setShowFiltersSidebar(false)} className="rounded-full bg-white p-2 text-slate-400 shadow-xs ring-1 ring-slate-200 transition-colors hover:text-slate-700" aria-label="Κλείσιμο"><X size={16} /></button>
-                        </div>
+                <div className={`fixed inset-0 z-200 flex justify-end ${OVERLAY}`} onClick={() => setShowFiltersSidebar(false)}>
+                    <div role="dialog" aria-modal="true" aria-labelledby="registry-filters-title" className={`${DRAWER} w-full max-w-md`} onClick={e => e.stopPropagation()}>
+                        <DialogHeader
+                            icon={SlidersHorizontal}
+                            titleId="registry-filters-title"
+                            title="Φίλτρα"
+                            description={activeFilterChips.length > 0 ? formatCount(activeFilterChips.length, 'ενεργό φίλτρο', 'ενεργά φίλτρα') : 'Κανένα ενεργό φίλτρο'}
+                            onClose={() => setShowFiltersSidebar(false)}
+                        />
 
-                        <div className="flex-1 overflow-y-auto p-6 space-y-8 custom-scrollbar">
+                        <div className="custom-scrollbar flex-1 overflow-y-auto p-5">
                             {!showStxOnly && (
-                                <div className="space-y-3">
-                                    <label className="text-[11px] font-black text-slate-500 uppercase tracking-wider">Φύλο / Είδος</label>
-                                    <div className="grid grid-cols-2 gap-2">
+                                <FilterGroup title="Φύλο / Είδος">
+                                    <div className="flex flex-wrap gap-2">
                                         {genderFilters.map(f => (
-                                            <button
-                                                key={f.value}
-                                                onClick={() => setFilterGender(f.value)}
-                                                className={`flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-bold text-sm transition-all border ${filterGender === f.value ? 'bg-[#060b00] text-white border-black' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
-                                            >
-                                                {f.icon} {f.label}
-                                            </button>
+                                            <FilterChip key={f.value} active={filterGender === f.value} onClick={() => setFilterGender(f.value)}>{f.label}</FilterChip>
                                         ))}
                                     </div>
-                                </div>
+                                </FilterGroup>
                             )}
 
-                            <div className="space-y-3">
-                                <label className="text-[11px] font-black text-slate-500 uppercase tracking-wider">Κατηγορία</label>
-                                <div className="space-y-1 border border-slate-200 rounded-xl overflow-hidden bg-white max-h-60 overflow-y-auto custom-scrollbar">
-                                    <div
-                                        className={`px-4 py-3 text-sm font-bold cursor-pointer transition-colors ${filterCategory === 'All' ? 'bg-emerald-50 text-emerald-700' : 'hover:bg-slate-50 text-slate-700'}`}
-                                        onClick={() => setFilterCategory('All')}
-                                    >Όλες οι Κατηγορίες</div>
-                                    {groupedCategories.parents.map(c => (
-                                        <div key={c}>
-                                            <div
-                                                className={`px-4 py-3 text-sm font-bold border-t border-slate-100 cursor-pointer transition-colors ${filterCategory === c ? 'bg-emerald-50 text-emerald-700' : 'hover:bg-slate-50 text-slate-700 bg-slate-50/50'}`}
-                                                onClick={() => setFilterCategory(c)}
-                                            >
-                                                {c}
-                                            </div>
-                                            {(groupedCategories.children.get(c) || new Set()).size > 0 && Array.from(groupedCategories.children.get(c) as Set<string>).map(subC => (
-                                                <div
-                                                    key={subC}
-                                                    className={`px-4 py-2 pl-8 text-sm cursor-pointer transition-colors ${filterCategory === subC ? 'bg-emerald-50/50 text-emerald-700 font-bold' : 'hover:bg-slate-50 text-slate-600'}`}
-                                                    onClick={() => setFilterCategory(subC as string)}
-                                                >
-                                                    - {(subC as string).replace(c, '').trim()}
-                                                </div>
-                                            ))}
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
+                            {!showStxOnly && (
+                                <FilterGroup title="Τύπος παραγωγής">
+                                    <div className="flex flex-wrap gap-2">
+                                        {[
+                                            { label: 'Όλα', value: 'all', icon: undefined, count: undefined },
+                                            { label: 'Ιδιοπαραγωγή', value: 'InHouse', icon: Factory, count: registryStats.inHouse },
+                                            { label: 'Εισαγωγή', value: 'Imported', icon: ShoppingBag, count: registryStats.imported },
+                                        ].map(f => (
+                                            <FilterChip key={f.value} icon={f.icon} count={f.count} active={subFilters.productionType === f.value} onClick={() => setSubFilters(p => ({ ...p, productionType: f.value }))}>
+                                                {f.label}
+                                            </FilterChip>
+                                        ))}
+                                    </div>
+                                </FilterGroup>
+                            )}
 
-                            {/* ── Πέτρες ── */}
-                            <div className="space-y-3">
-                                <label className="text-[11px] font-black text-slate-500 uppercase tracking-wider flex items-center gap-1"><Gem size={14} /> Πέτρες</label>
+                            <FilterGroup title="Κατηγορία">
+                                <div className="custom-scrollbar max-h-60 overflow-y-auto rounded-xl border border-slate-200 p-1">
+                                    {[
+                                        { value: 'All', label: 'Όλες οι κατηγορίες', child: false },
+                                        ...groupedCategories.parents.flatMap(parent => [
+                                            { value: parent, label: parent, child: false },
+                                            ...Array.from((groupedCategories.children.get(parent) || new Set<string>()) as Set<string>)
+                                                .map(child => ({ value: child, label: child.replace(parent, '').trim(), child: true })),
+                                        ]),
+                                    ].map(option => {
+                                        const active = filterCategory === option.value;
+                                        return (
+                                            <button
+                                                key={option.value}
+                                                type="button"
+                                                aria-pressed={active}
+                                                onClick={() => setFilterCategory(option.value)}
+                                                className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-lg py-1.5 pr-3 text-left text-sm transition-colors ${option.child ? 'pl-7' : 'pl-3 font-medium'} ${active ? 'bg-laurel-50 font-semibold text-slate-900' : option.child ? 'text-slate-600 hover:bg-slate-50' : 'text-slate-800 hover:bg-slate-50'}`}
+                                            >
+                                                {option.label}
+                                                {active && <Check size={15} className="shrink-0 text-laurel-600" aria-hidden />}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </FilterGroup>
+
+                            <FilterGroup title={showStxOnly ? 'Ομάδα' : 'Θέμα'}>
+                                {showStxOnly
+                                    ? <ComponentFamilyFilter value={subFilters.componentFamily} onChange={value => setSubFilters(previous => ({ ...previous, componentFamily: value }))} />
+                                    : <ThemeFilter value={subFilters.theme} onChange={value => setSubFilters(previous => ({ ...previous, theme: value }))} />}
+                            </FilterGroup>
+
+                            <FilterGroup title="Πέτρες">
                                 {/* Quick toggles */}
-                                <div className="flex gap-2 flex-wrap">
+                                <div className="flex flex-wrap gap-2">
                                     {stoneFilters.map(f => (
-                                        <SubFilterButton key={f.value} label={f.label} value={f.value} activeValue={subFilters.stone !== 'all' && subFilters.stone !== 'with' && subFilters.stone !== 'without' ? '_specific_' : subFilters.stone} onClick={(v) => setSubFilters(p => ({ ...p, stone: v }))} />
+                                        <FilterChip key={f.value} active={subFilters.stone === f.value} onClick={() => setSubFilters(p => ({ ...p, stone: f.value }))}>{f.label}</FilterChip>
                                     ))}
                                 </div>
-                                {/* Dynamic stone chips */}
+                                {/* Dynamic stone chips: the dot is the stone's own colour */}
                                 {availableStones.length > 0 && (
-                                    <div className="flex flex-wrap gap-1.5 mt-2">
+                                    <div className="flex flex-wrap gap-1.5">
                                         {availableStones.map(s => {
-                                            const style = getStoneChipStyle(s.id);
                                             const isActive = subFilters.stone === s.id;
                                             const isDisabled = subFilters.stone === 'without';
                                             return (
                                                 <button
                                                     key={s.id}
+                                                    type="button"
                                                     disabled={isDisabled}
+                                                    aria-pressed={isActive}
                                                     onClick={() => setSubFilters(p => ({ ...p, stone: isActive ? 'all' : s.id }))}
-                                                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition-all ${isDisabled
-                                                        ? 'bg-slate-100 text-slate-400 border-slate-200 opacity-60 cursor-not-allowed'
-                                                        : isActive
-                                                            ? `${style.bg} ${style.text} border-current ring-2 ring-offset-1 ring-current/30 shadow-sm`
-                                                            : `${style.bg} ${style.text} border-transparent hover:border-current/40 opacity-80 hover:opacity-100`
-                                                        }`}
+                                                    className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${isActive ? 'border-laurel-300 bg-laurel-100 text-laurel-800' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'}`}
                                                 >
-                                                    <span className={`w-2 h-2 rounded-full ${isDisabled ? 'bg-slate-300' : style.dot} shrink-0`}></span>
+                                                    <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${getStoneChipStyle(s.id).dot}`} aria-hidden />
                                                     {s.name}
-                                                    <span className="opacity-50 text-[10px]">({formatNumber(s.count)})</span>
+                                                    <span className={`tabular-nums ${isActive ? 'text-laurel-700' : 'text-slate-500'}`}>{formatNumber(s.count)}</span>
                                                 </button>
                                             );
                                         })}
                                     </div>
                                 )}
-                            </div>
+                            </FilterGroup>
 
-                            {/* ── Φινίρισμα ── */}
-                            <div className="space-y-3">
-                                <label className="text-[11px] font-black text-slate-500 uppercase tracking-wider flex items-center gap-1"><Palette size={14} /> Φινίρισμα</label>
+                            <FilterGroup title="Φινίρισμα">
                                 <div className="flex flex-wrap gap-2">
                                     {platingFilters.map(f => (
-                                        <SubFilterButton key={f.value} label={f.label} value={f.value} activeValue={subFilters.plating} onClick={(v) => setSubFilters(p => ({ ...p, plating: v }))} />
+                                        <FilterChip key={f.value} active={subFilters.plating === f.value} onClick={() => setSubFilters(p => ({ ...p, plating: f.value }))}>{f.label}</FilterChip>
                                     ))}
                                 </div>
-                            </div>
+                            </FilterGroup>
 
-                            {/* ── Τύπος Παραγωγής ── */}
                             {!showStxOnly && (
-                                <div className="space-y-3">
-                                    <label className="text-[11px] font-black text-slate-500 uppercase tracking-wider flex items-center gap-1"><Factory size={14} /> Τύπος Παραγωγής</label>
-                                    <div className="flex gap-2">
-                                        {[
-                                            { label: 'Όλα', value: 'all', icon: null },
-                                            { label: 'Ιδιοπαραγωγή', value: 'InHouse', icon: <Factory size={12} /> },
-                                            { label: 'Εισαγωγή', value: 'Imported', icon: <ShoppingBag size={12} /> },
-                                        ].map(f => (
-                                            <button
-                                                key={f.value}
-                                                onClick={() => setSubFilters(p => ({ ...p, productionType: f.value }))}
-                                                className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl font-bold text-sm transition-all border flex-1 justify-center ${subFilters.productionType === f.value
-                                                    ? 'bg-[#060b00] text-white border-black'
-                                                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                                                    }`}
-                                            >
-                                                {f.icon} {f.label}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* ── Σετ ── */}
-                            {!showStxOnly && (
-                                <div className="space-y-3">
-                                    <label className="text-[11px] font-black text-slate-500 uppercase tracking-wider flex items-center gap-1"><Link2 size={14} /> Συνδεδεμένα Προϊόντα</label>
+                                <FilterGroup title="Συνδεδεμένα προϊόντα">
                                     <div className="flex flex-wrap gap-2">
-                                        <SubFilterButton label="Όλα" value="all" activeValue={linkedOnly ? 'linked' : 'all'} onClick={() => setLinkedOnly(false)} />
-                                        <SubFilterButton label={`Σε σετ (${formatNumber(linkIndex.bySku.size)})`} value="linked" activeValue={linkedOnly ? 'linked' : 'all'} onClick={() => setLinkedOnly(true)} />
+                                        <FilterChip active={!linkedOnly} onClick={() => setLinkedOnly(false)}>Όλα</FilterChip>
+                                        <FilterChip active={linkedOnly} count={linkIndex.bySku.size} onClick={() => setLinkedOnly(true)}>Σε σετ</FilterChip>
                                     </div>
-                                </div>
+                                </FilterGroup>
                             )}
 
-                            {/* ── Συλλογή ── */}
                             {!showStxOnly && collectionOptions.length > 0 && (
-                                <div className="space-y-3">
-                                    <label className="text-[11px] font-black text-slate-500 uppercase tracking-wider flex items-center gap-1"><FolderOpen size={14} /> Συλλογή</label>
+                                <FilterGroup title="Συλλογή">
                                     <div className="flex flex-wrap gap-2">
-                                        <SubFilterButton label="Όλες" value="all" activeValue={subFilters.collection} onClick={(v) => setSubFilters(p => ({ ...p, collection: v }))} />
+                                        <FilterChip active={subFilters.collection === 'all'} onClick={() => setSubFilters(p => ({ ...p, collection: 'all' }))}>Όλες</FilterChip>
                                         {collectionOptions.filter(option => !option.id.startsWith('none')).map(col => (
-                                            <SubFilterButton
-                                                key={col.id}
-                                                label={col.name}
-                                                value={String(col.id)}
-                                                activeValue={subFilters.collection}
-                                                onClick={(v) => setSubFilters(p => ({ ...p, collection: v }))}
-                                            />
+                                            <FilterChip key={col.id} active={subFilters.collection === String(col.id)} onClick={() => setSubFilters(p => ({ ...p, collection: String(col.id) }))}>{col.name}</FilterChip>
                                         ))}
                                         <UnassignedCollectionSelect options={collectionOptions} value={subFilters.collection} onChange={value => setSubFilters(previous => ({ ...previous, collection: value }))} />
                                     </div>
-                                </div>
+                                </FilterGroup>
                             )}
                         </div>
 
-                        <div className="p-6 border-t border-slate-100 bg-slate-50 flex gap-3">
-                            <button
-                                type="button"
-                                onClick={clearAllFilters}
-                                disabled={activeFilterChips.length === 0}
-                                className="flex-1 px-4 py-3 rounded-xl font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 transition-colors disabled:opacity-40"
-                            >
-                                Καθαρισμός
-                            </button>
-                            <button
-                                onClick={() => setShowFiltersSidebar(false)}
-                                className="flex-2 px-4 py-3 rounded-xl font-bold text-white bg-linear-to-br from-[#1c2812] to-[#060b00] hover:to-black transition-all shadow-md shadow-[#060b00]/20 active:scale-[0.98]"
-                            >
-                                Εφαρμογή ({formatNumber(filteredProducts.length)})
-                            </button>
-                        </div>
+                        <DialogFooter>
+                            <Button variant="quiet" onClick={clearAllFilters} disabled={activeFilterChips.length === 0}>Καθαρισμός</Button>
+                            <Button variant="primary" onClick={() => setShowFiltersSidebar(false)}>
+                                Εμφάνιση {formatCount(filteredProducts.length, 'αποτελέσματος', 'αποτελεσμάτων')}
+                            </Button>
+                        </DialogFooter>
                     </div>
                 </div>
             )}

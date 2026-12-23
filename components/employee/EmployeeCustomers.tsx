@@ -4,23 +4,38 @@ import { INTERNAL_CUSTOMER_ID } from '../../utils/retailConstants';
 import React, { useState, useMemo, useDeferredValue } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/supabase';
-import { Phone, Mail, MapPin, Globe, Plus, X, Save, Trash2, Edit, Users } from 'lucide-react';
+import { Plus, Save, Trash2, Users } from 'lucide-react';
 import { useUI } from '../UIProvider';
 import { normalizedIncludes } from '../../utils/greekSearch';
 import { ordersRepository } from '../../features/orders';
 import { useCustomers } from '../../hooks/api/useOrders';
 import { useSuppliers } from '../../hooks/api/useSuppliers';
+import { useConsignmentData } from '../../hooks/api/useConsignments';
+import { useRepairData } from '../../hooks/api/useRepairs';
+import { buildConsignmentAccounts, bundleConsignments } from '../../features/consignments';
+import { isRepairClosed } from '../../features/repairs';
+import { customerPhones, withCustomerPhones } from '../../features/customers/customerPhones';
 import { formatNumber } from '../../utils/numberFormat';
+import { formatCurrency } from '../../utils/pricingEngine';
+import type { EmployeePage } from '../../surfaces/pageIds';
+import ContactSheet, { contactNumbers, type ContactRecords } from './ContactSheet';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
+import EmptyState from '../ui/EmptyState';
+import { Button, DialogFooter, DialogHeader, Field, INPUT, OVERLAY, PageTabs } from '../ui/kit';
+import { ContactRow, LIST_FRAME } from '../seller/ContactList';
 import { HeaderPrimaryButton } from '../DesktopPageHeader';
 import PageHeader, { SearchField } from '../shell/PageHeader';
-import { useViewport } from '../shell/viewport';
 import { useIncrementalList } from '../shell/useIncrementalList';
 
 const nameCollator = new Intl.Collator('el', { sensitivity: 'base' });
-const initialsOf = (name: string) =>
-    name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] || '').join('').toUpperCase() || '?';
+/** 44px and 16px text on touch screens, else iOS zooms into the field. */
+const FORM_INPUT = `${INPUT} max-lg:min-h-11 max-lg:text-base`;
 
-export default function EmployeeCustomers() {
+interface Props {
+    onNavigate: (page: EmployeePage) => void;
+}
+
+export default function EmployeeCustomers({ onNavigate }: Props) {
     const { data: customers } = useCustomers();
     const { data: suppliers } = useSuppliers();
     const queryClient = useQueryClient();
@@ -29,13 +44,34 @@ export default function EmployeeCustomers() {
     const [tab, setTab] = useState<'customers' | 'suppliers'>('customers');
     const [search, setSearch] = useState('');
     const deferredSearch = useDeferredValue(search);
-    const { isDesktop } = useViewport();
     
+    const [openId, setOpenId] = useState<string | null>(null);
+    const { data: consignmentData } = useConsignmentData(true);
+    const { data: repairData } = useRepairData(true);
+    /** What each customer holds or has left with us, in words. */
+    const recordsByCustomer = useMemo(() => {
+        const map = new Map<string, ContactRecords>();
+        buildConsignmentAccounts(bundleConsignments(consignmentData)).forEach((account) => {
+            const parts = [
+                account.pieces > 0 ? `Κρατά ${formatNumber(account.pieces)} τεμ. αξίας ${formatCurrency(account.value)}` : '',
+                account.due > 0 ? `οφείλει ${formatCurrency(account.due)}` : '',
+            ].filter(Boolean);
+            if (parts.length) map.set(account.customerId, { consignment: parts.join(' · ') });
+        });
+        const openRepairs = new Map<string, number>();
+        (repairData?.repairItems || []).forEach((item) => {
+            if (!item.is_archived && !isRepairClosed(item)) openRepairs.set(item.customer_id, (openRepairs.get(item.customer_id) || 0) + 1);
+        });
+        openRepairs.forEach((count, id) => map.set(id, { ...map.get(id), repairs: `${formatNumber(count)} ${count === 1 ? 'ανοιχτή επισκευή' : 'ανοιχτές επισκευές'}` }));
+        return map;
+    }, [consignmentData, repairData]);
+
     // Edit/Create State
     const [isEditing, setIsEditing] = useState(false);
     const [editType, setEditType] = useState<'customer' | 'supplier'>('customer');
     const [editData, setEditData] = useState<any>(null); // Polymorphic object
-    useRestartDraft('Στοιχεία επαφής', editData, { enabled: isEditing, identity: editData?.id });
+    const { dirty } = useRestartDraft('Στοιχεία επαφής', editData, { enabled: isEditing, identity: editData?.id });
+    const [isSaving, setIsSaving] = useState(false);
 
     const customerCount = useMemo(() => (customers || []).filter((c) => c.id !== INTERNAL_CUSTOMER_ID).length, [customers]);
 
@@ -57,17 +93,20 @@ export default function EmployeeCustomers() {
         }
     }, [customers, suppliers, tab, deferredSearch]);
 
+    const openContact = openId ? (tab === 'customers' ? customers : suppliers)?.find((item) => item.id === openId) : undefined;
     const { visible, hasMore, sentinelRef } = useIncrementalList<any>(filteredList, `${tab}|${deferredSearch}`);
 
     const handleCreate = () => {
         setEditType(tab === 'customers' ? 'customer' : 'supplier');
-        setEditData(tab === 'customers' ? { full_name: '', phone: '', email: '', address: '', vat_number: '', notes: '' } : { name: '', contact_person: '', phone: '', email: '', address: '', notes: '' });
+        setEditData(tab === 'customers' ? { full_name: '', mobile_phone: '', landline_phone: '', email: '', address: '', vat_number: '', notes: '' } : { name: '', contact_person: '', phone: '', email: '', address: '', notes: '' });
         setIsEditing(true);
     };
 
     const handleEdit = (item: any) => {
         setEditType(tab === 'customers' ? 'customer' : 'supplier');
-        setEditData({ ...item });
+        // The labelled numbers are what the rest of the app reads; editing only `phone` left them behind.
+        setEditData(tab === 'customers' ? { ...item, ...customerPhones(item) } : { ...item });
+        setOpenId(null);
         setIsEditing(true);
     };
 
@@ -75,9 +114,10 @@ export default function EmployeeCustomers() {
         if (editType === 'customer' && !editData.full_name) { showToast('Το όνομα είναι υποχρεωτικό', 'error'); return; }
         if (editType === 'supplier' && !editData.name) { showToast('Η επωνυμία είναι υποχρεωτική', 'error'); return; }
 
+        setIsSaving(true);
         try {
             if (editType === 'customer') {
-                if (editData.id) await ordersRepository.updateCustomer(editData.id, editData);
+                if (editData.id) await ordersRepository.updateCustomer(editData.id, withCustomerPhones(editData));
                 else await ordersRepository.saveCustomer(editData);
                 queryClient.invalidateQueries({ queryKey: ['customers'] });
             } else {
@@ -88,6 +128,8 @@ export default function EmployeeCustomers() {
             showToast("Αποθηκεύτηκε επιτυχώς.", "success");
         } catch (e) {
             showToast("Σφάλμα αποθήκευσης.", "error");
+        } finally {
+            setIsSaving(false);
         }
     };
 
@@ -107,179 +149,138 @@ export default function EmployeeCustomers() {
         }
     };
 
-    const tabs = (
-        <div className="inline-flex shrink-0 self-start rounded-xl border border-slate-200/60 bg-slate-100 p-0.5">
-            {(['customers', 'suppliers'] as const).map((key) => (
-                <button
-                    key={key}
-                    type="button"
-                    onClick={() => setTab(key)}
-                    className={`rounded-lg px-4 py-2 text-xs font-bold transition-colors ${tab === key ? 'bg-white text-[#060b00] shadow-xs ring-1 ring-slate-200/90' : 'text-slate-500 hover:text-slate-700'}`}
-                >
-                    {key === 'customers' ? `Πελάτες · ${formatNumber(customerCount)}` : `Προμηθευτές · ${formatNumber(suppliers?.length || 0)}`}
-                </button>
-            ))}
-        </div>
-    );
+    const closeEditor = async () => {
+        if (dirty && !(await confirm({
+            title: 'Απόρριψη αλλαγών;',
+            message: 'Τα στοιχεία που συμπληρώσατε δεν έχουν αποθηκευτεί.',
+            confirmText: 'Απόρριψη',
+            cancelText: 'Συνέχεια συμπλήρωσης',
+            isDestructive: true,
+        }))) return;
+        setIsEditing(false);
+    };
+    useEscapeToClose(() => { void closeEditor(); }, !isEditing || isSaving);
+
+    const setField = (key: string, value: string) => setEditData({ ...editData, [key]: value });
+    const nameKey = editType === 'customer' ? 'full_name' : 'name';
+    const editorTitle = editData?.id
+        ? (editType === 'customer' ? 'Επεξεργασία πελάτη' : 'Επεξεργασία προμηθευτή')
+        : (editType === 'customer' ? 'Νέος πελάτης' : 'Νέος προμηθευτής');
 
     return (
         <div className="flex h-full min-h-0 flex-col bg-slate-50">
             <PageHeader
                 icon={Users}
                 title="Επαφές"
-                subtitle={tab === 'customers' ? 'Πελάτες καταστήματος' : 'Προμηθευτές'}
-                actions={isDesktop ? (
-                    <HeaderPrimaryButton icon={Plus} onClick={handleCreate}>{tab === 'customers' ? 'Νέος πελάτης' : 'Νέος προμηθευτής'}</HeaderPrimaryButton>
-                ) : (
-                    <button type="button" onClick={handleCreate} className="flex h-10 items-center gap-1.5 rounded-xl bg-[#060b00] pl-2.5 pr-3.5 text-[13px] font-bold text-white active:scale-95">
-                        <Plus size={17} className="text-amber-300" /> Νέα
-                    </button>
-                )}
+                actions={
+                    <HeaderPrimaryButton icon={Plus} onClick={handleCreate} className="max-lg:min-h-11">{tab === 'customers' ? 'Νέος πελάτης' : 'Νέος προμηθευτής'}</HeaderPrimaryButton>
+                }
                 below={
-                    <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
-                        {tabs}
-                        <SearchField value={search} onChange={setSearch} placeholder={tab === 'customers' ? 'Όνομα ή τηλέφωνο…' : 'Επωνυμία ή υπεύθυνος…'} />
-                    </div>
+                    <>
+                        <PageTabs<"customers" | "suppliers">
+                            label="Είδος επαφής"
+                            value={tab}
+                            onChange={setTab}
+                            options={[
+                                { value: 'customers', label: 'Πελάτες', count: customerCount },
+                                { value: 'suppliers', label: 'Προμηθευτές', count: suppliers?.length || 0 },
+                            ]}
+                        />
+                        <div className="mt-3 flex"><SearchField value={search} onChange={setSearch} placeholder={tab === 'customers' ? 'Όνομα ή τηλέφωνο…' : 'Επωνυμία ή υπεύθυνος…'} /></div>
+                    </>
                 }
             />
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain custom-scrollbar">
-                <div className="grid grid-cols-1 gap-2 p-2 min-[400px]:p-3 md:grid-cols-2 lg:gap-3 lg:px-0 lg:pt-4 2xl:grid-cols-3">
-                    {visible.map((item: any) => {
-                        const name: string = item.full_name || item.name || '';
-                        return (
-                            <div
+                {filteredList.length > 0 ? (
+                    <div className={LIST_FRAME}>
+                        {visible.map((item: any) => (
+                            <ContactRow
                                 key={item.id}
-                                className="flex items-center gap-3 rounded-2xl border border-slate-200/70 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-                                style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 76px' }}
-                            >
-                                <button type="button" onClick={() => handleEdit(item)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                                    <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[13px] font-black ${tab === 'customers' ? 'bg-linear-to-br from-[#1c2812] to-[#060b00] text-amber-300' : 'bg-violet-50 text-violet-700'}`}>
-                                        {tab === 'customers' ? initialsOf(name) : <Globe size={18} />}
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block truncate text-[14px] font-bold text-slate-900">{name}</span>
-                                        {item.contact_person && <span className="block truncate text-[11px] font-medium text-slate-500">{item.contact_person}</span>}
-                                        {item.address && (
-                                            <span className="flex min-w-0 items-center gap-1 text-[11px] text-slate-500"><MapPin size={11} className="shrink-0 text-slate-400" /><span className="truncate">{item.address}</span></span>
-                                        )}
-                                        {!item.address && item.phone && <span className="block truncate text-[11px] text-slate-500">{item.phone}</span>}
-                                    </span>
-                                </button>
-                                <div className="flex shrink-0 gap-1.5">
-                                    {item.phone && (
-                                        <a href={`tel:${item.phone}`} aria-label={`Κλήση ${name}`} className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 active:scale-95">
-                                            <Phone size={16} />
-                                        </a>
-                                    )}
-                                    {item.email && (
-                                        <a href={`mailto:${item.email}`} aria-label={`Email ${name}`} className="hidden h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600 active:scale-95 min-[400px]:flex">
-                                            <Mail size={16} />
-                                        </a>
-                                    )}
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
-                {hasMore && <div ref={sentinelRef} className="h-10" />}
-                {filteredList.length === 0 && (
-                    <div className="flex flex-col items-center gap-3 py-16 text-slate-400">
-                        <Users size={34} className="opacity-25" />
-                        <p className="text-sm font-bold">Δεν βρέθηκαν αποτελέσματα.</p>
+                                name={item.full_name || item.name || ''}
+                                detail={[item.contact_person, item.address || item.phone].filter(Boolean).join(' · ')}
+                                aside={tab === 'customers' ? [recordsByCustomer.get(item.id)?.consignment && 'Παρακαταθήκη', recordsByCustomer.get(item.id)?.repairs && 'Επισκευή'].filter(Boolean).join(' · ') : undefined}
+                                phone={contactNumbers(item, tab === 'customers' ? 'customer' : 'supplier').join(' / ')}
+                                email={item.email}
+                                onOpen={() => setOpenId(item.id)}
+                            />
+                        ))}
                     </div>
+                ) : (
+                    <EmptyState icon={Users} variant="plain" title={(tab === 'customers' ? customers : suppliers) ? 'Δεν βρέθηκαν αποτελέσματα.' : 'Φόρτωση…'} />
                 )}
+                {hasMore && <div ref={sentinelRef} className="h-10" />}
             </div>
 
-            {/* Edit Modal */}
+            {openContact && !isEditing && (
+                <ContactSheet
+                    contact={openContact}
+                    kind={tab === 'customers' ? 'customer' : 'supplier'}
+                    records={tab === 'customers' ? recordsByCustomer.get(openContact.id) : undefined}
+                    onNavigate={onNavigate}
+                    onEdit={() => handleEdit(openContact)}
+                    onClose={() => setOpenId(null)}
+                />
+            )}
+
             {isEditing && (
-                <div className="fixed inset-0 z-80 flex items-end justify-center bg-[#060b00]/50 sm:items-center sm:p-4">
-                    <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
-                        <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50">
-                            <h2 className="text-lg font-black text-slate-800 flex items-center gap-2">
-                                {editData.id ? <Edit size={20} className="text-blue-500"/> : <Plus size={20} className="text-emerald-500"/>}
-                                {editData.id ? 'Επεξεργασία' : 'Νέα Εγγραφή'}
-                            </h2>
-                            <button onClick={() => setIsEditing(false)} className="p-2 bg-white rounded-full text-slate-500 hover:text-slate-800 shadow-xs transition-colors"><X size={20}/></button>
-                        </div>
-                        
-                        <div className="p-6 overflow-y-auto space-y-4">
-                            <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">
-                                    {editType === 'customer' ? 'Ονοματεπωνυμο / Επωνυμια *' : 'Επωνυμια *'}
-                                </label>
-                                <input 
-                                    value={editType === 'customer' ? editData.full_name : editData.name} 
-                                    onChange={e => setEditData({...editData, [editType === 'customer' ? 'full_name' : 'name']: e.target.value})}
-                                    className="w-full p-3 text-[16px] sm:text-sm bg-slate-50 border border-slate-200 rounded-xl outline-hidden font-bold text-slate-900 focus:ring-2 focus:ring-blue-500/20"
-                                />
-                            </div>
+                <div className="fixed inset-0 z-80 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={editorTitle}>
+                    <button type="button" aria-label="Κλείσιμο" tabIndex={-1} onClick={() => void closeEditor()} disabled={isSaving} className={`absolute inset-0 ${OVERLAY}`} />
+                    <div className="relative flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl animate-in slide-in-from-bottom-4 fade-in duration-200 sm:rounded-3xl">
+                        <DialogHeader title={editorTitle} onClose={() => void closeEditor()} closeDisabled={isSaving} />
+                        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
+                            <Field label={editType === 'customer' ? 'Ονοματεπώνυμο / Επωνυμία *' : 'Επωνυμία *'}>
+                                <input value={editData[nameKey]} onChange={e => setField(nameKey, e.target.value)} className={FORM_INPUT} />
+                            </Field>
                             {editType === 'supplier' && (
-                                <div>
-                                    <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">Υπευθυνος Επικοινωνιας</label>
-                                    <input 
-                                        value={editData.contact_person || ''} 
-                                        onChange={e => setEditData({...editData, contact_person: e.target.value})}
-                                        className="w-full p-3 text-[16px] sm:text-sm bg-slate-50 border border-slate-200 rounded-xl outline-hidden text-slate-900"
-                                    />
-                                </div>
+                                <Field label="Υπεύθυνος επικοινωνίας">
+                                    <input value={editData.contact_person || ''} onChange={e => setField('contact_person', e.target.value)} className={FORM_INPUT} />
+                                </Field>
                             )}
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">Τηλεφωνο</label>
-                                    <input 
-                                        value={editData.phone || ''} 
-                                        onChange={e => setEditData({...editData, phone: e.target.value})}
-                                        className="w-full p-3 text-[16px] sm:text-sm bg-slate-50 border border-slate-200 rounded-xl outline-hidden text-slate-900"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">Ηλ. ταχυδρομείο</label>
-                                    <input 
-                                        value={editData.email || ''} 
-                                        onChange={e => setEditData({...editData, email: e.target.value})}
-                                        className="w-full p-3 text-[16px] sm:text-sm bg-slate-50 border border-slate-200 rounded-xl outline-hidden text-slate-900"
-                                    />
-                                </div>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                {editType === 'customer' ? (
+                                    <>
+                                        <Field label="Κινητό">
+                                            <input type="tel" value={editData.mobile_phone || ''} onChange={e => setField('mobile_phone', e.target.value)} className={FORM_INPUT} />
+                                        </Field>
+                                        <Field label="Σταθερό">
+                                            <input type="tel" value={editData.landline_phone || ''} onChange={e => setField('landline_phone', e.target.value)} className={FORM_INPUT} />
+                                        </Field>
+                                        {editData.phone_unclassified ? (
+                                            <Field label="Άλλο τηλέφωνο">
+                                                <input type="tel" value={editData.phone_unclassified || ''} onChange={e => setField('phone_unclassified', e.target.value)} className={FORM_INPUT} />
+                                            </Field>
+                                        ) : null}
+                                    </>
+                                ) : (
+                                    <Field label="Τηλέφωνο">
+                                        <input type="tel" value={editData.phone || ''} onChange={e => setField('phone', e.target.value)} className={FORM_INPUT} />
+                                    </Field>
+                                )}
+                                <Field label="Ηλ. ταχυδρομείο">
+                                    <input inputMode="email" autoCapitalize="none" value={editData.email || ''} onChange={e => setField('email', e.target.value)} className={FORM_INPUT} />
+                                </Field>
                             </div>
-                            <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">Διευθυνση</label>
-                                <input 
-                                    value={editData.address || ''} 
-                                    onChange={e => setEditData({...editData, address: e.target.value})}
-                                    className="w-full p-3 text-[16px] sm:text-sm bg-slate-50 border border-slate-200 rounded-xl outline-hidden text-slate-900"
-                                />
-                            </div>
+                            <Field label="Διεύθυνση">
+                                <input value={editData.address || ''} onChange={e => setField('address', e.target.value)} className={FORM_INPUT} />
+                            </Field>
                             {editType === 'customer' && (
-                                <div>
-                                    <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">ΑΦΜ</label>
-                                    <input 
-                                        value={editData.vat_number || ''} 
-                                        onChange={e => setEditData({...editData, vat_number: e.target.value})}
-                                        className="w-full p-3 text-[16px] sm:text-sm bg-slate-50 border border-slate-200 rounded-xl outline-hidden text-slate-900"
-                                    />
-                                </div>
+                                <Field label="ΑΦΜ">
+                                    <input inputMode="numeric" value={editData.vat_number || ''} onChange={e => setField('vat_number', e.target.value)} className={FORM_INPUT} />
+                                </Field>
                             )}
-                            <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">Σημειωσεις</label>
-                                <textarea 
-                                    value={editData.notes || ''} 
-                                    onChange={e => setEditData({...editData, notes: e.target.value})}
-                                    className="w-full p-3 text-[16px] sm:text-sm bg-slate-50 border border-slate-200 rounded-xl outline-hidden text-slate-900 h-24 resize-none"
-                                />
-                            </div>
+                            <Field label="Σημειώσεις">
+                                <textarea rows={3} value={editData.notes || ''} onChange={e => setField('notes', e.target.value)} className={`${FORM_INPUT} resize-none`} />
+                            </Field>
                         </div>
-                        
-                        <div className="flex gap-3 border-t border-slate-100 bg-slate-50 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                        <DialogFooter className="pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                             {editData.id && (
-                                <button onClick={handleDelete} className="h-12 bg-red-50 text-red-600 rounded-xl font-bold border border-red-100 flex-1 flex items-center justify-center gap-2 hover:bg-red-100 transition-colors">
-                                    <Trash2 size={20}/> Διαγραφή
-                                </button>
+                                <Button variant="danger-quiet" icon={Trash2} onClick={handleDelete} disabled={isSaving} className="mr-auto min-h-11">Διαγραφή</Button>
                             )}
-                            <button onClick={handleSave} className="h-12 bg-slate-900 text-white rounded-xl font-bold shadow-lg flex-2 flex items-center justify-center gap-2 hover:bg-black transition-colors">
-                                <Save size={20}/> Αποθήκευση
-                            </button>
-                        </div>
+                            <Button variant="primary" icon={Save} onClick={handleSave} disabled={isSaving} className="min-h-11 max-sm:flex-1">
+                                {isSaving ? 'Αποθήκευση…' : 'Αποθήκευση'}
+                            </Button>
+                        </DialogFooter>
                     </div>
                 </div>
             )}

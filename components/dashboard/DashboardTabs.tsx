@@ -1,29 +1,5 @@
 import React, { memo, useMemo } from 'react';
-import {
-  AlertTriangle,
-  ArrowUpRight,
-  BarChart3,
-  Boxes,
-  CalendarRange,
-  Coins,
-  Crown,
-  Factory,
-  FileCheck2,
-  Gem,
-  Hourglass,
-  Layers,
-  Package,
-  PackageCheck,
-  PieChart,
-  Receipt,
-  Scale,
-  Sparkles,
-  Trophy,
-  UserCheck,
-  Users,
-  Wand2,
-  Warehouse,
-} from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, BarChart3, ChevronRight, Package, PackageCheck, Wand2 } from 'lucide-react';
 import { isSpecialCreationSku } from '../../utils/specialCreationSku';
 import { Gender, Product } from '../../types';
 import { formatCount, formatDecimal, formatNumber } from '../../utils/numberFormat';
@@ -42,12 +18,15 @@ import { DASHBOARD_TERM_HINTS } from '../../features/dashboard/dashboardTermHint
 import SkuColorizedText from '../SkuColorizedText';
 import SpecialCreationNote from '../SpecialCreationNote';
 import ResourceQuantitiesPanel from '../finance/ResourceQuantitiesPanel';
-import { BarList, DeltaBadge, EmptyNote, KpiTile, MiniStat, Money, Panel, RankRow, Segmented } from './DashboardKit';
+import { StatusPill, TABLE_ROW } from '../ui/kit';
+import { BarList, DeltaBadge, EmptyNote, GroupName, KpiStrip, KpiTile, MiniStat, Money, Panel, PANEL_TD, PANEL_TH, RankRow, Segmented } from './DashboardKit';
 import { StageLoadPanel, StuckBatchesPanel } from './DashboardOverviewPanels';
 
 type Navigate = (page: AdminPage) => void;
 
-const TAB_ANIMATION = 'space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300';
+const TAB_ANIMATION = 'space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-200';
+const TH = PANEL_TH;
+const TD = PANEL_TD;
 
 // ═══ Πωλήσεις ═══════════════════════════════════════════════════════════════
 
@@ -109,11 +88,9 @@ export const SalesTab = memo(function SalesTab({
 
   return (
     <div className={TAB_ANIMATION}>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <KpiStrip label="Βασικά μεγέθη πωλήσεων">
         <KpiTile
           label="Τεμάχια πωληθέντα"
-          icon={Package}
-          tone="emerald"
           isLoading={isLoading}
           value={formatNumber(totals?.shippedPieces ?? 0)}
           delta={comparisonLabel ? deltas.pieces : undefined}
@@ -122,8 +99,6 @@ export const SalesTab = memo(function SalesTab({
         />
         <KpiTile
           label="Παραγγελίες με αποστολή"
-          icon={PackageCheck}
-          tone="sky"
           isLoading={isLoading}
           value={formatNumber(totals?.realizedOrderCount ?? 0)}
           delta={comparisonLabel ? deltas.orders : undefined}
@@ -132,8 +107,6 @@ export const SalesTab = memo(function SalesTab({
         />
         <KpiTile
           label="Μέση αξία παραγγελίας"
-          icon={Receipt}
-          tone="indigo"
           isLoading={isLoading}
           value={<Money value={totals?.averageOrderValue ?? 0} />}
           sub={<span>καθαρή, χωρίς ΦΠΑ</span>}
@@ -141,21 +114,17 @@ export const SalesTab = memo(function SalesTab({
         />
         <KpiTile
           label="Εκπτώσεις"
-          icon={Coins}
-          tone="rose"
           isLoading={isLoading}
           value={<Money value={totals?.discount ?? 0} />}
           sub={<span>{formatDecimal(discountShare, 1)}% της αξίας προ έκπτωσης</span>}
           hint={DASHBOARD_TERM_HINTS.discountVat}
         />
-      </div>
+      </KpiStrip>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Panel
           title="Πωλήσεις ανά κατηγορία"
           subtitle="Τεμάχια"
-          icon={PieChart}
-          tone="sky"
           isLoading={isLoading}
           hint={DASHBOARD_TERM_HINTS.categorySales}
           headerExtra={
@@ -167,13 +136,11 @@ export const SalesTab = memo(function SalesTab({
             />
           }
         >
-          {categoryData.length === 0 ? <EmptyNote message={emptySales} /> : <BarList rows={toBarRows(categoryData)} tone="sky" />}
+          {categoryData.length === 0 ? <EmptyNote message={emptySales} /> : <BarList rows={toBarRows(categoryData)} />}
         </Panel>
         <Panel
           title="Πωλήσεις ανά συλλογή"
           subtitle="Τεμάχια · καθαρά έσοδα"
-          icon={Boxes}
-          tone="violet"
           isLoading={isLoading}
           hint={DASHBOARD_TERM_HINTS.collectionSales}
           action={{ label: 'Συλλογές', onClick: () => onNavigate('collections') }}
@@ -182,10 +149,9 @@ export const SalesTab = memo(function SalesTab({
             <EmptyNote message={emptySales} />
           ) : (
             <BarList
-              tone="violet"
               rows={collectionData.map((slice) => ({
                 key: slice.name,
-                label: slice.name,
+                label: <GroupName name={slice.name} />,
                 value: slice.value,
                 secondary: <Money value={collectionRevenue.get(slice.name) ?? 0} decimals={false} />,
               }))}
@@ -194,18 +160,16 @@ export const SalesTab = memo(function SalesTab({
         </Panel>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <Panel title="Ανά φύλο" subtitle="Τεμάχια" icon={Users} tone="indigo" isLoading={isLoading} hint={DASHBOARD_TERM_HINTS.genderSales}>
-          {genderData.length === 0 ? <EmptyNote message={emptySales} /> : <BarList rows={toBarRows(genderData)} tone="indigo" />}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <Panel title="Ανά φύλο" subtitle="Τεμάχια" isLoading={isLoading} hint={DASHBOARD_TERM_HINTS.genderSales}>
+          {genderData.length === 0 ? <EmptyNote message={emptySales} /> : <BarList rows={toBarRows(genderData)} />}
         </Panel>
-        <Panel title="Ανά φινίρισμα" subtitle="Τεμάχια" icon={Sparkles} tone="amber" isLoading={isLoading} hint={DASHBOARD_TERM_HINTS.finishSales}>
-          {finishData.length === 0 ? <EmptyNote message={emptySales} /> : <BarList rows={toBarRows(finishData.slice(0, 8))} tone="amber" />}
+        <Panel title="Ανά φινίρισμα" subtitle="Τεμάχια" isLoading={isLoading} hint={DASHBOARD_TERM_HINTS.finishSales}>
+          {finishData.length === 0 ? <EmptyNote message={emptySales} /> : <BarList rows={toBarRows(finishData.slice(0, 8))} />}
         </Panel>
         <Panel
           title="Πωλητές"
           subtitle="Έσοδα & προμήθειες περιόδου"
-          icon={UserCheck}
-          tone="emerald"
           isLoading={isLoading}
           className="md:col-span-2 xl:col-span-1"
           action={{ label: 'Πωλητές', onClick: () => onNavigate('sellers') }}
@@ -213,7 +177,7 @@ export const SalesTab = memo(function SalesTab({
           {sellers.length === 0 ? (
             <EmptyNote message="Καμία πώληση μέσω πωλητών στην περίοδο." />
           ) : (
-            <div className="-mx-3">
+            <div className="-mx-5 -mb-5 border-t border-slate-100">
               {sellers.slice(0, 6).map((seller, index) => (
                 <RankRow
                   key={seller.id}
@@ -232,8 +196,6 @@ export const SalesTab = memo(function SalesTab({
       <Panel
         title="Ειδικές κατασκευές (SP)"
         subtitle={`Μοναδικά κομμάτια για πελάτες · ${periodLabel}`}
-        icon={Wand2}
-        tone="violet"
         isLoading={isLoading}
         hint={DASHBOARD_TERM_HINTS.specialCreations}
         action={specialRows.length > 0 ? { label: 'Ανάλυση', onClick: onOpenTopVariants } : undefined}
@@ -241,13 +203,12 @@ export const SalesTab = memo(function SalesTab({
         {!totals || totals.specialPieces === 0 ? (
           <EmptyNote message={`Καμία ειδική κατασκευή δεν στάλθηκε ${periodLabel.toLowerCase()}.`} icon={Wand2} />
         ) : (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-            <div className="grid grid-cols-2 gap-3 self-start">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-4 self-start">
               <MiniStat
                 label="Έσοδα SP"
                 value={<Money value={totals.specialNet} />}
                 sub={`${formatDecimal(totals.realizedNet > 0 ? (totals.specialNet / totals.realizedNet) * 100 : 0, 1)}% των εσόδων`}
-                tone="violet"
               />
               <MiniStat label="Δημιουργίες" value={formatNumber(totals.specialCreations)} sub={`${formatCount(totals.specialPieces, 'τεμάχιο', 'τεμάχια')}`} />
               <MiniStat label="Μέση τιμή τεμαχίου" value={<Money value={totals.specialPieces > 0 ? totals.specialNet / totals.specialPieces : 0} />} />
@@ -257,7 +218,7 @@ export const SalesTab = memo(function SalesTab({
                 sub={<span>κόστος ≈ <Money value={totals.specialEstimatedCost} decimals={false} /></span>}
               />
             </div>
-            <div className="-mx-3 min-w-0">
+            <div className="-mb-5 -ml-5 -mr-5 min-w-0 border-t border-slate-100 lg:-mt-1 lg:ml-0 lg:border-l lg:border-t-0">
               {specialRows.slice(0, 5).map((row, index) => (
                 <RankRow
                   key={row.key}
@@ -269,19 +230,17 @@ export const SalesTab = memo(function SalesTab({
                 />
               ))}
               {specialRows.length > 5 ? (
-                <p className="px-3 pt-1 text-[11px] font-bold text-slate-400">+{formatNumber(specialRows.length - 5)} ακόμη δημιουργίες</p>
+                <p className="px-5 py-2 text-xs text-slate-500">+{formatNumber(specialRows.length - 5)} ακόμη δημιουργίες</p>
               ) : null}
             </div>
           </div>
         )}
       </Panel>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <Panel
           title="Κορυφαία SKU"
           subtitle={`Τεμάχια, έσοδα και περιθώριο · ${periodLabel}`}
-          icon={Trophy}
-          tone="amber"
           isLoading={isLoading}
           className="xl:col-span-7"
           hint={DASHBOARD_TERM_HINTS.topVariants}
@@ -290,29 +249,29 @@ export const SalesTab = memo(function SalesTab({
           {topVariants.length === 0 ? (
             <EmptyNote message={emptySales} />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-120 text-left text-xs">
+            <div className="-mx-5 -mb-5 overflow-x-auto">
+              <table className="w-full min-w-120 text-left text-sm">
                 <thead>
-                  <tr className="border-b border-slate-100 text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                    <th className="py-2 pr-2 font-bold">#</th>
-                    <th className="py-2 pr-2 font-bold">SKU</th>
-                    <th className="py-2 pr-2 text-right font-bold">Τεμ.</th>
-                    <th className="py-2 pr-2 text-right font-bold">Έσοδα</th>
-                    <th className="py-2 text-right font-bold">Περιθ.</th>
+                  <tr>
+                    <th className={TH}>#</th>
+                    <th className={TH}>SKU</th>
+                    <th className={`${TH} text-right`}>Τεμ.</th>
+                    <th className={`${TH} text-right`}>Έσοδα</th>
+                    <th className={`${TH} text-right`}>Περιθώριο</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
+                <tbody>
                   {topVariants.map((row, index) => (
-                    <tr key={row.key} className="cursor-pointer transition-colors hover:bg-slate-50" onClick={onOpenTopVariants}>
-                      <td className="py-2.5 pr-2 font-black tabular-nums text-slate-400">{index + 1}</td>
-                      <td className="py-2.5 pr-2">
-                        <SkuColorizedText sku={row.sku} suffix={row.variantSuffix} gender={row.gender} className="text-xs" />
+                    <tr key={row.key} className={`${TABLE_ROW} cursor-pointer`} onClick={onOpenTopVariants}>
+                      <td className={`${TD} tabular-nums text-slate-500`}>{index + 1}</td>
+                      <td className={TD}>
+                        <SkuColorizedText sku={row.sku} suffix={row.variantSuffix} gender={row.gender} className="text-sm" />
                         <SpecialCreationNote sku={row.sku} note={row.itemNote} compact className="mt-0.5" />
-                        <span className="block text-[10px] font-medium text-slate-400">{row.category}</span>
+                        <span className="block text-xs text-slate-500">{row.category}</span>
                       </td>
-                      <td className="py-2.5 pr-2 text-right font-black tabular-nums text-slate-800">{formatNumber(row.quantity)}</td>
-                      <td className="py-2.5 pr-2 text-right font-semibold text-slate-600"><Money value={row.revenue} /></td>
-                      <td className={`py-2.5 text-right font-black tabular-nums ${row.margin >= 40 ? 'text-emerald-600' : row.margin >= 20 ? 'text-amber-600' : 'text-rose-600'}`}>
+                      <td className={`${TD} text-right font-semibold tabular-nums text-slate-900`}>{formatNumber(row.quantity)}</td>
+                      <td className={`${TD} whitespace-nowrap text-right text-slate-700`}><Money value={row.revenue} /></td>
+                      <td className={`${TD} text-right font-semibold tabular-nums ${row.margin >= 40 ? 'text-emerald-700' : row.margin >= 20 ? 'text-amber-700' : 'text-red-700'}`}>
                         {formatDecimal(row.margin, 0)}%
                       </td>
                     </tr>
@@ -325,8 +284,6 @@ export const SalesTab = memo(function SalesTab({
         <Panel
           title="Κορυφαίοι πελάτες"
           subtitle={`Καθαρά έσοδα · ${periodLabel}`}
-          icon={Crown}
-          tone="emerald"
           isLoading={isLoading}
           className="xl:col-span-5"
           hint={DASHBOARD_TERM_HINTS.topCustomers}
@@ -336,7 +293,6 @@ export const SalesTab = memo(function SalesTab({
             <EmptyNote message={emptySales} />
           ) : (
             <BarList
-              tone="emerald"
               showShare={false}
               formatValue={(value) => formatNumber(value)}
               rows={finance!.topCustomers.slice(0, 8).map((customer) => ({
@@ -348,7 +304,7 @@ export const SalesTab = memo(function SalesTab({
             />
           )}
           {(finance?.topCustomers.length ?? 0) > 0 ? (
-            <p className="mt-3 text-[10px] font-medium text-slate-400">Δεξιά: αριθμός παραγγελιών με αποστολή.</p>
+            <p className="mt-3 text-xs text-slate-500">Δεξιά: αριθμός παραγγελιών με αποστολή.</p>
           ) : null}
         </Panel>
       </div>
@@ -397,7 +353,6 @@ export const FinanceTab = memo(function FinanceTab({
 }: FinanceTabProps) {
   const totals = finance?.totals;
   const profitLoss = useMemo(() => (finance ? buildProfitLoss(finance) : []), [finance]);
-  const plBase = profitLoss[0]?.value || 1;
   const legal = finance?.legal;
   const legalAligned = legal ? Math.abs(legal.netGap) < 1 : true;
   const reversedTrend = useMemo(() => [...trend].reverse(), [trend]);
@@ -409,12 +364,10 @@ export const FinanceTab = memo(function FinanceTab({
 
   return (
     <div className={TAB_ANIMATION}>
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <Panel
           title="Αποτελέσματα περιόδου"
           subtitle={`Από αποστολές · ${periodLabel} · χωρίς ΦΠΑ`}
-          icon={Scale}
-          tone="emerald"
           isLoading={isLoading}
           skeletonRows={8}
           className="xl:col-span-7"
@@ -424,49 +377,47 @@ export const FinanceTab = memo(function FinanceTab({
             <EmptyNote message={`Δεν υπάρχουν αποστολές για ${periodLabel.toLowerCase()}.`} />
           ) : (
             <>
-              <ul className="space-y-1">
-                {profitLoss.map((line) => {
-                  const isTotal = line.kind === 'subtotal' || line.kind === 'result';
-                  const share = Math.min(100, (Math.abs(line.value) / plBase) * 100);
-                  const barClass =
-                    line.kind === 'result' ? 'bg-emerald-500' : line.kind === 'minus' ? 'bg-rose-300' : line.kind === 'subtotal' ? 'bg-teal-600' : 'bg-slate-300';
-                  return (
-                    <li
-                      key={line.id}
-                      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-2 sm:grid-cols-[minmax(0,1fr)_minmax(4rem,9rem)_3rem_7.5rem] ${
-                        line.kind === 'result' ? 'bg-emerald-50' : line.kind === 'subtotal' ? 'bg-slate-50' : ''
-                      }`}
-                    >
-                      <span className={`truncate text-xs ${isTotal ? 'font-black text-slate-900' : 'font-semibold text-slate-600'}`}>
-                        {line.kind === 'minus' ? <span className="mr-1 text-slate-300">−</span> : null}
-                        {line.label}
-                      </span>
-                      <span className="hidden h-1.5 overflow-hidden rounded-full bg-slate-100 sm:block">
-                        <span className={`block h-full rounded-full ${barClass}`} style={{ width: `${share}%` }} />
-                      </span>
-                      <span className="hidden text-right text-[10px] font-bold tabular-nums text-slate-400 sm:block" title="% των καθαρών εσόδων">
-                        {totals.realizedNet > 0 ? `${formatDecimal((line.value / totals.realizedNet) * 100, 0)}%` : ''}
-                      </span>
-                      <Money
-                        value={line.value}
-                        className={`text-right text-xs ${line.kind === 'result' ? 'font-black text-emerald-700' : isTotal ? 'font-black text-slate-900' : 'font-bold text-slate-600'}`}
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
-              <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
-                <MiniStat label="Περιθώριο" value={`${formatDecimal(totals.margin, 1)}%`} tone="emerald" />
+              <table className="-mx-5 w-[calc(100%+2.5rem)] text-sm">
+                <thead>
+                  <tr>
+                    <th className={`${TH} text-left`}>Κατάσταση αποτελεσμάτων</th>
+                    <th className={`${TH} text-right`}>% εσόδων</th>
+                    <th className={`${TH} text-right`}>Ποσό</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {profitLoss.map((line) => {
+                    const isTotal = line.kind === 'subtotal' || line.kind === 'result';
+                    const tone = line.kind === 'result'
+                      ? line.value < 0 ? 'text-red-700' : 'text-emerald-700'
+                      : isTotal ? 'text-slate-900' : 'text-slate-700';
+                    return (
+                      <tr key={line.id} className={isTotal ? 'border-b border-t border-b-slate-200 border-t-slate-400 font-semibold' : ''}>
+                        <td className={`${TD} ${isTotal ? 'text-slate-900' : 'text-slate-600'} ${line.kind === 'minus' ? 'first:pl-9' : ''}`}>{line.label}</td>
+                        <td className={`${TD} text-right text-xs font-normal tabular-nums text-slate-500`} title="% των καθαρών εσόδων">
+                          {totals.realizedNet > 0 ? `${formatDecimal((line.value / totals.realizedNet) * 100, 0)}%` : ''}
+                        </td>
+                        <td className={`${TD} whitespace-nowrap text-right ${tone}`}>
+                          {line.kind === 'minus' ? <span aria-label="μείον">− </span> : null}
+                          <Money value={line.value} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
+                <MiniStat label="Περιθώριο" value={`${formatDecimal(totals.margin, 1)}%`} />
                 <MiniStat label="Κόστος / έσοδα" value={`${formatDecimal(totals.realizedNet > 0 ? (totals.estimatedCost / totals.realizedNet) * 100 : 0, 1)}%`} />
                 <MiniStat label="ΦΠΑ περιόδου" value={<Money value={totals.vat} />} />
-                <MiniStat label="Μικτή αξία" value={<Money value={totals.realizedGross} />} sub="με ΦΠΑ" />
+                <MiniStat label="Αξία με ΦΠΑ" value={<Money value={totals.realizedGross} />} />
               </div>
               {totals.specialNet > 0 ? (
-                <div className="mt-3 flex items-start gap-2 rounded-xl bg-violet-50 px-3 py-2 text-[11px] font-medium leading-relaxed text-violet-900 ring-1 ring-violet-100">
-                  <Wand2 size={13} className="mt-0.5 shrink-0 text-violet-500" />
+                <div className="mt-5 flex items-start gap-2 text-xs leading-relaxed text-slate-600">
+                  <Wand2 size={14} className="mt-0.5 shrink-0 text-slate-500" aria-hidden />
                   <span>
-                    Περιλαμβάνει <b>ειδικές κατασκευές (SP)</b>: <Money value={totals.specialNet} className="font-bold" /> έσοδα με εκτιμώμενο
-                    κόστος <Money value={totals.specialEstimatedCost} className="font-bold" /> (μέσο ποσοστό κόστους καταλόγου, αφού δεν έχουν συνταγή).
+                    Περιλαμβάνει <b>ειδικές κατασκευές (SP)</b>: <Money value={totals.specialNet} className="font-semibold text-slate-900" /> έσοδα με εκτιμώμενο
+                    κόστος <Money value={totals.specialEstimatedCost} className="font-semibold text-slate-900" /> (μέσο ποσοστό κόστους καταλόγου, αφού δεν έχουν συνταγή).
                   </span>
                 </div>
               ) : null}
@@ -474,34 +425,33 @@ export const FinanceTab = memo(function FinanceTab({
                 <button
                   type="button"
                   onClick={onOpenMissingCosts}
-                  className="mt-3 flex w-full items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-left text-[11px] font-semibold text-amber-800 transition-colors hover:bg-amber-100"
+                  className="mt-4 flex w-full items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-left text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100"
                 >
-                  <AlertTriangle size={13} className="shrink-0" />
+                  <AlertTriangle size={16} className="shrink-0 text-amber-700" aria-hidden />
                   <span className="flex-1">
                     {formatNumber(missingCostCount)} {missingCostCount === 1 ? 'κωδικός πουλήθηκε' : 'κωδικοί πουλήθηκαν'} χωρίς κόστος — το κέρδος υπερεκτιμάται.
                   </span>
-                  <span className="shrink-0 font-black">Προβολή</span>
+                  <span className="shrink-0 font-semibold">Προβολή</span>
+                  <ChevronRight size={16} className="shrink-0" aria-hidden />
                 </button>
               ) : null}
             </>
           )}
         </Panel>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:col-span-5 xl:flex xl:flex-col">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:col-span-5 xl:flex xl:flex-col">
           <Panel
             title="Ανοιχτές παραγγελίες"
             subtitle="Αξία που δεν έχει σταλεί ακόμη"
-            icon={Hourglass}
-            tone="sky"
             isLoading={isLoading}
             hint={DASHBOARD_TERM_HINTS.backlogDepth}
             action={{ label: 'Παραγγελίες', onClick: () => onNavigate('orders') }}
           >
-            <div className="text-2xl font-black text-slate-900"><Money value={totals?.backlogNet ?? 0} /></div>
-            <p className="mt-1 text-xs font-semibold text-slate-500">
+            <div className="text-2xl font-semibold tracking-tight text-slate-900"><Money value={totals?.backlogNet ?? 0} /></div>
+            <p className="mt-1 text-sm text-slate-500">
               {formatCount(activeOrderCount, 'παραγγελία', 'παραγγελίες')} · {formatCount(totals?.backlogPieces ?? 0, 'τεμάχιο', 'τεμάχια')}
             </p>
-            <div className="mt-4 grid grid-cols-2 gap-3">
+            <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-slate-100 pt-4">
               <MiniStat label="ΦΠΑ" value={<Money value={totals?.backlogVat ?? 0} />} />
               <MiniStat label="Με ΦΠΑ" value={<Money value={totals?.backlogGross ?? 0} />} />
             </div>
@@ -510,8 +460,6 @@ export const FinanceTab = memo(function FinanceTab({
           <Panel
             title="Συμφωνία με παραστατικά"
             subtitle="Έσοδα περιόδου έναντι εκδοθέντων"
-            icon={FileCheck2}
-            tone={legalAligned ? 'emerald' : 'amber'}
             isLoading={isLoading}
             hint={DASHBOARD_TERM_HINTS.documents}
             action={{ label: 'Παραστατικά', onClick: () => onNavigate('legal') }}
@@ -522,14 +470,14 @@ export const FinanceTab = memo(function FinanceTab({
               <>
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Διαφορά</p>
-                    <Money value={legal.netGap} className={`text-xl font-black ${legalAligned ? 'text-emerald-600' : 'text-amber-600'}`} />
+                    <p className="text-xs text-slate-500">Διαφορά</p>
+                    <Money value={legal.netGap} className={`text-2xl font-semibold tracking-tight ${legalAligned ? 'text-emerald-700' : 'text-amber-700'}`} />
                   </div>
-                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-black ${legalAligned ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                  <StatusPill tone={legalAligned ? 'success' : 'warning'}>
                     {legalAligned ? 'Σε συμφωνία' : 'Χρειάζεται έλεγχο'}
-                  </span>
+                  </StatusPill>
                 </div>
-                <div className="mt-4 grid grid-cols-2 gap-3">
+                <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-slate-100 pt-4">
                   <MiniStat label="Παραστατικά" value={formatNumber(legal.issuedCount)} />
                   <MiniStat label="Καθαρή αξία" value={<Money value={legal.issuedNet} />} />
                 </div>
@@ -539,79 +487,75 @@ export const FinanceTab = memo(function FinanceTab({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <Panel
           title="Μηνιαία απόδοση"
           subtitle="Τελευταίοι 12 μήνες, πιο πρόσφατος πρώτος"
-          icon={CalendarRange}
-          tone="indigo"
           isLoading={isLoading}
           skeletonRows={8}
           className="xl:col-span-7"
           action={{ label: 'Αναλυτικά', onClick: () => onNavigate('analytics') }}
         >
-          <div className="max-h-104 overflow-auto">
-            <table className="w-full min-w-md text-left text-xs">
-              <thead className="sticky top-0 bg-white">
-                <tr className="border-b border-slate-100 text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                  <th className="py-2 pr-2 font-bold">Μήνας</th>
-                  <th className="py-2 pr-2 text-right font-bold">Έσοδα</th>
-                  <th className="py-2 pr-2 text-right font-bold">Κέρδος</th>
-                  <th className="py-2 pr-2 text-right font-bold">Περιθ.</th>
-                  <th className="py-2 text-right font-bold">Τεμ.</th>
+          <div className="-mx-5 -mb-5 overflow-x-auto">
+            <table className="w-full min-w-md text-left text-sm">
+              <thead>
+                <tr>
+                  <th className={TH}>Μήνας</th>
+                  <th className={`${TH} text-right`}>Μεταβολή</th>
+                  <th className={`${TH} text-right`}>Έσοδα</th>
+                  <th className={`${TH} text-right`}>Κέρδος</th>
+                  <th className={`${TH} text-right`}>Περιθώριο</th>
+                  <th className={`${TH} text-right`}>Τεμ.</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-50">
+              <tbody>
                 {reversedTrend.map((point, index) => {
                   const previous = reversedTrend[index + 1];
                   const change = previous && previous.revenue > 0 ? ((point.revenue - previous.revenue) / previous.revenue) * 100 : null;
+                  const isBest = point.revenue === bestRevenue && bestRevenue > 0;
                   return (
-                    <tr key={point.key} className={point.revenue === bestRevenue && bestRevenue > 0 ? 'bg-emerald-50/50' : ''}>
-                      <td className="py-2 pr-2 font-bold text-slate-700">
+                    <tr key={point.key} className={TABLE_ROW}>
+                      <td className={`${TD} whitespace-nowrap font-medium text-slate-900`}>
                         {point.label}
-                        {point.revenue === bestRevenue && bestRevenue > 0 ? <span className="ml-1.5 text-[9px] font-black uppercase text-emerald-600">κορυφή</span> : null}
+                        {isBest ? <StatusPill tone="brand" className="ml-2 h-5 font-medium">κορυφή</StatusPill> : null}
                       </td>
-                      <td className="py-2 pr-2 text-right">
-                        <span className="inline-flex items-center gap-1.5">
-                          {index < reversedTrend.length - 1 && point.revenue > 0 ? <DeltaBadge delta={change} /> : null}
-                          <Money value={point.revenue} decimals={false} className="font-black text-slate-800" />
-                        </span>
-                      </td>
-                      <td className="py-2 pr-2 text-right"><Money value={point.profit} decimals={false} className="font-semibold text-slate-600" /></td>
-                      <td className="py-2 pr-2 text-right font-bold tabular-nums text-slate-500">{point.revenue > 0 ? `${formatDecimal(point.margin, 0)}%` : '—'}</td>
-                      <td className="py-2 text-right font-bold tabular-nums text-slate-600">{formatNumber(point.pieces)}</td>
+                      <td className={`${TD} text-right`}>{index < reversedTrend.length - 1 && point.revenue > 0 ? <DeltaBadge delta={change} /> : null}</td>
+                      <td className={`${TD} whitespace-nowrap text-right`}><Money value={point.revenue} decimals={false} className="font-semibold text-slate-900" /></td>
+                      <td className={`${TD} whitespace-nowrap text-right`}><Money value={point.profit} decimals={false} className={point.profit < 0 ? 'text-red-700' : 'text-slate-700'} /></td>
+                      <td className={`${TD} text-right tabular-nums text-slate-600`}>{point.revenue > 0 ? `${formatDecimal(point.margin, 0)}%` : '—'}</td>
+                      <td className={`${TD} text-right tabular-nums text-slate-600`}>{formatNumber(point.pieces)}</td>
                     </tr>
                   );
                 })}
               </tbody>
               <tfoot>
-                <tr className="border-t-2 border-slate-100 text-slate-900">
-                  <td className="py-2 pr-2 font-black">Σύνολο</td>
-                  <td className="py-2 pr-2 text-right"><Money value={trendTotals.revenue} decimals={false} className="font-black" /></td>
-                  <td className="py-2 pr-2 text-right"><Money value={trendTotals.profit} decimals={false} className="font-black" /></td>
-                  <td className="py-2 pr-2 text-right font-black tabular-nums">
+                <tr className="border-t border-slate-400 bg-slate-50 font-semibold text-slate-900">
+                  <td className={TD}>Σύνολο</td>
+                  <td className={TD} />
+                  <td className={`${TD} whitespace-nowrap text-right`}><Money value={trendTotals.revenue} decimals={false} /></td>
+                  <td className={`${TD} whitespace-nowrap text-right`}><Money value={trendTotals.profit} decimals={false} className={trendTotals.profit < 0 ? 'text-red-700' : ''} /></td>
+                  <td className={`${TD} text-right tabular-nums`}>
                     {trendTotals.revenue > 0 ? `${formatDecimal((trendTotals.profit / trendTotals.revenue) * 100, 0)}%` : '—'}
                   </td>
-                  <td className="py-2 text-right font-black tabular-nums">{formatNumber(trendTotals.pieces)}</td>
+                  <td className={`${TD} text-right tabular-nums`}>{formatNumber(trendTotals.pieces)}</td>
                 </tr>
               </tfoot>
             </table>
           </div>
         </Panel>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:col-span-5 xl:flex xl:flex-col">
-          <Panel title="Υλικά πωλήσεων" subtitle={periodLabel} icon={Gem} tone="violet" isLoading={isLoading} hint={DASHBOARD_TERM_HINTS.materials}>
-            <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:col-span-5 xl:flex xl:flex-col">
+          <Panel title="Υλικά πωλήσεων" subtitle={periodLabel} isLoading={isLoading} hint={DASHBOARD_TERM_HINTS.materials}>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-4">
               <MiniStat
                 label="Ασήμι πωληθέν"
                 value={`${formatDecimal(totals?.silverWeightKg ?? 0, 3)} kg`}
                 sub={<span>≈ <Money value={(totals?.silverWeightGrams ?? 0) * silverPrice} decimals={false} /></span>}
-                tone="slate"
               />
-              <MiniStat label="Πέτρες" value={`${formatNumber(finance?.resourceQuantities.stonePieces ?? 0)} τεμ.`} sub="από συνταγές αποσταλμένων" tone="violet" />
+              <MiniStat label="Πέτρες" value={`${formatNumber(finance?.resourceQuantities.stonePieces ?? 0)} τεμ.`} sub="από συνταγές αποσταλμένων" />
             </div>
             {finance ? (
-              <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+              <div className="mt-4 grid grid-cols-3 gap-x-6 border-t border-slate-100 pt-4">
                 {[
                   { label: 'Ασήμι', value: finance.costBreakdown.silver },
                   { label: 'Εργατικά', value: finance.costBreakdown.labor },
@@ -619,11 +563,12 @@ export const FinanceTab = memo(function FinanceTab({
                 ].map((item) => {
                   const sum = finance.costBreakdown.silver + finance.costBreakdown.labor + finance.costBreakdown.materials;
                   return (
-                    <div key={item.label} className="rounded-xl border border-slate-100 px-2 py-2">
-                      <p className="text-[10px] font-bold uppercase text-slate-400">{item.label}</p>
-                      <p className="text-sm font-black tabular-nums text-slate-800">{sum > 0 ? formatDecimal((item.value / sum) * 100, 0) : 0}%</p>
-                      <p className="text-[10px] font-medium text-slate-400">του κόστους</p>
-                    </div>
+                    <MiniStat
+                      key={item.label}
+                      label={item.label}
+                      value={`${sum > 0 ? formatDecimal((item.value / sum) * 100, 0) : 0}%`}
+                      sub="του κόστους"
+                    />
                   );
                 })}
               </div>
@@ -633,21 +578,19 @@ export const FinanceTab = memo(function FinanceTab({
           <Panel
             title="Ασήμι για παραγωγή"
             subtitle="Μόνο in-house είδη, χωρίς εισαγόμενα και εξαρτήματα"
-            icon={Coins}
-            tone="slate"
             isLoading={isLoading}
           >
             <Segmented value={silverScope} onChange={onSilverScopeChange} options={SILVER_SCOPE_OPTIONS} ariaLabel="Εύρος παραγγελιών για ασήμι" />
             <div className="mt-4 flex items-end justify-between gap-3">
               <div>
-                <p className="text-2xl font-black tabular-nums text-slate-900">
-                  {formatDecimal(silverForProduction[silverScope] / 1000, 3)} <span className="text-sm font-bold text-slate-400">kg</span>
+                <p className="text-2xl font-semibold tracking-tight tabular-nums text-slate-900">
+                  {formatDecimal(silverForProduction[silverScope] / 1000, 3)} <span className="text-sm font-medium text-slate-500">kg</span>
                 </p>
-                <p className="text-[11px] font-semibold text-slate-400">{formatDecimal(silverForProduction[silverScope], 1)} g</p>
+                <p className="text-xs tabular-nums text-slate-500">{formatDecimal(silverForProduction[silverScope], 1)} g</p>
               </div>
               <div className="text-right">
-                <p className="text-[10px] font-bold uppercase text-slate-400">Αξία σε τρέχουσα τιμή</p>
-                <Money value={silverForProduction[silverScope] * silverPrice} className="text-sm font-black text-slate-700" />
+                <p className="text-xs text-slate-500">Αξία σε τρέχουσα τιμή</p>
+                <Money value={silverForProduction[silverScope] * silverPrice} className="text-base font-semibold text-slate-900" />
               </div>
             </div>
           </Panel>
@@ -655,29 +598,14 @@ export const FinanceTab = memo(function FinanceTab({
           <button
             type="button"
             onClick={() => onNavigate('analytics')}
-            className="group relative isolate overflow-hidden rounded-3xl bg-linear-to-br from-[#1c2812] via-[#0b1204] to-[#060b00] p-5 text-left text-white shadow-md ring-1 ring-inset ring-white/10 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-emerald-950/30"
+            className="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-left transition-colors hover:border-slate-300 hover:bg-slate-50"
           >
-            <span className="pointer-events-none absolute -right-12 -top-16 -z-10 h-40 w-40 rounded-full bg-emerald-500/25 blur-3xl transition-opacity group-hover:opacity-90" aria-hidden />
-            <span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-linear-to-r from-transparent via-white/10 to-transparent transition-transform duration-700 group-hover:translate-x-[300%]" aria-hidden />
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-linear-to-br from-emerald-400 to-teal-500 shadow-inner shadow-white/20">
-                  <BarChart3 size={19} strokeWidth={2.5} />
-                </span>
-                <div>
-                  <p className="text-[15px] font-black tracking-tight">Οικονομική ανάλυση</p>
-                  <p className="text-xs font-medium text-white/60">Κερδοφορία, πρόβλεψη και έξυπνες παρατηρήσεις</p>
-                </div>
-              </div>
-              <ArrowUpRight size={18} className="shrink-0 text-white/60 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-white" />
-            </div>
-            <div className="mt-4 flex flex-wrap gap-1.5">
-              {['Τάσεις & πέρσι', 'Ανάλυση ABC', 'Χάρτης κερδοφορίας', 'Πελάτες', 'Παραστατικά'].map((chip) => (
-                <span key={chip} className="rounded-full bg-white/8 px-2.5 py-1 text-[10px] font-bold text-white/75 ring-1 ring-inset ring-white/10">
-                  {chip}
-                </span>
-              ))}
-            </div>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-laurel-100 text-laurel-700"><BarChart3 size={18} aria-hidden /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-semibold text-slate-900">Οικονομική ανάλυση</span>
+              <span className="mt-0.5 block text-sm text-slate-500">Τάσεις και πέρσι, ανάλυση ABC, χάρτης κερδοφορίας, πελάτες, παραστατικά</span>
+            </span>
+            <ArrowUpRight size={18} className="shrink-0 text-slate-400 transition-colors group-hover:text-slate-900" aria-hidden />
           </button>
         </div>
       </div>
@@ -724,11 +652,9 @@ export const OperationsTab = memo(function OperationsTab({
 
   return (
     <div className={TAB_ANIMATION}>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <KpiStrip label="Βασικά μεγέθη παραγωγής και αποθήκης">
         <KpiTile
           label="Σε παραγωγή"
-          icon={Factory}
-          tone="amber"
           isLoading={batchesLoading}
           value={formatNumber(inProduction.pieces)}
           sub={<span>{formatNumber(inProduction.batches)} ενεργές παρτίδες · {formatNumber(readyBatches)} έτοιμες</span>}
@@ -737,8 +663,7 @@ export const OperationsTab = memo(function OperationsTab({
         />
         <KpiTile
           label="Υγεία ροής"
-          icon={Layers}
-          tone={healthScore >= 80 ? 'emerald' : healthScore >= 50 ? 'amber' : 'rose'}
+          valueClassName={healthScore >= 80 ? undefined : healthScore >= 50 ? 'text-amber-700' : 'text-red-700'}
           isLoading={batchesLoading}
           value={`${formatNumber(healthScore)}%`}
           sub={<span>{formatNumber(delayed)} καθυστερ. · {formatNumber(onHold)} σε αναμονή</span>}
@@ -747,8 +672,6 @@ export const OperationsTab = memo(function OperationsTab({
         />
         <KpiTile
           label="Απόθεμα"
-          icon={Warehouse}
-          tone="slate"
           isLoading={inventoryLoading}
           value={formatNumber(valuation.pieces)}
           sub={<span>{formatCount(valuation.skuCount, 'κωδικός', 'κωδικοί')} · {formatNumber(valuation.reserved)} δεσμευμένα</span>}
@@ -756,17 +679,15 @@ export const OperationsTab = memo(function OperationsTab({
         />
         <KpiTile
           label="Αξία αποθέματος"
-          icon={Scale}
-          tone="violet"
           isLoading={inventoryLoading}
           value={<Money value={valuation.costValue} />}
           sub={<span>σε κόστος · χονδρική <Money value={valuation.wholesaleValue} decimals={false} /></span>}
           hint="Αξία κόστους των τεμαχίων στην αποθήκη. Η χονδρική αξία βασίζεται στις τρέχουσες τιμές πώλησης."
           onClick={() => onNavigate('inventory')}
         />
-      </div>
+      </KpiStrip>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <StageLoadPanel rows={stageLoad} healthScore={healthScore} isLoading={batchesLoading} onNavigate={onNavigate} className="xl:col-span-7" />
         <StuckBatchesPanel
           total={stuckBatches.total}
@@ -778,12 +699,10 @@ export const OperationsTab = memo(function OperationsTab({
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Panel
           title="Χαμηλό απόθεμα"
           subtitle={lowStock.totalLowStock > 0 ? `${formatCount(lowStock.totalLowStock, 'είδος', 'είδη')} στο ή κάτω από το σημείο αναπαραγγελίας` : 'Σημείο αναπαραγγελίας'}
-          icon={AlertTriangle}
-          tone="rose"
           isLoading={inventoryLoading}
           hint={DASHBOARD_TERM_HINTS.inventoryRisk}
           action={{ label: 'Αποθήκη', onClick: () => onNavigate('inventory') }}
@@ -808,8 +727,6 @@ export const OperationsTab = memo(function OperationsTab({
         <Panel
           title="Ζήτηση πάνω από διαθέσιμο"
           subtitle={demandPressure.totalPressure > 0 ? `${formatNumber(demandPressure.totalPressure)} είδη θα καλυφθούν από παραγωγή` : 'Ανοιχτές παραγγελίες έναντι αποθέματος'}
-          icon={Boxes}
-          tone="amber"
           isLoading={inventoryLoading}
           hint={DASHBOARD_TERM_HINTS.demandPressure}
           action={{ label: 'Αποθήκη', onClick: () => onNavigate('inventory') }}
@@ -833,12 +750,10 @@ export const OperationsTab = memo(function OperationsTab({
         </Panel>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <Panel
           title="Απόθεμα υψηλής αξίας"
           subtitle="Κωδικοί με τη μεγαλύτερη δεσμευμένη αξία κόστους"
-          icon={Crown}
-          tone="violet"
           isLoading={inventoryLoading}
           className="xl:col-span-7"
         >
@@ -846,23 +761,22 @@ export const OperationsTab = memo(function OperationsTab({
             <EmptyNote message="Δεν βρέθηκε απόθεμα." icon={Package} />
           ) : (
             <BarList
-              tone="violet"
               showShare={false}
               formatValue={(value) => `${formatNumber(value)} τεμ.`}
               rows={valuation.topValue.map((row) => ({
                 key: row.sku,
-                label: <span>{row.sku} <span className="font-medium text-slate-400">· {row.category}</span></span>,
+                label: <span><span className="font-mono">{row.sku}</span> <span className="text-slate-500">· {row.category}</span></span>,
                 value: row.qty,
                 secondary: <Money value={row.value} decimals={false} />,
               }))}
             />
           )}
         </Panel>
-        <Panel title="Σύνθεση αποθέματος" subtitle="Αξία και δυνητικό περιθώριο" icon={Scale} tone="slate" isLoading={inventoryLoading} className="xl:col-span-5">
-          <div className="grid grid-cols-2 gap-3">
+        <Panel title="Σύνθεση αποθέματος" subtitle="Αξία και δυνητικό περιθώριο" isLoading={inventoryLoading} className="xl:col-span-5">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-5">
             <MiniStat label="Αξία κόστους" value={<Money value={valuation.costValue} decimals={false} />} />
             <MiniStat label="Αξία χονδρικής" value={<Money value={valuation.wholesaleValue} decimals={false} />} />
-            <MiniStat label="Δυνητικό περιθώριο" value={<Money value={valuation.potentialMargin} decimals={false} />} sub={`${formatDecimal(valuation.marginPercent, 1)}%`} tone="emerald" />
+            <MiniStat label="Δυνητικό περιθώριο" value={<Money value={valuation.potentialMargin} decimals={false} />} sub={`${formatDecimal(valuation.marginPercent, 1)}%`} valueClassName={valuation.potentialMargin < 0 ? 'text-red-700' : 'text-emerald-700'} />
             <MiniStat label="Ασήμι σε απόθεμα" value={`${formatDecimal(valuation.silverGrams / 1000, 2)} kg`} sub={`${formatNumber(valuation.incoming)} τεμ. αναμένονται`} />
           </div>
         </Panel>
@@ -881,31 +795,31 @@ function StockTable({
   more: number;
 }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-104 text-left text-xs">
+    <div className="-mx-5 -mb-5 overflow-x-auto">
+      <table className="w-full min-w-104 text-left text-sm">
         <thead>
-          <tr className="border-b border-slate-100 text-[10px] font-bold uppercase tracking-wide text-slate-400">
-            <th className="py-2 pr-2 font-bold">Είδος</th>
-            <th className="py-2 pr-2 text-right font-bold">{primaryLabel}</th>
-            <th className="py-2 text-right font-bold">Κατάσταση</th>
+          <tr>
+            <th className={TH}>Είδος</th>
+            <th className={`${TH} text-right`}>{primaryLabel}</th>
+            <th className={`${TH} text-right`}>Κατάσταση</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-50">
+        <tbody>
           {rows.map((row) => (
-            <tr key={row.key}>
-              <td className="py-2 pr-2">
-                <span className="block truncate font-bold text-slate-800">{row.label}</span>
-                {row.category ? <span className="text-[10px] font-medium text-slate-400">{row.category}</span> : null}
+            <tr key={row.key} className={TABLE_ROW}>
+              <td className={TD}>
+                <span className="block font-mono font-medium text-slate-900">{row.label}</span>
+                {row.category ? <span className="block text-xs text-slate-500">{row.category}</span> : null}
               </td>
-              <td className={`py-2 pr-2 text-right font-black tabular-nums ${row.critical ? 'text-rose-600' : 'text-slate-800'}`}>{formatNumber(row.primary)}</td>
-              <td className="py-2 text-right">
-                <span className={`rounded-md px-2 py-0.5 text-[10px] font-black ${row.critical ? 'bg-rose-100 text-rose-700' : 'bg-amber-50 text-amber-700'}`}>{row.status}</span>
+              <td className={`${TD} text-right font-semibold tabular-nums ${row.critical ? 'text-red-700' : 'text-slate-900'}`}>{formatNumber(row.primary)}</td>
+              <td className={`${TD} text-right`}>
+                <StatusPill tone={row.critical ? 'danger' : 'warning'}>{row.status}</StatusPill>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-      {more > 0 ? <p className="mt-2 text-center text-[11px] font-bold text-slate-400">+{formatNumber(more)} ακόμη στην Αποθήκη</p> : null}
+      {more > 0 ? <p className="border-t border-slate-100 px-5 py-2 text-xs text-slate-500">+{formatNumber(more)} ακόμη στην Αποθήκη</p> : null}
     </div>
   );
 }

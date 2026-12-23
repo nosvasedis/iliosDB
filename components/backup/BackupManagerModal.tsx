@@ -1,9 +1,10 @@
+import Spinner from '../ui/Spinner';
 import { formatNumber } from '../../utils/numberFormat';
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-    X, FileJson, FileText, Upload, ChevronDown, ChevronRight,
-    Database, AlertTriangle, Info,
+    FileJson, FileText, Upload, ChevronDown, ChevronRight,
+    Database, AlertTriangle, Info, ShieldCheck,
 } from 'lucide-react';
 import {
     BACKUP_CATEGORIES,
@@ -23,6 +24,8 @@ import { api } from '../../lib/supabase';
 import { buildRestoreImpact } from '../../lib/backupEngine';
 import { createRecoveryBundle } from '../../lib/backupPackage';
 import { downloadBlob } from '../../utils/exportUtils';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
+import { Button, DIALOG, DialogFooter, DialogHeader, Field, INPUT, OVERLAY } from '../ui/kit';
 
 export type BackupManagerMode = 'export' | 'restore';
 export type BackupExportKind = 'recovery' | 'migration' | 'prisma';
@@ -40,6 +43,8 @@ interface BackupManagerModalProps {
     onUnlockRestore?: (password: string) => Promise<void>;
 }
 
+const GROUP_TITLE = 'mb-1.5 text-sm font-semibold text-slate-900';
+
 function ToggleRow({
     label,
     description,
@@ -56,19 +61,29 @@ function ToggleRow({
     warning?: string;
 }) {
     return (
-        <label className={`flex items-start gap-3 p-3 rounded-xl border transition-colors cursor-pointer ${checked ? 'bg-blue-50 border-blue-200' : 'bg-slate-50 border-slate-100'} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}>
+        <label className={`flex items-start gap-3 py-2.5 ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
             <input
                 type="checkbox"
-                className="mt-1 rounded-sm border-slate-300"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-ink"
                 checked={checked}
                 disabled={disabled}
                 onChange={(e) => onChange(e.target.checked)}
             />
-            <div className="flex-1 min-w-0">
-                <span className="text-sm font-bold text-slate-700">{label}</span>
-                {description && <p className="text-xs text-slate-500 mt-0.5">{description}</p>}
-                {warning && checked && <p className="text-xs text-amber-600 mt-1 flex items-center gap-1"><AlertTriangle size={12} /> {warning}</p>}
-            </div>
+            <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-slate-900">{label}</span>
+                {description && <span className="mt-0.5 block text-xs text-slate-500">{description}</span>}
+                {warning && checked && <span className="mt-1 flex items-start gap-1.5 text-xs font-semibold text-amber-800"><AlertTriangle size={14} className="shrink-0" aria-hidden /> {warning}</span>}
+            </span>
+        </label>
+    );
+}
+
+function TableCheck({ label, count, checked, onChange }: { label: string; count: string; checked: boolean; onChange: (checked: boolean) => void }) {
+    return (
+        <label className="flex min-h-8 cursor-pointer items-center gap-2.5 rounded-lg px-2 transition-colors hover:bg-slate-50">
+            <input type="checkbox" className="h-4 w-4 shrink-0 accent-ink" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+            <span className="min-w-0 flex-1 text-sm text-slate-700">{label}</span>
+            <span className="text-xs tabular-nums text-slate-500">{count}</span>
         </label>
     );
 }
@@ -101,6 +116,7 @@ export default function BackupManagerModal({
     const [unlockPassword, setUnlockPassword] = useState('');
     const [unlockError, setUnlockError] = useState('');
     const [unlocking, setUnlocking] = useState(false);
+    useEscapeToClose(onClose, !isOpen || unlocking || creatingAutomaticBackup || !!automaticActionKey);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -304,184 +320,194 @@ export default function BackupManagerModal({
 
     if (!isOpen) return null;
 
+    const selectedPreset = BACKUP_PRESETS.find((p) => p.id === selectedPresetId);
+    const secretsNeedEncryption = exportOptions.includeConfigSecrets && !encryptRecovery;
+    const latestAutomatic = automaticBackups[0];
+    const tableLabel = (table: string) => BACKUP_TABLE_REGISTRY.find((e) => e.table === table)?.label ?? table;
+
     return (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${OVERLAY}`}>
             <div
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="backup-manager-title"
-                className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+                className={`${DIALOG} w-full max-w-2xl`}
             >
-                <div className="p-6 pb-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-                    <div>
-                        <h2 id="backup-manager-title" className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                            <Database size={20} className="text-blue-500" />
-                            {mode === 'export' ? 'Εξαγωγή & Backup' : 'Επαναφορά Backup'}
-                        </h2>
-                        <p className="text-xs text-slate-500 mt-1">
-                            {mode === 'export'
-                                ? 'Επιλέξτε τι θέλετε να συμπεριληφθεί στο αντίγραφο ασφαλείας'
-                                : 'Επιλέξτε τι θέλετε να επαναφέρετε από το αρχείο'}
-                        </p>
-                    </div>
-                    <button type="button" onClick={onClose} aria-label="Κλείσιμο" className="p-2 rounded-xl hover:bg-slate-100 text-slate-400">
-                        <X size={20} />
-                    </button>
-                </div>
+                <DialogHeader
+                    icon={Database}
+                    titleId="backup-manager-title"
+                    title={mode === 'export' ? 'Εξαγωγή & Backup' : 'Επαναφορά Backup'}
+                    description={mode === 'export'
+                        ? 'Επιλέξτε τι θα συμπεριληφθεί στο αντίγραφο ασφαλείας'
+                        : 'Επιλέξτε τι θα επαναφερθεί από το αρχείο'}
+                    onClose={onClose}
+                />
 
-                <div className="flex-1 overflow-y-auto p-6 space-y-5">
+                <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto">
                     {mode === 'export' && (
-                        <>
-                            <div className={`p-4 rounded-2xl border ${automaticBackupError ? 'bg-amber-50 border-amber-200' : 'bg-emerald-50 border-emerald-200'}`}>
-                                <div className="flex items-start justify-between gap-3">
-                                    <div>
-                                        <div className="text-sm font-black text-slate-800">Αυτόματη προστασία</div>
-                                        {automaticBackups[0] ? (
-                                            <p className="text-xs text-slate-600 mt-1">
-                                                Τελευταίο: {new Date(automaticBackups[0].uploaded).toLocaleString('el-GR')}
-                                                {' · '}{Math.max(1, Math.round(automaticBackups[0].size / 1024 / 1024))} MB
-                                                {' · '}επόμενο καθημερινά στις 02:00
+                        <div className="divide-y divide-slate-200">
+                            <section className="p-5">
+                                <div className="flex flex-wrap items-start justify-between gap-3">
+                                    <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
+                                        {automaticBackupError || !latestAutomatic
+                                            ? <AlertTriangle size={20} className="mt-0.5 shrink-0 text-amber-600" aria-hidden />
+                                            : <ShieldCheck size={20} className="mt-0.5 shrink-0 text-emerald-700" aria-hidden />}
+                                        <div className="min-w-0">
+                                            <h3 className="text-sm font-semibold text-slate-900">Αυτόματη προστασία</h3>
+                                            {latestAutomatic ? (
+                                                <p className="mt-0.5 text-sm tabular-nums text-slate-700">
+                                                    Τελευταίο: {new Date(latestAutomatic.uploaded).toLocaleString('el-GR')} · {formatNumber(Math.max(1, Math.round(latestAutomatic.size / 1024 / 1024)))} MB
+                                                </p>
+                                            ) : (
+                                                <p className="mt-0.5 text-sm text-slate-700">Δεν υπάρχει ακόμη επαληθευμένο server backup.</p>
+                                            )}
+                                            <p className="mt-0.5 text-xs text-slate-500">
+                                                {latestAutomatic ? 'Επόμενο καθημερινά στις 02:00 · ' : ''}Διατήρηση: 30 ημερήσια + 12 μηνιαία
                                             </p>
-                                        ) : (
-                                            <p className="text-xs text-slate-600 mt-1">Δεν υπάρχει ακόμη επαληθευμένο server backup.</p>
-                                        )}
-                                        <p className="text-[11px] text-slate-500 mt-1">Διατήρηση: 30 ημερήσια + 12 μηνιαία</p>
+                                        </div>
                                     </div>
-                                    <button
-                                        type="button"
-                                        onClick={createAutomaticBackup}
-                                        disabled={creatingAutomaticBackup}
-                                        className="px-3 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold disabled:opacity-50"
-                                    >
+                                    <Button onClick={createAutomaticBackup} disabled={creatingAutomaticBackup}>
+                                        {creatingAutomaticBackup ? <Spinner size={16} aria-hidden /> : null}
                                         {creatingAutomaticBackup ? 'Δημιουργία…' : 'Backup τώρα'}
-                                    </button>
+                                    </Button>
                                 </div>
-                                {automaticBackupError && <p className="text-xs text-amber-800 mt-2">{automaticBackupError}</p>}
+                                {automaticBackupError && <p role="alert" className="mt-3 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-900">{automaticBackupError}</p>}
                                 {automaticBackups.length > 0 && (
-                                    <div className="mt-3 pt-3 border-t border-slate-200/70 space-y-2">
+                                    <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100">
                                         {automaticBackups.slice(0, 5).map((backup) => (
-                                            <div key={backup.key} className="flex items-center gap-2 text-xs">
-                                                <span className="flex-1 text-slate-600">{new Date(backup.uploaded).toLocaleString('el-GR')}</span>
-                                                <button
-                                                    type="button"
-                                                    disabled={automaticActionKey === backup.key}
-                                                    onClick={() => downloadAutomaticBackup(backup)}
-                                                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 font-bold"
-                                                >
-                                                    Λήψη
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    disabled={automaticActionKey === backup.key || !onLoadAutomaticBackup}
-                                                    onClick={() => loadAutomaticBackupForRestore(backup)}
-                                                    className="px-2 py-1 rounded-lg bg-blue-600 text-white font-bold disabled:opacity-50"
-                                                >
-                                                    Επαναφορά
-                                                </button>
-                                            </div>
+                                            <li key={backup.key} className="flex items-center gap-1 py-1.5 text-sm">
+                                                <span className="flex-1 tabular-nums text-slate-700">{new Date(backup.uploaded).toLocaleString('el-GR')}</span>
+                                                <Button size="sm" variant="quiet" disabled={automaticActionKey === backup.key} onClick={() => downloadAutomaticBackup(backup)}>Λήψη</Button>
+                                                <Button size="sm" variant="danger-quiet" disabled={automaticActionKey === backup.key || !onLoadAutomaticBackup} onClick={() => loadAutomaticBackupForRestore(backup)}>Επαναφορά</Button>
+                                            </li>
                                         ))}
-                                    </div>
+                                    </ul>
                                 )}
-                            </div>
+                            </section>
 
-                            <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">Πρότυπο</label>
-                                <select
-                                    value={selectedPresetId}
-                                    onChange={(e) => applyPreset(e.target.value)}
-                                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-hidden focus:border-blue-300"
-                                >
-                                    {BACKUP_PRESETS.map((p) => (
-                                        <option key={p.id} value={p.id}>{p.label}</option>
-                                    ))}
-                                    <option value="custom">Προσαρμοσμένο</option>
-                                </select>
-                                {BACKUP_PRESETS.find((p) => p.id === selectedPresetId)?.description && (
-                                    <p className="text-xs text-slate-500 mt-2">{BACKUP_PRESETS.find((p) => p.id === selectedPresetId)?.description}</p>
+                            <section className="p-5">
+                                <Field label="Πρότυπο" hint={selectedPreset?.description}>
+                                    <select value={selectedPresetId} onChange={(e) => applyPreset(e.target.value)} className={INPUT}>
+                                        {BACKUP_PRESETS.map((p) => (
+                                            <option key={p.id} value={p.id}>{p.label}</option>
+                                        ))}
+                                        <option value="custom">Προσαρμοσμένο</option>
+                                    </select>
+                                </Field>
+
+                                <h3 className={`${GROUP_TITLE} mt-5`}>Επιλογές περιεχομένου</h3>
+                                <div className="divide-y divide-slate-100">
+                                    <ToggleRow
+                                        label="Εικόνες προϊόντων"
+                                        description="Λήψη εικόνων από cloud storage (αυξάνει το μέγεθος)"
+                                        checked={exportOptions.includeImages}
+                                        onChange={(v) => setExportOptions((p) => ({ ...p, includeImages: v }))}
+                                    />
+                                    <ToggleRow
+                                        label="Ρυθμίσεις σύνδεσης"
+                                        description="URL Supabase, τοπική λειτουργία κ.λπ."
+                                        checked={exportOptions.includeConfig}
+                                        onChange={(v) => setExportOptions((p) => ({ ...p, includeConfig: v, includeConfigSecrets: v ? p.includeConfigSecrets : false }))}
+                                    />
+                                    <ToggleRow
+                                        label="API Keys (ευαίσθητα)"
+                                        description="Supabase anon key, Worker auth, Gemini API"
+                                        checked={exportOptions.includeConfigSecrets}
+                                        disabled={!exportOptions.includeConfig}
+                                        warning="Τα API keys είναι ευαίσθητα — μοιραστείτε το backup με προσοχή"
+                                        onChange={(v) => setExportOptions((p) => ({ ...p, includeConfigSecrets: v }))}
+                                    />
+                                    <ToggleRow
+                                        label="Ουρά offline συγχρονισμού"
+                                        checked={exportOptions.includeSyncQueue}
+                                        onChange={(v) => setExportOptions((p) => ({ ...p, includeSyncQueue: v }))}
+                                    />
+                                    <ToggleRow
+                                        label="Τοπικά extras"
+                                        description="Χρώματα ετικετών, ιστορικό βελτιστοποίησης εικόνων"
+                                        checked={exportOptions.includeLocalExtras}
+                                        onChange={(v) => setExportOptions((p) => ({ ...p, includeLocalExtras: v }))}
+                                    />
+                                </div>
+                            </section>
+
+                            <section className="p-5">
+                                <h3 className={GROUP_TITLE}>Ασφάλεια αρχείου</h3>
+                                <ToggleRow
+                                    label="Κρυπτογράφηση recovery backup με κωδικό"
+                                    checked={encryptRecovery}
+                                    onChange={setEncryptRecovery}
+                                />
+                                {secretsNeedEncryption && (
+                                    <p role="status" className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-900">Όταν περιλαμβάνονται API keys, το recovery backup χρειάζεται κρυπτογράφηση.</p>
                                 )}
-                            </div>
+                                {encryptRecovery && (
+                                    <Field
+                                        label="Κωδικός backup"
+                                        className="mt-1"
+                                        error={recoveryPassword.length > 0 && recoveryPassword.length < 8 ? 'Ο κωδικός πρέπει να έχει τουλάχιστον 8 χαρακτήρες.' : null}
+                                    >
+                                        <input
+                                            type="password"
+                                            autoComplete="new-password"
+                                            value={recoveryPassword}
+                                            onChange={(event) => setRecoveryPassword(event.target.value)}
+                                            placeholder="Τουλάχιστον 8 χαρακτήρες"
+                                            className={INPUT}
+                                        />
+                                    </Field>
+                                )}
+                                <p className="mt-3 flex gap-2 text-xs leading-relaxed text-slate-500">
+                                    <Info size={14} className="mt-0.5 shrink-0" aria-hidden />
+                                    Οι λογαριασμοί Supabase Auth δεν μπορούν να εξαχθούν από τον browser. Τα προφίλ (profiles) μπορούν να συμπεριληφθούν, αλλά οι κωδικοί πρέπει να δημιουργηθούν ξανά.
+                                </p>
+                            </section>
 
-                            <div className="space-y-2">
-                                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Επιλογές περιεχομένου</label>
-                                <ToggleRow
-                                    label="Εικόνες προϊόντων"
-                                    description="Λήψη εικόνων από cloud storage (αυξάνει το μέγεθος)"
-                                    checked={exportOptions.includeImages}
-                                    onChange={(v) => setExportOptions((p) => ({ ...p, includeImages: v }))}
-                                />
-                                <ToggleRow
-                                    label="Ρυθμίσεις σύνδεσης"
-                                    description="URL Supabase, τοπική λειτουργία κ.λπ."
-                                    checked={exportOptions.includeConfig}
-                                    onChange={(v) => setExportOptions((p) => ({ ...p, includeConfig: v, includeConfigSecrets: v ? p.includeConfigSecrets : false }))}
-                                />
-                                <ToggleRow
-                                    label="API Keys (ευαίσθητα)"
-                                    description="Supabase anon key, Worker auth, Gemini API"
-                                    checked={exportOptions.includeConfigSecrets}
-                                    disabled={!exportOptions.includeConfig}
-                                    warning="Τα API keys είναι ευαίσθητα — μοιραστείτε το backup με προσοχή"
-                                    onChange={(v) => setExportOptions((p) => ({ ...p, includeConfigSecrets: v }))}
-                                />
-                                <ToggleRow
-                                    label="Ουρά offline συγχρονισμού"
-                                    checked={exportOptions.includeSyncQueue}
-                                    onChange={(v) => setExportOptions((p) => ({ ...p, includeSyncQueue: v }))}
-                                />
-                                <ToggleRow
-                                    label="Τοπικά extras"
-                                    description="Χρώματα ετικετών, ιστορικό βελτιστοποίησης εικόνων"
-                                    checked={exportOptions.includeLocalExtras}
-                                    onChange={(v) => setExportOptions((p) => ({ ...p, includeLocalExtras: v }))}
-                                />
-                            </div>
-
-                            <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">Πίνακες δεδομένων</label>
-                                <div className="space-y-2">
+                            <section className="p-5">
+                                <h3 className={GROUP_TITLE}>Πίνακες δεδομένων</h3>
+                                <div className="divide-y divide-slate-200 border-y border-slate-200">
                                     {BACKUP_CATEGORIES.map((cat) => {
                                         const entries = BACKUP_TABLE_REGISTRY.filter((e) => e.category === cat.id);
                                         const allSelected = entries.every((e) => exportOptions.tables.includes(e.table));
                                         const someSelected = entries.some((e) => exportOptions.tables.includes(e.table));
                                         const expanded = expandedCategories.has(cat.id);
                                         return (
-                                            <div key={cat.id} className="border border-slate-100 rounded-xl overflow-hidden">
-                                                <div className="flex items-center gap-2 p-3 bg-slate-50">
+                                            <div key={cat.id}>
+                                                <div className="flex items-center gap-2 py-1.5">
+                                                    <input
+                                                        type="checkbox"
+                                                        aria-label={`Όλοι οι πίνακες: ${cat.label}`}
+                                                        className="h-4 w-4 shrink-0 accent-ink"
+                                                        checked={allSelected}
+                                                        ref={(el) => { if (el) el.indeterminate = someSelected && !allSelected; }}
+                                                        onChange={(e) => toggleCategoryTables(cat.id, e.target.checked)}
+                                                    />
                                                     <button
                                                         type="button"
+                                                        aria-expanded={expanded}
                                                         onClick={() => setExpandedCategories((prev) => {
                                                             const next = new Set(prev);
                                                             if (next.has(cat.id)) next.delete(cat.id);
                                                             else next.add(cat.id);
                                                             return next;
                                                         })}
-                                                        className="text-slate-400"
+                                                        className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left transition-colors hover:bg-slate-50"
                                                     >
-                                                        {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                                                        <span className="flex-1 text-sm font-semibold text-slate-900">{cat.label}</span>
+                                                        <span className="text-xs tabular-nums text-slate-500">{formatNumber(entries.filter((e) => exportOptions.tables.includes(e.table)).length)}/{formatNumber(entries.length)}</span>
+                                                        {expanded ? <ChevronDown size={16} className="text-slate-400" aria-hidden /> : <ChevronRight size={16} className="text-slate-400" aria-hidden />}
                                                     </button>
-                                                    <input
-                                                        type="checkbox"
-                                                        className="rounded-sm border-slate-300"
-                                                        checked={allSelected}
-                                                        ref={(el) => { if (el) el.indeterminate = someSelected && !allSelected; }}
-                                                        onChange={(e) => toggleCategoryTables(cat.id, e.target.checked)}
-                                                    />
-                                                    <span className="text-sm font-bold text-slate-700 flex-1">{cat.label}</span>
-                                                    <span className="text-xs text-slate-400">{formatNumber(entries.filter((e) => exportOptions.tables.includes(e.table)).length)}/{formatNumber(entries.length)}</span>
                                                 </div>
                                                 {expanded && (
-                                                    <div className="p-2 space-y-1 border-t border-slate-100">
+                                                    <div className="pb-2 pl-6">
                                                         {entries.map((entry) => (
-                                                            <label key={entry.table} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer">
-                                                                <input
-                                                                    type="checkbox"
-                                                                    className="rounded-sm border-slate-300"
-                                                                    checked={exportOptions.tables.includes(entry.table)}
-                                                                    onChange={(e) => toggleExportTable(entry.table, e.target.checked)}
-                                                                />
-                                                                <span className="text-sm text-slate-600 flex-1">{entry.label}</span>
-                                                                <span className="text-xs text-slate-400 font-mono">{tableStats[entry.table] ?? '—'}</span>
-                                                            </label>
+                                                            <TableCheck
+                                                                key={entry.table}
+                                                                label={entry.label}
+                                                                count={tableStats[entry.table] !== undefined ? formatNumber(tableStats[entry.table]) : '—'}
+                                                                checked={exportOptions.tables.includes(entry.table)}
+                                                                onChange={(checked) => toggleExportTable(entry.table, checked)}
+                                                            />
                                                         ))}
                                                     </div>
                                                 )}
@@ -489,239 +515,180 @@ export default function BackupManagerModal({
                                         );
                                     })}
                                 </div>
-                            </div>
-
-                            <div className="p-4 bg-blue-50 border border-blue-100 rounded-2xl text-sm text-blue-800 font-medium">
-                                {exportSummary}
-                            </div>
-
-                            <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs text-slate-500 flex gap-2">
-                                <Info size={14} className="shrink-0 mt-0.5" />
-                                <span>Οι λογαριασμοί Supabase Auth δεν μπορούν να εξαχθούν από τον browser. Τα προφίλ (profiles) μπορούν να συμπεριληφθούν, αλλά οι κωδικοί πρέπει να δημιουργηθούν ξανά.</span>
-                            </div>
-
-                            <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-3">
-                                <label className="flex items-center gap-3 cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={encryptRecovery}
-                                        onChange={(event) => setEncryptRecovery(event.target.checked)}
-                                        className="rounded-sm border-slate-300"
-                                    />
-                                    <span className="text-sm font-bold text-slate-700">Κρυπτογράφηση recovery backup με κωδικό</span>
-                                </label>
-                                {encryptRecovery && (
-                                    <div>
-                                        <input
-                                            type="password"
-                                            value={recoveryPassword}
-                                            onChange={(event) => setRecoveryPassword(event.target.value)}
-                                            placeholder="Τουλάχιστον 8 χαρακτήρες"
-                                            className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm"
-                                        />
-                                        {recoveryPassword.length > 0 && recoveryPassword.length < 8 && (
-                                            <p className="text-xs text-red-600 mt-1">Ο κωδικός πρέπει να έχει τουλάχιστον 8 χαρακτήρες.</p>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                        </>
+                            </section>
+                        </div>
                     )}
 
                     {mode === 'restore' && (
                         <>
                             {!restoreData && (
-                                <div className="text-center py-8">
-                                    <Upload size={40} className="mx-auto text-slate-300 mb-4" />
+                                <div className="px-5 py-10 text-center">
+                                    <Upload size={28} className="mx-auto mb-3 text-slate-400" aria-hidden />
                                     {encryptedRestorePending ? (
-                                        <div className="max-w-sm mx-auto space-y-3">
-                                            <p className="text-sm text-slate-600 font-bold">Το backup είναι κρυπτογραφημένο</p>
+                                        <div className="mx-auto max-w-sm space-y-3">
+                                            <p className="text-sm font-semibold text-slate-900">Το backup είναι κρυπτογραφημένο</p>
                                             <input
                                                 type="password"
                                                 autoFocus
+                                                aria-label="Κωδικός backup"
                                                 value={unlockPassword}
                                                 onChange={(event) => setUnlockPassword(event.target.value)}
                                                 onKeyDown={(event) => { if (event.key === 'Enter') unlockRestore(); }}
                                                 placeholder="Κωδικός backup"
-                                                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+                                                className={`${INPUT} h-11`}
                                             />
-                                            {unlockError && <p className="text-xs text-red-600">{unlockError}</p>}
-                                            <button
-                                                onClick={unlockRestore}
-                                                disabled={unlocking || unlockPassword.length < 8}
-                                                className="w-full px-6 py-3 bg-blue-600 text-white font-bold rounded-2xl disabled:opacity-50 text-sm"
-                                            >
+                                            {unlockError && <p role="alert" className="text-sm font-medium text-red-700">{unlockError}</p>}
+                                            <Button variant="primary" onClick={unlockRestore} disabled={unlocking || unlockPassword.length < 8} className="w-full">
                                                 {unlocking ? 'Έλεγχος…' : 'Ξεκλείδωμα & έλεγχος'}
-                                            </button>
+                                            </Button>
                                         </div>
                                     ) : (
                                         <>
-                                            <p className="text-sm text-slate-500 mb-4">Επιλέξτε αρχείο backup (.iliosbackup ή .json)</p>
-                                            <button
-                                                onClick={onPickRestoreFile}
-                                                className="px-6 py-3 bg-blue-600 text-white font-bold rounded-2xl hover:bg-blue-700 text-sm"
-                                            >
-                                                Επιλογή Αρχείου
-                                            </button>
+                                            <p className="mb-4 text-sm text-slate-600">Επιλέξτε αρχείο backup (.iliosbackup ή .json)</p>
+                                            <Button variant="primary" onClick={onPickRestoreFile}>Επιλογή αρχείου</Button>
                                         </>
                                     )}
                                 </div>
                             )}
 
-                            {restoreData && validation && (
-                                <>
-                                    {!validation.valid && (
-                                        <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-sm text-red-700">
-                                            {validation.errors.join(' ')}
+                            {restoreData && validation && !validation.valid && (
+                                <p role="alert" className="m-5 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{validation.errors.join(' ')}</p>
+                            )}
+
+                            {restoreData && validation?.valid && (
+                                <div className="divide-y divide-slate-200">
+                                    <section className="p-5">
+                                        <p className="text-xs font-medium text-slate-500">Αντίγραφο της</p>
+                                        <p className="text-lg font-semibold tabular-nums text-slate-900">
+                                            {validation.createdAt
+                                                ? new Date(validation.createdAt).toLocaleString('el-GR')
+                                                : 'Άγνωστη ημερομηνία'}
+                                        </p>
+                                        <p className="mt-0.5 text-sm text-slate-600">{validation.summary}</p>
+                                        {validation.warnings.length > 0 && (
+                                            <ul className="mt-3 space-y-1 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+                                                {validation.warnings.map((w, i) => (
+                                                    <li key={i} className="flex items-start gap-2"><AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden /> {w}</li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                    </section>
+
+                                    <section className="p-5">
+                                        <Field label="Τρόπος επαναφοράς">
+                                            <select
+                                                value={restoreOptions.mode ?? 'merge'}
+                                                onChange={(event) => setRestoreOptions((previous) => ({
+                                                    ...previous,
+                                                    mode: event.target.value as BackupRestoreOptions['mode'],
+                                                }))}
+                                                className={`${INPUT} font-semibold`}
+                                            >
+                                                {!isRestorePartial && <option value="exact">Πλήρης ακριβής αντικατάσταση</option>}
+                                                <option value="merge">Ασφαλής συγχώνευση / ενημέρωση</option>
+                                                <option value="replace-selected">Προχωρημένη αντικατάσταση επιλεγμένων</option>
+                                            </select>
+                                        </Field>
+                                        {restoreImpact && (restoreImpact.destructiveTables.length ? (
+                                            <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                                                <p className="flex items-start gap-2 font-semibold">
+                                                    <AlertTriangle size={17} className="mt-0.5 shrink-0" aria-hidden />
+                                                    Θα αντικατασταθούν {formatNumber(restoreImpact.destructiveTables.length)} πίνακες μαζί με εξαρτώμενα δεδομένα.
+                                                </p>
+                                                <details className="mt-1 pl-6">
+                                                    <summary className="cursor-pointer text-xs font-semibold">Ποιοι πίνακες</summary>
+                                                    <p className="mt-1 text-xs leading-relaxed">{restoreImpact.destructiveTables.map(tableLabel).join(', ')}</p>
+                                                </details>
+                                            </div>
+                                        ) : (
+                                            <p className="mt-3 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+                                                Θα συγχωνευθούν {formatNumber(restoreImpact.applyTables.length)} πίνακες χωρίς διαγραφή υπαρχόντων δεδομένων.
+                                            </p>
+                                        ))}
+                                        {isRestorePartial && (
+                                            <p className="mt-2 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                                                Θα αντικατασταθούν μόνο οι επιλεγμένοι πίνακες. Τα υπόλοιπα δεδομένα παραμένουν αμετάβλητα.
+                                            </p>
+                                        )}
+                                    </section>
+
+                                    <section className="p-5">
+                                        <h3 className={GROUP_TITLE}>Επιλογές επαναφοράς</h3>
+                                        <div className="divide-y divide-slate-100">
+                                            <ToggleRow
+                                                label="Εικόνες προϊόντων"
+                                                checked={restoreOptions.includeImages}
+                                                disabled={validation.imageCount === 0}
+                                                onChange={(v) => setRestoreOptions((p) => ({ ...p, includeImages: v }))}
+                                            />
+                                            <ToggleRow
+                                                label="Ρυθμίσεις σύνδεσης"
+                                                checked={restoreOptions.restoreConfig}
+                                                disabled={!validation.hasConfig}
+                                                warning="Θα αντικαταστήσει τις τρέχουσες ρυθμίσεις σύνδεσης"
+                                                onChange={(v) => setRestoreOptions((p) => ({ ...p, restoreConfig: v }))}
+                                            />
+                                            <ToggleRow
+                                                label="Ουρά offline συγχρονισμού"
+                                                checked={restoreOptions.includeSyncQueue}
+                                                disabled={!validation.hasSyncQueue}
+                                                onChange={(v) => setRestoreOptions((p) => ({ ...p, includeSyncQueue: v }))}
+                                            />
+                                            <ToggleRow
+                                                label="Τοπικά extras"
+                                                checked={restoreOptions.includeLocalExtras}
+                                                disabled={!validation.hasExtras}
+                                                onChange={(v) => setRestoreOptions((p) => ({ ...p, includeLocalExtras: v }))}
+                                            />
                                         </div>
-                                    )}
+                                    </section>
 
-                                    {validation.valid && (
-                                        <>
-                                            <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl space-y-2">
-                                                <div className="text-sm font-bold text-slate-800">
-                                                    {validation.createdAt
-                                                        ? new Date(validation.createdAt).toLocaleString('el-GR')
-                                                        : 'Άγνωστη ημερομηνία'}
-                                                </div>
-                                                <div className="text-sm text-slate-600">{validation.summary}</div>
-                                                {validation.warnings.length > 0 && (
-                                                    <div className="text-xs text-amber-700 space-y-1 pt-2 border-t border-slate-200">
-                                                        {validation.warnings.map((w, i) => (
-                                                            <div key={i} className="flex items-start gap-1"><AlertTriangle size={12} className="mt-0.5 shrink-0" /> {w}</div>
-                                                        ))}
-                                                    </div>
-                                                )}
-                                            </div>
-
-                                            {isRestorePartial && (
-                                                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
-                                                    Θα αντικατασταθούν μόνο οι επιλεγμένοι πίνακες. Τα υπόλοιπα δεδομένα παραμένουν αμετάβλητα.
-                                                </div>
-                                            )}
-
-                                            <div className="space-y-2">
-                                                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Τρόπος επαναφοράς</label>
-                                                <select
-                                                    value={restoreOptions.mode ?? 'merge'}
-                                                    onChange={(event) => setRestoreOptions((previous) => ({
-                                                        ...previous,
-                                                        mode: event.target.value as BackupRestoreOptions['mode'],
-                                                    }))}
-                                                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-700"
-                                                >
-                                                    {!isRestorePartial && <option value="exact">Πλήρης ακριβής αντικατάσταση</option>}
-                                                    <option value="merge">Ασφαλής συγχώνευση / ενημέρωση</option>
-                                                    <option value="replace-selected">Προχωρημένη αντικατάσταση επιλεγμένων</option>
-                                                </select>
-                                                {restoreImpact && (
-                                                    <div className={`p-3 rounded-xl text-xs ${restoreImpact.destructiveTables.length ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`}>
-                                                        {restoreImpact.destructiveTables.length
-                                                            ? `Θα αντικατασταθούν ${formatNumber(restoreImpact.destructiveTables.length)} πίνακες μαζί με εξαρτώμενα δεδομένα.`
-                                                            : `Θα συγχωνευθούν ${formatNumber(restoreImpact.applyTables.length)} πίνακες χωρίς διαγραφή υπαρχόντων δεδομένων.`}
-                                                    </div>
-                                                )}
-                                            </div>
-
-                                            <div className="space-y-2">
-                                                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Επιλογές επαναφοράς</label>
-                                                <ToggleRow
-                                                    label="Εικόνες προϊόντων"
-                                                    checked={restoreOptions.includeImages}
-                                                    disabled={validation.imageCount === 0}
-                                                    onChange={(v) => setRestoreOptions((p) => ({ ...p, includeImages: v }))}
+                                    <section className="p-5">
+                                        <h3 className={GROUP_TITLE}>Πίνακες προς επαναφορά ({formatNumber(restoreOptions.tables.length)} από {formatNumber(validation.availableTables.length)})</h3>
+                                        <div className="border-t border-slate-200 pt-1">
+                                            {validation.availableTables.map((table) => (
+                                                <TableCheck
+                                                    key={table}
+                                                    label={tableLabel(table)}
+                                                    count={formatNumber(validation.tableCounts[table] ?? 0)}
+                                                    checked={restoreOptions.tables.includes(table)}
+                                                    onChange={(checked) => toggleRestoreTable(table, checked)}
                                                 />
-                                                <ToggleRow
-                                                    label="Ρυθμίσεις σύνδεσης"
-                                                    checked={restoreOptions.restoreConfig}
-                                                    disabled={!validation.hasConfig}
-                                                    warning="Θα αντικαταστήσει τις τρέχουσες ρυθμίσεις σύνδεσης"
-                                                    onChange={(v) => setRestoreOptions((p) => ({ ...p, restoreConfig: v }))}
-                                                />
-                                                <ToggleRow
-                                                    label="Ουρά offline συγχρονισμού"
-                                                    checked={restoreOptions.includeSyncQueue}
-                                                    disabled={!validation.hasSyncQueue}
-                                                    onChange={(v) => setRestoreOptions((p) => ({ ...p, includeSyncQueue: v }))}
-                                                />
-                                                <ToggleRow
-                                                    label="Τοπικά extras"
-                                                    checked={restoreOptions.includeLocalExtras}
-                                                    disabled={!validation.hasExtras}
-                                                    onChange={(v) => setRestoreOptions((p) => ({ ...p, includeLocalExtras: v }))}
-                                                />
-                                            </div>
-
-                                            <div>
-                                                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">Πίνακες προς επαναφορά</label>
-                                                <div className="max-h-48 overflow-y-auto border border-slate-100 rounded-xl p-2 space-y-1">
-                                                    {validation.availableTables.map((table) => {
-                                                        const entry = BACKUP_TABLE_REGISTRY.find((e) => e.table === table);
-                                                        const count = validation.tableCounts[table] ?? 0;
-                                                        return (
-                                                            <label key={table} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer">
-                                                                <input
-                                                                    type="checkbox"
-                                                                    className="rounded-sm border-slate-300"
-                                                                    checked={restoreOptions.tables.includes(table)}
-                                                                    onChange={(e) => toggleRestoreTable(table, e.target.checked)}
-                                                                />
-                                                                <span className="text-sm text-slate-600 flex-1">{entry?.label ?? table}</span>
-                                                                <span className="text-xs text-slate-400">{formatNumber(count)}</span>
-                                                            </label>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </div>
-                                        </>
-                                    )}
-                                </>
+                                            ))}
+                                        </div>
+                                    </section>
+                                </div>
                             )}
                         </>
                     )}
                 </div>
 
-                <div className="p-6 pt-4 border-t border-slate-100 shrink-0 flex flex-wrap gap-3">
-                    <button onClick={onClose} className="px-4 py-3 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-2xl">
-                        Ακύρωση
-                    </button>
+                <DialogFooter>
+                    {mode === 'export' && <p className="mr-auto basis-full text-xs tabular-nums text-slate-600">{exportSummary}</p>}
+                    {mode === 'restore' && restoreData && validation?.valid && restoreImpact && restoreImpact.destructiveTables.length > 0 && (
+                        <p className="mr-auto min-w-0 flex-1 basis-48 text-xs font-semibold text-red-700">Τα σημερινά δεδομένα των πινάκων αυτών θα αντικατασταθούν.</p>
+                    )}
+                    <Button variant="quiet" onClick={onClose} className={mode === 'export' ? 'mr-auto' : ''}>Ακύρωση</Button>
                     {mode === 'export' && (
                         <>
-                            <button
-                                onClick={() => handleMigrationExport('migration')}
-                                disabled={resolvedExportTables.length === 0}
-                                className="flex-1 min-w-[140px] flex items-center justify-center gap-2 px-4 py-3 bg-emerald-600 text-white font-bold rounded-2xl hover:bg-emerald-700 disabled:opacity-50 text-sm"
-                            >
-                                <FileText size={16} /> Universal ERP
-                            </button>
-                            <button
-                                onClick={() => handleMigrationExport('prisma')}
-                                disabled={resolvedExportTables.length === 0}
-                                className="flex-1 min-w-[140px] flex items-center justify-center gap-2 px-4 py-3 bg-violet-600 text-white font-bold rounded-2xl hover:bg-violet-700 disabled:opacity-50 text-sm"
-                            >
-                                <FileText size={16} /> PRISMA Win
-                            </button>
-                            <button
+                            <Button icon={FileText} onClick={() => handleMigrationExport('migration')} disabled={resolvedExportTables.length === 0}>Universal ERP</Button>
+                            <Button icon={FileText} onClick={() => handleMigrationExport('prisma')} disabled={resolvedExportTables.length === 0}>PRISMA Win</Button>
+                            <Button
+                                variant="primary"
+                                icon={FileJson}
                                 onClick={handleRecoveryBackup}
                                 disabled={resolvedExportTables.length === 0
                                     || (encryptRecovery && recoveryPassword.length < 8)
-                                    || (exportOptions.includeConfigSecrets && !encryptRecovery)}
-                                className="flex-1 min-w-[140px] flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 text-white font-bold rounded-2xl hover:bg-blue-700 disabled:opacity-50 text-sm"
+                                    || secretsNeedEncryption}
                             >
-                                <FileJson size={16} /> Recovery Backup
-                            </button>
+                                Recovery Backup
+                            </Button>
                         </>
                     )}
                     {mode === 'restore' && restoreData && validation?.valid && (
-                        <button
-                            onClick={handleRestore}
-                            disabled={restoreOptions.tables.length === 0}
-                            className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-red-600 text-white font-bold rounded-2xl hover:bg-red-700 disabled:opacity-50 text-sm"
-                        >
-                            <Upload size={16} /> Επαναφορά
-                        </button>
+                        <Button variant="danger" icon={Upload} onClick={handleRestore} disabled={restoreOptions.tables.length === 0}>Επαναφορά</Button>
                     )}
-                </div>
+                </DialogFooter>
             </div>
         </div>
     );

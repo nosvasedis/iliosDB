@@ -40,9 +40,78 @@
    operating system font, so desktop and mobile looked like two different applications. */
 @theme {
   --font-sans: 'Inter', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+  --font-display: 'Commissioner', 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-weight-black: 800;
+  /* The gold of the Ilios sun: the mark itself and gold plating. Not for controls, never a status (that is amber). */
+  --color-gold-50: #fbf7ea;
+  --color-gold-100: #f5ebcc;
+  --color-gold-200: #ead59a;
+  --color-gold-300: #ddbd62;
+  --color-gold-400: #cda23b;
+  --color-gold-500: #b1842c;
+  --color-gold-600: #8f6920;
+  --color-gold-700: #6e501a;
+  --color-ink: #060b00;
+  /* Laurel: everything that can be pressed or is chosen. Solid for the main action, a tint for "selected". */
+  --color-laurel-50: #f2f6ea;
+  --color-laurel-100: #e3ecd3;
+  --color-laurel-200: #cbdaaf;
+  --color-laurel-300: #aac184;
+  --color-laurel-400: #8aa65d;
+  --color-laurel-500: #6b8840;
+  --color-laurel-600: #506b2c;
+  --color-laurel-700: #405723;
+  --color-laurel-800: #32441d;
+  --color-laurel-900: #24311a;
   /* Labels and hints use slate-400 throughout; the stock value is too faint to read on white. */
   --color-slate-400: #74849c;
+}
+
+/* Screen theme: oxidised-silver neutrals, tighter corners, calmer weights. It changes the values
+   behind the existing utilities, so every screen shares it. Printed documents keep the stock
+   values above: they render inside .print-view (or with print media), and the page breaks of legal
+   documents are measured from them. */
+@media screen {
+  body.ilios-screen {
+    --color-slate-50: #f6f7f4;
+    --color-slate-100: #eef0ea;
+    --color-slate-200: #dfe3d9;
+    --color-slate-300: #c8cec0;
+    --color-slate-400: #757d6d;
+    --color-slate-500: #5f6756;
+    --color-slate-600: #4a5142;
+    --color-slate-700: #353b2e;
+    --color-slate-800: #21271b;
+    --color-slate-900: #12170c;
+    --color-slate-950: #080c04;
+    --radius-3xl: 1.125rem;
+    --radius-2xl: 0.875rem;
+    --radius-xl: 0.625rem;
+    --radius-lg: 0.5rem;
+    --font-weight-black: 700;
+    --font-weight-extrabold: 700;
+    --font-weight-bold: 600;
+  }
+  body.ilios-screen .print-view {
+    --color-slate-50: oklch(98.4% 0.003 247.858);
+    --color-slate-100: oklch(96.8% 0.007 247.896);
+    --color-slate-200: oklch(92.9% 0.013 255.508);
+    --color-slate-300: oklch(86.9% 0.022 252.894);
+    --color-slate-400: #74849c;
+    --color-slate-500: oklch(55.4% 0.046 257.417);
+    --color-slate-600: oklch(44.6% 0.043 257.281);
+    --color-slate-700: oklch(37.2% 0.044 257.287);
+    --color-slate-800: oklch(27.9% 0.041 260.031);
+    --color-slate-900: oklch(20.8% 0.042 265.755);
+    --color-slate-950: oklch(12.9% 0.042 264.695);
+    --radius-3xl: 1.5rem;
+    --radius-2xl: 1rem;
+    --radius-xl: 0.75rem;
+    --radius-lg: 0.5rem;
+    --font-weight-black: 800;
+    --font-weight-extrabold: 800;
+    --font-weight-bold: 700;
+  }
 }
 
 @layer base {
@@ -53,12 +122,12 @@
     *::-webkit-scrollbar { width: 10px; height: 10px; }
     *::-webkit-scrollbar-track { background: transparent; }
     *::-webkit-scrollbar-thumb {
-      background-color: #cbd5e1;
+      background-color: #c8cec0;
       border: 2px solid transparent;
       border-radius: 999px;
       background-clip: content-box;
     }
-    *::-webkit-scrollbar-thumb:hover { background-color: #94a3b8; }
+    *::-webkit-scrollbar-thumb:hover { background-color: #9aa18f; }
     *::-webkit-scrollbar-button { display: none; }
   }
 }
@@ -66,6 +135,30 @@
 /* Horizontal strips of chips and tabs: they scroll, without a bar underneath. */
 .no-scrollbar, .scrollbar-hide, .scrollbar-none { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar, .scrollbar-hide::-webkit-scrollbar, .scrollbar-none::-webkit-scrollbar { display: none; }
+
+/* Notices in the corner stay clear of the navigation: beside the rail, above the phone dock. */
+:root:has([data-nav-rail]) .ilios-notification-corner { left: 6.5rem; }
+:root:has([data-nav-dock]) .ilios-notification-corner { bottom: calc(5rem + max(0.625rem, env(safe-area-inset-bottom, 0px))); }
+
+/* The display face has a narrow space; Greek titles run together without this. */
+.font-display { word-spacing: 0.12em; }
+
+/* Waiting. One moving arc for an action, the outline of the page for content (IliosLoader). */
+@keyframes ilios-turn { to { transform: rotate(360deg); } }
+@keyframes ilios-sheen { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+@layer base {
+  .ilios-spinner { animation: ilios-turn 0.75s linear infinite; }
+  /* A page that is ready at once never flashes its outline. */
+  .ilios-bones { animation: ilios-enter 240ms ease-out 140ms backwards; --enter-opacity: 0; }
+  .ilios-bone {
+    background: linear-gradient(100deg, var(--color-slate-100) 35%, var(--color-slate-50) 50%, var(--color-slate-100) 65%) 0 0 / 220% 100%;
+    animation: ilios-sheen 1.6s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ilios-spinner { animation-duration: 2.4s; }
+    .ilios-bone { animation: none; }
+  }
+}
 
 /* Entrance animations (animate-in fade-in zoom-in-95 slide-in-from-bottom-4 …).
    Only a starting point is defined, so nothing keeps a transform afterwards: a lingering
@@ -96,3 +189,25 @@
 @utility slide-in-from-right { --enter-x: 100%; }
 @utility slide-in-from-right-* { --enter-x: calc(var(--spacing) * --value(integer)); }
 @utility slide-in-from-left-* { --enter-x: calc(var(--spacing) * --value(integer) * -1); }
+
+/* Catalogue: cards arrive one after the other, values change in place, the tapped photo becomes the
+   opened product (components/ui/viewTransition.ts). */
+@keyframes ilios-card-enter { from { opacity: 0; transform: translateY(18px) scale(0.97); } }
+@keyframes ilios-value-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes ilios-photo-in { from { opacity: 0; scale: 1.03; } }
+@layer base {
+  .ilios-card-enter { animation: ilios-card-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .ilios-value-in { display: inline-block; animation: ilios-value-in 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .ilios-panel-in { animation: ilios-value-in 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .ilios-photo-in { animation: ilios-photo-in 260ms ease-out; }
+  .ilios-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease; }
+  .ilios-fold > * { min-height: 0; overflow: hidden; }
+  .ilios-fold[data-folded='true'] { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+  @media (prefers-reduced-motion: reduce) {
+    .ilios-card-enter, .ilios-value-in, .ilios-panel-in, .ilios-photo-in { animation: none; }
+    .ilios-fold { transition: none; }
+  }
+}
+::view-transition-group(ilios-photo) { animation-duration: 340ms; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); overflow: clip; border-radius: 1rem; }
+::view-transition-old(ilios-photo), ::view-transition-new(ilios-photo) { width: 100%; height: 100%; object-fit: cover; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 220ms; }

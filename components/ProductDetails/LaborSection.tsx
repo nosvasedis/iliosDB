@@ -54,20 +54,20 @@ function VariantCostCard({
     const finishDot = FINISH_DOTS[getVariantComponents(item.suffix, product.gender).finish.code] || FINISH_DOTS[''];
 
     return (
-        <article className={`rounded-xl border bg-white p-4 transition-shadow ${isActive ? 'border-emerald-300 shadow-xs ring-2 ring-emerald-100' : 'border-slate-200 hover:shadow-xs'}`}>
+        <article className={`p-4 ${isActive ? 'bg-laurel-50/60' : ''}`}>
             <header className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                     <div className="flex items-center gap-2">
                         <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${finishDot}`} />
-                        <SkuColorizedText sku={product.sku} suffix={item.suffix} gender={product.gender} className="text-sm font-bold" />
-                        {isActive && <span className="rounded-sm bg-emerald-100 px-1.5 py-px text-[10px] font-semibold text-emerald-700">Σε προβολή</span>}
+                        <SkuColorizedText sku={product.sku} suffix={item.suffix} gender={product.gender} className="text-sm font-semibold" />
+                        {isActive && <span className="rounded-md bg-laurel-100 px-1.5 py-px text-[11px] font-medium text-laurel-700">Σε προβολή</span>}
                     </div>
                     <p className="mt-0.5 truncate pl-4.5 text-xs text-slate-500">{item.description}</p>
                 </div>
                 <div className="flex shrink-0 items-start gap-1">
                     <div className="text-right">
-                        <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Κόστος</div>
-                        <div className="font-mono text-lg font-bold leading-tight text-slate-900">{formatCurrency(cost)}</div>
+                        <div className="text-[11px] text-slate-500">Κόστος</div>
+                        <div className="text-lg font-semibold tabular-nums leading-tight text-slate-900">{formatCurrency(cost)}</div>
                     </div>
                     {onView && !isActive && (
                         <button
@@ -91,11 +91,11 @@ function VariantCostCard({
 
             <dl className="mt-3 grid grid-cols-3 gap-2">
                 {COST_PARTS.map(part => (
-                    <div key={part.key} className="rounded-lg bg-slate-50 px-2.5 py-1.5">
-                        <dt className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    <div key={part.key}>
+                        <dt className="flex items-center gap-1.5 text-xs text-slate-500">
                             <span className={`h-1.5 w-1.5 rounded-full ${part.bar}`} /> {part.label}
                         </dt>
-                        <dd className="font-mono text-[13px] font-bold text-slate-800">{formatCurrency(breakdown[part.key] || 0)}</dd>
+                        <dd className="text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(breakdown[part.key] || 0)}</dd>
                     </div>
                 ))}
             </dl>
@@ -104,8 +104,8 @@ function VariantCostCard({
                 {LABOR_PARTS.map(part => {
                     const value = details[part.key] || 0;
                     return (
-                        <span key={part.key} className={value > 0 ? '' : 'text-slate-300'}>
-                            {part.label} <span className="font-mono font-semibold">{formatCurrency(value)}</span>
+                        <span key={part.key} className={value > 0 ? '' : 'text-slate-400'}>
+                            {part.label} <span className="font-medium tabular-nums">{formatCurrency(value)}</span>
                         </span>
                     );
                 })}
@@ -114,11 +114,11 @@ function VariantCostCard({
             {price > 0 && (
                 <footer className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs">
                     <span className="text-slate-500">
-                        Χονδρική <span className="font-mono font-bold text-slate-800">{formatCurrency(price)}</span>
+                        Χονδρική <span className="font-semibold tabular-nums text-slate-900">{formatCurrency(price)}</span>
                         <span className="mx-1.5 text-slate-300">·</span>
-                        Λιανική <span className="font-mono font-bold text-slate-800">{formatCurrency(price * retailMultiplier)}</span>
+                        Λιανική <span className="font-semibold tabular-nums text-slate-900">{formatCurrency(price * retailMultiplier)}</span>
                     </span>
-                    <span className={`rounded-md px-2 py-0.5 font-bold ${tone.bg} ${tone.text}`}>Περιθ. {formatDecimal(margin, 1)}%</span>
+                    <span className={`font-semibold tabular-nums ${tone.text}`}>Περιθώριο {formatDecimal(margin, 1)}%</span>
                 </footer>
             )}
         </article>
@@ -166,9 +166,9 @@ export default function LaborSection({
     };
 
     return (
-        <div className="grid grid-cols-1 gap-5 2xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-            <DetailsSection tone="labor" icon={Hammer} className="overflow-hidden" title="Εργατικά" subtitle="Συντελεστής × βάση βάρους · το λουκέτο κλειδώνει χειροκίνητο ποσό">
-                <div className="-mx-5 -mb-5 overflow-x-auto">
+        <div className="grid grid-cols-1 gap-8 2xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+            <DetailsSection icon={Hammer} title="Εργατικά" subtitle="Συντελεστής × βάση βάρους · το λουκέτο κλειδώνει χειροκίνητο ποσό">
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
                     <div className="min-w-xl divide-y divide-slate-100">
                         <LaborSheetHeader />
                         <LaborSheetRow
@@ -255,24 +255,23 @@ export default function LaborSection({
                         />
                         <div className="flex items-center justify-between gap-3 bg-slate-50 px-4 py-3">
                             <div className="min-w-0">
-                                <div className="text-[11px] font-bold uppercase tracking-wide text-slate-600">Σύνολο εργατικών</div>
-                                <div className="truncate text-[11px] text-slate-400">
+                                <div className="text-sm font-semibold text-slate-900">Σύνολο εργατικών</div>
+                                <div className="truncate text-xs text-slate-500">
                                     Για {activeItem ? `${product.sku}${activeItem.suffix}` : product.sku} — η επιμετάλλωση εξαρτάται από το φινίρισμα
                                 </div>
                             </div>
-                            <span className="font-mono text-lg font-bold text-slate-900">{formatCurrency(activeLabor)}</span>
+                            <span className="text-lg font-semibold tabular-nums text-slate-900">{formatCurrency(activeLabor)}</span>
                         </div>
                     </div>
                 </div>
             </DetailsSection>
 
             <DetailsSection
-                tone="analysis"
-                icon={Activity}
+                                icon={Activity}
                 title="Ανάλυση κόστους"
                 subtitle={costingItems.length > 1 ? `${costingItems.length} παραλλαγές · ασήμι, υλικά & εργατικά ανά κωδικό` : 'Ασήμι, υλικά & εργατικά'}
             >
-                <div className="space-y-3">
+                <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200">
                     {costingItems.map(item => (
                         <VariantCostCard
                             key={item.key}

@@ -1,3 +1,4 @@
+import { useOpenRequest } from '../features/navigation/openRequest';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import SetCompletionHints from './products/SetCompletionHints';
 import { orderItemsDraftSnapshot } from '../lib/editorSnapshots';
@@ -7,13 +8,12 @@ import { INTERNAL_CUSTOMER_ID } from '../utils/retailConstants';
 import { buildOrderCustomerFields, getRetailClientName, isRetailCustomerOrder } from '../utils/orderCustomer';
 import RetailClientField from './orders/RetailClientField';
 import { getOrderCustomerName } from '../utils/orderCustomer';
-import OrderCustomerName from './orders/OrderCustomerName';
 import { formatNumber } from '../utils/numberFormat';
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Product, ProductVariant, Customer, Offer, OfferStatus, OrderItem, GlobalSettings, Collection, Material, VatRegime } from '../types';
 import { DEFAULT_OFFER_VALIDITY_DAYS } from '../constants';
-import { Plus, Search, Trash2, Printer, Save, FileText, User, Phone, Check, RefreshCw, Loader2, ArrowRight, Ban, FolderKanban, Coins, Percent, X, AlertTriangle, ImageIcon, ScanBarcode, Lightbulb, Calendar, Package } from 'lucide-react';
+import { ArrowLeft, FileText, FolderKanban, ImageIcon, Package, Percent, Plus, RefreshCw, Save, Search, Store, Trash2 } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, CLOUDFLARE_WORKER_URL, workerAuthHeaders, RETAIL_CUSTOMER_ID, RETAIL_CUSTOMER_NAME } from '../lib/supabase';
 import { useUI } from './UIProvider';
@@ -21,6 +21,7 @@ import { formatCurrency, formatDecimal, findProductByScannedCode, calculateProdu
 import { normalizedIncludes } from '../utils/greekSearch';
 import { generateOrderId } from '../utils/orderUtils';
 import { extractRetailClientFromNotes } from '../utils/retailNotes';
+import OfferList, { offerStatusChoices } from './offers/OfferList';
 import DesktopPageHeader, { HeaderPrimaryButton } from './DesktopPageHeader';
 import DebouncedSearchInput from './orders/DebouncedSearchInput';
 import IliosLoader from './ui/IliosLoader';
@@ -28,6 +29,7 @@ import SpecialCreationNote from './SpecialCreationNote';
 import InventoryAvailabilityNote from './inventory/InventoryAvailabilityNote';
 import { OFFER_STATUS_LABELS } from '../features/inventory';
 import EmptyState from './ui/EmptyState';
+import { Button, Field, IconButton, INPUT, SegmentedControl, TABLE_HEAD } from './ui/kit';
 
 // SKU visualizer colors (synced with BatchPrint / Inventory)
 const FINISH_COLORS: Record<string, string> = {
@@ -47,10 +49,21 @@ const STONE_TEXT_COLORS: Record<string, string> = {
     'AX': 'text-emerald-700'
 };
 
-function getOfferStatusClasses(status: OfferStatus): string {
-    if (status === 'Accepted') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-    if (status === 'Declined') return 'bg-slate-100 text-slate-600 border-slate-200';
-    return 'bg-amber-50 text-amber-700 border-amber-200';
+/** Two lines per item while the list is narrow, aligned columns when it has the room. */
+const LINE_GRID = 'grid items-center gap-x-3 gap-y-1.5 px-4 grid-cols-[2.75rem_auto_minmax(0,1fr)_6.5rem] @3xl:grid-cols-[2.75rem_minmax(10rem,1fr)_4rem_5rem_7rem_7rem_2rem]';
+
+function SwitchRow({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: () => void }) {
+    return (
+        <button type="button" role="switch" aria-checked={checked} onClick={onChange} className="flex w-full items-center justify-between gap-3 text-left">
+            <span className="min-w-0">
+                <span className="block text-sm font-medium text-slate-900">{label}</span>
+                <span className="block text-xs text-slate-500">{hint}</span>
+            </span>
+            <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${checked ? 'bg-laurel-600' : 'bg-slate-300'}`} aria-hidden>
+                <span className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${checked ? 'translate-x-5.5' : 'translate-x-0.5'}`} />
+            </span>
+        </button>
+    );
 }
 
 interface Props {
@@ -71,6 +84,7 @@ export default function OffersPage({ products, materials, settings, collections,
     const [isSaving, setIsSaving] = useState(false);
     const [editingOffer, setEditingOffer] = useState<Offer | null>(null);
     const [offerSearch, setOfferSearch] = useState('');
+    const [listStatus, setListStatus] = useState<OfferStatus>('Pending');
 
     // Form State
     const [customerName, setCustomerName] = useState('');
@@ -106,6 +120,11 @@ export default function OffersPage({ products, materials, settings, collections,
     const skuInputRef = useRef<HTMLInputElement>(null);
 
     useRestartDraft('Προσφορά', { customerName, customerPhone, customerId, customSilverPrice, hideSilverPriceInPdf, hideOfferValidityInPdf, offerValidityDays, discountPercent, vatRate, offerNotes, retailClientLabel, items: orderItemsDraftSnapshot(items), scanInput, scanQty }, { enabled: isCreating, identity: editingOffer?.id, busy: isSaving });
+
+    // Οι τιμές ξαναϋπολογίζονται μόνες τους στο άνοιγμα, άρα δεν μετρούν ως αλλαγή του χρήστη.
+    const draftSignature = JSON.stringify([customerName, customerPhone, customerId, customSilverPrice, hideSilverPriceInPdf, hideOfferValidityInPdf, offerValidityDays, discountPercent, vatRate, offerNotes, retailClientLabel, items.map(item => [item.sku, item.variant_suffix, item.quantity, item.notes])]);
+    const openedSignature = useRef('');
+    useEffect(() => { if (isCreating) openedSignature.current = draftSignature; }, [isCreating, editingOffer?.id]);
 
     // Filtered Customers for Search
     const filteredCustomers = useMemo(() => {
@@ -153,7 +172,9 @@ export default function OffersPage({ products, materials, settings, collections,
         setShowCustomerResults(false);
     };
 
-    const handleEditOffer = (offer: Offer) => {
+    /** `convertAfterSave`: opened from "convert", so saving goes on to create the order. Any other way in clears that. */
+    const handleEditOffer = (offer: Offer, convertAfterSave = false) => {
+        setPendingConvertOffer(convertAfterSave ? offer : null);
         const parsedNotes = extractRetailClientFromNotes(offer.notes);
         setEditingOffer(offer);
         setCustomerName(offer.customer_name);
@@ -440,18 +461,18 @@ export default function OffersPage({ products, materials, settings, collections,
             title: 'Έλεγχος Προσφοράς',
             message: 'Υπάρχουν αλλαγές που θέλετε να κάνετε στην προσφορά πριν τη μετατρέψετε σε παραγγελία;',
             confirmText: 'Ναι, θέλω να επεξεργαστώ',
-            cancelText: 'Όχι, μετατροπή άμεσα'
+            thirdOptionText: 'Όχι, μετατροπή άμεσα',
+            cancelText: 'Ακύρωση'
         });
 
         if (choice === true) {
             // User wants to edit first - navigate to edit mode
-            setPendingConvertOffer(offer);
-            handleEditOffer(offer);
+            handleEditOffer(offer, true);
         } else if (choice === false) {
             // User wants direct conversion
             await performConvertToOrder(offer);
         }
-        // If choice is undefined (dialog dismissed), do nothing
+        // null: cancelled or Escape — nothing changes
     };
 
     const performConvertToOrder = async (offer: Offer) => {
@@ -524,8 +545,8 @@ export default function OffersPage({ products, materials, settings, collections,
             });
         return (
             <span>
-                <span className="text-slate-900 font-black">{masterStr}</span>
-                <span className="font-black">{renderSuffixChars()}</span>
+                <span className="text-slate-900">{masterStr}</span>
+                <span>{renderSuffixChars()}</span>
             </span>
         );
     };
@@ -538,15 +559,15 @@ export default function OffersPage({ products, materials, settings, collections,
             const startMatch = findProductByScannedCode(start, allProducts);
             const endMatch = findProductByScannedCode(end, allProducts) || { product: allProducts.find(p => end.startsWith(p.sku)) || null };
             return (
-                <div className="absolute inset-y-0 left-0 p-3.5 pointer-events-none font-mono text-xl tracking-wider flex items-center overflow-hidden z-20">
+                <div className="pointer-events-none absolute inset-0 z-20 flex items-center overflow-hidden whitespace-nowrap border border-transparent px-4 font-mono text-xl font-bold tracking-wider">
                     <SkuPartVisualizer text={start} masterContext={startMatch?.product || null} />
-                    <span className="text-amber-500 font-bold mx-1">-</span>
+                    <span className="text-slate-400">-</span>
                     <SkuPartVisualizer text={end} masterContext={endMatch?.product || null} />
                 </div>
             );
         }
         return (
-            <div className="absolute inset-y-0 left-0 p-3.5 pointer-events-none font-mono text-xl tracking-wider flex items-center overflow-hidden z-20">
+            <div className="pointer-events-none absolute inset-0 z-20 flex items-center overflow-hidden whitespace-nowrap border border-transparent px-4 font-mono text-xl font-bold tracking-wider">
                 <SkuPartVisualizer text={scanInput} masterContext={activeMasterProduct} />
             </div>
         );
@@ -554,226 +575,70 @@ export default function OffersPage({ products, materials, settings, collections,
 
     // ---------------- UI RENDERING ----------------
 
-    if (loadingOffers) return <IliosLoader variant="section" detail="Προσφορές" />;
+    const startNewOffer = () => { setPendingConvertOffer(null); setIsCreating(true); setEditingOffer(null); setItems([]); setCustomerName(''); setCustomerId(null); setCustomerPhone(''); setOfferNotes(''); setRetailClientLabel(''); setVatRate(VatRegime.Standard); setHideSilverPriceInPdf(false); setHideOfferValidityInPdf(false); setOfferValidityDays(DEFAULT_OFFER_VALIDITY_DAYS); };
+    // From the search window. An offer being written is never replaced.
+    useOpenRequest('new-offer', !loadingOffers, () => {
+        if (isCreating) showToast('Ολοκληρώστε ή κλείστε πρώτα την προσφορά που έχετε ανοιχτή.', 'info');
+        else startNewOffer();
+    });
+
+    if (loadingOffers) return <IliosLoader withHeader variant="section" detail="Προσφορές" />;
 
     if (isCreating) {
+        const closeBuilder = async () => {
+            if (draftSignature !== openedSignature.current && !await confirm({ title: 'Κλείσιμο χωρίς αποθήκευση;', message: 'Οι αλλαγές σε αυτή την προσφορά θα χαθούν.', confirmText: 'Κλείσιμο', cancelText: 'Συνέχεια', isDestructive: true })) return;
+            setPendingConvertOffer(null); setIsCreating(false); setEditingOffer(null); setItems([]); setVatRate(VatRegime.Standard); setOfferNotes(''); setRetailClientLabel(''); setHideSilverPriceInPdf(false); setHideOfferValidityInPdf(false); setOfferValidityDays(DEFAULT_OFFER_VALIDITY_DAYS); };
+        const totalPieces = items.reduce((sum, item) => sum + item.quantity, 0);
         return (
-            <div className="flex flex-col h-[calc(100dvh-4rem)] bg-slate-50">
-                {/* Header */}
-                <div className="bg-white p-6 border-b border-slate-200 flex justify-between items-start shrink-0 shadow-xs z-10">
-                    <div>
-                        <h2 className="text-2xl font-black text-slate-800 flex items-center gap-2">
-                            {editingOffer ? 'Επεξεργασία Προσφοράς' : 'Νέα Προσφορά'}
-                        </h2>
-                        <p className="text-sm text-slate-500">Δημιουργήστε μια προσαρμοσμένη οικονομική προσφορά.</p>
-                    </div>
-                    <div className="flex gap-2">
-                        <button onClick={() => { setIsCreating(false); setEditingOffer(null); setItems([]); setVatRate(VatRegime.Standard); setOfferNotes(''); setRetailClientLabel(''); setHideSilverPriceInPdf(false); setHideOfferValidityInPdf(false); setOfferValidityDays(DEFAULT_OFFER_VALIDITY_DAYS); }} disabled={isSaving} className="px-4 py-2 text-slate-500 font-bold hover:bg-slate-100 rounded-xl transition-colors disabled:opacity-50">Ακύρωση</button>
-                        <button onClick={handleSaveOffer} disabled={isSaving} className="px-6 py-2 bg-[#060b00] text-white font-bold rounded-xl shadow-lg hover:bg-black transition-all flex items-center gap-2 disabled:opacity-70 min-w-[140px] justify-center">
-                            {isSaving ? <><Loader2 size={16} className="animate-spin" /> Αποθήκευση...</> : <><Save size={16} /> Αποθήκευση</>}
-                        </button>
-                    </div>
+            <div className="flex min-h-[calc(100dvh-8rem)] flex-col gap-4 animate-in fade-in duration-200 lg:h-[calc(100dvh-3rem)] lg:min-h-0">
+                <DesktopPageHeader
+                    icon={FileText}
+                    title={editingOffer ? 'Επεξεργασία προσφοράς' : 'Νέα προσφορά'}
+                    subtitle={pendingConvertOffer ? 'Μετά την αποθήκευση θα μετατραπεί σε παραγγελία.' : undefined}
+                    leading={<IconButton icon={ArrowLeft} label="Ακύρωση και επιστροφή" bordered onClick={closeBuilder} disabled={isSaving} />}
+                />
 
-                    {/* Saving overlay */}
-                    {isSaving && (
-                        <div className="fixed inset-0 z-300 bg-white/60 backdrop-blur-xs flex flex-col items-center justify-center gap-5 animate-in fade-in duration-200">
-                            <div className="relative">
-                                <div className="w-20 h-20 rounded-full bg-slate-900/10 animate-ping absolute inset-0" />
-                                <div className="w-20 h-20 rounded-full bg-white shadow-2xl flex items-center justify-center relative">
-                                    <Loader2 size={34} className="animate-spin text-slate-800" />
-                                </div>
-                            </div>
-                            <p className="text-base font-black text-slate-700 tracking-widest uppercase">Αποθήκευση Προσφοράς...</p>
-                        </div>
-                    )}
-                </div>
-
-                <div className="flex-1 overflow-hidden flex flex-col lg:flex-row">
-                    {/* Left Panel: Controls */}
-                    <div className="lg:w-1/3 bg-white border-r border-slate-200 overflow-y-auto p-6 space-y-6 custom-scrollbar z-0">
-
-                        {/* Customer */}
-                        <div className="space-y-3">
-                            <label className="text-xs font-black text-slate-400 uppercase tracking-wide flex items-center gap-2"><User size={14} /> Πελάτης</label>
-                            {isRetailCustomer ? <RetailClientField
-                                value={retailClientLabel} onChange={setRetailClientLabel}
-                                onChangeCustomer={() => { setCustomerId(null); setCustomerName(''); setRetailClientLabel(''); setCustomerPhone(''); }}
-                            /> : <>
-                                <div className="relative">
-                                    <input
-                                        className={`w-full p-3 bg-slate-50 border rounded-xl outline-hidden font-bold text-slate-800 focus:ring-2 focus:ring-blue-500/20 transition-all ${customerId ? 'border-blue-300 ring-2 ring-blue-50' : 'border-slate-200'}`}
-                                        placeholder="Αναζήτηση..."
-                                        value={customerName}
-                                        onChange={e => { setCustomerName(e.target.value); setShowCustomerResults(true); setCustomerId(null); }}
-                                        onFocus={() => setShowCustomerResults(true)}
-                                    />
-                                    {showCustomerResults && customerName && !customerId && filteredCustomers.length > 0 && (
-                                        <div className="absolute top-full left-0 right-0 bg-white shadow-xl rounded-xl border border-slate-100 mt-2 z-50 overflow-hidden max-h-60 overflow-y-auto custom-scrollbar">
-                                            {filteredCustomers.map(c => (
-                                                <div key={c.id} onClick={() => handleSelectCustomer(c)} className="p-3 hover:bg-slate-50 cursor-pointer border-b border-slate-50 last:border-0 font-medium text-sm text-slate-700">
-                                                    {c.full_name}
-                                                </div>
-                                            ))}
+                {/* Τα είδη είναι η προσφορά και παίρνουν τον χώρο· δεξιά για ποιον, με ποιους όρους και το σύνολο. */}
+                <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_25rem]">
+                    <section className="flex flex-col rounded-2xl border border-slate-200 bg-white lg:min-h-0 lg:overflow-hidden" aria-label="Είδη προσφοράς">
+                        {/* Same smart entry as Μαζική Εκτύπωση: coloured code, photo, variants */}
+                        <section className="shrink-0 space-y-4 border-b border-slate-200 p-5 lg:max-h-[55%] lg:overflow-y-auto" aria-label="Προσθήκη ειδών">
+                            <div className="@container">
+                                <h2 className="mb-3 text-sm font-semibold text-slate-900">Προσθήκη ειδών</h2>
+                                {/* In a narrow zone the button goes under the fields, so a whole range stays readable. */}
+                                <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-end gap-2 @lg:grid-cols-[minmax(0,1fr)_5.5rem_auto]">
+                                    <div className="min-w-0">
+                                        <span className="mb-1.5 block text-xs font-semibold text-slate-600">Κωδικός / SKU / Εύρος</span>
+                                        <div className="relative">
+                                            <SkuVisualizer />
+                                            <input
+                                                ref={skuInputRef}
+                                                type="text"
+                                                value={scanInput}
+                                                onChange={handleSmartInput}
+                                                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); executeSmartAdd(); } }}
+                                                placeholder="Πληκτρολογήστε..."
+                                                aria-label="Κωδικός / SKU / Εύρος"
+                                                autoComplete="off"
+                                                spellCheck={false}
+                                                className="relative z-10 h-14 w-full rounded-xl border border-slate-300 bg-white px-4 font-mono text-xl font-bold uppercase tracking-wider text-transparent caret-slate-900 outline-hidden transition-colors placeholder:font-sans placeholder:text-base placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15"
+                                            />
                                         </div>
-                                    )}
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={handleUseRetailCustomer}
-                                    className="w-full p-2 rounded-xl border border-fuchsia-200 bg-fuchsia-50 text-fuchsia-700 text-xs font-black"
-                                >
-                                    Χρήση Λιανικής
-                                </button>
-                            </>}
-                            <div className="flex items-center gap-2 border-t border-slate-50 pt-2">
-                                <Phone size={14} className="text-slate-400" />
-                                <input className="flex-1 outline-hidden text-sm text-slate-600 font-medium placeholder-slate-300" placeholder="Τηλέφωνο..." value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} />
-                            </div>
-                        </div>
-
-                        {/* Pricing Parameters */}
-                        <div className="bg-amber-50 p-5 rounded-2xl border border-amber-100 space-y-4">
-                            <label className="text-xs font-black text-amber-700 uppercase tracking-wide flex items-center gap-2"><Coins size={14} /> Παράμετροι Τιμολόγησης</label>
-
-                            <div>
-                                <label className="text-[10px] font-bold text-amber-600/70 uppercase mb-1 block">Τιμή Ασημιού (€/g)</label>
-                                <div className="flex gap-2">
-                                    <input
-                                        type="number" step="0.01"
-                                        value={customSilverPrice}
-                                        onChange={e => setCustomSilverPrice(parseFloat(e.target.value) || 0)}
-                                        className="flex-1 p-2 bg-white border border-amber-200 rounded-lg font-mono font-bold text-amber-900 outline-hidden focus:ring-2 focus:ring-amber-500/20"
-                                    />
-                                    <button onClick={fetchLivePrice} disabled={isFetchingPrice} className="p-2 bg-amber-200 text-amber-800 rounded-lg hover:bg-amber-300 transition-colors">
-                                        {isFetchingPrice ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
-                                    </button>
-                                </div>
-                                <p className="text-[10px] text-amber-600/60 mt-1 italic">Οι τιμές των ειδών θα υπολογιστούν αυτόματα με βάση αυτή την τιμή.</p>
-                            </div>
-
-                            <button
-                                type="button"
-                                role="switch"
-                                aria-checked={hideSilverPriceInPdf}
-                                onClick={() => setHideSilverPriceInPdf(prev => !prev)}
-                                className="w-full flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white px-3 py-2.5 text-left hover:bg-amber-50 transition-colors"
-                            >
-                                <span>
-                                    <span className="block text-xs font-black text-amber-900">Απόκρυψη Τιμής Ασημιού από PDF</span>
-                                    <span className="block text-[10px] text-amber-600/70 mt-0.5">Η επιλογή αποθηκεύεται στην Προσφορά.</span>
-                                </span>
-                                <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${hideSilverPriceInPdf ? 'bg-amber-500' : 'bg-slate-200'}`}>
-                                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${hideSilverPriceInPdf ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                                </span>
-                            </button>
-
-                            <div className="rounded-xl border border-amber-200 bg-white p-3 space-y-2">
-                                <button
-                                    type="button"
-                                    role="switch"
-                                    aria-checked={!hideOfferValidityInPdf}
-                                    onClick={() => setHideOfferValidityInPdf(prev => !prev)}
-                                    className="w-full flex items-center justify-between gap-3 text-left"
-                                >
-                                    <span>
-                                        <span className="block text-xs font-black text-amber-900">Εμφάνιση Ισχύος Προσφοράς στο PDF</span>
-                                        <span className="block text-[10px] text-amber-600/70 mt-0.5">Απενεργοποιήστε το για να μην εμφανίζεται.</span>
-                                    </span>
-                                    <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${!hideOfferValidityInPdf ? 'bg-amber-500' : 'bg-slate-200'}`}>
-                                        <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${!hideOfferValidityInPdf ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                                    </span>
-                                </button>
-                                {!hideOfferValidityInPdf && (
-                                    <div>
-                                        <label className="text-[10px] font-bold text-amber-600/70 uppercase mb-1 block">Διάρκεια Ισχύος (ημέρες)</label>
+                                    </div>
+                                    <Field label="Ποσότητα">
                                         <input
                                             type="number"
-                                            min="1"
-                                            step="1"
-                                            value={offerValidityDays}
-                                            onChange={e => setOfferValidityDays(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                                            className="w-full p-2 bg-amber-50 border border-amber-200 rounded-lg font-mono font-bold text-amber-900 outline-hidden focus:ring-2 focus:ring-amber-500/20"
-                                        />
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="text-[10px] font-bold text-amber-600/70 uppercase mb-1 block">Έκπτωση (%)</label>
-                                    <div className="relative">
-                                        <input
-                                            type="number" min="0" max="100"
-                                            value={discountPercent}
-                                            onChange={e => setDiscountPercent(parseFloat(e.target.value) || 0)}
-                                            className="w-full p-2 bg-white border border-amber-200 rounded-lg font-mono font-bold text-amber-900 outline-hidden focus:ring-2 focus:ring-amber-500/20 pr-8"
-                                        />
-                                        <Percent size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-amber-400" />
-                                    </div>
-                                </div>
-                                <div>
-                                    <label className="text-[10px] font-bold text-amber-600/70 uppercase mb-1 block">Καθεστώς ΦΠΑ</label>
-                                    <select
-                                        value={vatRate}
-                                        onChange={(e) => setVatRate(parseFloat(e.target.value))}
-                                        className="w-full p-2 bg-white border border-amber-200 rounded-lg font-bold text-sm text-amber-900 outline-hidden cursor-pointer"
-                                    >
-                                        <option value={VatRegime.Standard}>24% (Κανονικό)</option>
-                                        <option value={VatRegime.Reduced}>17% (Μειωμένο)</option>
-                                        <option value={VatRegime.Zero}>0% (Μηδενικό)</option>
-                                    </select>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Add Items — same smart entry as Μαζική Εκτύπωση (visualizer, photo, variants) */}
-                        <div className="space-y-4 pt-4 border-t border-slate-100">
-                            <div className="flex items-center gap-3 mb-3">
-                                <div className="p-2.5 bg-[#060b00] text-white rounded-xl shadow-lg">
-                                    <ScanBarcode size={20} className="animate-pulse" />
-                                </div>
-                                <h3 className="font-black text-slate-700 text-sm uppercase tracking-tighter">Έξυπνη Προσθήκη SKU</h3>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end overflow-visible">
-                                <div className="md:col-span-7 relative overflow-visible">
-                                    <label className="text-[10px] text-slate-400 font-black uppercase mb-1.5 ml-1 block tracking-widest">Κωδικός / SKU / Εύρος</label>
-                                    <div className="relative">
-                                        <SkuVisualizer />
-                                        <input
-                                            ref={skuInputRef}
-                                            type="text"
-                                            value={scanInput}
-                                            onChange={handleSmartInput}
+                                            min={1}
+                                            value={scanQty}
+                                            onChange={e => setScanQty(parseInt(e.target.value) || 1)}
                                             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); executeSmartAdd(); } }}
-                                            placeholder="Πληκτρολογήστε..."
-                                            className="w-full p-3.5 bg-white text-transparent caret-slate-800 font-mono text-xl font-black rounded-2xl border border-slate-200 outline-hidden focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 uppercase tracking-widest transition-all shadow-xs relative z-10"
+                                            className="h-14 w-full rounded-xl border border-slate-300 bg-white px-2 text-center font-black text-xl tabular-nums text-slate-900 outline-hidden transition-colors focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15"
                                         />
-                                    </div>
-                                </div>
-                                <div className="md:col-span-2">
-                                    <label className="text-[10px] text-slate-400 font-black uppercase mb-1.5 ml-1 block tracking-widest">Ποσ.</label>
-                                    <input
-                                        type="number"
-                                        min={1}
-                                        value={scanQty}
-                                        onChange={e => setScanQty(parseInt(e.target.value) || 1)}
-                                        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); executeSmartAdd(); } }}
-                                        className="w-full p-3.5 text-center font-black text-xl rounded-2xl outline-hidden bg-white text-slate-900 border border-slate-200 focus:ring-4 focus:ring-emerald-500/10 shadow-xs"
-                                    />
-                                </div>
-                                <div className="md:col-span-3">
-                                    <button
-                                        onClick={executeSmartAdd}
-                                        disabled={!scanInput}
-                                        className="w-full h-[58px] bg-emerald-500 hover:bg-emerald-600 text-white font-black rounded-2xl flex items-center justify-center transition-all shadow-lg hover:-translate-y-0.5 active:scale-95 disabled:opacity-50 disabled:translate-y-0"
-                                    >
-                                        <Plus size={28} />
-                                    </button>
+                                    </Field>
+                                    <Button icon={Plus} onClick={executeSmartAdd} disabled={!scanInput} className="col-span-2 h-11! border-laurel-600! text-slate-900! @lg:col-span-1 @lg:h-14!"> Προσθήκη</Button>
                                 </div>
                             </div>
 
-                            {/* Candidate products strip (photos + SKU) */}
                             <SetCompletionHints products={products} items={items} activeProduct={activeMasterProduct} activeSuffix={activeMasterProduct && scanInput.startsWith(activeMasterProduct.sku) ? scanInput.slice(activeMasterProduct.sku.length) : null} onChoose={(product, suffix) => {
                                 selectProductCandidate(product);
                                 if (suffix !== null) {
@@ -782,51 +647,48 @@ export default function OffersPage({ products, materials, settings, collections,
                                 }
                             }} />
                             {candidateProducts.length > 0 && !scanInput.includes('-') && (
-                                <div className="animate-in slide-in-from-top-2 fade-in">
-                                    <label className="text-[9px] text-slate-400 font-bold uppercase mb-1.5 ml-1 block tracking-widest flex items-center gap-1">
-                                        <Search size={10} /> {activeMasterProduct ? 'ΕΠΙΛΕΓΜΕΝΟ ΠΡΟΪΟΝ' : 'ΠΡΟΤΑΣΕΙΣ ΑΝΑΖΗΤΗΣΗΣ'}
-                                    </label>
-                                    <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide">
+                                <div className="animate-in fade-in duration-150">
+                                    <span className="mb-2 block text-xs font-semibold text-slate-600">{activeMasterProduct ? 'Επιλεγμένο προϊόν' : 'Προτάσεις αναζήτησης'}</span>
+                                    <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2">
                                         {candidateProducts.map(p => (
-                                            <div
+                                            <button
+                                                type="button"
                                                 key={p.sku}
                                                 onClick={() => selectProductCandidate(p)}
-                                                className={`flex items-center gap-3 p-2 rounded-xl border cursor-pointer transition-all min-w-[180px] group ${activeMasterProduct?.sku === p.sku ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-500/20 shadow-md' : 'bg-slate-50 border-slate-200 hover:border-emerald-300 hover:bg-white'}`}
+                                                className={`flex min-w-0 items-center gap-3 rounded-xl border p-2 text-left transition-colors ${activeMasterProduct?.sku === p.sku ? 'border-laurel-500 bg-laurel-50' : 'border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50'}`}
                                             >
-                                                <div className="w-10 h-10 bg-white rounded-lg overflow-hidden shrink-0 border border-slate-200">
-                                                    {p.image_url ? <img src={p.image_url} className="w-full h-full object-cover" alt={p.sku} /> : <div className="w-full h-full flex items-center justify-center text-slate-300"><ImageIcon size={16} /></div>}
-                                                </div>
-                                                <div>
-                                                    <div className={`font-black text-sm leading-none ${activeMasterProduct?.sku === p.sku ? 'text-emerald-800' : 'text-slate-700'}`}>{p.sku}</div>
-                                                    <div className="text-[10px] text-slate-500 mt-0.5 truncate max-w-[100px]">{p.category}</div>
-                                                </div>
-                                            </div>
+                                                <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100">
+                                                    {p.image_url ? <img src={p.image_url} className="h-full w-full object-cover" alt="" /> : <ImageIcon size={16} className="text-slate-300" aria-hidden />}
+                                                </span>
+                                                <span className="min-w-0">
+                                                    <span className="block truncate font-mono text-sm font-semibold text-slate-900">{p.sku}</span>
+                                                    <span className="block truncate text-xs text-slate-500">{p.category}</span>
+                                                </span>
+                                            </button>
                                         ))}
                                     </div>
                                 </div>
                             )}
 
-                            {/* Variant suggestions */}
                             {filteredVariants.length > 0 && !scanInput.includes('-') && (
-                                <div className="animate-in slide-in-from-top-2 fade-in bg-slate-50/50 p-3 rounded-2xl border border-slate-100">
-                                    <label className="text-[9px] text-slate-400 font-bold uppercase mb-2 ml-1 block tracking-widest flex items-center gap-1">
-                                        <Lightbulb size={10} className="text-amber-500" /> ΔΙΑΘΕΣΙΜΕΣ ΠΑΡΑΛΛΑΓΕΣ
-                                    </label>
-                                    <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto custom-scrollbar">
+                                <div className="animate-in fade-in duration-150">
+                                    <span className="mb-2 block text-xs font-semibold text-slate-600">Διαθέσιμες παραλλαγές</span>
+                                    <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">
                                         {filteredVariants.map(s => {
                                             const { finish, stone } = getVariantComponents(s.suffix, activeMasterProduct?.gender);
                                             const fColor = FINISH_COLORS[finish.code] || 'text-slate-400';
                                             const sColor = STONE_TEXT_COLORS[stone.code] || 'text-emerald-400';
                                             return (
                                                 <button
+                                                    type="button"
                                                     key={s.suffix}
                                                     onClick={() => selectSuffix(s.suffix)}
-                                                    className="bg-white hover:bg-emerald-50 text-slate-600 px-3 py-2 rounded-xl text-xs font-black uppercase transition-all shadow-xs border border-slate-200 hover:border-emerald-200 flex items-center gap-1 group active:scale-95"
+                                                    className="flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-bold transition-colors hover:border-laurel-600 hover:bg-slate-50"
                                                     title={s.desc}
                                                 >
-                                                    <span className={fColor}>{finish.code || 'LUSTRE'}</span>
-                                                    {stone.code && <span className={sColor}><StoneCodeText code={stone.code} /></span>}
-                                                    <span className="ml-1.5 text-[9px] text-slate-400 font-normal group-hover:text-emerald-400 normal-case">{s.desc}</span>
+                                                    <span className={fColor}>{finish.code || 'Λουστρέ'}</span>
+                                                    {stone.code && <span className={`ml-1 ${sColor}`}><StoneCodeText code={stone.code} /></span>}
+                                                    <span className="ml-2 text-xs font-normal text-slate-500">{s.desc}</span>
                                                 </button>
                                             );
                                         })}
@@ -834,225 +696,264 @@ export default function OffersPage({ products, materials, settings, collections,
                                 </div>
                             )}
 
-                            {/* By Collection */}
                             <div className="flex gap-2">
                                 <select
                                     value={selectedCollectionId}
                                     onChange={e => setSelectedCollectionId(parseInt(e.target.value))}
-                                    className="flex-1 p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden font-bold text-sm text-slate-700 cursor-pointer"
+                                    aria-label="Συλλογή"
+                                    className={`h-10 min-w-0 flex-1 cursor-pointer ${INPUT}`}
                                 >
-                                    <option value="">Επιλογή Συλλογής...</option>
+                                    <option value="">Επιλογή συλλογής...</option>
                                     {collections.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                                 </select>
-                                <button onClick={handleAddCollection} disabled={!selectedCollectionId} className="p-3 bg-pink-100 text-pink-700 border border-pink-200 rounded-xl hover:bg-pink-200 transition-colors disabled:opacity-50">
-                                    <FolderKanban size={20} />
-                                </button>
+                                <Button icon={FolderKanban} onClick={handleAddCollection} disabled={!selectedCollectionId}>Προσθήκη συλλογής</Button>
                             </div>
-                        </div>
+                        </section>
 
-                        <div className="pt-4 border-t border-slate-100">
-                            <label className="text-xs font-bold text-slate-400 uppercase mb-1 block">Σημειώσεις</label>
-                            <textarea value={offerNotes} onChange={e => setOfferNotes(e.target.value)} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm h-24 resize-none outline-hidden focus:ring-2 focus:ring-slate-800/20" />
-                        </div>
-                    </div>
-
-                    {/* Right Panel: Items Table */}
-                    <div className="lg:w-2/3 flex flex-col h-full bg-slate-50/30">
-                        <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
-                            <table className="w-full text-left text-sm bg-white rounded-2xl shadow-xs border border-slate-100 overflow-hidden">
-                                <thead className="bg-slate-50 text-slate-500 font-bold uppercase text-xs">
-                                    <tr>
-                                        <th className="p-4 pl-6">Εικόνα</th>
-                                        <th className="p-4">SKU / Περιγραφή</th>
-                                        <th className="p-4 text-center">Βάρος</th>
-                                        <th className="p-4 text-right">Τιμή Μον.</th>
-                                        <th className="p-4 text-center">Ποσ.</th>
-                                        <th className="p-4 text-right">Σύνολο</th>
-                                        <th className="p-4"></th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-50">
-                                    {items.map((item, idx) => (
-                                        <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
-                                            <td className="p-4 pl-6">
-                                                <div className="w-12 h-12 bg-slate-100 rounded-lg overflow-hidden border border-slate-200">
-                                                    {item.product_details?.image_url && <img src={item.product_details.image_url} className="w-full h-full object-cover" />}
+                        <h2 className="shrink-0 border-b border-slate-200 px-4 py-3 text-sm font-semibold text-slate-900">
+                            Είδη
+                            <span className="ml-2 text-xs font-medium tabular-nums text-slate-500">
+                                {formatNumber(items.length)} {items.length === 1 ? 'γραμμή' : 'γραμμές'} · {formatNumber(totalPieces)} τεμ.
+                            </span>
+                            <span className="ml-2 text-xs font-normal text-slate-500">Η προσφορά δεν δεσμεύει απόθεμα.</span>
+                        </h2>
+                        <div className="@container min-h-0 flex-1 lg:overflow-y-auto">
+                            {items.length === 0 ? (
+                                <EmptyState icon={Package} variant="plain" title="Δεν υπάρχουν είδη." hint="Πληκτρολογήστε κωδικό ή προσθέστε μια ολόκληρη συλλογή." />
+                            ) : (
+                                <>
+                                    <div className="sticky top-0 z-10 hidden @3xl:block" aria-hidden>
+                                        <div className={`py-2 ${TABLE_HEAD} ${LINE_GRID}`}>
+                                            <span />
+                                            <span>Είδος</span>
+                                            <span className="text-right">Βάρος</span>
+                                            <span className="text-center">Ποσότητα</span>
+                                            <span className="text-right">Τιμή μονάδας</span>
+                                            <span className="text-right">Σύνολο</span>
+                                            <span />
+                                        </div>
+                                    </div>
+                                    <div className="divide-y divide-slate-100">
+                                        {items.map((item, idx) => (
+                                            <div key={idx} className={`py-3 text-sm ${LINE_GRID}`}>
+                                                <div className="row-span-2 grid h-11 w-11 place-items-center self-start overflow-hidden rounded-lg bg-slate-100 @3xl:row-span-1">
+                                                    {item.product_details?.image_url
+                                                        ? <img src={item.product_details.image_url} className="h-full w-full object-cover" alt="" loading="lazy" />
+                                                        : <ImageIcon size={16} className="text-slate-300" aria-hidden />}
                                                 </div>
-                                            </td>
-                                            <td className="p-4">
-                                                <div className="font-black text-slate-800">{item.sku}{item.variant_suffix}</div>
-                                                <SpecialCreationNote sku={item.sku} note={item.notes} compact className="mt-1" />
-                                                <div className="text-xs text-slate-500 truncate max-w-[200px]">{item.product_details?.category}</div>
-                                                <InventoryAvailabilityNote item={item} product={item.product_details} mode="offer" compact />
-                                            </td>
-                                            <td className="p-4 text-center font-mono text-slate-600">{formatNumber(item.product_details?.weight_g)}g</td>
-                                            <td className="p-4 text-right font-mono font-bold text-slate-700">{formatCurrency(item.price_at_order)}</td>
-                                            <td className="p-4 text-center">
+                                                <div className="col-span-2 min-w-0 @3xl:col-span-1">
+                                                    <div className="font-mono font-semibold text-slate-900 wrap-anywhere">{item.sku}{item.variant_suffix}</div>
+                                                    <div className="truncate text-xs text-slate-500">
+                                                        {item.product_details?.category}
+                                                        <span className="tabular-nums @3xl:hidden"> · {formatNumber(item.product_details?.weight_g)}g</span>
+                                                    </div>
+                                                    <SpecialCreationNote sku={item.sku} note={item.notes} compact className="mt-1" />
+                                                    <InventoryAvailabilityNote item={item} product={item.product_details} mode="offer" compact />
+                                                </div>
+                                                <div className="flex justify-end self-start @3xl:order-last @3xl:self-center">
+                                                    <IconButton size="sm" danger icon={Trash2} label={`Αφαίρεση ${item.sku}${item.variant_suffix || ''}`} onClick={() => removeItem(idx)} />
+                                                </div>
+                                                <div className="hidden text-right tabular-nums text-slate-600 @3xl:block">{formatNumber(item.product_details?.weight_g)}g</div>
                                                 <input
                                                     type="number" min="1" value={item.quantity}
+                                                    aria-label={`Ποσότητα ${item.sku}${item.variant_suffix || ''}`}
                                                     onChange={e => {
                                                         const newQty = parseInt(e.target.value) || 1;
                                                         setItems(prev => prev.map((it, i) => i === idx ? { ...it, quantity: newQty } : it));
                                                     }}
-                                                    className="w-12 text-center bg-slate-100 rounded-sm border border-slate-200 font-bold outline-hidden focus:border-blue-400"
+                                                    className="h-8 w-16 rounded-lg border border-slate-200 bg-white text-center font-semibold tabular-nums text-slate-900 outline-hidden transition-colors hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15 @3xl:justify-self-center"
                                                 />
-                                            </td>
-                                            <td className="p-4 text-right font-black text-slate-900">{formatCurrency(item.price_at_order * item.quantity)}</td>
-                                            <td className="p-4 text-center">
-                                                <button onClick={() => removeItem(idx)} className="text-slate-300 hover:text-red-500"><Trash2 size={16} /></button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                    {items.length === 0 && <tr><td colSpan={7} className="p-10 text-center text-slate-400 italic">Δεν υπάρχουν είδη.</td></tr>}
-                                </tbody>
-                            </table>
+                                                <div className="text-right tabular-nums text-slate-600">{formatCurrency(item.price_at_order)}</div>
+                                                <div className="text-right font-semibold tabular-nums text-slate-900">{formatCurrency(item.price_at_order * item.quantity)}</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </section>
+
+                    <aside className="flex flex-col rounded-2xl border border-slate-200 bg-white lg:min-h-0 lg:overflow-hidden" aria-label="Πελάτης και όροι">
+                        <div className="min-h-0 flex-1 divide-y divide-slate-100 lg:overflow-y-auto">
+                        {/* Customer */}
+                        <section className="space-y-3 p-5" aria-label="Πελάτης">
+                            <h2 className="text-sm font-semibold text-slate-900">Πελάτης</h2>
+                            {isRetailCustomer ? <RetailClientField
+                                value={retailClientLabel} onChange={setRetailClientLabel}
+                                onChangeCustomer={() => { setCustomerId(null); setCustomerName(''); setRetailClientLabel(''); setCustomerPhone(''); }}
+                            /> : (
+                                <div className="flex gap-2">
+                                    <div className="relative min-w-0 flex-1">
+                                        <Search size={16} className={`pointer-events-none absolute left-3 top-5 z-10 -translate-y-1/2 ${customerId ? 'text-laurel-600' : 'text-slate-400'}`} aria-hidden />
+                                        <input
+                                            className={`h-10 pl-9 font-semibold placeholder:font-normal ${INPUT} ${customerId ? 'border-laurel-300! bg-laurel-50!' : ''}`}
+                                            placeholder="Αναζήτηση πελάτη..."
+                                            aria-label="Πελάτης"
+                                            autoComplete="off"
+                                            value={customerName}
+                                            onChange={e => { setCustomerName(e.target.value); setShowCustomerResults(true); setCustomerId(null); }}
+                                            onFocus={() => setShowCustomerResults(true)}
+                                        />
+                                        {showCustomerResults && customerName && !customerId && filteredCustomers.length > 0 && (
+                                            <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl">
+                                                {filteredCustomers.map(c => (
+                                                    <button type="button" key={c.id} onClick={() => handleSelectCustomer(c)} className="block w-full truncate px-3 py-2.5 text-left text-sm font-medium text-slate-900 hover:bg-slate-50">
+                                                        {c.full_name}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                    <Button icon={Store} onClick={handleUseRetailCustomer} title="Χρήση πελάτη λιανικής">Λιανική</Button>
+                                </div>
+                            )}
+                            <Field label="Τηλέφωνο">
+                                <input className={`h-10 tabular-nums ${INPUT}`} placeholder="—" value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} />
+                            </Field>
+                        </section>
+
+                        {/* Pricing terms */}
+                        <section className="space-y-4 p-5" aria-label="Παράμετροι τιμολόγησης">
+                            <h2 className="text-sm font-semibold text-slate-900">Τιμολόγηση</h2>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="sm:col-span-2">
+                                    <span className="mb-1.5 block text-xs font-semibold text-slate-600">Τιμή ασημιού (€/g)</span>
+                                    <div className="flex gap-2">
+                                        <input
+                                            type="number" step="0.01"
+                                            aria-label="Τιμή ασημιού (€/g)"
+                                            value={customSilverPrice}
+                                            onChange={e => setCustomSilverPrice(parseFloat(e.target.value) || 0)}
+                                            className={`h-10 min-w-0 flex-1 font-semibold tabular-nums ${INPUT}`}
+                                        />
+                                        <Button icon={RefreshCw} onClick={fetchLivePrice} disabled={isFetchingPrice}>{isFetchingPrice ? 'Ενημέρωση…' : 'Τρέχουσα τιμή'}</Button>
+                                    </div>
+                                    <p className="mt-1 text-xs text-slate-500">Οι τιμές των ειδών θα υπολογιστούν αυτόματα με βάση αυτή την τιμή.</p>
+                                </div>
+                                <Field label="Έκπτωση">
+                                    <span className="relative block">
+                                        <input
+                                            type="number" min="0" max="100"
+                                            value={discountPercent}
+                                            onChange={e => setDiscountPercent(parseFloat(e.target.value) || 0)}
+                                            className={`h-10 pr-8 font-semibold tabular-nums ${INPUT} ${discountPercent > 0 ? 'border-amber-300! bg-amber-50! text-amber-900!' : ''}`}
+                                        />
+                                        <Percent size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
+                                    </span>
+                                </Field>
+                                <Field label="Καθεστώς ΦΠΑ">
+                                    <select
+                                        value={vatRate}
+                                        onChange={(e) => setVatRate(parseFloat(e.target.value))}
+                                        className={`h-10 cursor-pointer font-medium ${INPUT}`}
+                                    >
+                                        <option value={VatRegime.Standard}>24% (Κανονικό)</option>
+                                        <option value={VatRegime.Reduced}>17% (Μειωμένο)</option>
+                                        <option value={VatRegime.Zero}>0% (Μηδενικό)</option>
+                                    </select>
+                                </Field>
+                            </div>
+                        </section>
+
+                        {/* What the PDF shows */}
+                        <section className="space-y-4 p-5" aria-label="PDF και σημειώσεις">
+                            <h2 className="text-sm font-semibold text-slate-900">PDF και σημειώσεις</h2>
+                            <SwitchRow
+                                label="Απόκρυψη τιμής ασημιού από PDF"
+                                hint="Η επιλογή αποθηκεύεται στην προσφορά."
+                                checked={hideSilverPriceInPdf}
+                                onChange={() => setHideSilverPriceInPdf(prev => !prev)}
+                            />
+                            <SwitchRow
+                                label="Εμφάνιση ισχύος προσφοράς στο PDF"
+                                hint="Απενεργοποιήστε το για να μην εμφανίζεται."
+                                checked={!hideOfferValidityInPdf}
+                                onChange={() => setHideOfferValidityInPdf(prev => !prev)}
+                            />
+                            {!hideOfferValidityInPdf && (
+                                <Field label="Διάρκεια ισχύος (ημέρες)">
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        step="1"
+                                        value={offerValidityDays}
+                                        onChange={e => setOfferValidityDays(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                                        className={`h-10 tabular-nums ${INPUT}`}
+                                    />
+                                </Field>
+                            )}
+                            <Field label="Σημειώσεις">
+                                <textarea value={offerNotes} onChange={e => setOfferNotes(e.target.value)} rows={4} className={`resize-y ${INPUT}`} />
+                            </Field>
+                        </section>
                         </div>
 
-                        {/* Footer Totals */}
-                        <div className="bg-white border-t border-slate-200 p-6 flex justify-end gap-10 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-20">
-                            <div className="text-right">
-                                <div className="text-xs font-bold text-slate-400 uppercase">Υποσύνολο</div>
-                                <div className="text-xl font-bold text-slate-700">{formatCurrency(subtotal)}</div>
-                            </div>
-                            <div className="text-right">
-                                <div className="text-xs font-bold text-slate-400 uppercase">Έκπτωση ({formatNumber(discountPercent)}%)</div>
-                                <div className="text-xl font-bold text-rose-500">-{formatCurrency(discountAmount)}</div>
-                            </div>
-                            <div className="text-right">
-                                <div className="text-xs font-bold text-slate-400 uppercase">Φ.Π.Α. ({formatDecimal((vatRate * 100), 0)}%)</div>
-                                <div className="text-xl font-bold text-slate-600">{formatCurrency(vatAmount)}</div>
-                            </div>
-                            <div className="text-right pl-6 border-l border-slate-100">
-                                <div className="text-xs font-bold text-slate-400 uppercase">Γενικό Σύνολο</div>
-                                <div className="text-3xl font-black text-slate-900">{formatCurrency(grandTotal)}</div>
+                        {/* Totals: always in view, also when the page itself scrolls. */}
+                        <div className="sticky bottom-0 z-10 shrink-0 rounded-b-2xl border-t border-slate-200 bg-slate-50 px-4 py-3">
+                            <dl className="space-y-1 text-sm text-slate-600">
+                                <div className="flex justify-between gap-2"><dt>Υποσύνολο</dt><dd className="tabular-nums text-slate-900">{formatCurrency(subtotal)}</dd></div>
+                                {discountPercent > 0 && (
+                                    <div className="flex justify-between gap-2 font-medium text-amber-800"><dt>Έκπτωση ({formatNumber(discountPercent)}%)</dt><dd className="tabular-nums">-{formatCurrency(discountAmount)}</dd></div>
+                                )}
+                                <div className="flex justify-between gap-2"><dt>ΦΠΑ ({formatDecimal((vatRate * 100), 0)}%)</dt><dd className="tabular-nums text-slate-900">{formatCurrency(vatAmount)}</dd></div>
+                            </dl>
+                            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-2.5">
+                                <div>
+                                    <div className="text-xs font-semibold text-slate-600">Γενικό σύνολο</div>
+                                    <div className="text-2xl font-semibold leading-tight tracking-tight tabular-nums text-slate-900">{formatCurrency(grandTotal)}</div>
+                                </div>
+                                <Button variant="primary" icon={Save} onClick={handleSaveOffer} disabled={isSaving}>
+                                    {isSaving ? 'Αποθήκευση…' : pendingConvertOffer ? 'Αποθήκευση και μετατροπή' : 'Αποθήκευση'}
+                                </Button>
                             </div>
                         </div>
-                    </div>
+                    </aside>
                 </div>
+
+                {isSaving && (
+                    <div className="fixed inset-0 z-300 grid place-items-center bg-white/80 animate-in fade-in duration-200">
+                        <IliosLoader label="Αποθήκευση προσφοράς…" />
+                    </div>
+                )}
             </div>
         );
     }
 
     // List View
+    const pendingValue = (offers || []).filter(offer => offer.status === 'Pending').reduce((sum, offer) => sum + offer.total_price, 0);
+
     return (
-        <div className="h-[calc(100dvh-4rem)] flex flex-col gap-6">
+        <div className="space-y-5">
             <DesktopPageHeader
                 icon={FileText}
                 title="Προσφορές"
-                subtitle="Διαχείριση οικονομικών προσφορών."
-                tail={(
-                    <HeaderPrimaryButton icon={Plus} onClick={() => { setIsCreating(true); setEditingOffer(null); setItems([]); setCustomerName(''); setCustomerId(null); setCustomerPhone(''); setOfferNotes(''); setRetailClientLabel(''); setVatRate(VatRegime.Standard); setHideSilverPriceInPdf(false); setHideOfferValidityInPdf(false); setOfferValidityDays(DEFAULT_OFFER_VALIDITY_DAYS); }}>
-                        Νέα Προσφορά
-                    </HeaderPrimaryButton>
-                )}
-                below={(
-              <div className="space-y-4">
-                <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-3 shadow-xs">
-                  <DebouncedSearchInput
-                    value={offerSearch}
-                    onDebouncedChange={setOfferSearch}
-                    placeholder="Αναζήτηση προσφοράς, πελάτη, τηλεφώνου ή κατάστασης..."
-                    inputClassName="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm font-medium text-slate-700 outline-hidden transition-all hover:border-slate-300 focus:border-emerald-300 focus:bg-white focus:ring-4 focus:ring-emerald-500/10"
-                  />
+                subtitle={pendingValue > 0 ? `${formatCurrency(pendingValue)} περιμένουν απάντηση` : undefined}
+                tail={<HeaderPrimaryButton icon={Plus} onClick={startNewOffer}>Νέα προσφορά</HeaderPrimaryButton>}
+            />
+            {!!offers?.length && (
+                <div className="flex flex-wrap items-center gap-3">
+                    <SegmentedControl<OfferStatus> label="Κατάσταση προσφορών" value={listStatus} options={offerStatusChoices(filteredOffers)} onChange={setListStatus} />
+                    <DebouncedSearchInput
+                        value={offerSearch}
+                        onDebouncedChange={setOfferSearch}
+                        placeholder="Πελάτης, τηλέφωνο, ημερομηνία…"
+                        className="relative min-w-64 max-w-md flex-1"
+                    />
                 </div>
-              </div>
             )}
-          />
-
-          <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
-                <div className="rounded-3xl border border-slate-100 bg-slate-50/70 p-2 shadow-xs">
-                    <div className="sticky top-0 z-10 mb-2 rounded-2xl border border-slate-100 bg-white/95 px-3 py-2 shadow-xs backdrop-blur-sm">
-                        <div className="flex items-center justify-between gap-3">
-                            <div className="text-xs font-black uppercase tracking-widest text-slate-400">Λίστα Προσφορών</div>
-                            <div className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-black text-slate-600">
-                                {formatNumber(filteredOffers.length)} {filteredOffers.length === 1 ? 'προσφορά' : 'προσφορές'}
-                            </div>
-                        </div>
-                    </div>
-
-                    {loadingOffers ? (
-                        <div className="flex items-center justify-center gap-2 p-10 text-sm font-bold text-slate-400">
-                            <Loader2 size={16} className="animate-spin" /> Φόρτωση προσφορών...
-                        </div>
-                    ) : filteredOffers.length === 0 ? (
-                        <EmptyState
-                            icon={offerSearch.trim() ? Search : FileText}
-                            title={offerSearch.trim() ? 'Δεν βρέθηκαν προσφορές.' : 'Δεν υπάρχουν προσφορές.'}
-                            variant="plain"
-                            size="compact"
-                        />
-                    ) : (
-                        <div className="space-y-2">
-                            {filteredOffers.map(offer => {
-                                const itemCount = offer.items.reduce((sum, item) => sum + (item.quantity || 0), 0);
-                                const statusClasses = getOfferStatusClasses(offer.status);
-                                return (
-                                    <div
-                                        key={offer.id}
-                                        onClick={() => handleEditOffer(offer)}
-                                        className="group flex cursor-pointer flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 text-sm shadow-xs ring-1 ring-transparent transition-[border-color,box-shadow,ring-color] hover:border-emerald-200 hover:shadow-md hover:ring-emerald-100 xl:flex-row xl:items-center"
-                                    >
-                                        <div className="min-w-0 flex-1">
-                                            <div className="truncate text-base font-black leading-tight text-slate-900"><OrderCustomerName order={offer} /></div>
-                                            <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
-                                                <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-black text-slate-800 ring-1 ring-slate-200">
-                                                    #{offer.id}
-                                                </span>
-                                                {offer.customer_phone && (
-                                                    <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-black text-slate-500">
-                                                        <Phone size={11} /> {offer.customer_phone}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
-
-                                        <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-4 xl:w-136 xl:shrink-0">
-                                            <div className="min-w-0">
-                                                <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">Ημερομηνία</div>
-                                                <div className="mt-1 flex items-center gap-1.5 font-bold text-slate-800">
-                                                    <Calendar size={13} className="shrink-0 text-slate-400" />
-                                                    <span className="truncate">{new Date(offer.created_at).toLocaleDateString('el-GR')}</span>
-                                                </div>
-                                            </div>
-
-                                            <div className="min-w-0">
-                                                <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">Είδη</div>
-                                                <div className="mt-1 flex items-center gap-1.5 font-bold text-slate-800">
-                                                    <Package size={13} className="shrink-0 text-slate-400" />
-                                                    <span className="truncate">{formatNumber(itemCount)} τεμ.</span>
-                                                </div>
-                                            </div>
-
-                                            <div className="min-w-0 sm:text-right">
-                                                <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">Ποσό</div>
-                                                <div className="mt-1 truncate text-base font-black text-slate-900">{formatCurrency(offer.total_price)}</div>
-                                            </div>
-
-                                            <div className="min-w-0 sm:text-right">
-                                                <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">Κατάσταση</div>
-                                                <span className={`mt-1 inline-flex max-w-full rounded-full border px-3 py-1 text-xs font-black shadow-xs ring-1 ring-white/80 ${statusClasses}`}>
-                                                    {OFFER_STATUS_LABELS[offer.status]}
-                                                </span>
-                                            </div>
-                                        </div>
-
-                                        <div className="flex shrink-0 flex-wrap justify-end gap-1 border-t border-slate-100 pt-3 opacity-80 transition-opacity group-hover:opacity-100 xl:w-36 xl:border-t-0 xl:pt-0">
-                                            <button onClick={(e) => { e.stopPropagation(); onPrintOffer(offer); }} className="p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 rounded-lg" title="Εκτύπωση"><Printer size={16} /></button>
-                                            {offer.status === 'Pending' && (
-                                                <>
-                                                    <button onClick={(e) => { e.stopPropagation(); handleConvertToOrder(offer); }} className="p-2 text-emerald-500 hover:bg-emerald-50 hover:text-emerald-700 rounded-lg" title="Μετατροπή σε Παραγγελία"><Check size={16} /></button>
-                                                    <button onClick={(e) => { e.stopPropagation(); handleDeclineOffer(offer); }} className="p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 rounded-lg" title="Απόρριψη"><Ban size={16} /></button>
-                                                </>
-                                            )}
-                                            <button onClick={(e) => { e.stopPropagation(); handleDeleteOffer(offer.id); }} className="p-2 text-rose-400 hover:bg-rose-50 hover:text-rose-600 rounded-lg" title="Διαγραφή"><Trash2 size={16} /></button>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
-                </div>
-            </div>
+            <OfferList
+                offers={filteredOffers}
+                total={offers?.length || 0}
+                status={listStatus}
+                onStatus={setListStatus}
+                products={products}
+                onNew={startNewOffer}
+                onOpen={handleEditOffer}
+                onConvert={handleConvertToOrder}
+                onDecline={handleDeclineOffer}
+                onPrint={onPrintOffer}
+                onDelete={(offer) => handleDeleteOffer(offer.id)}
+            />
         </div>
     );
 }

@@ -1,68 +1,125 @@
-import React from 'react';
-import { ChevronRight, Database, Factory, Search, Warehouse } from 'lucide-react';
-import { useAuth } from '../AuthContext';
+import React, { useDeferredValue, useMemo, useState } from 'react';
+import { CheckCircle2, ChevronRight } from 'lucide-react';
+import type { Product, ProductVariant } from '../../types';
 import type { EmployeePage } from '../../surfaces/pageIds';
+import { buildConsignmentAccounts, bundleConsignments } from '../../features/consignments';
+import { useConsignmentData } from '../../hooks/api/useConsignments';
+import { useCustomers } from '../../hooks/api/useOrders';
+import { useMaterials } from '../../hooks/api/useMaterials';
+import { useProductionBatches } from '../../hooks/api/useProductionBatches';
+import { useProducts } from '../../hooks/api/useProducts';
+import { useRepairData } from '../../hooks/api/useRepairs';
+import { findProductByScannedCode } from '../../utils/pricingEngine';
+import BarcodeScanner from '../BarcodeScanner';
+import { LookupResults, NewestStrip } from '../catalog/ProductLookup';
+import HomeHeader from '../shell/HomeHeader';
+import EmptyState from '../ui/EmptyState';
+import type { Tone } from '../ui/kit';
+import { useUI } from '../UIProvider';
+import EmployeeProductDetails from './EmployeeProductDetails';
+import { getStoreCatalogIndex, STORE_RETAIL_MULTIPLIER } from './storeCatalog';
+import { buildStoreTasks, findStoreMatches, newestStoreProducts, type StoreMatch } from './storeHome';
 
 interface Props {
     onNavigate: (page: EmployeePage) => void;
+    setPrintItems?: (items: { product: Product; variant?: ProductVariant; quantity: number; format?: 'standard' | 'simple' | 'retail' }[]) => void;
 }
 
-const ShortcutTile = ({ icon: Icon, label, description, iconTone, onClick }: {
-    icon: React.ElementType; label: string; description: string; iconTone: string; onClick: () => void;
-}) => (
-    <button
-        type="button"
-        onClick={onClick}
-        className="flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200/70 bg-white p-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-slate-300 active:scale-[0.99] lg:p-4"
-    >
-        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconTone}`}><Icon size={19} /></span>
-        <span className="min-w-0 flex-1">
-            <span className="block truncate text-[14px] font-bold text-slate-900">{label}</span>
-            <span className="block truncate text-[11px] font-medium text-slate-500">{description}</span>
-        </span>
-        <ChevronRight size={17} className="shrink-0 text-slate-300" />
-    </button>
-);
+const NO_PRODUCTS: Product[] = [];
+const PANEL = 'divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white';
+const FOCUS = 'outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-laurel-500';
+const DOT: Record<Tone, string> = {
+    neutral: 'bg-slate-400', success: 'bg-emerald-500', warning: 'bg-amber-500', danger: 'bg-red-600', info: 'bg-sky-500', external: 'bg-violet-500', brand: 'bg-gold-500',
+};
 
-export default function EmployeeDashboard({ onNavigate }: Props) {
-    const { profile } = useAuth();
-    const firstName = (profile?.full_name || '').trim().split(/\s+/)[0];
-    const greeting = new Date().getHours() < 12 ? 'Καλημέρα' : 'Καλησπέρα';
-    const todayLabel = new Intl.DateTimeFormat('el-GR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+/** The counter: look up a piece without leaving the page, then what waits for us today. */
+export default function EmployeeDashboard({ onNavigate, setPrintItems }: Props) {
+    const { showToast } = useUI();
+    const productsQuery = useProducts();
+    const { data: materials } = useMaterials();
+    const { data: customers } = useCustomers();
+    const consignments = useConsignmentData(true);
+    const repairs = useRepairData(true);
+    const production = useProductionBatches();
+
+    const [query, setQuery] = useState('');
+    const deferredQuery = useDeferredValue(query);
+    const [scanning, setScanning] = useState(false);
+    const [opened, setOpened] = useState<{ product: Product; variantIndex: number } | null>(null);
+    const openMatch = (match: StoreMatch) => setOpened({ product: match.product, variantIndex: match.variantIndex });
+
+    const products = productsQuery.data ?? NO_PRODUCTS;
+    const index = useMemo(() => getStoreCatalogIndex(products, materials || []), [products, materials]);
+    const { matches, total } = useMemo(() => findStoreMatches(index, deferredQuery), [index, deferredQuery]);
+    const newest = useMemo(() => newestStoreProducts(index), [index]);
+
+    const tasks = useMemo(() => {
+        const names = new Map((customers || []).map((customer) => [customer.id, customer.full_name]));
+        return buildStoreTasks({
+            accounts: buildConsignmentAccounts(bundleConsignments(consignments.data)),
+            repairs: repairs.data?.repairItems || [],
+            batches: production.data || [],
+            customerName: (id) => names.get(id) || 'Πελάτης',
+        });
+    }, [consignments.data, customers, production.data, repairs.data]);
+    const sources = [consignments, repairs, production];
+    const failed = sources.some((source) => source.isError && !source.data);
+    const loading = !failed && sources.some((source) => !source.data);
+
+    const handleScan = (code: string) => {
+        const match = findProductByScannedCode(code, products);
+        if (!match) {
+            showToast(`Ο κωδικός ${code} δεν βρέθηκε.`, 'error');
+            return;
+        }
+        setScanning(false);
+        setOpened({ product: match.product, variantIndex: Math.max(0, (match.product.variants || []).findIndex((variant) => variant.suffix === (match.variant?.suffix || ''))) });
+    };
+
+    const today = (
+        <div className="space-y-8 lg:space-y-10">
+            <section className="min-w-0">
+                <h2 className="mb-3 font-display text-lg font-bold text-slate-900">Χρειάζονται ενέργεια</h2>
+                {tasks.length > 0 && (
+                    <ul className={PANEL}>
+                        {tasks.map((task) => (
+                            <li key={task.id}>
+                                <button type="button" onClick={() => onNavigate(task.page)} className={`flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 ${FOCUS}`}>
+                                    <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[task.tone]}`} aria-hidden />
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block text-sm font-semibold text-slate-900">{task.title}</span>
+                                        <span className="block truncate text-xs text-slate-500">{task.detail}</span>
+                                    </span>
+                                    <ChevronRight size={17} className="shrink-0 text-slate-400" aria-hidden />
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {failed ? (
+                    <p role="alert" className={`text-sm text-red-700 ${tasks.length > 0 ? 'mt-2' : ''}`}>Δεν φορτώθηκαν όλες οι εκκρεμότητες. Ελέγξτε τη σύνδεση.</p>
+                ) : tasks.length === 0 ? (
+                    <EmptyState icon={CheckCircle2} size="compact" title={loading ? 'Φόρτωση…' : 'Όλα τακτοποιημένα'} hint={loading ? undefined : 'Δεν περιμένει παράδοση, έλεγχος ή είσπραξη.'} />
+                ) : null}
+            </section>
+
+            <NewestStrip items={newest} priceMultiplier={STORE_RETAIL_MULTIPLIER} onOpen={openMatch} />
+        </div>
+    );
 
     return (
-        <div className="h-full overflow-y-auto overscroll-contain custom-scrollbar">
-            <div className="mx-auto w-full max-w-6xl space-y-3 p-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] min-[400px]:space-y-4 min-[400px]:p-4 lg:space-y-5 lg:p-0">
-
-                {/* ── Hero ─────────────────────────────────────────────────── */}
-                <section className="relative isolate overflow-hidden rounded-3xl bg-linear-to-br from-[#1c2812] via-[#0b1204] to-[#060b00] p-4 text-white shadow-lg shadow-[#060b00]/15 ring-1 ring-inset ring-white/10 min-[400px]:p-5 lg:p-7">
-                    <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 -z-10 h-56 w-56 rounded-full bg-amber-400/15 blur-3xl" />
-                    <div aria-hidden className="pointer-events-none absolute -bottom-24 left-1/3 -z-10 h-48 w-48 rounded-full bg-emerald-500/10 blur-3xl" />
-                    <div aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-linear-to-r from-emerald-400 via-teal-400 to-amber-300" />
-                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300/90">Κατάστημα · {todayLabel}</p>
-                    <h1 className="mt-1 truncate text-2xl font-black leading-tight lg:text-3xl">{greeting}{firstName ? `, ${firstName}` : ''}</h1>
-                </section>
-
-                {/* ── Product search shortcut ──────────────────────────────── */}
-                <button
-                    type="button"
-                    onClick={() => onNavigate('registry')}
-                    className="flex h-12 w-full items-center gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 text-left text-[14px] font-medium text-slate-400 shadow-xs active:scale-[0.99] lg:h-14"
-                >
-                    <Search size={17} className="shrink-0" />
-                    <span className="flex-1 truncate">Αναζήτηση προϊόντος, τιμής ή διαθεσιμότητας…</span>
-                    <ChevronRight size={17} className="shrink-0 text-slate-300" />
-                </button>
-
-                <section className="space-y-2">
-                    <h2 className="px-1 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Γρήγορη πρόσβαση</h2>
-                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                        <ShortcutTile icon={Database} label="Προϊόντα & Τιμές" description="Λιανικές τιμές, απόθεμα, ετικέτες" iconTone="bg-violet-50 text-violet-600" onClick={() => onNavigate('registry')} />
-                        <ShortcutTile icon={Factory} label="Ροή Παραγωγής" description="Συναρμολόγηση, συσκευασία, έτοιμα" iconTone="bg-pink-50 text-pink-600" onClick={() => onNavigate('production')} />
-                        <ShortcutTile icon={Warehouse} label="Αποθήκη" description="Υπόλοιπα & κινήσεις" iconTone="bg-teal-50 text-teal-600" onClick={() => onNavigate('inventory')} />
-                    </div>
-                </section>
+        <div className="flex h-full min-h-0 flex-col bg-slate-50">
+            <HomeHeader search={query} onSearch={setQuery} onScan={() => setScanning(true)} />
+            <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                <div className="px-3 pb-8 min-[400px]:px-4 lg:px-1">
+                    {deferredQuery.trim()
+                        ? <LookupResults matches={matches} total={total} loading={productsQuery.isLoading} priceMultiplier={STORE_RETAIL_MULTIPLIER} onOpen={openMatch} onShowAll={() => onNavigate('registry')} />
+                        : today}
+                </div>
             </div>
+
+            {scanning && <BarcodeScanner onScan={handleScan} onClose={() => setScanning(false)} />}
+            {opened && <EmployeeProductDetails {...opened} products={products} onSelectProduct={(product, variantIndex) => setOpened({ product, variantIndex })} onClose={() => setOpened(null)} setPrintItems={setPrintItems} />}
         </div>
     );
 }

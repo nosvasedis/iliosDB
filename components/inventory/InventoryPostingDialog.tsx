@@ -1,3 +1,4 @@
+import Spinner from '../ui/Spinner';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import { formatNumber } from '../../utils/numberFormat';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -5,13 +6,9 @@ import {
   CheckCircle2,
   ChevronRight,
   ClipboardList,
-  Image as ImageIcon,
-  Loader2,
   Plus,
   ScanBarcode,
-  Search,
   Trash2,
-  X,
 } from 'lucide-react';
 import type { Product, Warehouse } from '../../types';
 import type {
@@ -36,7 +33,8 @@ import {
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { useUI } from '../UIProvider';
 import SkuColorizedText from '../SkuColorizedText';
-import { BTN_PRIMARY, BTN_SECONDARY } from '../ui/designTokens';
+import { Button, DialogFooter, DialogHeader, IconButton, INPUT, OVERLAY, StatusPill, TABLE_HEAD } from '../ui/kit';
+import { ProductThumb, STOCK_INPUT, StockChange } from './ui/StockControls';
 
 interface InventoryPostingDialogProps {
   products: Product[];
@@ -77,14 +75,8 @@ function quantityInputKey(warehouseId: string, sizeInfo: string): string {
 
 function ProductSelectionCard({ option }: { option: SkuPickerOption }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-emerald-100 bg-emerald-50/60 p-3">
-      <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white bg-white">
-        {option.product?.image_url ? (
-          <img src={option.product.image_url} alt={`Εικόνα προϊόντος ${option.displaySku}`} className="h-full w-full object-cover" />
-        ) : (
-          <ImageIcon size={21} className="text-slate-300" aria-label={`Δεν υπάρχει εικόνα για το προϊόν ${option.displaySku}`} />
-        )}
-      </span>
+    <div className="flex items-center gap-3">
+      <ProductThumb product={option.product} />
       <span className="min-w-0 flex-1">
         <SkuColorizedText
           sku={option.sku}
@@ -93,7 +85,7 @@ function ProductSelectionCard({ option }: { option: SkuPickerOption }) {
           className="text-lg"
           masterClassName="text-slate-900"
         />
-        <span className="mt-1 block truncate text-sm text-slate-600">
+        <span className="block truncate text-sm text-slate-500">
           {option.hint || option.product?.category || 'Χωρίς περιγραφή παραλλαγής'}
         </span>
       </span>
@@ -372,41 +364,32 @@ export default function InventoryPostingDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-500 flex items-end bg-slate-950/55 sm:items-center sm:justify-center sm:p-4" role="presentation" onMouseDown={() => { if (!saving) onClose(); }}>
+    <div className={`fixed inset-0 z-500 flex items-end ${OVERLAY} sm:items-center sm:justify-center sm:p-4`} role="presentation" onMouseDown={() => { if (!saving) onClose(); }}>
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="inventory-posting-title"
-        className="flex max-h-[96vh] w-full max-w-6xl flex-col overflow-hidden rounded-t-3xl border border-slate-100 bg-white shadow-2xl sm:max-h-[92vh] sm:rounded-3xl"
+        className="flex max-h-[96dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl animate-in fade-in slide-in-from-bottom-8 duration-200 sm:max-h-[calc(100dvh-2rem)] sm:rounded-3xl"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <header className="flex items-start justify-between gap-4 border-b border-slate-100 p-5">
-          <div>
-            <h2 id="inventory-posting-title" className="text-xl font-black text-slate-900">
-              {countSession ? 'Καταμέτρηση στη Συνεδρία Απογραφής' : 'Καταχώριση Αποθέματος'}
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              {countSession
-                ? 'Καταχωρίστε τα μετρημένα μεγέθη. Οι γραμμές αποθηκεύονται στη συνεδρία και αποστέλλονται αργότερα σε ελεγχόμενες παρτίδες.'
-                : 'Απευθείας απογραφή ή προσθήκη σε μία ή περισσότερες αποθήκες, χωρίς υποχρεωτική ενδιάμεση Κεντρική Αποθήκη.'}
-            </p>
-          </div>
-          <button type="button" onClick={onClose} disabled={saving} aria-label={countSession ? 'Κλείσιμο καταμέτρησης συνεδρίας απογραφής' : 'Κλείσιμο καταχώρισης αποθέματος'} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50">
-            <X size={19} />
-          </button>
-        </header>
+        <DialogHeader
+          titleId="inventory-posting-title"
+          title={countSession ? 'Καταμέτρηση στη Συνεδρία Απογραφής' : 'Καταχώριση Αποθέματος'}
+          description={countSession
+            ? 'Καταχωρίστε τα μετρημένα μεγέθη. Οι γραμμές αποθηκεύονται στη συνεδρία και αποστέλλονται αργότερα σε ελεγχόμενες παρτίδες.'
+            : 'Απευθείας απογραφή ή προσθήκη σε μία ή περισσότερες αποθήκες, χωρίς υποχρεωτική ενδιάμεση Κεντρική Αποθήκη.'}
+          onClose={onClose}
+          closeDisabled={saving}
+        />
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+        <div className="flex-1 space-y-6 overflow-y-auto p-4 sm:p-5">
           <section aria-labelledby="posting-product-title">
             <div className="mb-2 flex items-center justify-between gap-3">
-              <h3 id="posting-product-title" className="text-sm font-black text-slate-900">1. SKU και παραλλαγή</h3>
-              <button type="button" onClick={onRequestScan} className={`${BTN_SECONDARY} px-3 py-2 text-xs`} aria-label="Σάρωση SKU για καταχώριση αποθέματος">
-                <ScanBarcode size={15} aria-hidden="true" /> Σάρωση
-              </button>
+              <h3 id="posting-product-title" className="text-sm font-semibold text-slate-900">1. SKU και παραλλαγή</h3>
+              <Button size="sm" icon={ScanBarcode} onClick={onRequestScan} aria-label="Σάρωση SKU για καταχώριση αποθέματος" className="max-sm:h-11">Σάρωση</Button>
             </div>
             <div className="relative">
-              <label className="flex items-center rounded-xl border border-slate-200 bg-white focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-50">
-                <Search size={18} className="ml-3 text-slate-400" aria-hidden="true" />
+              <label className="block">
                 <span className="sr-only">Επιλογή SKU ή παραλλαγής για καταχώριση</span>
                 <input
                   ref={pickerInputRef}
@@ -429,7 +412,7 @@ export default function InventoryPostingDialog({
                   aria-controls="inventory-posting-picker-results"
                   aria-autocomplete="list"
                   placeholder="Αναζήτηση SKU ή παραλλαγής…"
-                  className="min-w-0 flex-1 border-0 bg-transparent px-3 py-3 font-bold text-slate-900 outline-hidden"
+                  className={`${STOCK_INPUT} font-semibold`}
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -443,7 +426,7 @@ export default function InventoryPostingDialog({
                       role="option"
                       aria-selected="false"
                       onClick={() => selectOption(option)}
-                      className="flex w-full items-center gap-3 border-b border-slate-100 p-3 text-left last:border-b-0 hover:bg-emerald-50"
+                      className="flex w-full items-center gap-3 border-b border-slate-100 p-3 text-left transition-colors last:border-b-0 hover:bg-slate-50"
                     >
                       <SkuColorizedText sku={option.sku} suffix={option.variant_suffix || ''} gender={option.product?.gender} className="text-sm" masterClassName="text-slate-900" />
                       <span className="min-w-0 truncate text-xs text-slate-500">{option.hint || option.product?.category}</span>
@@ -456,20 +439,20 @@ export default function InventoryPostingDialog({
             </div>
             {selection && <div className="mt-3"><ProductSelectionCard option={selection} /></div>}
             {!selection && skuQuery.trim() && (
-              <p className="mt-2 text-xs font-semibold text-amber-700">Επιλέξτε συγκεκριμένο αποτέλεσμα. Κύριο SKU με παραλλαγές δεν καταχωρίζεται χωρίς ακριβή παραλλαγή.</p>
+              <p className="mt-2 text-sm font-medium text-amber-700">Επιλέξτε συγκεκριμένο αποτέλεσμα. Κύριο SKU με παραλλαγές δεν καταχωρίζεται χωρίς ακριβή παραλλαγή.</p>
             )}
           </section>
 
           <section aria-labelledby="posting-mode-title">
-            <h3 id="posting-mode-title" className="text-sm font-black text-slate-900">2. Τρόπος καταχώρισης</h3>
+            <h3 id="posting-mode-title" className="text-sm font-semibold text-slate-900">2. Τρόπος καταχώρισης</h3>
             <div className={`mt-2 grid gap-2 ${countSession ? '' : 'md:grid-cols-2'}`}>
               <button
                 type="button"
                 onClick={() => setMode('count')}
                 aria-pressed={mode === 'count'}
-                className={`rounded-xl border p-4 text-left ${mode === 'count' ? 'border-emerald-300 bg-emerald-50 ring-2 ring-emerald-100' : 'border-slate-200 bg-white'}`}
+                className={`rounded-xl border px-4 py-3 text-left transition-colors ${mode === 'count' ? 'border-laurel-500 bg-laurel-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}
               >
-                <strong className="block text-sm text-slate-900">Απογραφή — Ορισμός ακριβούς Φυσικού Αποθέματος</strong>
+                <strong className="block text-sm font-semibold text-slate-900">Απογραφή — Ορισμός ακριβούς Φυσικού Αποθέματος</strong>
                 <span className="mt-1 block text-xs leading-5 text-slate-600">Η τιμή αντικαθιστά το τρέχον υπόλοιπο. Κενό σημαίνει «δεν καταμετρήθηκε», ενώ ρητό 0 σημαίνει «καταμετρήθηκε μηδενικό».</span>
               </button>
               {!countSession && (
@@ -477,9 +460,9 @@ export default function InventoryPostingDialog({
                   type="button"
                   onClick={() => setMode('increase')}
                   aria-pressed={mode === 'increase'}
-                  className={`rounded-xl border p-4 text-left ${mode === 'increase' ? 'border-blue-300 bg-blue-50 ring-2 ring-blue-100' : 'border-slate-200 bg-white'}`}
+                  className={`rounded-xl border px-4 py-3 text-left transition-colors ${mode === 'increase' ? 'border-laurel-500 bg-laurel-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}
                 >
-                  <strong className="block text-sm text-slate-900">Προσθήκη Ποσότητας</strong>
+                  <strong className="block text-sm font-semibold text-slate-900">Προσθήκη Ποσότητας</strong>
                   <span className="mt-1 block text-xs leading-5 text-slate-600">Η ποσότητα προστίθεται στο υπάρχον Φυσικό Απόθεμα και πρέπει να είναι μεγαλύτερη από μηδέν.</span>
                 </button>
               )}
@@ -489,24 +472,24 @@ export default function InventoryPostingDialog({
           <section aria-labelledby="posting-warehouses-title">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 id="posting-warehouses-title" className="text-sm font-black text-slate-900">3. Αποθήκες και ποσότητες</h3>
-                <p className="mt-1 text-xs text-slate-500">Μπορείτε να καταχωρίσετε απευθείας στο Δειγματολόγιο ή σε οποιαδήποτε άλλη αποθήκη.</p>
+                <h3 id="posting-warehouses-title" className="text-sm font-semibold text-slate-900">3. Αποθήκες και ποσότητες</h3>
+                <p className="mt-0.5 text-sm text-slate-500">Μπορείτε να καταχωρίσετε απευθείας στο Δειγματολόγιο ή σε οποιαδήποτε άλλη αποθήκη.</p>
               </div>
-              <button type="button" onClick={addWarehouse} disabled={warehouseIds.length >= warehouses.length} className={`${BTN_SECONDARY} px-3 py-2 text-xs disabled:opacity-40`}>
-                <Plus size={15} aria-hidden="true" /> Προσθήκη δεύτερης αποθήκης
-              </button>
+              {warehouses.length > 1 && (
+                <Button size="sm" icon={Plus} onClick={addWarehouse} disabled={warehouseIds.length >= warehouses.length} className="max-sm:h-11">Προσθήκη δεύτερης αποθήκης</Button>
+              )}
             </div>
 
             <div className="mt-3 space-y-4">
               {warehouseIds.map((warehouseId, warehouseIndex) => (
-                <article key={`${warehouseId}-${warehouseIndex}`} className="overflow-hidden rounded-2xl border border-slate-200">
-                  <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 bg-slate-50 p-3">
-                    <label className="min-w-60 flex-1 text-xs font-black text-slate-600">
+                <article key={`${warehouseId}-${warehouseIndex}`} className="overflow-hidden rounded-xl border border-slate-200">
+                  <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-slate-50 p-3">
+                    <label className="min-w-60 flex-1 text-xs font-semibold text-slate-600">
                       Αποθήκη {formatNumber(warehouseIndex + 1)}
                       <select
                         value={warehouseId}
                         onChange={(event) => changeWarehouse(warehouseIndex, event.target.value)}
-                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-800 outline-hidden focus:border-emerald-500"
+                        className={`mt-1.5 ${STOCK_INPUT} font-semibold`}
                         aria-label={`Επιλογή αποθήκης ${formatNumber(warehouseIndex + 1)}`}
                       >
                         {warehouses.map((warehouse) => (
@@ -517,25 +500,24 @@ export default function InventoryPostingDialog({
                       </select>
                     </label>
                     {warehouseIds.length > 1 && (
-                      <button
-                        type="button"
+                      <IconButton
+                        icon={Trash2}
+                        danger
                         onClick={() => setWarehouseIds((current) => current.filter((_, index) => index !== warehouseIndex))}
-                        className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"
-                        aria-label={`Αφαίρεση αποθήκης ${formatNumber(warehouseIndex + 1)}`}
-                      >
-                        <Trash2 size={17} />
-                      </button>
+                        label={`Αφαίρεση αποθήκης ${formatNumber(warehouseIndex + 1)}`}
+                      />
                     )}
                   </div>
                   {selection ? (
                     <div className="overflow-x-auto">
                       <table className="min-w-full text-sm">
-                        <thead className="bg-white text-left text-[11px] uppercase tracking-wide text-slate-500">
+                        <thead className={TABLE_HEAD}>
                           <tr>
-                            <th className="px-4 py-2.5">{sizing ? 'Μέγεθος' : 'Ταυτότητα είδους'}</th>
-                            <th className="px-4 py-2.5 text-right">Τρέχον Φυσικό</th>
-                            <th className="px-4 py-2.5 text-right">Δεσμευμένο</th>
-                            <th className="px-4 py-2.5 text-right">{mode === 'count' ? 'Μετρημένο Φυσικό' : 'Ποσότητα Προσθήκης'}</th>
+                            <th className="px-3 py-2 font-semibold sm:px-4">{sizing ? 'Μέγεθος' : 'Ταυτότητα είδους'}</th>
+                            <th className="px-3 py-2 text-right font-semibold sm:px-4">Τρέχον Φυσικό</th>
+                            <th className="px-3 py-2 text-right font-semibold sm:px-4">Δεσμευμένο</th>
+                            <th className="px-3 py-2 text-right font-semibold sm:px-4">{mode === 'count' ? 'Μετρημένο Φυσικό' : 'Ποσότητα Προσθήκης'}</th>
+                            <th className="hidden px-4 py-2 text-right font-semibold sm:table-cell">Μεταβολή</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -544,16 +526,16 @@ export default function InventoryPostingDialog({
                             const inputKey = quantityInputKey(warehouseId, sizeInfo);
                             return (
                               <tr key={sizeInfo || 'without-size'}>
-                                <td className="px-4 py-2.5 font-bold text-slate-800">
+                                <td className="px-3 py-2 font-medium text-slate-900 sm:px-4">
                                   {sizeInfo || 'Χωρίς διάκριση μεγέθους'}
-                                  {customSizes.includes(sizeInfo) && <span className="ml-2 rounded-md bg-violet-50 px-2 py-0.5 text-[10px] text-violet-700">Ειδικό μέγεθος</span>}
+                                  {customSizes.includes(sizeInfo) && <StatusPill className="ml-2">Ειδικό μέγεθος</StatusPill>}
                                   {!customSizes.includes(sizeInfo) && existingSizes.includes(sizeInfo) && sizing && !sizing.sizes.map(normalizeInventorySizeInfo).includes(sizeInfo) && (
-                                    <span className="ml-2 rounded-md bg-amber-50 px-2 py-0.5 text-[10px] text-amber-700">Υφιστάμενο υπόλοιπο</span>
+                                    <StatusPill tone="warning" className="ml-2">Υφιστάμενο υπόλοιπο</StatusPill>
                                   )}
                                 </td>
-                                <td className="px-4 py-2.5 text-right font-bold tabular-nums text-slate-700">{formatInventoryInteger(current?.onHand || 0)}</td>
-                                <td className="px-4 py-2.5 text-right font-bold tabular-nums text-indigo-700">{formatInventoryInteger(current?.reserved || 0)}</td>
-                                <td className="px-4 py-2">
+                                <td className={`px-3 py-2 text-right tabular-nums sm:px-4 ${current?.onHand ? 'font-medium text-slate-900' : 'text-slate-400'}`}>{formatInventoryInteger(current?.onHand || 0)}</td>
+                                <td className={`px-3 py-2 text-right tabular-nums sm:px-4 ${current?.reserved ? 'font-medium text-slate-900' : 'text-slate-400'}`}>{formatInventoryInteger(current?.reserved || 0)}</td>
+                                <td className="px-3 py-2 sm:px-4">
                                   <input
                                     type="number"
                                     min={mode === 'count' ? 0 : 1}
@@ -563,8 +545,19 @@ export default function InventoryPostingDialog({
                                     onChange={(event) => setValues((currentValues) => ({ ...currentValues, [inputKey]: event.target.value }))}
                                     placeholder="Κενό"
                                     aria-label={`${mode === 'count' ? 'Μετρημένο φυσικό απόθεμα' : 'Ποσότητα προσθήκης'} για ${sizeInfo ? `μέγεθος ${sizeInfo}` : 'είδος χωρίς μέγεθος'} στην ${warehouses.find((warehouse) => warehouse.id === warehouseId)?.name || 'επιλεγμένη αποθήκη'}`}
-                                    className="ml-auto block w-28 rounded-lg border border-slate-200 px-3 py-2 text-right font-black tabular-nums outline-hidden focus:border-emerald-500"
+                                    className="ml-auto block h-11 w-20 rounded-lg border border-slate-200 bg-white px-3 text-right text-base font-semibold tabular-nums text-slate-900 outline-hidden transition-colors placeholder:font-normal placeholder:text-slate-400 hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15 sm:h-9 sm:w-28 sm:text-sm"
                                   />
+                                </td>
+                                <td className="hidden px-4 py-2 text-right sm:table-cell">
+                                  {(() => {
+                                    const line = preview.lines.find((candidate) => (
+                                      candidate.warehouseId === warehouseId
+                                      && normalizeInventorySizeInfo(candidate.sizeInfo) === normalizeInventorySizeInfo(sizeInfo)
+                                    ));
+                                    if (!line) return <span className="text-slate-300" aria-hidden="true">–</span>;
+                                    const before = current?.onHand || 0;
+                                    return <StockChange before={before} after={mode === 'count' ? line.quantity : before + line.quantity} />;
+                                  })()}
                                 </td>
                               </tr>
                             );
@@ -580,8 +573,8 @@ export default function InventoryPostingDialog({
             </div>
 
             {selection && sizing && (
-              <div className="mt-3 flex flex-col gap-2 rounded-xl border border-violet-100 bg-violet-50/60 p-3 sm:flex-row sm:items-end">
-                <label className="min-w-0 flex-1 text-xs font-black text-violet-900">
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+                <label className="min-w-0 flex-1 text-xs font-semibold text-slate-600">
                   Άλλο μέγεθος
                   <input
                     value={customSize}
@@ -593,24 +586,22 @@ export default function InventoryPostingDialog({
                       }
                     }}
                     placeholder="π.χ. 19,5cm ή ειδική τιμή"
-                    className="mt-1.5 w-full rounded-xl border border-violet-200 bg-white px-3 py-2.5 text-sm outline-hidden focus:border-violet-500"
+                    className={`mt-1.5 ${STOCK_INPUT}`}
                   />
                 </label>
-                <button type="button" onClick={addCustomSize} className={`${BTN_SECONDARY} justify-center`}>
-                  <Plus size={16} aria-hidden="true" /> Προσθήκη ειδικού μεγέθους
-                </button>
+                <Button icon={Plus} onClick={addCustomSize}>Προσθήκη ειδικού μεγέθους</Button>
               </div>
             )}
           </section>
 
-          <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,.7fr)]" aria-labelledby="posting-review-title">
+          <section className="grid gap-5 border-t border-slate-200 pt-5 md:grid-cols-2" aria-labelledby="posting-review-title">
             {countSession ? (
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                <p className="text-sm font-black text-slate-700">4. Αιτιολογία συνεδρίας</p>
-                <p className="mt-2 text-sm leading-6 text-slate-600">{countSession.reason}</p>
+              <div>
+                <p className="text-sm font-semibold text-slate-900">4. Αιτιολογία συνεδρίας</p>
+                <p className="mt-1 text-sm leading-6 text-slate-600">{countSession.reason}</p>
               </div>
             ) : (
-              <label className="text-sm font-black text-slate-700">
+              <label className="text-sm font-semibold text-slate-900">
                 4. Αιτιολογία
                 <textarea
                   value={reason}
@@ -618,44 +609,47 @@ export default function InventoryPostingDialog({
                   maxLength={500}
                   rows={4}
                   placeholder={mode === 'count' ? 'π.χ. Αρχική φυσική απογραφή 23/07/2026' : 'π.χ. Παραλαβή εκτός εντολής προμηθευτή'}
-                  className="mt-2 w-full resize-none rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-hidden focus:border-emerald-500"
+                  className={`mt-2 resize-none font-normal ${INPUT}`}
                 />
               </label>
             )}
-            <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
-              <h3 id="posting-review-title" className="flex items-center gap-2 text-sm font-black text-blue-900">
-                <ClipboardList size={17} aria-hidden="true" /> Σύνοψη πριν από την υποβολή
+            <div className="rounded-xl bg-slate-50 p-4">
+              <h3 id="posting-review-title" className="text-sm font-semibold text-slate-900">
+                Σύνοψη πριν από την υποβολή
               </h3>
               {preview.lines.length > 0 ? (
-                <div className="mt-3 space-y-2">
+                <div className="mt-2 divide-y divide-slate-200">
                   {preview.lines.map((line) => {
                     const current = currentFor(line.warehouseId, line.sizeInfo);
-                    const delta = mode === 'count' ? line.quantity - (current?.onHand || 0) : line.quantity;
+                    const before = current?.onHand || 0;
+                    const delta = mode === 'count' ? line.quantity - before : line.quantity;
                     return (
-                      <div key={`${line.warehouseId}-${line.sizeInfo}`} className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2 text-xs">
-                        <span className="min-w-0 truncate font-semibold text-slate-700">
-                          {selection?.displaySku}{line.sizeInfo ? ` · ${line.sizeInfo}` : ''} · {warehouses.find((warehouse) => warehouse.id === line.warehouseId)?.name}
+                      <div key={`${line.warehouseId}-${line.sizeInfo}`} className="flex items-start justify-between gap-3 py-2 text-sm">
+                        <span className="min-w-0 text-slate-600">
+                          <span className="font-medium text-slate-900">{warehouses.find((warehouse) => warehouse.id === line.warehouseId)?.name}</span>
+                          <span className="block text-xs">{selection?.displaySku}{line.sizeInfo ? ` · ${line.sizeInfo}` : ''}</span>
                         </span>
-                        <strong className={delta > 0 ? 'text-emerald-700' : delta < 0 ? 'text-rose-700' : 'text-slate-500'}>
-                          {delta > 0 ? '+' : ''}{formatInventoryQuantity(delta)}
-                        </strong>
+                        <span className="shrink-0 text-right">
+                          <StockChange before={before} after={before + delta} className="text-base" />
+                          <span className="block text-xs tabular-nums text-slate-500">{delta > 0 ? '+' : ''}{formatInventoryQuantity(delta)}</span>
+                        </span>
                       </div>
                     );
                   })}
-                  <p className="pt-1 text-xs font-bold text-blue-900">
+                  <p className="pt-2 text-sm font-medium text-slate-700">
                     {formatInventoryInteger(preview.lines.length)} {preview.lines.length === 1 ? 'γραμμή' : 'γραμμές'} {countSession ? 'θα προστεθούν στη συνεδρία.' : 'θα καταχωριστούν σε μία ατομική συναλλαγή.'}
                   </p>
                 </div>
               ) : (
-                <p className="mt-2 text-xs leading-5 text-blue-900/75">
+                <p className="mt-1 text-sm text-slate-500">
                   {selection ? preview.error : 'Επιλέξτε SKU και συμπληρώστε τουλάχιστον μία ποσότητα.'}
                 </p>
               )}
             </div>
           </section>
 
-          <div className="flex items-start gap-2 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-xs leading-5 text-emerald-900">
-            <CheckCircle2 size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <div className="flex items-start gap-2 text-sm text-slate-600">
+            <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700" aria-hidden="true" />
             <p>
               {countSession
                 ? 'Η προσθήκη στη συνεδρία δεν αλλάζει ακόμη το απόθεμα. Η μεταβολή γίνεται μόνο όταν αποσταλεί επιτυχώς η αντίστοιχη ατομική παρτίδα.'
@@ -664,27 +658,26 @@ export default function InventoryPostingDialog({
           </div>
         </div>
 
-        <footer className="grid gap-2 border-t border-slate-100 bg-white p-4 sm:grid-cols-[auto_1fr_1fr] sm:p-5">
-          <button type="button" onClick={onClose} disabled={saving} className={`${BTN_SECONDARY} justify-center disabled:opacity-50`}>Ακύρωση</button>
-          <button
-            type="button"
+        <DialogFooter>
+          <Button onClick={onClose} disabled={saving}>Ακύρωση</Button>
+          <Button
             onClick={() => submit(true)}
             disabled={saving || !selection || preview.lines.length === 0 || !(countSession?.reason.trim() || reason.trim())}
-            className={`${BTN_SECONDARY} justify-center disabled:cursor-not-allowed disabled:opacity-45`}
+            className="max-sm:flex-1"
           >
-            {saving ? <Loader2 size={16} className="animate-spin" /> : <ChevronRight size={16} />}
+            {saving ? <Spinner size={16} /> : <ChevronRight size={16} aria-hidden="true" />}
             {countSession ? 'Προσθήκη & επόμενο SKU' : 'Καταχώριση & επόμενο SKU'}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="primary"
             onClick={() => submit(false)}
             disabled={saving || !selection || preview.lines.length === 0 || !(countSession?.reason.trim() || reason.trim())}
-            className={`${BTN_PRIMARY} justify-center disabled:cursor-not-allowed disabled:opacity-45`}
+            className="max-sm:w-full"
           >
-            {saving ? <Loader2 size={16} className="animate-spin" /> : <ClipboardList size={16} />}
+            {saving ? <Spinner size={16} /> : <ClipboardList size={16} aria-hidden="true" />}
             {countSession ? 'Προσθήκη στη Συνεδρία' : 'Καταχώριση'}
-          </button>
-        </footer>
+          </Button>
+        </DialogFooter>
       </section>
     </div>
   );

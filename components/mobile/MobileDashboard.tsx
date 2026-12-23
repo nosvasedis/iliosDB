@@ -1,17 +1,19 @@
 import OrderCustomerName from '../orders/OrderCustomerName';
 import { formatCount, formatNumber } from '../../utils/numberFormat';
+import { formatOrderId } from '../../utils/orderUtils';
 import React, { useMemo, useState } from 'react';
 import { Product, GlobalSettings, OrderStatus } from '../../types';
-import { Activity, Factory, Plus, ScanBarcode, Package, ShoppingCart, Users, ScrollText, Settings, CheckCircle, Truck } from 'lucide-react';
+import { CheckCircle, ChevronRight, Eye, EyeOff, Factory, Package, Plus, ScanBarcode, ScrollText, Settings, Users, type LucideIcon } from 'lucide-react';
 import MobileScreenHeader from './MobileScreenHeader';
-import DashboardStatCarousel, { type DashboardStatSlide } from '../dashboard/DashboardStatCarousel';
 import { formatCurrency } from '../../utils/pricingEngine';
 import { useQuery } from '@tanstack/react-query';
 import { useOrdersWithItems } from '../../hooks/api/useOrders';
 import { productionKeys, productionRepository } from '../../features/production';
-import { APP_ICON_ONLY } from '../../constants';
+import BrandMark from '../ui/BrandMark';
 import { useAuth } from '../AuthContext';
-import { getOrderStatusClasses, getOrderStatusIcon, getOrderStatusLabel } from '../../features/orders/statusPresentation';
+import { OrderStatusPill } from '../orders/OrderStatusPill';
+import EmptyState from '../ui/EmptyState';
+import { Button, MetricStrip } from '../ui/kit';
 import { useFinanceAnalytics } from '../../hooks/api/useFinanceAnalytics';
 import SilverMarketPanel from '../silverMarket/SilverMarketPanel';
 
@@ -21,14 +23,22 @@ interface Props {
     onNavigate?: (page: string) => void;
 }
 
-const QuickAction = ({ icon, label, color, onClick }: { icon: React.ReactNode, label: string, color: string, onClick: () => void }) => (
-    <button
-        onClick={onClick}
-        className="flex flex-col items-center justify-center bg-white p-3 rounded-2xl border border-slate-100 shadow-xs active:scale-[0.98] transition-all w-full h-24"
-    >
-        <div className={`p-2.5 rounded-xl mb-1.5 ${color}`}>{icon}</div>
-        <span className="text-[10px] font-bold text-slate-700 text-center leading-tight">{label}</span>
-    </button>
+/** Pages that are one tap away; the main action has its own button above them. */
+const QUICK_LINKS: Array<{ page: string; label: string; icon: LucideIcon }> = [
+    { page: 'inventory', label: 'Σάρωση αποθέματος', icon: ScanBarcode },
+    { page: 'production', label: 'Παραγωγή', icon: Factory },
+    { page: 'registry', label: 'Προϊόντα', icon: Package },
+    { page: 'customers', label: 'Πελάτες', icon: Users },
+    { page: 'pricelist', label: 'Κατάλογος', icon: ScrollText },
+    { page: 'settings', label: 'Ρυθμίσεις', icon: Settings },
+];
+
+/** An amount that stays blurred until it is tapped (shared screen, customer next to you). */
+const PrivateAmount = ({ value, visible }: { value: number; visible: boolean }) => (
+    <span className="flex items-center gap-2">
+        <span className={visible ? '' : 'select-none blur-[7px]'} aria-label={visible ? undefined : 'Κρυφό ποσό'}>{formatCurrency(value)}</span>
+        {visible ? <EyeOff size={16} className="shrink-0 text-slate-400" aria-hidden /> : <Eye size={16} className="shrink-0 text-slate-400" aria-hidden />}
+    </span>
 );
 
 export default function MobileDashboard({ products, settings, onNavigate }: Props) {
@@ -45,7 +55,6 @@ export default function MobileDashboard({ products, settings, onNavigate }: Prop
     const { profile } = useAuth();
     const [showPendingRevenue, setShowPendingRevenue] = useState(false);
     const [showYearRevenue, setShowYearRevenue] = useState(false);
-    const [statSlideIndex, setStatSlideIndex] = useState(0);
 
     const stats = useMemo(() => {
         // Inventory Value (Approx)
@@ -79,170 +88,102 @@ export default function MobileDashboard({ products, settings, onNavigate }: Prop
         };
     }, [products, orders, batches, financeStats]);
 
-    const statSlides: DashboardStatSlide[] = useMemo(() => [
-        {
-            id: 'pending',
-            title: 'Εκκρεμής αξία',
-            value: formatCurrency(stats.pendingRevenue),
-            sub: `${formatNumber(stats.activeOrdersCount)} ανοιχτές παραγγελίες`,
-            icon: Activity,
-            bg: 'bg-slate-900',
-            text: 'text-white',
-            blurValue: !showPendingRevenue,
-            showEyeToggle: true,
-            isValueVisible: showPendingRevenue,
-            onToggleVisibility: () => setShowPendingRevenue(v => !v),
-        },
-        {
-            id: 'revenue',
-            title: 'Έσοδα έτους',
-            value: formatCurrency(stats.realizedRevenue),
-            sub: `${formatNumber(stats.shippedPieces)} τεμ. απεστάλησαν`,
-            icon: Truck,
-            bg: 'bg-emerald-600',
-            text: 'text-white',
-            blurValue: !showYearRevenue,
-            showEyeToggle: true,
-            isValueVisible: showYearRevenue,
-            onToggleVisibility: () => setShowYearRevenue(v => !v),
-        },
-        {
-            id: 'production',
-            title: 'Παραγωγή',
-            value: formatNumber(stats.activeBatchesCount),
-            sub: stats.delayedBatches > 0 ? `${formatNumber(stats.delayedBatches)} καθυστερήσεις` : 'Ομαλή ροή',
-            icon: Factory,
-            bg: 'bg-amber-500',
-            text: 'text-white',
-        },
-    ], [stats, showPendingRevenue, showYearRevenue]);
-
-    const goToPrevStat = () => setStatSlideIndex(i => (i - 1 + statSlides.length) % statSlides.length);
-    const goToNextStat = () => setStatSlideIndex(i => (i + 1) % statSlides.length);
-
     return (
-        <div className="min-h-screen bg-slate-50 pb-28">
+        <div className="min-h-full bg-slate-50 pb-6">
             <MobileScreenHeader
-                iconElement={<img src={APP_ICON_ONLY} alt="" className="h-7 w-7 object-contain" />}
-                iconWrapClassName="border-slate-200/80 bg-white p-1 shadow-xs"
+                iconElement={<BrandMark size={36} />}
+                iconWrapClassName="border-transparent"
                 title="Αρχική"
-                subtitle={`Καλησπέρα, ${profile?.full_name?.split(' ')[0] || 'Χρήστη'} · Ilios ERP`}
+                subtitle={`Καλησπέρα, ${profile?.full_name?.split(' ')[0] || 'Χρήστη'}`}
             />
 
-            <div className="space-y-6 p-5 pt-4">
-            <DashboardStatCarousel
-                slides={statSlides}
-                activeIndex={statSlideIndex}
-                onPrev={goToPrevStat}
-                onNext={goToNextStat}
+            <div className="space-y-5 px-4 pt-4">
+            <MetricStrip
+                label="Βασικά μεγέθη"
+                items={[
+                    {
+                        id: 'pending',
+                        label: 'Εκκρεμής αξία',
+                        value: <PrivateAmount value={stats.pendingRevenue} visible={showPendingRevenue} />,
+                        hint: formatCount(stats.activeOrdersCount, 'ανοιχτή παραγγελία', 'ανοιχτές παραγγελίες'),
+                        onClick: () => setShowPendingRevenue(v => !v),
+                    },
+                    {
+                        id: 'revenue',
+                        label: 'Έσοδα έτους',
+                        value: <PrivateAmount value={stats.realizedRevenue} visible={showYearRevenue} />,
+                        hint: `${formatNumber(stats.shippedPieces)} τεμ. απεστάλησαν`,
+                        onClick: () => setShowYearRevenue(v => !v),
+                    },
+                    {
+                        id: 'production',
+                        label: 'Παρτίδες σε παραγωγή',
+                        value: formatNumber(stats.activeBatchesCount),
+                        hint: stats.delayedBatches > 0
+                            ? <span className="font-semibold text-amber-700">{formatNumber(stats.delayedBatches)} καθυστερήσεις</span>
+                            : 'Ομαλή ροή',
+                    },
+                ]}
             />
+
+            <section aria-label="Γρήγορες ενέργειες" className="space-y-3">
+                <Button variant="primary" size="lg" icon={Plus} onClick={() => onNavigate?.('order-builder')} className="w-full">Νέα παραγγελία</Button>
+                {/* 1px gaps over a tinted background draw the dividers. */}
+                <div className="grid grid-cols-3 gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200">
+                    {QUICK_LINKS.map(({ page, label, icon: Icon }) => (
+                        <button
+                            key={page}
+                            type="button"
+                            onClick={() => onNavigate?.(page)}
+                            className="flex min-h-19 min-w-0 flex-col items-center justify-center gap-1.5 bg-white px-1.5 py-2 transition-colors active:bg-slate-100"
+                        >
+                            <Icon size={20} strokeWidth={1.75} className="text-slate-500" aria-hidden />
+                            <span className="text-center text-xs font-semibold leading-tight text-slate-800">{label}</span>
+                        </button>
+                    ))}
+                </div>
+            </section>
+
+            <section>
+                <div className="flex min-h-11 items-center justify-between">
+                    <h2 className="px-1 text-base font-semibold text-slate-900">Ενεργές παραγγελίες</h2>
+                    <button type="button" onClick={() => onNavigate?.('orders')} className="-mr-1 flex h-11 items-center gap-1 px-2 text-sm font-semibold text-slate-600">
+                        Όλες <ChevronRight size={16} aria-hidden />
+                    </button>
+                </div>
+                {stats.recentOrders.length === 0 ? (
+                    <EmptyState icon={CheckCircle} title="Όλες οι παραγγελίες ολοκληρώθηκαν!" size="compact" />
+                ) : (
+                    <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                        {stats.recentOrders.map(order => {
+                            // FIX: Handle 0% VAT rate correctly
+                            const activeVat = order.vat_rate !== undefined ? order.vat_rate : 0.24;
+                            const netValue = order.total_price / (1 + activeVat);
+                            return (
+                                <button
+                                    key={order.id}
+                                    type="button"
+                                    onClick={() => onNavigate?.('orders')}
+                                    className="block w-full px-4 py-3 text-left transition-colors active:bg-slate-50"
+                                >
+                                    <span className="flex items-center justify-between gap-3">
+                                        <span className="min-w-0 text-base font-semibold text-slate-900"><OrderCustomerName order={order} /></span>
+                                        <span className="shrink-0 text-base font-semibold tabular-nums text-slate-900">{formatCurrency(netValue)}</span>
+                                    </span>
+                                    <span className="mt-1 flex items-center justify-between gap-3">
+                                        <span className="min-w-0 truncate text-xs text-slate-500">
+                                            <span className="font-mono">#{formatOrderId(order.id)}</span> · {new Date(order.created_at).toLocaleDateString('el-GR')} · {formatCount(order.items.length, 'είδος', 'είδη')}
+                                        </span>
+                                        <OrderStatusPill status={order.status} />
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
+            </section>
 
             <SilverMarketPanel savedPrice={settings.silver_price_gram} />
-
-            {/* Quick Actions Grid */}
-            <div>
-                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3 ml-1">Γρήγορες Ενέργειες</h3>
-                <div className="grid grid-cols-4 gap-3">
-                    <QuickAction
-                        icon={<Plus size={20} />}
-                        label="Νέα Παραγγελία"
-                        color="bg-emerald-100 text-emerald-700"
-                        onClick={() => onNavigate && onNavigate('orders')}
-                    />
-                    <QuickAction
-                        icon={<ScanBarcode size={20} />}
-                        label="Σάρωση Αποθέματος"
-                        color="bg-blue-100 text-blue-700"
-                        onClick={() => onNavigate && onNavigate('inventory')}
-                    />
-                    <QuickAction
-                        icon={<Factory size={20} />}
-                        label="Παραγωγή"
-                        color="bg-amber-100 text-amber-700"
-                        onClick={() => onNavigate && onNavigate('production')}
-                    />
-                    <QuickAction
-                        icon={<Package size={20} />}
-                        label="Προϊόντα"
-                        color="bg-orange-100 text-orange-700"
-                        onClick={() => onNavigate && onNavigate('registry')}
-                    />
-                    <QuickAction
-                        icon={<Users size={20} />}
-                        label="Πελάτες"
-                        color="bg-cyan-100 text-cyan-700"
-                        onClick={() => onNavigate && onNavigate('customers')}
-                    />
-                    <QuickAction
-                        icon={<ScrollText size={20} />}
-                        label="Κατάλογος"
-                        color="bg-pink-100 text-pink-700"
-                        onClick={() => onNavigate && onNavigate('pricelist')}
-                    />
-                    <QuickAction
-                        icon={<Settings size={20} />}
-                        label="Ρυθμίσεις"
-                        color="bg-slate-100 text-slate-700"
-                        onClick={() => onNavigate && onNavigate('settings')}
-                    />
-                </div>
-            </div>
-
-            {/* Recent Activity */}
-            <div>
-                <div className="flex justify-between items-center mb-3 ml-1">
-                    <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Ενεργες Παραγγελιες</h3>
-                    <button onClick={() => onNavigate && onNavigate('orders')} className="text-xs font-bold text-emerald-600">Όλες</button>
-                </div>
-                <div className="space-y-3">
-                    {stats.recentOrders.map(order => {
-                        // FIX: Handle 0% VAT rate correctly
-                        const activeVat = order.vat_rate !== undefined ? order.vat_rate : 0.24;
-                        const netValue = order.total_price / (1 + activeVat);
-                        return (
-                            <div
-                                key={order.id}
-                                onClick={() => onNavigate && onNavigate('orders')}
-                                className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs flex flex-col gap-3 active:scale-[0.98] transition-transform"
-                            >
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 border border-slate-100">
-                                            <ShoppingCart size={18} />
-                                        </div>
-                                        <div>
-                                            <div className="font-black text-slate-800 text-sm leading-tight"><OrderCustomerName order={order} /></div>
-                                            <div className="text-[10px] text-slate-400 font-mono">#{order.id.slice(0, 8)}</div>
-                                        </div>
-                                    </div>
-                                    <div className="text-right">
-                                        <div className="font-black text-slate-900 text-sm">{formatCurrency(netValue)}</div>
-                                        <div className="text-[10px] text-slate-400 font-bold">{formatCount(order.items.length, 'είδος', 'είδη')}</div>
-                                    </div>
-                                </div>
-
-                                {/* STATUS BAR */}
-                                <div className="flex items-center justify-between pt-2 border-t border-slate-50">
-                                    <div className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase flex items-center gap-1.5 border ${getOrderStatusClasses(order.status, 'mobileDashboard')}`}>
-                                        {getOrderStatusIcon(order.status, 14)}
-                                        {getOrderStatusLabel(order.status, 'mobileCompact')}
-                                    </div>
-                                    <div className="text-[10px] text-slate-400 font-medium">
-                                        {new Date(order.created_at).toLocaleDateString('el-GR')}
-                                    </div>
-                                </div>
-                            </div>
-                        );
-                    })}
-
-                    {stats.recentOrders.length === 0 && (
-                        <div className="text-center py-10 text-slate-400 text-xs italic bg-white rounded-2xl border border-slate-100 border-dashed">
-                            <CheckCircle size={24} className="mx-auto mb-2 opacity-20" />
-                            Όλες οι παραγγελίες ολοκληρώθηκαν!
-                        </div>
-                    )}
-                </div>
-            </div>
             </div>
         </div>
     );

@@ -1,6 +1,7 @@
+import Spinner from '../ui/Spinner';
+import { useOpenRequest } from '../../features/navigation/openRequest';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import { lazyWithChunkRecovery } from '../../lib/chunkLoadRecovery';
-import CustomerPhoneDisplay from '../customers/CustomerPhoneDisplay';
 import CustomerPhoneFields from '../customers/CustomerPhoneFields';
 import CustomerVatStatusAlert from '../customers/CustomerVatStatusAlert';
 import { useCustomerVatLookup } from '../customers/useCustomerVatLookup';
@@ -13,7 +14,7 @@ import React, { Suspense, useState, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, INTERNAL_CUSTOMER_ID, RETAIL_CUSTOMER_ID } from '../../lib/supabase';
 import { isReservedCustomerName, isSystemCustomerId } from '../../utils/retailConstants';
-import { Search, Phone, Mail, User, MapPin, Globe, Plus, X, Save, Trash2, Edit, Hash, Zap, Loader2, List, Map as MapIcon, SlidersHorizontal, Wallet, ShoppingBag, PieChart, Package, Calendar, Clock, Trophy, Users as UsersIcon, Users, ArrowLeft, Gift } from 'lucide-react';
+import { ChevronRight, Gift, Globe, List, Map as MapIcon, Phone, Plus, Save, Search, ShoppingBag, SlidersHorizontal, Store, UserPlus, Users, Warehouse, X } from 'lucide-react';
 import MobileScreenHeader from './MobileScreenHeader';
 import { Customer, Supplier, SupplierOrder, VatRegime, OrderStatus } from '../../types';
 import { useUI } from '../UIProvider';
@@ -26,7 +27,7 @@ import { ordersRepository } from '../../features/orders';
 import { useCustomers, useOrdersWithItems } from '../../hooks/api/useOrders';
 import { useSuppliers } from '../../hooks/api/useSuppliers';
 import MobileCustomerDetails from './MobileCustomerDetails';
-import CustomerPurchaseFilter from '../customers/CustomerPurchaseFilter';
+import CustomerPurchaseFilter, { purchaseFilterSummary } from '../customers/CustomerPurchaseFilter';
 import { CustomerProfileEditor } from '../customers/customerProfileUi';
 import { useAssortmentIndex } from '../customers/useCustomerTerritory';
 import { EMPTY_PURCHASE_FILTER, evaluatePurchaseFilter, getCustomerAssortment, type PurchaseFilter } from '../../features/customers/customerAssortment';
@@ -35,7 +36,7 @@ import CustomerVatExemptionFields from '../CustomerVatExemptionFields';
 import { useCustomerDirectory } from '../customers/useCustomerDirectory';
 import CustomerRegionFilter from '../customers/CustomerRegionFilter';
 import CustomerCategoryFilter from '../customers/CustomerCategoryFilter';
-import { ActivityBadge, CustomerAvatar, RegionPill } from '../customers/customerUi';
+import { ActivityBadge, CustomerAvatar, FIELD_INPUT, RegionPill } from '../customers/customerUi';
 import {
     matchesCustomerSearch,
     matchesCategory,
@@ -46,18 +47,50 @@ import {
     matchesEntryRegion,
     regionFilterLabel,
     type CustomerDirectoryEntry,
-    type CustomerActivity,
-    type CustomerTier,
     type RegionFilterKey,
 } from '../../features/customers/customerLocation';
-import { GREEK_PERIFERIES } from '../../features/customers/greekRegions';
 import { CountryMismatchHint, CountrySelect, CustomerBranchesEditor, OverseasVatSuggestion, withCustomerCountry } from '../customers/customerProfileFields';
 import { isDomesticCountry } from '../../features/customers/customerLocation';
 import { isInspectionModeActive } from '../../lib/inspectionMode';
 import { PARTY_KIND_META } from '../finance/financeUi';
 import type { FinancePartyKind } from '../../features/finance/types';
 import { countSupplierKinds } from '../suppliers/supplierUi';
-import { SupplierKindBadge } from '../suppliers/SupplierCard';
+import { SupplierAvatar, SupplierKindBadge } from '../suppliers/SupplierCard';
+import { supplierContactPerson } from '../suppliers/supplierUi';
+import { customerPhones } from '../../features/customers/customerPhones';
+import EmptyState from '../ui/EmptyState';
+import { Button, Field, FilterChip, MetricStrip, ProgressBar, SearchField, SegmentedControl } from '../ui/kit';
+import MobileSheet from './MobileSheet';
+
+const telHref = (number: string) => `tel:${number.replace(/\([^)]*\)/g, '').replace(/[^+\d]/g, '')}`;
+
+/** An applied filter: a tap removes it. */
+function AppliedFilter({ children, onRemove }: { children: React.ReactNode; onRemove: () => void }) {
+    return (
+        <button type="button" onClick={onRemove} className="inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-laurel-50 px-3 text-xs font-semibold text-slate-900">
+            <span className="sr-only">Αφαίρεση φίλτρου: </span>
+            {children}
+            <X size={14} className="text-slate-500" aria-hidden />
+        </button>
+    );
+}
+
+function CallLink({ number, name }: { number: string; name: string }) {
+    return (
+        <a href={telHref(number)} aria-label={`Κλήση: ${name}`} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-600 active:bg-slate-200/60">
+            <Phone size={18} aria-hidden />
+        </a>
+    );
+}
+
+function StatSection({ title, children }: { title: string; children: React.ReactNode }) {
+    return (
+        <section className="border-t border-slate-200 pt-5">
+            <h3 className="mb-3 text-sm font-semibold text-slate-900">{title}</h3>
+            {children}
+        </section>
+    );
+}
 
 const CustomersMap = lazyWithChunkRecovery(() => import('../customers/CustomersMap'));
 
@@ -99,7 +132,8 @@ export default function MobileCustomers({ mode, onPrintSupplierOrder }: Props) {
     const directoryById = useMemo(() => new Map(directory.map(e => [e.customer.id, e])), [directory]);
     const assortmentIndex = useAssortmentIndex({ enabled: mode === 'customers' });
     const [purchaseFilter, setPurchaseFilter] = useState<PurchaseFilter>(EMPTY_PURCHASE_FILTER);
-    useRestartDraft('Στοιχεία επαφής', editData, { enabled: isEditing, identity: editData?.id });
+    const draft = useRestartDraft('Στοιχεία επαφής', editData, { enabled: isEditing, identity: editData?.id });
+    const [isSaving, setIsSaving] = useState(false);
 
     const purchaseMatches = useMemo(
         () => (assortmentIndex && purchaseFilter.items.length ? evaluatePurchaseFilter(assortmentIndex, purchaseFilter) : null),
@@ -111,10 +145,6 @@ export default function MobileCustomers({ mode, onPrintSupplierOrder }: Props) {
         && (!purchaseMatches || purchaseMatches.get(e.customer.id)?.matched)), [directory, search, purchaseMatches]);
     const regionScoped = useMemo(() => baseScoped.filter(e => matchesEntryRegion(e, regionSelection)), [baseScoped, regionSelection]);
     const regionCounts = useMemo(() => countRegions(baseScoped.filter(e => matchesCategory(e, categories))), [baseScoped, categories]);
-    const regionChips = useMemo(() => GREEK_PERIFERIES
-        .map(p => ({ key: `p:${p.id}`, label: p.short, count: regionCounts.periferia[p.id] ?? 0 }))
-        .filter(c => c.count > 0)
-        .sort((a, b) => b.count - a.count), [regionCounts]);
     const filteredEntries = useMemo<CustomerDirectoryEntry[]>(() => regionScoped.filter(e => matchesCategory(e, categories)), [regionScoped, categories]);
     const toggleRegionChip = (key: RegionFilterKey) =>
         setRegionSelection(prev => (prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]));
@@ -237,11 +267,18 @@ export default function MobileCustomers({ mode, onPrintSupplierOrder }: Props) {
         }
     };
 
+    useOpenRequest('customer', mode === 'customers' && !!customers && !!orders, ({ id }) => {
+        const customer = customers?.find(c => c.id === id);
+        if (customer) handleItemClick(customer);
+    });
+    useOpenRequest('new-customer', mode === 'customers', handleCreate);
+
     const handleSave = async () => {
         if (editType === 'customer' && !editData.full_name.trim()) { showToast('Το όνομα είναι υποχρεωτικό', 'error'); return; }
         if (editType === 'customer' && editData.vat_rate === 0 && !editData.vat_exemption_category) { showToast('Επιλέξτε την πραγματική αιτία απαλλαγής ΦΠΑ.', 'error'); return; }
         if (editType === 'supplier' && !editData.name.trim()) { showToast('Η επωνυμία είναι υποχρεωτική', 'error'); return; }
 
+        setIsSaving(true);
         try {
             if (editType === 'customer') {
                 // Determine if this is an update by checking the list
@@ -272,6 +309,8 @@ export default function MobileCustomers({ mode, onPrintSupplierOrder }: Props) {
             showToast("Αποθηκεύτηκε επιτυχώς.", "success");
         } catch (e) {
             showToast("Σφάλμα αποθήκευσης.", "error");
+        } finally {
+            setIsSaving(false);
         }
     };
 
@@ -296,529 +335,171 @@ export default function MobileCustomers({ mode, onPrintSupplierOrder }: Props) {
     };
 
 
-    // If viewing a supplier, render the detail component
-    if (viewSupplier) {
-        return (
-            <MobileSupplierDetails
-                supplier={viewSupplier}
-                onClose={() => setViewSupplier(null)}
-                onEditSupplier={() => {
-                    setEditData({ ...viewSupplier });
-                    setEditType('supplier');
-                    setIsEditing(true);
-                    setViewSupplier(null);
-                }}
-                onPrintSupplierOrder={onPrintSupplierOrder}
-            />
-        );
-    }
-
-    if (viewCustomer && orders) {
-        return (
-            <MobileCustomerDetails
-                customer={viewCustomer}
-                orders={orders}
-                onClose={() => setViewCustomer(null)}
-                onEdit={() => {
-                    setEditType('customer');
-                    setEditData({ ...viewCustomer, profile: readCustomerProfile(viewCustomer) });
-                    setViewCustomer(null);
-                    setIsEditing(true);
-                }}
-            />
-        );
-    }
+    const closeForm = async () => {
+        if (draft?.dirty && !(await confirm({
+            title: 'Απόρριψη αλλαγών;',
+            message: 'Τα στοιχεία που συμπληρώσατε δεν έχουν αποθηκευτεί.',
+            confirmText: 'Απόρριψη',
+            cancelText: 'Συνέχεια συμπλήρωσης',
+            isDestructive: true,
+        }))) return;
+        setIsEditing(false);
+    };
 
     const isRetailSystemCustomer = editType === 'customer' && editData?.id === RETAIL_CUSTOMER_ID;
+    const isCustomerForm = editType === 'customer';
+    const formName = editData ? (isCustomerForm ? editData.full_name : editData.name) || '' : '';
+    const isExistingRecord = Boolean(editData && (isCustomerForm ? customers : suppliers)?.some((entry: Customer | Supplier) => entry.id === editData.id));
+    const isLoading = mode === 'customers' ? !customers : !suppliers;
 
-    // When retail customer is clicked, show stats view instead of edit form
-    if (showRetailStats && retailStats) {
+    const purchaseActive = purchaseFilter.items.length > 0;
+    const clearPurchaseFilter = () => setPurchaseFilter({ ...EMPTY_PURCHASE_FILTER, window: purchaseFilter.window });
+    const hasFilters = Boolean(search) || (mode === 'customers'
+        ? regionSelection.length > 0 || hasCategorySelection(categories) || purchaseActive
+        : supplierKind !== 'all');
+    const clearFilters = () => {
+        setSearch('');
+        setSupplierKind('all');
+        setRegionSelection([]);
+        setCategories(EMPTY_CATEGORY_SELECTION);
+        setPurchaseFilter(EMPTY_PURCHASE_FILTER);
+    };
+
+    // Memoised: the form is a sheet over this list, and typing in it must not redraw every row.
+    const rows = useMemo(() => filteredList.map((item: any) => {
+        const isSystem = mode === 'customers' && isSystemCustomerId(item.id);
+        const entry = mode === 'customers' && !isSystem ? directoryById.get(item.id) : undefined;
+        const phones = mode === 'customers' ? customerPhones(item) : null;
+        const phone = isSystem ? '' : (phones ? phones.mobile_phone || phones.landline_phone || phones.phone_unclassified : item.phone || '').split(' / ')[0];
+        const contactPerson = mode === 'suppliers' ? supplierContactPerson(item) : null;
         return (
-            <div className="flex flex-col h-full bg-slate-50">
-                <div className="p-4 bg-white border-b border-slate-100 flex justify-between items-center sticky top-0 z-10">
-                    <h2 className="text-lg font-black text-slate-800 flex items-center gap-2">
-                        <ShoppingBag className="text-fuchsia-600" size={20} />
-                        Επισκόπηση Λιανικής
-                    </h2>
-                    <button onClick={() => setShowRetailStats(false)} className="p-2 bg-slate-100 rounded-full text-slate-500"><X size={20} /></button>
-                </div>
-
-                <div className="p-4 flex-1 overflow-y-auto space-y-4 pb-24">
-                    {/* KPI Cards */}
-                    <div className="grid grid-cols-2 gap-3">
-                        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs">
-                            <div className="text-[9px] font-black text-emerald-600 uppercase tracking-widest flex items-center gap-1 mb-1.5"><Wallet size={10} /> Τζίρος (Καθαρός)</div>
-                            <div className="text-xl font-black text-slate-800">{formatCurrency(retailStats.totalSpent)}</div>
-                        </div>
-                        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs">
-                            <div className="text-[9px] font-black text-blue-600 uppercase tracking-widest flex items-center gap-1 mb-1.5"><ShoppingBag size={10} /> Παραγγελίες</div>
-                            <div className="text-xl font-black text-slate-800">{formatNumber(retailStats.orderCount)} <span className="text-xs text-slate-400">τεμ.</span></div>
-                        </div>
-                        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs">
-                            <div className="text-[9px] font-black text-amber-600 uppercase tracking-widest flex items-center gap-1 mb-1.5"><PieChart size={10} /> Μ.Ο. Αξίας</div>
-                            <div className="text-xl font-black text-slate-800">{formatCurrency(retailStats.avgOrderValue)}</div>
-                        </div>
-                        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs">
-                            <div className="text-[9px] font-black text-violet-600 uppercase tracking-widest flex items-center gap-1 mb-1.5"><Package size={10} /> Τεμάχια</div>
-                            <div className="text-xl font-black text-slate-800">{formatNumber(retailStats.totalItems)}</div>
-                        </div>
-                        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs">
-                            <div className="text-[9px] font-black text-rose-600 uppercase tracking-widest flex items-center gap-1 mb-1.5"><Calendar size={10} /> Τελευταία Παρ.</div>
-                            <div className="text-lg font-black text-slate-800">{retailStats.latestOrder ? new Date(retailStats.latestOrder.created_at).toLocaleDateString('el-GR') : '-'}</div>
-                        </div>
-                        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs">
-                            <div className="text-[9px] font-black text-teal-600 uppercase tracking-widest flex items-center gap-1 mb-1.5"><Clock size={10} /> Ενεργοί Μήνες</div>
-                            <div className="text-xl font-black text-slate-800">{formatNumber(retailStats.activeMonths)} <span className="text-xs text-slate-400">μήνες</span></div>
-                        </div>
-                    </div>
-
-                    {/* Top Categories */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs">
-                        <h3 className="font-bold text-slate-800 text-xs flex items-center gap-2 mb-4"><Trophy size={14} className="text-amber-500" /> Κορυφαία είδη</h3>
-                        {retailStats.prefData.length > 0 ? (
-                            <div className="space-y-3">
-                                {retailStats.prefData.map((item, i) => (
-                                    <div key={item.name} className="flex items-center gap-3">
-                                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-black text-[10px] shrink-0 border ${i === 0 ? 'bg-amber-50 text-amber-600 border-amber-200' : 'bg-slate-50 text-slate-500 border-slate-100'}`}>{formatNumber(i + 1)}</div>
-                                        <div className="flex-1 min-w-0">
-                                            <div className="flex justify-between items-center mb-1">
-                                                <span className="font-bold text-slate-700 text-xs truncate">{item.name}</span>
-                                                <span className="font-mono font-black text-slate-800 text-xs shrink-0 ml-2">{formatCurrency(item.value)}</span>
-                                            </div>
-                                            <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                                <div className="h-full rounded-full bg-linear-to-r from-blue-400 to-indigo-500" style={{ width: `${item.percentage}%` }}></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : <div className="text-xs text-slate-400 text-center py-4">Δεν υπάρχουν δεδομένα.</div>}
-                    </div>
-
-                    {/* Top Retail Clients */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs">
-                        <h3 className="font-bold text-slate-800 text-xs flex items-center gap-2 mb-4"><UsersIcon size={14} className="text-indigo-500" /> Κορυφαίοι Τελικοί Πελάτες</h3>
-                        {retailStats.topClients.length > 0 ? (
-                            <div className="space-y-2.5">
-                                {retailStats.topClients.map((client, i) => {
-                                    const maxRev = retailStats.topClients[0]?.totalRevenue || 1;
-                                    const isUnlabeled = client.name === 'Χωρίς τελικό πελάτη';
-                                    return (
-                                        <div key={client.name} className="flex items-center gap-3">
-                                            <div className={`w-6 h-6 rounded-md flex items-center justify-center font-black text-[9px] shrink-0 border ${i === 0 ? 'bg-indigo-50 text-indigo-600 border-indigo-200' : 'bg-slate-50 text-slate-500 border-slate-100'}`}>{formatNumber(i + 1)}</div>
-                                            <div className="flex-1 min-w-0">
-                                                <div className="flex justify-between items-center mb-0.5">
-                                                    <span className={`font-bold text-xs truncate ${isUnlabeled ? 'text-slate-400 italic' : 'text-slate-700'}`}>{client.name}</span>
-                                                    <div className="flex items-center gap-2 shrink-0 ml-2">
-                                                        <span className="text-[9px] font-bold text-slate-400">{formatNumber(client.orderCount)} παρ.</span>
-                                                        <span className="font-mono font-black text-slate-800 text-xs">{formatCurrency(client.totalRevenue)}</span>
-                                                    </div>
-                                                </div>
-                                                <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                                    <div className="h-full rounded-full bg-linear-to-r from-indigo-400 to-purple-500" style={{ width: `${(client.totalRevenue / maxRev) * 100}%` }}></div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        ) : <div className="text-xs text-slate-400 text-center py-4">Δεν υπάρχουν δεδομένα.</div>}
-                    </div>
-
-                    {/* Recent Orders */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs">
-                        <h3 className="font-bold text-slate-800 text-xs flex items-center gap-2 mb-3"><ShoppingBag size={14} className="text-blue-500" /> Πρόσφατες Παραγγελίες</h3>
-                        {retailStats.recentOrders.length > 0 ? (
-                            <div className="space-y-2">
-                                {retailStats.recentOrders.map(({ order }) => {
-                                    const netValue = order.total_price / (1 + (order.vat_rate ?? 0.24));
-                                    return (
-                                        <div key={order.id} className="flex items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
-                                            <div className="flex flex-col gap-0.5 min-w-0 flex-1">
-                                                <span className="text-sm font-bold text-slate-800"><OrderCustomerName order={order} /></span>
-                                                <span className="font-mono text-slate-500 text-[10px]">{order.id}</span>
-                                                <span className="text-[10px] text-slate-400">{new Date(order.created_at).toLocaleDateString('el-GR')}</span>
-                                            </div>
-
-                                            <span className="font-mono font-black text-xs text-slate-800 shrink-0">{formatCurrency(netValue)}</span>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        ) : <div className="text-xs text-slate-400 text-center py-4">Δεν υπάρχουν παραγγελίες.</div>}
-                    </div>
-                </div>
-            </div>
+            <li key={item.id} className="flex items-center pr-2">
+                <button type="button" onClick={() => handleItemClick(item)} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 pr-2 text-left active:bg-slate-50">
+                    {isSystem ? (
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-700 text-white" aria-hidden>
+                            {item.id === INTERNAL_CUSTOMER_ID ? <Warehouse size={18} /> : <Store size={18} />}
+                        </span>
+                    ) : mode === 'customers' ? (
+                        <CustomerAvatar name={item.full_name || '?'} seed={item.id} size={40} />
+                    ) : (
+                        <SupplierAvatar name={item.name} logoUrl={item.logo_url} />
+                    )}
+                    <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-slate-900">{item.full_name || item.name}</span>
+                        {isSystem ? (
+                            <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
+                                {item.id === INTERNAL_CUSTOMER_ID
+                                    ? 'Παραγγελίες για δικό μας απόθεμα· δεν μετράνε σε πωλήσεις, στατιστικά ή χάρτη.'
+                                    : 'Συλλογικός λογαριασμός για πολλούς τελικούς πελάτες.'}
+                            </span>
+                        ) : entry ? (
+                            <>
+                                <RegionPill location={entry.location} className="mt-0.5" />
+                                <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-slate-600">
+                                    <ActivityBadge activity={entry.activity} tier={entry.tier} />
+                                    {entry.orderCount > 0 && `${formatCurrency(entry.yearRevenue)} φέτος`}
+                                </span>
+                            </>
+                        ) : mode === 'suppliers' ? (
+                            <span className="mt-1 flex min-w-0 items-center gap-2 text-xs text-slate-500">
+                                <SupplierKindBadge kind={item.kind} />
+                                {contactPerson && <span className="truncate">{contactPerson}</span>}
+                            </span>
+                        ) : null}
+                    </span>
+                    {!phone && <ChevronRight size={18} className="mr-2 shrink-0 text-slate-400" aria-hidden />}
+                </button>
+                {phone && <CallLink number={phone} name={item.full_name || item.name} />}
+            </li>
         );
-    }
+        // handleItemClick only calls state setters and depends on `mode`.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }), [filteredList, directoryById, mode]);
 
-    if (isEditing) {
-        return (
-            <div className="flex flex-col h-full bg-slate-50">
-                <div className="p-4 bg-white border-b border-slate-100 sticky top-0 z-10">
-                    <div className="flex justify-between items-center">
-                        <h2 className="text-lg font-black text-slate-800 flex items-center gap-2">
-                            <User className={editType === 'customer' ? 'text-emerald-600' : 'text-purple-600'} />
-                            {editData.full_name || editData.name ? 'Επεξεργασία' : 'Νέα Εγγραφή'}
-                        </h2>
-                        <button onClick={() => setIsEditing(false)} className="p-2 bg-slate-100 rounded-full text-slate-500"><X size={20} /></button>
-                    </div>
-                    {editType === 'customer' && editData.full_name && editData.id !== RETAIL_CUSTOMER_ID && (() => {
-                        const nextNameday = getNextNamedayForName(editData.full_name);
-                        return nextNameday ? (
-                            <div className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 px-2.5 py-1 rounded-full w-fit">
-                                <Gift size={12} className="shrink-0" />
-                                {nextNameday.is_today
-                                    ? `Γιορτάζει σήμερα · ${nextNameday.label}`
-                                    : nextNameday.days_until <= 7
-                                        ? `Ονομαστική εορτή ${formatGreekDate(nextNameday.date)} (σε ${formatNumber(nextNameday.days_until)} ημέρες)`
-                                        : `${nextNameday.label} ${formatGreekDate(nextNameday.date)}`}
-                            </div>
-                        ) : null;
-                    })()}
-                </div>
-
-                {isRetailSystemCustomer && (
-                    <div className="px-4 pt-3">
-                        <button
-                            onClick={() => { setIsEditing(false); setShowRetailStats(true); }}
-                            className="w-full bg-fuchsia-50 border border-fuchsia-200 text-fuchsia-800 text-xs rounded-2xl px-4 py-3 flex items-center justify-between active:scale-[0.98] transition-transform"
-                        >
-                            <div>
-                                <div className="font-bold text-[11px] uppercase tracking-wider">Συστημικός πελάτης Λιανικής</div>
-                                <p className="text-[10px] mt-0.5 text-fuchsia-600">Πατήστε για επισκόπηση στατιστικών</p>
-                            </div>
-                            <ShoppingBag size={18} className="text-fuchsia-500" />
-                        </button>
-                    </div>
-                )}
-
-                <div className="p-4 flex-1 overflow-y-auto space-y-4">
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200 space-y-4 shadow-xs">
-                        {editType === 'supplier' && (
-                            <label className="block">
-                                <span className="mb-1 block text-xs font-bold text-slate-500">Τύπος</span>
-                                <select value={editData.kind || 'supplier'} onChange={event => setEditData({ ...editData, kind: event.target.value })} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-bold text-slate-800">
-                                    {(Object.keys(PARTY_KIND_META) as FinancePartyKind[]).map(kind => <option key={kind} value={kind}>{PARTY_KIND_META[kind].label}</option>)}
-                                </select>
-                            </label>
-                        )}
-                        {editType === 'customer' && (
-                            <div className="space-y-2">
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1 block">Χωρα φορολογικης εδρας</label>
-                                <CountrySelect
-                                    value={editData.country}
-                                    disabled={isRetailSystemCustomer}
-                                    onChange={code => setEditData(withCustomerCountry(editData, code))}
-                                />
-                                <OverseasVatSuggestion customer={editData} onChange={setEditData} />
-                            </div>
-                        )}
-                        {editType === 'customer' && (
-                            <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block flex items-center gap-1">
-                                    <Hash size={12} /> {isDomesticCountry(editData.country) ? 'ΑΦΜ' : 'VAT / Tax ID'}
-                                </label>
-                                <div className="flex gap-2">
-                                    <input
-                                        value={editData.vat_number || ''}
-                                        onChange={e => setEditData({ ...editData, vat_number: e.target.value })}
-                                        disabled={isRetailSystemCustomer}
-                                        className="flex-1 p-3 bg-white border border-slate-200 rounded-xl outline-hidden text-slate-900 font-mono"
-                                        placeholder="9 ψηφία..."
-                                    />
-                                    {isDomesticCountry(editData.country) && (
-                                        <button
-                                            onClick={handleAfmLookup}
-                                            disabled={isSearchingAfm || isRetailSystemCustomer}
-                                            className="p-3 bg-blue-500 text-white rounded-xl shadow-md active:scale-95"
-                                        >
-                                            {isSearchingAfm ? <Loader2 size={18} className="animate-spin" /> : <Zap size={18} className="fill-current" />}
-                                        </button>
-                                    )}
-                                </div>
-                                <CustomerVatStatusAlert lookup={vatLookupEvidence} vatNumber={editData.vat_number} applied={vatLookup.applied} onApply={vatLookup.applyEvidence} />
-                            </div>
-                        )}
-                        {editType === 'customer' && editData.customer_code && (
-                            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                                <div className="text-[10px] font-bold uppercase text-slate-400">Κωδικός πελάτη</div>
-                                <div className="mt-1 font-mono font-black text-slate-800">{editData.customer_code}</div>
-                            </div>
-                        )}
-
-                        <div>
-                            <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">
-                                {editType === 'customer' ? 'Ονοματεπωνυμο / Επωνυμια *' : 'Επωνυμια *'}
-                            </label>
-                            <input
-                                value={editType === 'customer' ? editData.full_name : editData.name}
-                                onChange={e => setEditData({ ...editData, [editType === 'customer' ? 'full_name' : 'name']: e.target.value })}
-                                disabled={isRetailSystemCustomer}
-                                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden font-bold text-slate-900 focus:ring-2 focus:ring-blue-500/20"
-                                placeholder="Πληκτρολογήστε όνομα..."
-                                autoFocus={!editData.full_name && !editData.name}
-                            />
-                        </div>
-                        {editType === 'supplier' && (
-                            <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">Υπευθυνος Επικοινωνιας</label>
-                                <input
-                                    value={editData.contact_person || ''}
-                                    onChange={e => setEditData({ ...editData, contact_person: e.target.value })}
-                                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden text-slate-900"
-                                />
-                            </div>
-                        )}
-                        <div className="grid grid-cols-2 gap-4">
-                            {editType === 'customer' ? <div className="col-span-2"><CustomerPhoneFields customer={editData} onChange={setEditData} disabled={isRetailSystemCustomer} /></div> : <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">Τηλεφωνο</label>
-                                <input
-                                    value={editData.phone || ''}
-                                    onChange={e => setEditData({ ...editData, phone: e.target.value })}
-                                    disabled={isRetailSystemCustomer}
-                                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden text-slate-900"
-                                    type="tel"
-                                />
-                            </div>}
-                            <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">Ηλ. ταχυδρομείο</label>
-                                <input
-                                    value={editData.email || ''}
-                                    onChange={e => setEditData({ ...editData, email: e.target.value })}
-                                    disabled={isRetailSystemCustomer}
-                                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden text-slate-900"
-                                    type="email"
-                                />
-                            </div>
-                        </div>
-                        <div>
-                            <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">{editType === 'customer' ? 'Φορολογικη εδρα (παραστατικα)' : 'Διευθυνση'}</label>
-                            <input
-                                value={editData.address || ''}
-                                onChange={e => setEditData({ ...editData, address: e.target.value })}
-                                disabled={isRetailSystemCustomer}
-                                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden text-slate-900"
-                            />
-                        </div>
-                        {editType === 'customer' && !isRetailSystemCustomer && (
-                            <CountryMismatchHint customer={editData} onFix={code => setEditData(withCustomerCountry(editData, code))} />
-                        )}
-                        {editType === 'customer' && !isRetailSystemCustomer && (
-                            <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-3">
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-2 block">Καταστηματα / υποκαταστηματα</label>
-                                <CustomerBranchesEditor
-                                    customer={editData}
-                                    onChange={next => setEditData({ ...editData, branches: next })}
-                                    disabled={isInspectionModeActive()}
-                                    disabledReason="Σε λειτουργία ελέγχου τα καταστήματα δεν τροποποιούνται."
-                                />
-                            </div>
-                        )}
-                        {editType === 'customer' && (
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <div>
-                                    <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">Επάγγελμα</label>
-                                    <input value={editData.profession || ''} onChange={e => setEditData({ ...editData, profession: e.target.value })} disabled={isRetailSystemCustomer} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden text-slate-900" />
-                                </div>
-                                <div>
-                                    <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">ΔΟΥ</label>
-                                    <input value={editData.tax_office || ''} onChange={e => setEditData({ ...editData, tax_office: e.target.value })} disabled={isRetailSystemCustomer} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden text-slate-900" />
-                                </div>
-                            </div>
-                        )}
-                        {editType === 'customer' && (
-                            <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">Καθεστώς ΦΠΑ</label>
-                                <select
-                                    value={editData.vat_rate !== undefined ? editData.vat_rate : VatRegime.Standard}
-                                    onChange={e => {
-                                        const vatRate = parseFloat(e.target.value);
-                                        setEditData({ ...editData, vat_rate: vatRate, ...(vatRate === 0 ? {} : { vat_exemption_category: null, vat_exemption_legal_note: null }) });
-                                    }}
-                                    disabled={isRetailSystemCustomer}
-                                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden text-slate-900 font-bold"
-                                >
-                                    <option value={VatRegime.Standard}>24% (Κανονικό)</option>
-                                    <option value={VatRegime.Reduced}>17% (Μειωμένο)</option>
-                                    <option value={VatRegime.Zero}>0% (Μηδενικό)</option>
-                                </select>
-                                <div className="mt-3">
-                                    <CustomerVatProfileSuggestion customer={editData as Customer} onChange={setEditData} lookup={vatLookupEvidence} /><CustomerVatExemptionFields customer={editData as Customer} onChange={setEditData} />
-                                </div>
-                            </div>
-                        )}
-                        {editType === 'customer' && !isRetailSystemCustomer && (
-                            <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">Προφίλ, social media & όροι</label>
-                                <CustomerProfileEditor
-                                    value={editData.profile ?? {}}
-                                    onChange={profile => setEditData((prev: Customer) => ({ ...prev, profile }))}
-                                    mobilePhone={editData.mobile_phone || null}
-                                    tagSuggestions={tagSuggestions}
-                                />
-                            </div>
-                        )}
-                        <div>
-                            <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">Σημειωσεις</label>
-                            <textarea
-                                value={editData.notes || ''}
-                                onChange={e => setEditData({ ...editData, notes: e.target.value })}
-                                disabled={isRetailSystemCustomer}
-                                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden text-slate-900 h-24 resize-none"
-                                placeholder="Πρόσθετα σχόλια..."
-                            />
-                        </div>
-                    </div>
-
-                    <div className="flex gap-3">
-                        <button
-                            onClick={handleSave}
-                            disabled={isRetailSystemCustomer}
-                            className="p-4 bg-slate-900 text-white rounded-xl font-bold shadow-lg flex-1 flex items-center justify-center gap-2 hover:bg-black transition-all disabled:opacity-50"
-                        >
-                            <Save size={20} /> {isRetailSystemCustomer ? 'Συστημικός πελάτης - Μόνο Ανάγνωση' : 'Αποθήκευση'}
-                        </button>
-                    </div>
-                </div>
-            </div>
-        );
-    }
+    const nextNameday = isEditing && isCustomerForm && formName && !isRetailSystemCustomer ? getNextNamedayForName(formName) : null;
 
     return (
-        <div className="flex h-full min-h-0 flex-col bg-slate-50">
+        <div className="flex h-full min-h-0 flex-col">
             <MobileScreenHeader
                 icon={mode === 'customers' ? Users : Globe}
-                title={mode === 'customers' ? 'Πελάτες' : 'Προμηθευτές & Συνεργάτες'}
-                subtitle={mode === 'customers' ? 'Επαφές & στοιχεία τιμολόγησης' : 'Προμηθευτές, πάροχοι & υπηρεσίες'}
-                iconClassName={mode === 'customers' ? 'text-cyan-600' : 'text-purple-600'}
-                right={
-                    <button
-                        type="button"
-                        onClick={handleCreate}
-                        className={`flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-white shadow-md transition-all active:scale-95 sm:px-4 sm:text-sm ${mode === 'customers' ? 'bg-[#060b00] hover:bg-black' : 'bg-purple-600 hover:bg-purple-700'}`}
-                    >
-                        <Plus size={18} /> <span className="hidden sm:inline">Νέα Εγγραφή</span>
-                    </button>
-                }
+                title={mode === 'customers' ? 'Πελάτες' : 'Προμηθευτές'}
+                right={(
+                    <Button variant="primary" className="h-11" onClick={handleCreate} aria-label={mode === 'customers' ? 'Νέος πελάτης' : 'Νέα επαφή'}>
+                        <Plus size={18} aria-hidden /> {mode === 'customers' ? 'Νέος' : 'Νέα'}
+                    </Button>
+                )}
             />
 
-            <div className="flex min-h-0 flex-1 flex-col px-4 pb-3 pt-3">
-            {/* Search */}
-            <div className="relative shrink-0">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                <input
-                    type="text"
-                    placeholder="Αναζήτηση..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="w-full pl-10 p-3 bg-white border border-slate-200 rounded-xl outline-hidden focus:ring-2 focus:ring-blue-500/20 shadow-xs font-medium"
-                />
-            </div>
-
-            {mode === 'suppliers' && (
-                <div className="mt-3 flex shrink-0 gap-2 overflow-x-auto pb-1" aria-label="Φίλτρο τύπου επαφής">
-                    {(['all', ...Object.keys(PARTY_KIND_META)] as Array<FinancePartyKind | 'all'>)
-                        .filter(kind => kind === 'all' || kind === 'supplier' || supplierKindCounts[kind] > 0 || supplierKind === kind)
-                        .map(kind => (
-                            <button key={kind} type="button" aria-pressed={supplierKind === kind} onClick={() => setSupplierKind(kind)} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ${supplierKind === kind ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>
-                                {kind === 'all' ? 'Όλοι' : PARTY_KIND_META[kind].pluralLabel} <span className="tabular-nums opacity-60">{formatNumber(kind === 'all' ? suppliers?.length || 0 : supplierKindCounts[kind])}</span>
-                            </button>
-                        ))}
-                </div>
-            )}
-
-            {mode === 'customers' && (
-                <div className="mt-3 shrink-0 space-y-2">
-                    <div className="flex rounded-xl bg-white p-1 shadow-xs ring-1 ring-slate-100">
-                        {([['list', 'Λίστα', List], ['map', 'Χάρτης', MapIcon]] as const).map(([id, label, Icon]) => (
-                            <button
-                                key={id}
-                                type="button"
-                                onClick={() => setCustomerView(id)}
-                                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition ${customerView === id ? 'bg-[#060b00] text-white shadow-sm' : 'text-slate-500'}`}
-                            >
-                                <Icon size={15} /> {label}
-                            </button>
-                        ))}
-                    </div>
-                    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-none">
-                        <button
-                            type="button"
-                            onClick={() => setRegionSelection([])}
-                            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition ${regionSelection.length === 0 ? 'bg-[#060b00] text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}
-                        >
-                            Όλες
-                        </button>
-                        {regionChips.map(chip => {
-                            const on = regionSelection.includes(chip.key);
-                            return (
-                                <button
-                                    key={chip.key}
-                                    type="button"
-                                    onClick={() => toggleRegionChip(chip.key)}
-                                    className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition ${on ? 'bg-sky-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}
-                                >
-                                    {chip.label}
-                                    <span className={`rounded-full px-1.5 text-[10px] ${on ? 'bg-white/20' : 'bg-slate-100 text-slate-500'}`}>{chip.count}</span>
-                                </button>
-                            );
-                        })}
+            <div className="shrink-0 space-y-2 px-4 pb-3 pt-3">
+                <div className="flex gap-2">
+                    <SearchField
+                        size="lg"
+                        className="flex-1"
+                        label={mode === 'customers' ? 'Αναζήτηση πελάτη' : 'Αναζήτηση επαφής'}
+                        placeholder={mode === 'customers' ? 'Όνομα, τηλέφωνο, ΑΦΜ, πόλη…' : 'Επωνυμία ή υπεύθυνος…'}
+                        value={search}
+                        onChange={setSearch}
+                    />
+                    {mode === 'customers' && (
                         <button
                             type="button"
                             onClick={() => setShowRegionSheet(true)}
-                            className="flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-sky-700 ring-1 ring-sky-200"
+                            aria-label={regionSelection.length ? `Φίλτρο περιοχών, ${regionSelection.length} επιλεγμένες` : 'Φίλτρο περιοχών'}
+                            className={`relative grid h-12 w-12 shrink-0 place-items-center rounded-xl border transition-colors ${regionSelection.length ? 'border-laurel-500 bg-laurel-50 text-slate-900' : 'border-slate-200 bg-white text-slate-600'}`}
                         >
-                            <SlidersHorizontal size={13} /> Περισσότερα
+                            <SlidersHorizontal size={19} aria-hidden />
+                            {regionSelection.length > 0 && <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-laurel-700 px-1 text-xs font-semibold tabular-nums text-white">{regionSelection.length}</span>}
                         </button>
-                    </div>
-                    {regionSelection.some(k => !regionChips.some(c => c.key === k)) && (
-                        <div className="flex flex-wrap gap-1.5">
-                            {regionSelection.filter(k => !regionChips.some(c => c.key === k)).map(k => (
-                                <span key={k} className="flex items-center gap-1 rounded-full bg-sky-100 py-1 pl-2.5 pr-1 text-[11px] font-bold text-sky-900">
-                                    {regionFilterLabel(k)}
-                                    <button type="button" onClick={() => toggleRegionChip(k)} className="rounded-full p-0.5" aria-label="Αφαίρεση"><X size={12} /></button>
-                                </span>
+                    )}
+                </div>
+
+                {mode === 'suppliers' && (
+                    <div role="group" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" aria-label="Φίλτρο τύπου επαφής">
+                        {(['all', ...Object.keys(PARTY_KIND_META)] as Array<FinancePartyKind | 'all'>)
+                            .filter(kind => kind === 'all' || kind === 'supplier' || supplierKindCounts[kind] > 0 || supplierKind === kind)
+                            .map(kind => (
+                                <FilterChip key={kind} active={supplierKind === kind} onClick={() => setSupplierKind(kind)} className="h-11">
+                                    {kind === 'all' ? 'Όλοι' : PARTY_KIND_META[kind].pluralLabel}{' '}
+                                    <span className={`font-medium tabular-nums ${supplierKind === kind ? 'text-slate-300' : 'text-slate-500'}`}>{formatNumber(kind === 'all' ? suppliers?.length || 0 : supplierKindCounts[kind])}</span>
+                                </FilterChip>
                             ))}
-                        </div>
-                    )}
-                </div>
-            )}
-
-            {mode === 'customers' && (
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <CustomerPurchaseFilter index={assortmentIndex} value={purchaseFilter} onChange={setPurchaseFilter} matchCount={purchaseMatches ? filteredEntries.length : undefined} />
-                    {purchaseFilter.items.length > 0 && (
-                        <button type="button" onClick={() => setPurchaseFilter({ ...EMPTY_PURCHASE_FILTER, window: purchaseFilter.window })} className="flex items-center gap-1 rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold text-violet-900">
-                            {filteredEntries.length} πελάτες <X size={12} />
-                        </button>
-                    )}
-                </div>
-            )}
-
-            {mode === 'customers' && (
-                <CustomerCategoryFilter entries={regionScoped} value={categories} onChange={setCategories} />
-            )}
-
-            {mode === 'customers' && showRegionSheet && (
-                <div className="fixed inset-0 z-1200 flex flex-col justify-end bg-slate-900/40" onClick={() => setShowRegionSheet(false)}>
-                    <div className="flex max-h-[80vh] flex-col rounded-t-3xl bg-white p-4 pb-8 shadow-2xl" onClick={e => e.stopPropagation()}>
-                        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200" />
-                        <CustomerRegionFilter counts={regionCounts} selection={regionSelection} onChange={setRegionSelection} className="min-h-0 flex-1" />
-                        <button
-                            type="button"
-                            onClick={() => setShowRegionSheet(false)}
-                            className="mt-3 rounded-xl bg-[#060b00] py-3 text-sm font-bold text-white"
-                        >
-                            Εμφάνιση {filteredEntries.length} πελατών
-                        </button>
                     </div>
-                </div>
-            )}
+                )}
+
+                {mode === 'customers' && (
+                    <>
+                        <div className="flex items-center justify-between gap-2 [&>div>button]:h-11">
+                            <CustomerPurchaseFilter index={assortmentIndex} value={purchaseFilter} onChange={setPurchaseFilter} matchCount={purchaseMatches ? filteredEntries.length : undefined} />
+                            <SegmentedControl<'list' | 'map'>
+                                label="Προβολή"
+                                className="[&>button]:h-9!"
+                                value={customerView}
+                                onChange={setCustomerView}
+                                options={[{ value: 'list', label: 'Λίστα', icon: List }, { value: 'map', label: 'Χάρτης', icon: MapIcon }]}
+                            />
+                        </div>
+                        <CustomerCategoryFilter entries={regionScoped} value={categories} onChange={setCategories} />
+                        {(regionSelection.length > 0 || purchaseActive) && (
+                            <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4">
+                                {purchaseActive && <AppliedFilter onRemove={clearPurchaseFilter}>{purchaseFilterSummary(assortmentIndex, purchaseFilter) || 'Φίλτρο αγορών'}</AppliedFilter>}
+                                {regionSelection.map(key => (
+                                    <AppliedFilter key={key} onRemove={() => toggleRegionChip(key)}>{regionFilterLabel(key)}</AppliedFilter>
+                                ))}
+                            </div>
+                        )}
+                    </>
+                )}
+                {hasFilters && !isLoading && filteredList.length > 0 && (
+                    <p className="flex items-center justify-between text-xs tabular-nums text-slate-500" role="status">
+                        {formatNumber(filteredList.length)} {filteredList.length === 1 ? 'αποτέλεσμα' : 'αποτελέσματα'}
+                        <button type="button" onClick={clearFilters} className="-my-2 h-11 font-semibold text-slate-700">Καθαρισμός φίλτρων</button>
+                    </p>
+                )}
+            </div>
 
             {mode === 'customers' && customerView === 'map' ? (
-                <div className="mt-3 flex min-h-[420px] flex-1 flex-col">
-                    <Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm font-bold text-slate-400"><Loader2 className="mr-2 animate-spin" size={18} /> Φόρτωση χάρτη…</div>}>
+                <div className="flex min-h-[420px] flex-1 flex-col px-4 pb-3">
+                    <Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-slate-500"><Spinner className="mr-2" size={18} /> Φόρτωση χάρτη…</div>}>
                         <CustomersMap
                             compact
                             className="flex-1"
@@ -830,100 +511,313 @@ export default function MobileCustomers({ mode, onPrintSupplierOrder }: Props) {
                         />
                     </Suspense>
                 </div>
-            ) : (
-            <div className="mt-4 grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-1 custom-scrollbar auto-rows-min md:grid-cols-2 lg:grid-cols-3">
-                {filteredList.map((item: any) => (
-                    <div
-                        key={item.id}
-                        onClick={() => handleItemClick(item)}
-                        className="bg-white p-5 rounded-2xl border border-slate-100 shadow-xs hover:shadow-md active:scale-[0.98] transition-all cursor-pointer group"
-                    >
-                        <div className="flex items-start justify-between mb-3">
-                            <div className="flex items-center gap-3">
-                                {mode === 'customers' && !isSystemCustomerId(item.id) ? (
-                                    <CustomerAvatar name={item.full_name || '?'} seed={item.id} size={48} />
-                                ) : (
-                                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center font-bold border ${mode === 'customers' ? 'bg-fuchsia-50 text-fuchsia-600 border-fuchsia-100' : 'bg-purple-50 text-purple-600 border-purple-100'}`}>
-                                        {mode === 'customers' ? <User size={24} /> : <Globe size={24} />}
-                                    </div>
-                                )}
-                                <div>
-                                    <div className="flex items-center gap-2">
-                                        <div className="font-bold text-slate-800 text-base">{item.full_name || item.name}</div>
-                                        {mode === 'customers' && isSystemCustomerId(item.id) && (
-                                            <span className="text-[9px] font-black px-2 py-0.5 rounded-full border border-fuchsia-200 bg-fuchsia-50 text-fuchsia-700 uppercase">
-                                                Σύστημα
-                                            </span>
-                                        )}
-                                    </div>
-                                    {mode === 'suppliers' && item.contact_person && <div className="text-xs text-slate-500 font-medium">{item.contact_person}</div>}
-                                    {mode === 'suppliers' && <div className="mt-1"><SupplierKindBadge kind={item.kind} /></div>}
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={event => {
-                                    event.stopPropagation();
-                                    if (mode === 'customers' && !isSystemCustomerId(item.id)) {
-                                        setEditType('customer');
-                                        setEditData({ ...item });
-                                        setIsEditing(true);
-                                    } else {
-                                        handleItemClick(item);
-                                    }
-                                }}
-                                className="p-2 bg-slate-50 text-slate-400 rounded-lg group-hover:bg-slate-100 group-hover:text-blue-500 transition-colors"
-                                aria-label={mode === 'customers' ? 'Επεξεργασία πελάτη' : 'Προβολή προμηθευτή'}
-                            >
-                                <Edit size={16} />
-                            </button>
+            ) : isLoading ? (
+                <div className="flex-1 border-t border-slate-200 bg-white" aria-busy="true" aria-label="Φόρτωση">
+                    {Array.from({ length: 7 }, (_, i) => (
+                        <div key={i} className="flex animate-pulse items-center gap-3 border-b border-slate-100 px-4 py-3">
+                            <div className="h-10 w-10 rounded-xl bg-slate-100" />
+                            <div className="flex-1 space-y-2"><div className="h-3 w-3/5 rounded-sm bg-slate-100" /><div className="h-2.5 w-2/5 rounded-sm bg-slate-100" /></div>
                         </div>
+                    ))}
+                </div>
+            ) : filteredList.length === 0 ? (
+                <div className="px-4">
+                    <EmptyState
+                        icon={hasFilters ? Search : UserPlus}
+                        title={hasFilters ? 'Δεν βρέθηκαν αποτελέσματα.' : mode === 'customers' ? 'Δεν υπάρχουν ακόμα πελάτες' : 'Δεν υπάρχουν ακόμα επαφές'}
+                        action={hasFilters ? <Button size="lg" icon={X} onClick={clearFilters}>Καθαρισμός φίλτρων</Button> : undefined}
+                    />
+                </div>
+            ) : (
+                <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto border-t border-slate-200 bg-white">{rows}</ul>
+            )}
 
-                        <div className="space-y-2 pt-2 border-t border-slate-50">
-                            {mode === 'customers' && isSystemCustomerId(item.id) ? (
-                                <p className="text-[11px] text-slate-500 leading-relaxed">
-                                    {item.id === INTERNAL_CUSTOMER_ID
-                                        ? 'Παραγγελίες για δικό μας απόθεμα· δεν μετράνε σε πωλήσεις, στατιστικά ή χάρτη.'
-                                        : 'Συλλογικός λογαριασμός για πολλούς τελικούς πελάτες· δεν εμφανίζονται κοινό ΑΦΜ, τηλέφωνο ή διεύθυνση εδώ.'}
-                                </p>
-                            ) : (
+            {mode === 'customers' && showRegionSheet && (
+                <MobileSheet
+                    tall
+                    title="Φίλτρο περιοχών"
+                    bodyClassName="flex flex-col px-5 py-3"
+                    onClose={() => setShowRegionSheet(false)}
+                    footer={<Button size="lg" variant="primary" className="flex-1" onClick={() => setShowRegionSheet(false)}>Εμφάνιση {formatNumber(filteredEntries.length)} πελατών</Button>}
+                >
+                    <CustomerRegionFilter counts={regionCounts} selection={regionSelection} onChange={setRegionSelection} className="min-h-0 flex-1" />
+                </MobileSheet>
+            )}
+
+            {viewSupplier && (
+                <MobileSupplierDetails
+                    supplier={viewSupplier}
+                    onClose={() => setViewSupplier(null)}
+                    onEditSupplier={() => {
+                        setEditData({ ...viewSupplier });
+                        setEditType('supplier');
+                        setIsEditing(true);
+                        setViewSupplier(null);
+                    }}
+                    onPrintSupplierOrder={onPrintSupplierOrder}
+                />
+            )}
+
+            {viewCustomer && orders && (
+                <MobileCustomerDetails
+                    customer={viewCustomer}
+                    orders={orders}
+                    onClose={() => setViewCustomer(null)}
+                    onEdit={() => {
+                        setEditType('customer');
+                        setEditData({ ...viewCustomer, profile: readCustomerProfile(viewCustomer) });
+                        setViewCustomer(null);
+                        setIsEditing(true);
+                    }}
+                />
+            )}
+
+            {showRetailStats && retailStats && (
+                <MobileSheet
+                    tall
+                    title="Επισκόπηση Λιανικής"
+                    description="Συλλογικός λογαριασμός, χωρίς κοινό ΑΦΜ ή τηλέφωνο"
+                    bodyClassName="space-y-5 p-4"
+                    onClose={() => setShowRetailStats(false)}
+                >
+                    <MetricStrip label="Σύνοψη λιανικής" items={[
+                        { id: 'net', label: 'Καθαρός τζίρος', value: formatCurrency(retailStats.totalSpent) },
+                        { id: 'orders', label: 'Παραγγελίες', value: formatNumber(retailStats.orderCount) },
+                        { id: 'average', label: 'Μέση αξία', value: formatCurrency(retailStats.avgOrderValue) },
+                        { id: 'items', label: 'Τεμάχια', value: formatNumber(retailStats.totalItems) },
+                        { id: 'last', label: 'Τελευταία', value: retailStats.latestOrder ? new Date(retailStats.latestOrder.created_at).toLocaleDateString('el-GR') : '—' },
+                        { id: 'months', label: 'Ενεργοί μήνες', value: formatNumber(retailStats.activeMonths) },
+                    ]} />
+
+                    <StatSection title="Κορυφαία είδη">
+                        {retailStats.prefData.length > 0 ? (
+                            <ul className="space-y-3">
+                                {retailStats.prefData.map(item => (
+                                    <li key={item.name}>
+                                        <div className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
+                                            <span className="truncate font-medium text-slate-900">{item.name}</span>
+                                            <span className="shrink-0 font-semibold tabular-nums text-slate-900">{formatCurrency(item.value)}</span>
+                                        </div>
+                                        <ProgressBar value={item.percentage} label={item.name} tone="neutral" />
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : <p className="text-sm text-slate-500">Δεν υπάρχουν δεδομένα.</p>}
+                    </StatSection>
+
+                    <StatSection title="Κορυφαίοι τελικοί πελάτες">
+                        {retailStats.topClients.length > 0 ? (
+                            <ol className="space-y-3">
+                                {retailStats.topClients.map(client => (
+                                    <li key={client.name}>
+                                        <div className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
+                                            <span className={`truncate ${client.name === 'Χωρίς τελικό πελάτη' ? 'text-slate-500' : 'font-medium text-slate-900'}`}>{client.name}</span>
+                                            <span className="shrink-0 tabular-nums">
+                                                <span className="mr-2 text-xs text-slate-500">{formatNumber(client.orderCount)} παρ.</span>
+                                                <span className="font-semibold text-slate-900">{formatCurrency(client.totalRevenue)}</span>
+                                            </span>
+                                        </div>
+                                        <ProgressBar value={(client.totalRevenue / (retailStats.topClients[0]?.totalRevenue || 1)) * 100} label={client.name} tone="neutral" />
+                                    </li>
+                                ))}
+                            </ol>
+                        ) : <p className="text-sm text-slate-500">Δεν υπάρχουν δεδομένα.</p>}
+                    </StatSection>
+
+                    <StatSection title="Πρόσφατες παραγγελίες">
+                        {retailStats.recentOrders.length > 0 ? (
+                            <ul className="-mt-2 divide-y divide-slate-100">
+                                {retailStats.recentOrders.map(({ order }) => (
+                                    <li key={order.id} className="flex items-center justify-between gap-3 py-2.5">
+                                        <div className="min-w-0">
+                                            <div className="truncate text-sm font-medium text-slate-900"><OrderCustomerName order={order} /></div>
+                                            <div className="text-xs tabular-nums text-slate-500"><span className="font-mono">{order.id}</span> · {new Date(order.created_at).toLocaleDateString('el-GR')}</div>
+                                        </div>
+                                        <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(order.total_price / (1 + (order.vat_rate ?? 0.24)))}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : <p className="text-sm text-slate-500">Δεν υπάρχουν παραγγελίες.</p>}
+                    </StatSection>
+                </MobileSheet>
+            )}
+
+            {isEditing && (
+                <MobileSheet
+                    tall
+                    icon={UserPlus}
+                    title={formName || (isCustomerForm ? 'Νέος πελάτης' : 'Νέα επαφή')}
+                    description={formName ? (isExistingRecord ? 'Επεξεργασία στοιχείων' : isCustomerForm ? 'Νέος πελάτης' : 'Νέα επαφή') : undefined}
+                    onClose={closeForm}
+                    closeDisabled={isSaving}
+                    bodyClassName="space-y-5 p-5"
+                    footer={(
+                        <>
+                            <Button size="lg" onClick={closeForm} disabled={isSaving}>Άκυρο</Button>
+                            <Button size="lg" variant="primary" className="flex-1" onClick={handleSave} disabled={isRetailSystemCustomer || isSaving}>
+                                {isSaving ? <Spinner size={18} /> : <Save size={18} />}
+                                {isRetailSystemCustomer ? 'Μόνο ανάγνωση' : 'Αποθήκευση'}
+                            </Button>
+                        </>
+                    )}
+                >
+                    {nextNameday && (
+                        <p className={`flex items-center gap-2 text-sm ${nextNameday.is_today ? 'font-semibold text-laurel-700' : 'text-slate-600'}`}>
+                            <Gift size={16} className="shrink-0 text-laurel-600" aria-hidden />
+                            {nextNameday.is_today
+                                ? `Γιορτάζει σήμερα · ${nextNameday.label}`
+                                : nextNameday.days_until <= 7
+                                    ? `Ονομαστική εορτή ${formatGreekDate(nextNameday.date)} (σε ${formatNumber(nextNameday.days_until)} ημέρες)`
+                                    : `${nextNameday.label} ${formatGreekDate(nextNameday.date)}`}
+                        </p>
+                    )}
+                    {isRetailSystemCustomer && (
+                        <Button size="lg" icon={ShoppingBag} className="w-full" onClick={() => { setIsEditing(false); setShowRetailStats(true); }}>Επισκόπηση στατιστικών λιανικής</Button>
+                    )}
+
+                    {!isCustomerForm && (
+                        <Field label="Τύπος">
+                            <select value={editData.kind || 'supplier'} onChange={event => setEditData({ ...editData, kind: event.target.value })} className={FIELD_INPUT}>
+                                {(Object.keys(PARTY_KIND_META) as FinancePartyKind[]).map(kind => <option key={kind} value={kind}>{PARTY_KIND_META[kind].label}</option>)}
+                            </select>
+                        </Field>
+                    )}
+
+                    {/* The tax number comes first: the registry fills in most of the rest. */}
+                    {isCustomerForm && (
+                        <>
+                            <div className="space-y-2">
+                                <Field label="Χώρα φορολογικής έδρας">
+                                    <CountrySelect
+                                        value={editData.country}
+                                        disabled={isRetailSystemCustomer}
+                                        onChange={code => setEditData(withCustomerCountry(editData, code))}
+                                    />
+                                </Field>
+                                <OverseasVatSuggestion customer={editData} onChange={setEditData} />
+                            </div>
+                            <div>
+                                <label htmlFor="mobile-customer-afm" className="mb-1.5 block text-xs font-semibold text-slate-600">
+                                    {isDomesticCountry(editData.country) ? 'ΑΦΜ' : 'VAT / Tax ID'}
+                                </label>
+                                <div className="flex gap-2">
+                                    <input
+                                        id="mobile-customer-afm"
+                                        value={editData.vat_number || ''}
+                                        onChange={e => setEditData({ ...editData, vat_number: e.target.value })}
+                                        disabled={isRetailSystemCustomer}
+                                        inputMode={isDomesticCountry(editData.country) ? 'numeric' : undefined}
+                                        className={`${FIELD_INPUT} min-w-0 flex-1 font-mono`}
+                                        placeholder={isDomesticCountry(editData.country) ? '9 ψηφία' : 'π.χ. DE123456789'}
+                                    />
+                                    {isDomesticCountry(editData.country) && (
+                                        <Button className="h-11" onClick={handleAfmLookup} disabled={isSearchingAfm || isRetailSystemCustomer}>
+                                            {isSearchingAfm ? <Spinner size={17} /> : <Search size={17} />} Αναζήτηση
+                                        </Button>
+                                    )}
+                                </div>
+                                <CustomerVatStatusAlert lookup={vatLookupEvidence} vatNumber={editData.vat_number} applied={vatLookup.applied} onApply={vatLookup.applyEvidence} />
+                            </div>
+                        </>
+                    )}
+
+                    <Field
+                        label={isCustomerForm ? 'Ονοματεπώνυμο / επωνυμία *' : 'Επωνυμία *'}
+                        hint={isCustomerForm && editData.customer_code ? <>Κωδικός πελάτη <span className="font-mono font-semibold text-slate-900">{editData.customer_code}</span></> : undefined}
+                    >
+                        <input
+                            value={isCustomerForm ? editData.full_name : editData.name}
+                            onChange={e => setEditData({ ...editData, [isCustomerForm ? 'full_name' : 'name']: e.target.value })}
+                            disabled={isRetailSystemCustomer}
+                            className={FIELD_INPUT}
+                            aria-required="true"
+                            autoFocus={!editData.full_name && !editData.name}
+                        />
+                    </Field>
+                    {!isCustomerForm && (
+                        <Field label="Υπεύθυνος επικοινωνίας">
+                            <input value={editData.contact_person || ''} onChange={e => setEditData({ ...editData, contact_person: e.target.value })} className={FIELD_INPUT} />
+                        </Field>
+                    )}
+                    {isCustomerForm ? (
+                        <CustomerPhoneFields customer={editData} onChange={setEditData} disabled={isRetailSystemCustomer} />
+                    ) : (
+                        <Field label="Τηλέφωνο">
+                            <input value={editData.phone || ''} onChange={e => setEditData({ ...editData, phone: e.target.value })} className={FIELD_INPUT} type="tel" />
+                        </Field>
+                    )}
+                    <Field label="Email">
+                        <input value={editData.email || ''} onChange={e => setEditData({ ...editData, email: e.target.value })} disabled={isRetailSystemCustomer} className={FIELD_INPUT} type="email" />
+                    </Field>
+                    <Field label={isCustomerForm ? 'Φορολογική έδρα (παραστατικά)' : 'Διεύθυνση'}>
+                        <input value={editData.address || ''} onChange={e => setEditData({ ...editData, address: e.target.value })} disabled={isRetailSystemCustomer} className={FIELD_INPUT} />
+                    </Field>
+
+                    {isCustomerForm && (
+                        <>
+                            {!isRetailSystemCustomer && (
+                                <div className="empty:hidden">
+                                    <CountryMismatchHint customer={editData} onFix={code => setEditData(withCustomerCountry(editData, code))} />
+                                </div>
+                            )}
+                            <Field label="Επάγγελμα">
+                                <input value={editData.profession || ''} onChange={e => setEditData({ ...editData, profession: e.target.value })} disabled={isRetailSystemCustomer} className={FIELD_INPUT} />
+                            </Field>
+                            <Field label="ΔΟΥ">
+                                <input value={editData.tax_office || ''} onChange={e => setEditData({ ...editData, tax_office: e.target.value })} disabled={isRetailSystemCustomer} className={FIELD_INPUT} />
+                            </Field>
+                            <div className="space-y-3">
+                                <Field label="Καθεστώς ΦΠΑ">
+                                    <select
+                                        value={editData.vat_rate !== undefined ? editData.vat_rate : VatRegime.Standard}
+                                        onChange={e => {
+                                            const vatRate = parseFloat(e.target.value);
+                                            setEditData({ ...editData, vat_rate: vatRate, ...(vatRate === 0 ? {} : { vat_exemption_category: null, vat_exemption_legal_note: null }) });
+                                        }}
+                                        disabled={isRetailSystemCustomer}
+                                        className={FIELD_INPUT}
+                                    >
+                                        <option value={VatRegime.Standard}>24% — Κανονικό</option>
+                                        <option value={VatRegime.Reduced}>17% — Μειωμένο</option>
+                                        <option value={VatRegime.Zero}>0% — Μηδενικό / απαλλαγή</option>
+                                    </select>
+                                </Field>
+                                <CustomerVatProfileSuggestion customer={editData as Customer} onChange={setEditData} lookup={vatLookupEvidence} />
+                                <CustomerVatExemptionFields customer={editData as Customer} onChange={setEditData} />
+                            </div>
+                            {!isRetailSystemCustomer && (
                                 <>
-                                    {mode === 'customers' && directoryById.get(item.id) && (
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                            <RegionPill location={directoryById.get(item.id)!.location} className="max-w-[75%]" />
-                                            <ActivityBadge activity={directoryById.get(item.id)!.activity} tier={directoryById.get(item.id)!.tier} />
-                                            <span className="text-[10px] font-bold text-slate-500">{formatCurrency(directoryById.get(item.id)!.yearRevenue)} φέτος, χωρίς ΦΠΑ</span>
-                                        </div>
-                                    )}
-                                    {mode === 'customers' ? <CustomerPhoneDisplay customer={item} /> : item.phone && (
-                                        <div className="flex items-center gap-2 text-xs text-slate-600">
-                                            <Phone size={14} className="text-slate-400" /> {item.phone}
-                                        </div>
-                                    )}
-                                    {item.email && (
-                                        <div className="flex items-center gap-2 text-xs text-slate-600">
-                                            <Mail size={14} className="text-slate-400" /> {item.email}
-                                        </div>
-                                    )}
-                                    {item.address && (
-                                        <div className="flex items-center gap-2 text-xs text-slate-600">
-                                            <MapPin size={14} className="text-slate-400" /> {item.address}
-                                        </div>
-                                    )}
+                                    <StatSection title="Καταστήματα / υποκαταστήματα">
+                                        <CustomerBranchesEditor
+                                            customer={editData}
+                                            onChange={next => setEditData({ ...editData, branches: next })}
+                                            disabled={isInspectionModeActive()}
+                                            disabledReason="Σε λειτουργία ελέγχου τα καταστήματα δεν τροποποιούνται."
+                                        />
+                                    </StatSection>
+                                    <StatSection title="Προφίλ, social media & όροι">
+                                        <CustomerProfileEditor
+                                            value={editData.profile ?? {}}
+                                            onChange={profile => setEditData((prev: Customer) => ({ ...prev, profile }))}
+                                            mobilePhone={editData.mobile_phone || null}
+                                            tagSuggestions={tagSuggestions}
+                                        />
+                                    </StatSection>
                                 </>
                             )}
-                        </div>
-                    </div>
-                ))}
-
-                {filteredList.length === 0 && (
-                    <div className="col-span-full text-center py-10 text-slate-400 text-sm font-medium">
-                        Δεν βρέθηκαν αποτελέσματα.
-                    </div>
-                )}
-            </div>
+                        </>
+                    )}
+                    <Field label="Σημειώσεις">
+                        <textarea
+                            value={editData.notes || ''}
+                            onChange={e => setEditData({ ...editData, notes: e.target.value })}
+                            disabled={isRetailSystemCustomer}
+                            className={`${FIELD_INPUT} min-h-28 resize-none`}
+                            placeholder="Πρόσθετα σχόλια..."
+                        />
+                    </Field>
+                </MobileSheet>
             )}
-            </div>
         </div>
     );
 }

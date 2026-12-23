@@ -13,7 +13,8 @@ interface Props {
 }
 
 const ACTIVITIES: CustomerActivity[] = ['active', 'quiet', 'inactive', 'none'];
-const chip = (selected: boolean) => `flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-500 ${selected ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-50'}`;
+const chip = (selected: boolean) => `inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-semibold transition-colors sm:h-8 ${selected ? 'border-laurel-300 bg-laurel-100 text-laurel-800' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'}`;
+const count = (selected: boolean) => `font-medium tabular-nums ${selected ? 'text-laurel-700' : 'text-slate-500'}`;
 
 /** Multi-select: e.g. Ενεργοί + Σε ύφεση; when Ενεργοί is on, its tiers can be narrowed too. */
 export default function CustomerCategoryFilter({ entries, value, onChange }: Props) {
@@ -36,33 +37,31 @@ export default function CustomerCategoryFilter({ entries, value, onChange }: Pro
 
   return (
     <div className="min-w-0 space-y-2">
-      <div className="flex items-center gap-1 overflow-x-auto rounded-xl bg-white p-1 shadow-xs ring-1 ring-slate-100 scrollbar-none" role="group" aria-label="Κατηγορία πελατών (πολλαπλή επιλογή)">
+      <div className="ilios-no-scrollbar flex items-center gap-1.5 overflow-x-auto" role="group" aria-label="Κατηγορία πελατών (πολλαπλή επιλογή)">
         <button type="button" aria-pressed={all} onClick={() => onChange({ activities: [], tiers: [] })} className={chip(all)}>Όλοι</button>
         {ACTIVITIES.map(activity => {
           const selected = value.activities.includes(activity);
           return (
             <button key={activity} type="button" aria-pressed={selected} title={ACTIVITY_META[activity].hint}
               onClick={() => toggleActivity(activity)} className={chip(selected)}>
-              {selected ? <Check size={11} strokeWidth={3} className="shrink-0" /> : <span className={`h-2 w-2 shrink-0 rounded-full ${ACTIVITY_META[activity].dot}`} />}
-              {ACTIVITY_META[activity].plural} <span className="tabular-nums opacity-60">{counts[activity]}</span>
+              {selected ? <Check size={13} strokeWidth={3} className="shrink-0" /> : <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${ACTIVITY_META[activity].dot}`} />}
+              {ACTIVITY_META[activity].plural} <span className={count(selected)}>{counts[activity]}</span>
             </button>
           );
         })}
       </div>
       {value.activities.includes('active') && (
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Υποκατηγορίες ενεργών πελατών">
-          <span className="mr-1 text-[10px] font-bold text-slate-400">Ενεργοί:</span>
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Υποκατηγορίες ενεργών πελατών">
+          <span className="mr-1 text-xs text-slate-500">Ενεργοί με τζίρο φέτος:</span>
           {TIER_ORDER.map(tier => {
             const selected = value.tiers.includes(tier);
             return (
-              <button key={tier} type="button" aria-pressed={selected} title={`${tierRangeLabel(tier)} φέτος, χωρίς ΦΠΑ`} onClick={() => toggleTier(tier)}
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold ring-1 transition ${selected ? 'bg-slate-900 text-white ring-slate-900' : `${TIER_META[tier].soft} hover:opacity-80`}`}>
-                {!selected && <span className={`h-1.5 w-1.5 rounded-full ${TIER_META[tier].dot}`} />}
-                {TIER_META[tier].plural} <span className="tabular-nums opacity-60">{counts[tier]}</span>
+              <button key={tier} type="button" aria-pressed={selected} title={`${tierRangeLabel(tier)} φέτος, χωρίς ΦΠΑ`} onClick={() => toggleTier(tier)} className={chip(selected)}>
+                {selected && <Check size={13} strokeWidth={3} className="shrink-0" />}
+                {TIER_META[tier].plural} <span className={count(selected)}>{counts[tier]}</span>
               </button>
             );
           })}
-          <span className="ml-1 text-[10px] text-slate-400">{value.tiers.length ? 'Τζίρος φέτος, χωρίς ΦΠΑ' : 'όλες οι βαθμίδες'}</span>
         </div>
       )}
     </div>

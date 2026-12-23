@@ -1,9 +1,10 @@
 import CustomerPhoneDisplay from './CustomerPhoneDisplay';
 import React from 'react';
-import { Briefcase, ChevronRight, Globe2, Mail, MapPinned, Phone, Store, Warehouse } from 'lucide-react';
+import { ChevronRight, Globe2, Mail, MapPinned, Store, Warehouse } from 'lucide-react';
 import { INTERNAL_CUSTOMER_ID } from '../../utils/retailConstants';
-import { ACTIVITY_META, TIER_META, formatDaysAgo, isDomesticCountry, type CustomerDirectoryEntry } from '../../features/customers/customerLocation';
-import { formatCurrency } from '../../utils/numberFormat';
+import { formatDaysAgo, isDomesticCountry, type CustomerDirectoryEntry } from '../../features/customers/customerLocation';
+import { formatCount, formatCurrency } from '../../utils/numberFormat';
+import { IconButton } from '../ui/kit';
 import { ActivityBadge, CustomerAvatar, RegionPill } from './customerUi';
 import { SocialIconRow } from './customerProfileUi';
 
@@ -15,137 +16,127 @@ interface CustomerCardProps {
   insight?: React.ReactNode;
 }
 
-const stop = (fn?: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); fn?.(); };
-
-function Stat({ label, value, title }: { label: string; value: React.ReactNode; title?: string }) {
-  return (
-    <div className="min-w-0 px-2 text-center" title={title}>
-      <div className="truncate text-[13px] font-black tabular-nums text-slate-800">{value}</div>
-      <div className="text-[9px] font-bold uppercase tracking-wide text-slate-400">{label}</div>
-    </div>
-  );
-}
+const YEAR_HINT = 'Χωρίς ΦΠΑ, από 1 Ιανουαρίου έως σήμερα';
 
 export default function CustomerCard({ entry, onOpen, onShowOnMap, insight }: CustomerCardProps) {
   const { customer, location } = entry;
-  const accent = entry.tier ? TIER_META[entry.tier].color : ACTIVITY_META[entry.activity].color;
   const shopCount = entry.places.filter(p => p.kind === 'branch').length;
-  const lastOrderTitle = entry.lastOrderAt ? new Date(entry.lastOrderAt).toLocaleDateString('el-GR') : undefined;
+  const lastOrderTitle = entry.lastOrderAt
+    ? `${new Date(entry.lastOrderAt).toLocaleDateString('el-GR')} · ${formatCount(entry.orderCount, 'παραγγελία', 'παραγγελίες')} συνολικά`
+    : undefined;
 
   return (
     <div
       role="button"
       tabIndex={0}
       onClick={onOpen}
-      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
-      className="group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-3xl border border-slate-100 bg-white p-5 shadow-xs outline-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-200 hover:shadow-xl focus-visible:ring-2 focus-visible:ring-sky-400"
+      onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen(); } }}
+      className="flex h-full cursor-pointer flex-col rounded-2xl border border-slate-200 bg-white p-3.5 outline-hidden transition-colors hover:border-slate-400 focus-visible:border-laurel-500 focus-visible:ring-3 focus-visible:ring-laurel-500/20"
     >
-      <span className="absolute inset-x-0 top-0 h-1 opacity-70" style={{ background: `linear-gradient(90deg, ${accent}, transparent)` }} aria-hidden />
-
       <div className="flex items-start gap-3">
-        <CustomerAvatar name={customer.full_name} seed={customer.id} size={48} />
+        <CustomerAvatar name={customer.full_name} seed={customer.id} size={40} />
         <div className="min-w-0 flex-1">
-          <h3 className="line-clamp-2 text-[15px] font-black leading-snug text-slate-900" title={customer.full_name}>
-            {customer.full_name}
-          </h3>
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900" title={customer.full_name}>
+              {customer.full_name}
+            </h3>
+            {customer.customer_code && <span className="shrink-0 font-mono text-xs leading-snug text-slate-400">#{customer.customer_code}</span>}
+          </div>
           {customer.profession ? (
-            <div className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-slate-400" title={customer.profession}>
-              <Briefcase size={11} className="shrink-0" /> <span className="truncate">{customer.profession}</span>
-            </div>
+            <p className="mt-0.5 truncate text-xs text-slate-500" title={customer.profession}>{customer.profession}</p>
           ) : customer.vat_number ? (
-            <div className="mt-0.5 font-mono text-[11px] text-slate-400">ΑΦΜ {customer.vat_number}</div>
+            <p className="mt-0.5 text-xs text-slate-500">ΑΦΜ <span className="font-mono">{customer.vat_number}</span></p>
           ) : null}
         </div>
-        {customer.customer_code && (
-          <span className="shrink-0 rounded-lg bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-400 ring-1 ring-slate-100">
-            #{customer.customer_code}
-          </span>
-        )}
       </div>
 
-      <div className="mt-3 flex min-w-0 flex-wrap items-center gap-1.5">
-        <RegionPill location={location} className="max-w-[70%]" />
+      <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <ActivityBadge activity={entry.activity} tier={entry.tier} />
-        {insight}
+        <RegionPill location={location} />
         {shopCount > 1 && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-100" title={entry.places.map(p => p.label).join(' · ')}>
-            <Store size={10} /> {shopCount} καταστήματα
+          <span className="inline-flex items-center gap-1 text-xs text-slate-500" title={entry.places.map(p => p.label).join(' · ')}>
+            <Store size={12} className="shrink-0 text-slate-400" /> {shopCount} καταστήματα
           </span>
         )}
         {!isDomesticCountry(entry.fiscalLocation.countryCode) && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700 ring-1 ring-violet-100">
-            <Globe2 size={10} /> Εξωτερικό
+          <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+            <Globe2 size={12} className="shrink-0 text-slate-400" /> Εξωτερικό
           </span>
         )}
+        {insight}
       </div>
 
-      <div className="mt-4 grid grid-cols-[0.65fr_1.35fr_1fr] divide-x divide-slate-100 rounded-2xl bg-slate-50/80 py-2.5">
-        <Stat label="Παραγγ." value={entry.orderCount} />
-        <Stat label="Τζίρος φέτος" value={formatCurrency(entry.yearRevenue)} title="Χωρίς ΦΠΑ, από 1 Ιανουαρίου έως σήμερα" />
-        <Stat label="Τελευταία" value={formatDaysAgo(entry.daysSinceLastOrder)} title={lastOrderTitle} />
-      </div>
+      <div className="mt-auto pt-3">
+        {/* Someone who never ordered has no sales to show: the state above already says it. */}
+        {entry.orderCount > 0 && <dl className="flex items-end justify-between gap-3">
+          <div className="min-w-0" title={YEAR_HINT}>
+            <dt className="text-xs text-slate-500">Τζίρος φέτος</dt>
+            <dd className={`mt-0.5 truncate text-base font-semibold tabular-nums ${entry.yearRevenue ? 'text-slate-900' : 'text-slate-400'}`}>{formatCurrency(entry.yearRevenue)}</dd>
+          </div>
+          <div className="shrink-0 text-right" title={lastOrderTitle}>
+            <dt className="text-xs text-slate-500">Τελευταία παραγγελία</dt>
+            <dd className="mt-0.5 text-sm font-medium text-slate-700">{formatDaysAgo(entry.daysSinceLastOrder)}</dd>
+          </div>
+        </dl>}
 
-      <div className="mt-auto flex items-center gap-1.5 pt-4">
-        <CustomerPhoneDisplay customer={customer} />
-        <span className="flex-1" />
-        <SocialIconRow customer={customer} max={3} />
-        {customer.email && (
-          <a
-            href={`mailto:${customer.email}`}
-            onClick={e => e.stopPropagation()}
-            className="rounded-xl p-2 text-slate-400 transition hover:bg-sky-50 hover:text-sky-700"
-            title={customer.email}
-          >
-            <Mail size={15} />
-          </a>
-        )}
-        {onShowOnMap && (
-          <button
-            type="button"
-            onClick={stop(onShowOnMap)}
-            disabled={!entry.places.some(p => p.location.coords)}
-            className="rounded-xl p-2 text-slate-400 transition hover:bg-sky-50 hover:text-sky-700 disabled:cursor-not-allowed disabled:opacity-30"
-            title={location.coords ? 'Στον χάρτη' : 'Χωρίς τοποθεσία'}
-          >
-            <MapPinned size={15} />
-          </button>
-        )}
-        <ChevronRight size={16} className="text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-600" />
+        <div className="-mb-1.5 -mr-1.5 mt-2.5 flex min-h-10 items-center gap-0.5 border-t border-slate-100 pt-1.5">
+          <CustomerPhoneDisplay customer={customer} compact />
+          <span className="flex-1" />
+          <SocialIconRow customer={customer} max={3} quiet />
+          {customer.email && (
+            <a
+              href={`mailto:${customer.email}`}
+              onClick={e => e.stopPropagation()}
+              aria-label={`Email: ${customer.email}`}
+              title={customer.email}
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            >
+              <Mail size={16} />
+            </a>
+          )}
+          {onShowOnMap && (
+            <IconButton
+              icon={MapPinned}
+              size="sm"
+              label={location.coords ? 'Στον χάρτη' : 'Χωρίς τοποθεσία'}
+              disabled={!entry.places.some(p => p.location.coords)}
+              onClick={e => { e.stopPropagation(); onShowOnMap(); }}
+            />
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
+/** Λιανική / Εσωτερική παραγγελία: one line each, on the page background, so they never read as customers. */
 export function SystemCustomerCard({ entry, onOpen }: { entry: CustomerDirectoryEntry; onOpen: () => void }) {
   const internal = entry.customer.id === INTERNAL_CUSTOMER_ID;
+  const Icon = internal ? Warehouse : Store;
   return (
     <button
       type="button"
       onClick={onOpen}
-      className={`group relative flex w-full items-center gap-4 overflow-hidden rounded-3xl border bg-linear-to-r via-white to-white p-4 text-left shadow-xs transition hover:shadow-md ${internal ? 'border-teal-100 from-teal-50 hover:border-teal-200' : 'border-fuchsia-100 from-fuchsia-50 hover:border-fuchsia-200'}`}
+      title={internal
+        ? 'Παραγγελίες για δικό μας απόθεμα. Δεν μετράνε σε πωλήσεις, στατιστικά, προμήθειες ή χάρτη.'
+        : 'Συλλογικός πελάτης για πωλήσεις λιανικής. Δεν εμφανίζεται στον χάρτη.'}
+      className="flex w-full min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-slate-100 px-4 py-2.5 text-left transition-colors hover:border-slate-400"
     >
-      <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br text-white shadow-sm ${internal ? 'from-teal-500 to-emerald-600' : 'from-fuchsia-500 to-violet-600'}`}>
-        {internal ? <Warehouse size={22} /> : <Store size={22} />}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="text-[15px] font-black text-slate-900">{entry.customer.full_name}</span>
-          <span className={`rounded-full border bg-white px-2 py-0.5 text-[9px] font-black uppercase ${internal ? 'border-teal-200 text-teal-700' : 'border-fuchsia-200 text-fuchsia-700'}`}>Σύστημα</span>
-        </div>
-        <div className="text-[11px] font-medium text-slate-500">
-          {internal
-            ? 'Παραγγελίες για δικό μας απόθεμα. Δεν μετράνε σε πωλήσεις, στατιστικά, προμήθειες ή χάρτη.'
-            : 'Συλλογικός πελάτης για πωλήσεις λιανικής. Δεν εμφανίζεται στον χάρτη.'}
-        </div>
-      </div>
-      <div className="hidden items-center gap-6 pr-2 sm:flex">
-        <Stat label="Παραγγ." value={entry.orderCount} />
-        {internal
-          ? <Stat label="Αξία φέτος" value={formatCurrency(entry.yearRevenue)} title="Ενδεικτική αξία καταλόγου, όχι πωλήσεις" />
-          : <Stat label="Τζίρος φέτος" value={formatCurrency(entry.yearRevenue)} title="Χωρίς ΦΠΑ, από 1 Ιανουαρίου έως σήμερα" />}
-        <Stat label="Τελευταία" value={formatDaysAgo(entry.daysSinceLastOrder)} />
-      </div>
-      <ChevronRight size={18} className={`transition group-hover:translate-x-0.5 ${internal ? 'text-teal-300 group-hover:text-teal-600' : 'text-fuchsia-300 group-hover:text-fuchsia-600'}`} />
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-700 text-white"><Icon size={17} aria-hidden /></span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="truncate text-sm font-semibold text-slate-900">{entry.customer.full_name}</span>
+          <span className="shrink-0 text-xs text-slate-500">Σύστημα</span>
+        </span>
+        <span className="mt-0.5 block truncate text-xs text-slate-500">
+          {formatCount(entry.orderCount, 'παραγγελία', 'παραγγελίες')}{entry.daysSinceLastOrder === null ? '' : ` · τελευταία ${formatDaysAgo(entry.daysSinceLastOrder).toLocaleLowerCase('el-GR')}`}
+        </span>
+      </span>
+      <span className="shrink-0 text-right" title={internal ? 'Ενδεικτική αξία καταλόγου, όχι πωλήσεις' : YEAR_HINT}>
+        <span className="block text-xs text-slate-500">{internal ? 'Αξία φέτος' : 'Τζίρος φέτος'}</span>
+        <span className="block text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(entry.yearRevenue)}</span>
+      </span>
+      <ChevronRight size={16} className="shrink-0 text-slate-400" aria-hidden />
     </button>
   );
 }

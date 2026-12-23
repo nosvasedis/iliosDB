@@ -4,13 +4,13 @@ import { Gender, ProductionType } from '../../types';
 import { getVariantComponents } from '../../utils/pricingEngine';
 import { SellerCatalogCollection, SellerCatalogProduct, SellerCatalogVariant } from './types';
 import { matchesProductCategory } from '../../utils/productCategories';
+import { matchCatalogVariant, parseCatalogQuery } from '../catalog/catalogSearch';
 import { matchesProductCollection } from '../../utils/productCollectionScopes';
 
 export const SELLER_FINISH_ORDER = ['', 'P', 'X', 'D', 'H'] as const;
 
 export interface SellerCatalogIndexEntry {
   product: SellerCatalogProduct;
-  normalizedSearch: string;
   categoryGroup: string;
   finishCodes: ReadonlySet<string>;
   stoneCodes: ReadonlySet<string>;
@@ -72,7 +72,6 @@ export function buildSellerCatalogIndex(
     };
     const finishCodes = new Set<string>();
     const stoneCodes = new Set<string>();
-    const variantSearch: string[] = [];
     let totalAvailability = product.available_qty;
 
     product.variants.forEach((variant) => {
@@ -80,7 +79,6 @@ export function buildSellerCatalogIndex(
       const { finish, stone } = getVariantComponents(variant.suffix, product.gender);
       finishCodes.add(finish.code);
       finishes.add(finish.code);
-      variantSearch.push(`${product.sku}${variant.suffix}`.toLowerCase());
       if (stone.code) {
         stoneCodes.add(stone.code);
         const existing = stones.get(stone.code);
@@ -95,7 +93,6 @@ export function buildSellerCatalogIndex(
     categoryGroups.add(categoryGroup);
     return {
       product,
-      normalizedSearch: `${product.sku} ${product.category} ${variantSearch.join(' ')}`.toLowerCase(),
       categoryGroup,
       finishCodes,
       stoneCodes,
@@ -120,11 +117,11 @@ export function selectSellerCatalogProducts(
   filters: SellerCatalogFilters,
   collections: readonly SellerCatalogCollection[] = [],
 ): SellerCatalogProduct[] {
-  const normalizedSearch = filters.search.trim().toLowerCase();
+  const query = parseCatalogQuery(filters.search);
   const religiousIds = getReligiousCollectionIds(collections);
   const entries = index.entries.filter((entry) => {
     const product = entry.product;
-    return (!normalizedSearch || entry.normalizedSearch.includes(normalizedSearch))
+    return matchCatalogVariant(product, query) >= 0
       && matchesProductCategory(product.category, filters.categoryGroup)
       && (filters.gender === 'All' || product.gender === filters.gender)
       && matchesProductCollection(product, filters.collection)
@@ -177,8 +174,6 @@ export function filterSellerCollectionProducts(
   products: readonly SellerCatalogProduct[],
   search: string,
 ): SellerCatalogProduct[] {
-  const normalized = search.trim().toLowerCase();
-  if (!normalized) return [...products];
-  return products.filter((product) =>
-    product.sku.toLowerCase().includes(normalized) || product.category.toLowerCase().includes(normalized));
+  const query = parseCatalogQuery(search);
+  return products.filter((product) => matchCatalogVariant(product, query) >= 0);
 }

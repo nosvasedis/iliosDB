@@ -104,7 +104,7 @@ const RETRY_MS = 3000;
 const READY_REFRESH_MIN_INTERVAL_MS = 30000;
 
 type CoreRealtimeTable = typeof CORE_REALTIME_TABLES[number];
-const STORE_REALTIME_GROUPS = new Set(['products', 'inventory', 'production', 'resources', 'contacts-settings', 'customer-service']);
+const STORE_REALTIME_GROUPS = new Set(['products', 'inventory', 'production', 'resources', 'contacts-settings', 'consignments', 'repairs']);
 const STORE_HIDDEN_REALTIME_TABLES = new Set<CoreRealtimeTable>(['inventory_reservations', 'inventory_reconciliation_issues', 'supplier_orders', 'offers']);
 
 export type RealtimeChannelGroup = {
@@ -179,8 +179,8 @@ export const CORE_REALTIME_CHANNEL_GROUPS: readonly RealtimeChannelGroup[] = [
     ],
   },
   {
-    id: 'customer-service',
-    channelName: `${CHANNEL_NAME}:customer-service`,
+    id: 'consignments',
+    channelName: `${CHANNEL_NAME}:consignments`,
     tables: [
       'consignments',
       'consignment_lines',
@@ -189,6 +189,12 @@ export const CORE_REALTIME_CHANNEL_GROUPS: readonly RealtimeChannelGroup[] = [
       'consignment_payments',
       'consignment_returns',
       'consignment_events',
+    ],
+  },
+  {
+    id: 'repairs',
+    channelName: `${CHANNEL_NAME}:repairs`,
+    tables: [
       'repair_intakes',
       'repair_items',
       'repair_cycles',

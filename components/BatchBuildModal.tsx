@@ -1,15 +1,20 @@
 import { CustomerNameLabel } from './orders/OrderCustomerName';
 import { formatNumber } from '../utils/numberFormat';
 
-import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
-import ReactDOM from 'react-dom';
+import React, { useMemo, useState } from 'react';
 import { ProductionBatch, Product, Material, Mold, ProductionType, ProductionStage } from '../types';
-import { X, Box, MapPin, Info, Image as ImageIcon, Scale, Calculator, StickyNote, MoveRight, Check, PauseCircle, PlayCircle, AlertTriangle, User, Edit, ChevronUp, ChevronDown, History, Loader2 } from 'lucide-react';
-import { formatCurrency, formatDecimal } from '../utils/pricingEngine';
+import { History, ImageIcon, PauseCircle, PlayCircle, StickyNote } from 'lucide-react';
+import { formatDecimal } from '../utils/pricingEngine';
 import SkuColorizedText from './SkuColorizedText';
 import SpecialCreationNote from './SpecialCreationNote';
+import { isSpecialCreationSku } from '../utils/specialCreationSku';
 import { buildBatchBuildData } from '../utils/batchBuildData';
 import { PRODUCTION_STAGES } from '../utils/productionStages';
+import { Button, StatusPill, TABLE_HEAD, TABLE_NUMBER, TABLE_ROW } from './ui/kit';
+import PhotoZoom from './production/PhotoZoom';
+import ProductionDialog from './production/ProductionDialog';
+import StageMoveButton from './production/StageMoveButton';
+import { VIBRANT_STAGES } from './production/stageConstants';
 
 interface Props {
     batch: ProductionBatch & { customer_name?: string };
@@ -32,19 +37,6 @@ const STAGES = PRODUCTION_STAGES.map((stage) => ({
     label: stage.label,
 }));
 
-// Stage colors for movement buttons - matching ProductionBatchCard
-const STAGE_BUTTON_COLORS: Record<string, { bg: string, text: string, border: string }> = {
-    'AwaitingDelivery': { bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200' },
-    'Waxing': { bg: 'bg-slate-50', text: 'text-slate-700', border: 'border-slate-200' },
-    'Casting': { bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200' },
-    'Setting': { bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200' },
-    'Polishing': { bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200' },
-    'Assembly': { bg: 'bg-pink-50', text: 'text-pink-700', border: 'border-pink-200' },
-    'Labeling': { bg: 'bg-yellow-50', text: 'text-yellow-700', border: 'border-yellow-200' },
-    'Ready': { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200' },
-};
-
-
 export default function BatchBuildModal({ batch, allMaterials, allMolds, allProducts, onClose, onMove, onEditNote, onToggleHold, onViewHistory, isMovingBatch = false }: Props) {
     const product = batch.product_details;
     // `isMovingBatch` (from parent) is the source of truth while a server move
@@ -54,95 +46,12 @@ export default function BatchBuildModal({ batch, allMaterials, allMolds, allProd
     const isMoving = isMovingBatch;
     const [isImageZoomed, setIsImageZoomed] = useState(false);
     
-    // Stage selector state
-    const [stageSelectorOpen, setStageSelectorOpen] = useState(false);
-    const [popupPosition, setPopupPosition] = useState({ top: 0, left: 0 });
-    const buttonRef = useRef<HTMLButtonElement>(null);
-    const popupRef = useRef<HTMLDivElement>(null);
-    
-    // Get current stage index
-    const currentStageIndex = STAGES.findIndex(s => s.id === batch.current_stage);
-    
     // Determine which stages should be disabled (skipped)
     const isStageDisabled = (stageId: ProductionStage): boolean => {
         if (stageId === ProductionStage.Setting && !batch.requires_setting) return true;
         if (stageId === ProductionStage.Assembly && !batch.requires_assembly) return true;
         return false;
     };
-    
-    // Calculate popup position when opening
-    const updatePosition = useCallback(() => {
-        if (buttonRef.current) {
-            const buttonRect = buttonRef.current.getBoundingClientRect();
-            const popupHeight = 320;
-            const popupWidth = 160;
-            const padding = 8;
-            
-            // Calculate vertical position - prefer above, but go below if not enough space
-            let top = buttonRect.top - popupHeight - padding;
-            if (top < padding) {
-                top = buttonRect.bottom + padding;
-            }
-            
-            // Ensure doesn't go off bottom of screen
-            const viewportHeight = window.innerHeight;
-            if (top + popupHeight > viewportHeight - padding) {
-                top = viewportHeight - popupHeight - padding;
-            }
-            
-            // Calculate horizontal position - align right edge with button
-            let left = buttonRect.right - popupWidth;
-            if (left < padding) {
-                left = padding;
-            }
-            
-            setPopupPosition({ top, left });
-        }
-    }, []);
-    
-    // Open/close handler
-    const handleToggle = useCallback((e: React.MouseEvent) => {
-        e.stopPropagation();
-        if (!stageSelectorOpen) {
-            updatePosition();
-        }
-        setStageSelectorOpen(!stageSelectorOpen);
-    }, [stageSelectorOpen, updatePosition]);
-    
-    // Close selector when clicking outside
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            if (
-                popupRef.current && !popupRef.current.contains(event.target as Node) &&
-                buttonRef.current && !buttonRef.current.contains(event.target as Node)
-            ) {
-                setStageSelectorOpen(false);
-            }
-        };
-        if (stageSelectorOpen) {
-            document.addEventListener('mousedown', handleClickOutside);
-        }
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [stageSelectorOpen]);
-
-    // Auto-close the stage selector if the batch enters the moving state so
-    // the user cannot fire another transition on top of the one in flight.
-    useEffect(() => {
-        if (isMoving) setStageSelectorOpen(false);
-    }, [isMoving]);
-    
-    // Update position on scroll/resize
-    useEffect(() => {
-        if (stageSelectorOpen) {
-            const handleScroll = () => updatePosition();
-            window.addEventListener('scroll', handleScroll, true);
-            window.addEventListener('resize', handleScroll);
-            return () => {
-                window.removeEventListener('scroll', handleScroll, true);
-                window.removeEventListener('resize', handleScroll);
-            };
-        }
-    }, [stageSelectorOpen, updatePosition]);
     
     // Handle stage selection — close immediately after invoking onMove so the
     // user returns to the main view where the source card already reflects
@@ -154,24 +63,13 @@ export default function BatchBuildModal({ batch, allMaterials, allMolds, allProd
         const isSameStage = targetStage === batch.current_stage;
         const isSameSubstage = isSameStage && targetStage === ProductionStage.Polishing && opts?.pendingDispatch === batch.pending_dispatch;
         if (isSameStage && (targetStage !== ProductionStage.Polishing || isSameSubstage)) return;
-        setStageSelectorOpen(false);
         if (onMove) {
             onMove(batch, targetStage, opts);
             onClose();
         }
     };
 
-    // Close zoomed image on Escape
-    useEffect(() => {
-        if (!isImageZoomed) return;
-        const handler = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                setIsImageZoomed(false);
-            }
-        };
-        window.addEventListener('keydown', handler);
-        return () => window.removeEventListener('keydown', handler);
-    }, [isImageZoomed]);
+    const isPendingDispatch = batch.current_stage === ProductionStage.Polishing && !!batch.pending_dispatch;
 
     const buildData = useMemo(() => {
         if (!product) return null;
@@ -181,496 +79,150 @@ export default function BatchBuildModal({ batch, allMaterials, allMolds, allProd
     if (!product || !buildData) return null;
 
     return (
-        <div className="fixed inset-0 z-200 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200" onClick={onClose}>
-            <div className={`bg-white w-full max-w-4xl max-h-[90vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 relative transition-all ${isMoving ? 'ring-2 ring-emerald-400/70 ring-offset-2' : ''}`} onClick={e => e.stopPropagation()}>
-
-                {isMoving && (
-                    <div className="absolute inset-0 z-60 bg-white/55 backdrop-blur-[1.5px] flex items-start justify-center pt-6 pointer-events-auto cursor-wait">
-                        <div className="flex items-center gap-2 bg-emerald-600 text-white text-xs font-black uppercase tracking-wider px-4 py-2 rounded-full shadow-xl ring-2 ring-white">
-                            <Loader2 size={14} className="animate-spin" />
-                            <span>Μετακινείται…</span>
-                        </div>
-                    </div>
-                )}
-
-                {/* Header */}
-                <div className="p-6 border-b border-slate-100 flex justify-between items-start bg-slate-50/50">
-                    <div className="flex items-center gap-4">
-                        <div className="w-16 h-16 bg-white rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
-                            {product.image_url ? (
-                                <button
-                                    type="button"
-                                    className="w-full h-full"
-                                    onClick={() => setIsImageZoomed(true)}
-                                >
-                                    <img src={product.image_url} className="w-full h-full object-cover" alt={product.sku} />
-                                </button>
-                            ) : (
-                                <ImageIcon size={24} className="text-slate-300" />
-                            )}
-                        </div>
-                        <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <SkuColorizedText sku={batch.sku} suffix={batch.variant_suffix || ''} gender={product.gender} className="text-2xl font-black tracking-tight" masterClassName="text-slate-800" />
-                                {/* Supplier SKU for imported products */}
-                                {product.production_type === ProductionType.Imported && product.supplier_sku && (
-                                    <span className="text-sm font-mono text-purple-600 bg-purple-50 px-2 py-0.5 rounded-lg border border-purple-200 flex items-center gap-1">
-                                        <span className="text-[9px] font-bold uppercase text-purple-400">SUP:</span>
-                                        {product.supplier_sku}
-                                    </span>
-                                )}
+        <>
+            <ProductionDialog
+                layer="z-200"
+                size="max-w-4xl"
+                title={
+                    <span className="flex flex-wrap items-baseline gap-x-3">
+                        <SkuColorizedText sku={batch.sku} suffix={batch.variant_suffix || ''} gender={product.gender} className="font-mono text-xl font-bold" masterClassName="text-slate-900" />
+                        {product.production_type === ProductionType.Imported && product.supplier_sku && (
+                            <span className="font-sans text-sm font-medium text-violet-700">Κωδ. προμηθευτή <span className="font-mono">{product.supplier_sku}</span></span>
+                        )}
+                    </span>
+                }
+                description={
+                    <>
+                        {batch.customer_name && <span className="font-medium text-slate-700"><CustomerNameLabel name={batch.customer_name} retail={batch.customer_is_retail} /> · </span>}
+                        {buildData.description}
+                    </>
+                }
+                onClose={onClose}
+                closeOnBackdrop
+                footer={(onViewHistory || onEditNote || onToggleHold || onMove) ? (
+                    <>
+                        {onViewHistory && <Button variant="quiet" icon={History} onClick={() => onViewHistory(batch)} disabled={isMoving}>Ιστορικό</Button>}
+                        {onEditNote && <Button variant="quiet" icon={StickyNote} onClick={() => onEditNote(batch)} disabled={isMoving}>{batch.notes ? 'Επεξεργασία σημείωσης' : 'Σημείωση'}</Button>}
+                        {onToggleHold && (
+                            <Button variant="quiet" icon={batch.on_hold ? PlayCircle : PauseCircle} onClick={() => onToggleHold(batch)} disabled={isMoving}>
+                                {batch.on_hold ? 'Συνέχιση παραγωγής' : 'Θέση σε αναμονή'}
+                            </Button>
+                        )}
+                        {onMove && <StageMoveButton batch={batch} isMoving={isMoving} onMoveToStage={(_, stage, options) => handleStageSelect(stage, options)} label="Μετακίνηση σταδίου" size="md" variant="primary" />}
+                    </>
+                ) : undefined}
+            >
+                <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto">
+                    {/* What is being made, how many and where it stands */}
+                    <div className="flex flex-wrap items-center gap-x-6 gap-y-4 border-b border-slate-200 px-5 py-4">
+                        <button
+                            type="button"
+                            disabled={!product.image_url}
+                            aria-label={`Μεγέθυνση φωτογραφίας ${product.sku}`}
+                            onClick={() => setIsImageZoomed(true)}
+                            className="grid h-28 w-28 shrink-0 place-items-center overflow-hidden rounded-2xl bg-slate-100 enabled:cursor-zoom-in"
+                        >
+                            {product.image_url
+                                ? <img src={product.image_url} className="h-full w-full object-cover" alt="" />
+                                : <ImageIcon size={28} className="text-slate-400" aria-hidden />}
+                        </button>
+                        <dl className="flex min-w-0 flex-1 flex-wrap gap-x-8 gap-y-3">
+                            <div>
+                                <dt className="text-xs text-slate-500">Ποσότητα παρτίδας</dt>
+                                <dd className="text-3xl font-semibold leading-tight tabular-nums text-slate-900">{formatNumber(batch.quantity)}</dd>
                             </div>
-                            <SpecialCreationNote sku={batch.sku} note={batch.notes} className="mt-2" />
-
-                            {/* NEW: CLIENT NAME DISPLAY */}
-                            {batch.customer_name && (
-                                <div className="flex items-center gap-1.5 text-blue-700 font-bold text-sm mt-0.5">
-                                    <User size={14} className="fill-blue-100"/>
-                                    <span><CustomerNameLabel name={batch.customer_name} retail={batch.customer_is_retail} /></span>
+                            {batch.size_info && (
+                                <div>
+                                    <dt className="text-xs text-slate-500">Μέγεθος</dt>
+                                    <dd className="text-lg font-semibold text-slate-900">{batch.size_info}</dd>
                                 </div>
                             )}
-
-                            <p className="text-sm text-slate-500 font-medium mt-0.5">{buildData.description}</p>
-                            <div className="flex gap-2 mt-2">
-                                {batch.size_info && (
-                                    <div className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 px-2 py-0.5 rounded-sm text-xs font-bold border border-blue-100">
-                                        <Scale size={12}/> Μέγεθος: {batch.size_info}
-                                    </div>
-                                )}
-                                {batch.on_hold && (
-                                    <div className="bg-amber-100 text-amber-700 border border-amber-200 text-[10px] font-black px-2 py-0.5 rounded-lg flex items-center gap-1 animate-pulse">
-                                        <PauseCircle size={12} className="fill-current" />
-                                        <span>ΣΕ ΑΝΑΜΟΝΗ</span>
-                                    </div>
+                            <div>
+                                <dt className="text-xs text-slate-500">Στάδιο</dt>
+                                <dd className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+                                    <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${isPendingDispatch ? 'bg-teal-500' : VIBRANT_STAGES[batch.current_stage] || 'bg-slate-500'}`} aria-hidden />
+                                    {STAGES.find(s => s.id === batch.current_stage)?.label || batch.current_stage}
+                                </dd>
+                                {batch.current_stage === ProductionStage.Polishing && (
+                                    <dd className="text-xs text-slate-500">{isPendingDispatch ? 'Αναμονή αποστολής' : 'Στον τεχνίτη'}</dd>
                                 )}
                             </div>
-                        </div>
-                    </div>
-                    
-                    <div className="flex items-center gap-4">
-                        {onToggleHold && (
-                             <button 
-                                 onClick={() => onToggleHold(batch)}
-                                 className={`p-3 rounded-full transition-colors hidden md:block ${batch.on_hold ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-600' : 'bg-amber-50 hover:bg-amber-100 text-amber-600'}`}
-                                 title={batch.on_hold ? "Συνέχιση Παραγωγής" : "Θέση σε Αναμονή"}
-                             >
-                                 {batch.on_hold ? <PlayCircle size={20} className="fill-current"/> : <PauseCircle size={20}/>}
-                             </button>
-                        )}
-
-                        {onEditNote && (
-                             <button 
-                                 onClick={() => onEditNote(batch)}
-                                 className="p-3 bg-amber-50 hover:bg-amber-100 text-amber-600 rounded-full transition-colors hidden md:block"
-                                 title="Επεξεργασία Σημειώσεων"
-                             >
-                                 <StickyNote size={20}/>
-                             </button>
-                        )}
-
-                        {onViewHistory && (
-                             <button 
-                                 onClick={() => onViewHistory(batch)}
-                                 className="p-3 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-full transition-colors hidden md:block"
-                                 title="Ιστορικό Παρτίδας"
-                             >
-                                 <History size={20}/>
-                             </button>
-                        )}
-
-                        {/* Stage Mover */}
-                        {onMove && (
-                            <div className="hidden md:flex flex-col items-end mr-4">
-                                <label className="text-[10px] font-bold text-slate-400 uppercase mb-1">Στάδιο Παραγωγής</label>
-                                <button
-                                    ref={buttonRef}
-                                    onClick={handleToggle}
-                                    className={`flex items-center gap-2 px-4 py-2 rounded-xl border transition-all ${
-                                        isMoving ? 'bg-emerald-100 border-emerald-200 text-emerald-700'
-                                        : batch.current_stage === ProductionStage.Polishing && batch.pending_dispatch ? 'bg-teal-50 border-teal-200 text-teal-700 hover:border-teal-300'
-                                        : batch.current_stage === ProductionStage.Polishing ? 'bg-blue-50 border-blue-200 text-blue-700 hover:border-blue-300'
-                                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
-                                    }`}
-                                >
-                                    {isMoving ? <Check size={16} className="animate-bounce"/> : <MoveRight size={16}/>}
-                                    <span className="font-bold text-sm">
-                                        {isMoving ? 'Μετακίνηση...' : (
-                                            batch.current_stage === ProductionStage.Polishing
-                                                ? (batch.pending_dispatch ? 'Τεχν. • Αναμονή' : 'Τεχν. • Στον Τεχν.')
-                                                : (STAGES.find(s => s.id === batch.current_stage)?.label || batch.current_stage)
-                                        )}
-                                    </span>
-                                    {stageSelectorOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                                </button>
+                            <div>
+                                <dt className="text-xs text-slate-500">Ασήμι 925, χωρίς απώλεια</dt>
+                                <dd className="text-lg font-semibold tabular-nums text-slate-900">{formatDecimal(buildData.totalSilverWeight, 1)} gr</dd>
                             </div>
-                        )}
-
-                        <div className="text-right bg-emerald-50 px-5 py-3 rounded-2xl border border-emerald-100">
-                            <div className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider mb-1">Ποσοτητα Παρτιδας</div>
-                            <div className="text-4xl font-black text-emerald-700 leading-none">{formatNumber(batch.quantity)}</div>
-                        </div>
-                        <button onClick={onClose} className="p-3 bg-slate-100 hover:bg-slate-200 rounded-full text-slate-500 transition-colors">
-                            <X size={24}/>
-                        </button>
+                        </dl>
+                        {batch.on_hold && <StatusPill tone="warning" icon={PauseCircle}>Σε αναμονή</StatusPill>}
                     </div>
-                </div>
 
-                <div className="flex-1 overflow-y-auto p-8 custom-scrollbar">
-                    {/* Mobile Stage Mover (Visible only on small screens) */}
-                    {onMove && (
-                        <div className="md:hidden mb-6 p-4 bg-slate-50 rounded-2xl border border-slate-200">
-                             {onToggleHold && (
-                                <button
-                                    onClick={() => onToggleHold(batch)}
-                                    className={`w-full mb-3 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border font-bold text-sm transition-colors ${batch.on_hold ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'}`}
-                                >
-                                    {batch.on_hold ? <PlayCircle size={16} className="fill-current" /> : <PauseCircle size={16} />}
-                                    {batch.on_hold ? 'Συνέχιση Παραγωγής' : 'Θέση σε Αναμονή'}
-                                </button>
-                             )}
-             <label className="text-xs font-bold text-slate-500 uppercase mb-2 block">Μετακίνηση Σταδίου</label>
-             <div className="flex flex-wrap gap-1">
-                {STAGES.map((stage, index) => {
-                    const isCurrent = stage.id === batch.current_stage;
-                    const isDisabled = isStageDisabled(stage.id);
-                    const isPast = index < currentStageIndex;
-                    
-                    // Get correct color key for this stage
-                    const colorKey = stage.id === ProductionStage.AwaitingDelivery ? 'AwaitingDelivery' :
-                                     stage.id === ProductionStage.Waxing ? 'Waxing' :
-                                     stage.id === ProductionStage.Casting ? 'Casting' :
-                                     stage.id === ProductionStage.Setting ? 'Setting' :
-                                     stage.id === ProductionStage.Polishing ? 'Polishing' :
-                                     stage.id === ProductionStage.Assembly ? 'Assembly' :
-                                     stage.id === ProductionStage.Labeling ? 'Labeling' : 'Ready';
-                    const stageColors = STAGE_BUTTON_COLORS[colorKey];
-
-                    // Split Polishing into two side-by-side substage buttons
-                    if (stage.id === ProductionStage.Polishing) {
-                        const isCurrentPending = isCurrent && batch.pending_dispatch;
-                        const isCurrentDispatched = isCurrent && !batch.pending_dispatch;
-                        return (
-                            <React.Fragment key={stage.id}>
-                                <button
-                                    onClick={() => handleStageSelect(ProductionStage.Polishing, { pendingDispatch: true })}
-                                    disabled={isMoving || isDisabled}
-                                    className={`px-2.5 py-1.5 rounded-lg font-bold text-[10px] uppercase transition-all border flex items-center gap-1 ${
-                                        isCurrentPending
-                                            ? 'bg-teal-50 text-teal-700 border-teal-200 ring-2 ring-offset-1 ring-teal-400/30 shadow-xs'
-                                            : isDisabled
-                                            ? 'bg-slate-50/50 text-slate-300/50 border-slate-100/50 cursor-not-allowed blur-[1px] opacity-50'
-                                            : isPast
-                                            ? 'bg-teal-50/50 text-teal-700/70 border-slate-100 hover:bg-teal-50'
-                                            : 'bg-teal-50 text-teal-700 border-teal-200 hover:shadow-md'
-                                    }`}
-                                >
-                                    Τεχν. • Αναμονή
-                                    {isCurrentPending && <span className="text-[7px]">●</span>}
-                                </button>
-                                <button
-                                    onClick={() => handleStageSelect(ProductionStage.Polishing, { pendingDispatch: false })}
-                                    disabled={isMoving || isDisabled}
-                                    className={`px-2.5 py-1.5 rounded-lg font-bold text-[10px] uppercase transition-all border flex items-center gap-1 ${
-                                        isCurrentDispatched
-                                            ? 'bg-blue-50 text-blue-700 border-blue-200 ring-2 ring-offset-1 ring-blue-400/30 shadow-xs'
-                                            : isDisabled
-                                            ? 'bg-slate-50/50 text-slate-300/50 border-slate-100/50 cursor-not-allowed blur-[1px] opacity-50'
-                                            : isPast
-                                            ? 'bg-blue-50/50 text-blue-700/70 border-slate-100 hover:bg-blue-50'
-                                            : 'bg-blue-50 text-blue-700 border-blue-200 hover:shadow-md'
-                                    }`}
-                                >
-                                    Τεχν. • Στον Τεχν.
-                                    {isCurrentDispatched && <span className="text-[7px]">●</span>}
-                                </button>
-                            </React.Fragment>
-                        );
-                    }
-                    
-                    return (
-                        <button
-                            key={stage.id}
-                            onClick={() => handleStageSelect(stage.id)}
-                            disabled={isMoving || isDisabled}
-                            className={`px-2.5 py-1.5 rounded-lg font-bold text-[10px] uppercase transition-all border flex items-center gap-1 ${
-                                isCurrent
-                                    ? `${stageColors.bg} ${stageColors.text} ${stageColors.border} ring-2 ring-offset-1 ring-current/30 shadow-xs`
-                                    : isDisabled
-                                    ? 'bg-slate-50/50 text-slate-300/50 border-slate-100/50 cursor-not-allowed blur-[1px] opacity-50'
-                                    : isPast
-                                    ? `${stageColors.bg}/50 ${stageColors.text}/70 border border-slate-100 hover:${stageColors.bg}`
-                                    : `${stageColors.bg} ${stageColors.text} ${stageColors.border} hover:shadow-md`
-                            }`}
-                        >
-                            {stage.label}
-                            {isCurrent && <span className="text-[7px]">●</span>}
-                            {isDisabled && <span className="text-[7px] opacity-50">παράλειψη</span>}
-                        </button>
-                    );
-                })}
-             </div>
-                        </div>
+                    <SpecialCreationNote sku={batch.sku} note={batch.notes} className="mx-5 mt-4" />
+                    {batch.notes && !isSpecialCreationSku(batch.sku) && (
+                        <p className="flex items-start gap-2 border-b border-slate-200 bg-amber-50 px-5 py-3 text-sm font-medium text-amber-900">
+                            <StickyNote size={17} className="mt-0.5 shrink-0" aria-hidden />
+                            <span className="wrap-anywhere"><span className="sr-only">Σημείωση παραγωγής: </span>{batch.notes}</span>
+                        </p>
                     )}
 
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                        
-                        {/* LEFT COLUMN: RESOURCES */}
-                        <div className="space-y-6">
-                            
-                            {/* Notes Alert & Action */}
-                            {batch.notes ? (
-                                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex gap-3 shadow-xs relative group">
-                                    <StickyNote className="text-amber-500 shrink-0" size={24}/>
-                                    <div>
-                                        <h4 className="font-bold text-amber-800 text-sm uppercase tracking-wide mb-1">Σημειωση Παραγωγης</h4>
-                                        <p className="text-amber-900 font-medium text-sm leading-relaxed">{batch.notes}</p>
-                                    </div>
-                                    {onEditNote && (
-                                        <button 
-                                            onClick={() => onEditNote(batch)}
-                                            className="absolute top-2 right-2 p-1.5 text-amber-400 hover:text-amber-700 bg-white/50 hover:bg-white rounded-lg transition-all md:hidden"
-                                        >
-                                            <Edit size={14}/>
-                                        </button>
-                                    )}
-                                </div>
+                    <div className="grid md:grid-cols-5">
+                        <section className="border-b border-slate-200 px-5 py-4 md:col-span-2 md:border-b-0 md:border-r">
+                            <h3 className="text-sm font-semibold text-slate-900">Απαιτούμενα λάστιχα</h3>
+                            {buildData.molds.length > 0 ? (
+                                <ul className="mt-1 divide-y divide-slate-100">
+                                    {buildData.molds.map(m => (
+                                        <li key={m.code} className="flex items-start justify-between gap-3 py-2.5">
+                                            <div className="min-w-0">
+                                                <p className="font-mono text-base font-semibold text-slate-900">{m.code} <span className="font-sans text-sm font-medium text-slate-500">×{formatNumber(m.quantity)}</span></p>
+                                                <p className="text-xs text-slate-500">{m.description}</p>
+                                            </div>
+                                            <div className="shrink-0 text-right">
+                                                <span className="block text-xs text-slate-500">Τοποθεσία</span>
+                                                <span className="text-sm font-semibold text-slate-900">{m.location}</span>
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
                             ) : (
-                                onEditNote && (
-                                    <button onClick={() => onEditNote(batch)} className="w-full py-3 border-2 border-dashed border-slate-200 rounded-xl text-slate-400 font-bold text-xs hover:border-amber-300 hover:text-amber-600 hover:bg-amber-50 transition-all flex items-center justify-center gap-2 group md:hidden">
-                                        <StickyNote size={16} className="group-hover:fill-amber-100"/> Προσθήκη Σημείωσης
-                                    </button>
-                                )
+                                <p className="py-3 text-sm text-slate-500">Δεν απαιτούνται λάστιχα.</p>
                             )}
+                        </section>
 
-                            {/* Molds */}
-                            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-                                <div className="bg-slate-50 px-5 py-3 border-b border-slate-200 flex justify-between items-center">
-                                    <h3 className="font-bold text-slate-700 flex items-center gap-2">
-                                        <MapPin size={18} className="text-orange-500"/> Απαιτούμενα Λάστιχα
-                                    </h3>
-                                </div>
-                                <div className="p-2">
-                                    {buildData.molds.length > 0 ? (
-                                        <div className="space-y-2">
-                                            {buildData.molds.map(m => (
-                                                <div key={m.code} className="flex justify-between items-center p-3 rounded-xl bg-orange-50/50 border border-orange-100">
-                                                    <div className="flex flex-col">
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="font-black text-slate-800 text-lg">{m.code}</span>
-                                                            <span className="text-xs font-bold bg-white text-orange-600 px-2 py-0.5 rounded-md border border-orange-200">
-                                                                x{formatNumber(m.quantity)}
-                                                            </span>
-                                                        </div>
-                                                        <span className="text-xs text-slate-500">{m.description}</span>
-                                                    </div>
-                                                    <div className="text-right">
-                                                        <span className="block text-[10px] font-bold text-slate-400 uppercase">Τοποθεσια</span>
-                                                        <span className="text-sm font-bold text-orange-700">{m.location}</span>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    ) : (
-                                        <div className="p-4 text-center text-slate-400 text-sm italic">Δεν απαιτούνται λάστιχα.</div>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Metal Estimation */}
-                            <div className="bg-slate-100 rounded-2xl p-5 flex justify-between items-center border border-slate-200">
-                                <div>
-                                    <h4 className="font-bold text-slate-700 text-sm uppercase tracking-wide">Εκτιμηση Μεταλλου</h4>
-                                    <p className="text-xs text-slate-500">Ασήμι 925 (χωρίς απώλεια)</p>
-                                </div>
-                                <div className="text-2xl font-black text-slate-600">
-                                    {formatDecimal(buildData.totalSilverWeight, 1)} <span className="text-sm text-slate-400 font-bold">gr</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* RIGHT COLUMN: RECIPE / BOM */}
-                        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col overflow-hidden h-full min-h-[400px]">
-                            <div className="bg-slate-50 px-5 py-4 border-b border-slate-200">
-                                <h3 className="font-bold text-slate-700 flex items-center gap-2">
-                                    <Box size={18} className="text-blue-500"/> Υλικά & Εξαρτήματα
-                                </h3>
-                                <p className="text-xs text-slate-400 mt-1">Λίστα συλλογής για {formatNumber(batch.quantity)} τεμάχια.</p>
-                            </div>
-                            
-                            <div className="flex-1 overflow-auto">
-                                <table className="w-full text-left text-sm">
-                                    <thead className="bg-white text-slate-400 text-[10px] uppercase font-black tracking-wider sticky top-0 shadow-xs z-10">
-                                        <tr>
-                                            <th className="p-4 border-b border-slate-100">Υλικο</th>
-                                            <th className="p-4 border-b border-slate-100 text-center">Ανα Τμχ</th>
-                                            <th className="p-4 border-b border-slate-100 text-right bg-blue-50/30 text-blue-600">Συνολο</th>
+                        <section className="min-w-0 py-4 md:col-span-3">
+                            <h3 className="px-5 text-sm font-semibold text-slate-900">Υλικά & εξαρτήματα</h3>
+                            <p className="px-5 text-xs text-slate-500">Λίστα συλλογής για {formatNumber(batch.quantity)} τεμάχια.</p>
+                            {buildData.recipe.length > 0 ? (
+                                <table className="mt-3 w-full text-sm">
+                                    <thead>
+                                        <tr className={`${TABLE_HEAD} border-t`}>
+                                            <th className="px-5 py-2 font-semibold">Υλικό</th>
+                                            <th className={`px-3 py-2 font-semibold ${TABLE_NUMBER}`}>Ανά τμχ</th>
+                                            <th className={`px-5 py-2 font-semibold ${TABLE_NUMBER}`}>Σύνολο</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-50">
-                                        {buildData.recipe.length > 0 ? buildData.recipe.map((item, idx) => (
-                                            <tr key={idx} className="hover:bg-slate-50 transition-colors">
-                                                <td className="p-4">
-                                                    <span className={`font-bold ${item.type === 'raw' ? 'text-slate-700' : 'text-purple-700'}`}>
-                                                        {item.name}
-                                                    </span>
-                                                    {item.type === 'component' && <span className="ml-2 text-[9px] bg-purple-100 text-purple-600 px-1.5 py-0.5 rounded-sm font-bold">STX</span>}
-                                                    {item.description && (
-                                                        <div className="text-[10px] text-slate-500 font-medium mt-0.5 italic leading-tight">
-                                                            {item.description}
-                                                        </div>
-                                                    )}
+                                    <tbody>
+                                        {buildData.recipe.map((item, idx) => (
+                                            <tr key={idx} className={TABLE_ROW}>
+                                                <td className="px-5 py-2.5">
+                                                    <span className="font-medium text-slate-900">{item.name}</span>
+                                                    {item.type === 'component' && <span className="ml-2 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">STX</span>}
+                                                    {item.description && <span className="block text-xs text-slate-500">{item.description}</span>}
                                                 </td>
-                                                <td className="p-4 text-center font-mono text-slate-500">
-                                                    {formatDecimal(item.qtyPerUnit, 2)}
-                                                </td>
-                                                <td className="p-4 text-right bg-blue-50/10">
-                                                    <span className="font-black text-lg text-blue-900">{formatDecimal(item.totalQtyRequired, 2)}</span>
-                                                    <span className="text-xs text-blue-400 font-medium ml-1">{item.unit}</span>
+                                                <td className={`px-3 py-2.5 text-slate-500 ${TABLE_NUMBER}`}>{formatDecimal(item.qtyPerUnit, 2)}</td>
+                                                <td className={`whitespace-nowrap px-5 py-2.5 text-base font-semibold text-slate-900 ${TABLE_NUMBER}`}>
+                                                    {formatDecimal(item.totalQtyRequired, 2)} <span className="text-xs font-normal text-slate-500">{item.unit}</span>
                                                 </td>
                                             </tr>
-                                        )) : (
-                                            <tr>
-                                                <td colSpan={3} className="p-12 text-center text-slate-400 italic">
-                                                    Δεν απαιτούνται επιπλέον υλικά.
-                                                </td>
-                                            </tr>
-                                        )}
+                                        ))}
                                     </tbody>
                                 </table>
-                            </div>
-                        </div>
-
+                            ) : (
+                                <p className="px-5 py-3 text-sm text-slate-500">Δεν απαιτούνται επιπλέον υλικά.</p>
+                            )}
+                        </section>
                     </div>
                 </div>
+            </ProductionDialog>
 
-                <div className="p-6 bg-slate-50 border-t border-slate-200 flex justify-end">
-                    <button onClick={onClose} className="bg-slate-900 text-white px-8 py-3 rounded-xl font-bold hover:bg-black transition-colors shadow-lg active:scale-95">
-                        Κλείσιμο
-                    </button>
-                </div>
-            </div>
-            
-            {/* Portal-style fixed position popup - rendered at root level */}
-            {stageSelectorOpen && onMove && ReactDOM.createPortal(
-                <div 
-                    ref={popupRef}
-                    className="fixed bg-white rounded-xl shadow-2xl border border-slate-200 p-2 z-9999 min-w-[140px] max-h-[280px] overflow-y-auto custom-scrollbar animate-in fade-in zoom-in-95 duration-150"
-                    style={{ 
-                        top: popupPosition.top,
-                        left: popupPosition.left,
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2 px-2 sticky top-0 bg-white pt-1">Στάδια</div>
-                    <div className="space-y-1">
-                        {STAGES.map((stage, index) => {
-                            const isCurrent = stage.id === batch.current_stage;
-                            const isDisabled = isStageDisabled(stage.id);
-                            const isPast = index < currentStageIndex;
-                            
-                            // Get correct color key for this stage
-                            const colorKey = stage.id === ProductionStage.AwaitingDelivery ? 'AwaitingDelivery' :
-                                             stage.id === ProductionStage.Waxing ? 'Waxing' :
-                                             stage.id === ProductionStage.Casting ? 'Casting' :
-                                             stage.id === ProductionStage.Setting ? 'Setting' :
-                                             stage.id === ProductionStage.Polishing ? 'Polishing' :
-                                             stage.id === ProductionStage.Assembly ? 'Assembly' :
-                                             stage.id === ProductionStage.Labeling ? 'Labeling' : 'Ready';
-                            const stageColors = STAGE_BUTTON_COLORS[colorKey];
-
-                            // Split Polishing into two side-by-side substage buttons
-                            if (stage.id === ProductionStage.Polishing) {
-                                const isCurrentPending = isCurrent && batch.pending_dispatch;
-                                const isCurrentDispatched = isCurrent && !batch.pending_dispatch;
-                                return (
-                                    <div key={stage.id} className="flex gap-1">
-                                        <button
-                                            onClick={() => handleStageSelect(ProductionStage.Polishing, { pendingDispatch: true })}
-                                            disabled={isMoving || isDisabled}
-                                            className={`flex-1 text-center px-2 py-1.5 rounded-lg text-[10px] font-bold transition-all flex items-center justify-between
-                                                ${isCurrentPending
-                                                    ? 'bg-teal-50 text-teal-700 border-teal-200 border ring-2 ring-offset-1 ring-teal-400/30'
-                                                    : isDisabled
-                                                    ? 'bg-slate-50/50 text-slate-300/50 border border-slate-100/50 cursor-not-allowed blur-[1px] opacity-50'
-                                                    : isPast
-                                                    ? 'bg-teal-50/50 text-teal-700/70 border border-slate-100 hover:bg-teal-50'
-                                                    : 'bg-teal-50 text-teal-700 border-teal-200 border hover:shadow-md'
-                                                }
-                                            `}
-                                        >
-                                            <span>Τεχν. • Αναμονή</span>
-                                            {isCurrentPending && <span className="text-[8px]">●</span>}
-                                        </button>
-                                        <button
-                                            onClick={() => handleStageSelect(ProductionStage.Polishing, { pendingDispatch: false })}
-                                            disabled={isMoving || isDisabled}
-                                            className={`flex-1 text-center px-2 py-1.5 rounded-lg text-[10px] font-bold transition-all flex items-center justify-between
-                                                ${isCurrentDispatched
-                                                    ? 'bg-blue-50 text-blue-700 border-blue-200 border ring-2 ring-offset-1 ring-blue-400/30'
-                                                    : isDisabled
-                                                    ? 'bg-slate-50/50 text-slate-300/50 border border-slate-100/50 cursor-not-allowed blur-[1px] opacity-50'
-                                                    : isPast
-                                                    ? 'bg-blue-50/50 text-blue-700/70 border border-slate-100 hover:bg-blue-50'
-                                                    : 'bg-blue-50 text-blue-700 border-blue-200 border hover:shadow-md'
-                                                }
-                                            `}
-                                        >
-                                            <span>Τεχν. • Στον Τεχν.</span>
-                                            {isCurrentDispatched && <span className="text-[8px]">●</span>}
-                                        </button>
-                                    </div>
-                                );
-                            }
-                            
-                            return (
-                                <button
-                                    key={stage.id}
-                                    onClick={() => handleStageSelect(stage.id)}
-                                    disabled={isMoving || isDisabled}
-                                    className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-between
-                                        ${isCurrent 
-                                            ? `${stageColors.bg} ${stageColors.text} ${stageColors.border} border ring-2 ring-offset-1 ring-current/30` 
-                                            : isDisabled
-                                            ? 'bg-slate-50/50 text-slate-300/50 border border-slate-100/50 cursor-not-allowed blur-[1px] opacity-50'
-                                            : isPast
-                                            ? `${stageColors.bg}/50 ${stageColors.text}/70 border border-slate-100 hover:${stageColors.bg}`
-                                            : `${stageColors.bg} ${stageColors.text} ${stageColors.border} border hover:shadow-md`
-                                        }
-                                    `}
-                                >
-                                    <span>{stage.label}</span>
-                                    {isCurrent && <span className="text-[8px]">●</span>}
-                                    {isDisabled && <span className="text-[8px] opacity-50">παράλειψη</span>}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>,
-                document.body
-            )}
-
-            {/* Image zoom overlay */}
-            {isImageZoomed && product.image_url && ReactDOM.createPortal(
-                <div
-                    className="fixed inset-0 z-600 bg-black/90 flex items-center justify-center"
-                    onClick={() => setIsImageZoomed(false)}
-                >
-                    <button
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); setIsImageZoomed(false); }}
-                        className="absolute top-4 right-4 w-11 h-11 bg-white/10 hover:bg-white/20 backdrop-blur-xs rounded-full flex items-center justify-center text-white transition-colors"
-                    >
-                        <X size={22} />
-                    </button>
-                    <img
-                        src={product.image_url}
-                        alt={product.sku}
-                        className="max-w-[95vw] max-h-[95vh] object-contain rounded-2xl shadow-2xl"
-                        onClick={(e) => e.stopPropagation()}
-                    />
-                </div>,
-                document.body
-            )}
-        </div>
+            {isImageZoomed && product.image_url && <PhotoZoom url={product.image_url} alt={product.sku} onClose={() => setIsImageZoomed(false)} />}
+        </>
     );
 }

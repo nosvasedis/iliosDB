@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, CheckCheck, ChevronDown, Eraser, Gem, Keyboard, Plus, Search, Sparkles, X } from 'lucide-react';
+import { Check, CheckCheck, ChevronDown, Plus } from 'lucide-react';
 import { Gender } from '../../types';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import { formatNumber } from '../../utils/numberFormat';
@@ -9,6 +9,7 @@ import { getStoneChipStyle } from '../../features/products/registryStoneChipStyl
 import { getStoneCatalogForGender, StoneCatalogEntry } from '../../features/products/variantSmartAdd';
 import StoneCodeText from '../StoneCodeText';
 import SkuColorizedText from '../SkuColorizedText';
+import { Button, FilterChip, IconButton, INPUT, SearchField } from '../ui/kit';
 
 export type SmartVariantPlanStatus = 'new' | 'exists' | 'incompatible';
 
@@ -36,20 +37,12 @@ interface Props {
     draft?: { label: string; identity?: string };
 }
 
-const FINISH_CHIP_COLORS: Record<string, string> = {
-    '': 'bg-emerald-100 text-emerald-700 border-emerald-300',
-    P: 'bg-stone-100 text-stone-700 border-stone-300',
-    D: 'bg-orange-100 text-orange-700 border-orange-300',
-    X: 'bg-amber-100 text-amber-700 border-amber-300',
-    H: 'bg-cyan-100 text-cyan-700 border-cyan-300',
-};
-
 const FINISH_DOT: Record<string, string> = {
-    '': 'bg-slate-300',
-    P: 'bg-stone-500',
-    D: 'bg-linear-to-r from-amber-400 to-slate-300',
-    X: 'bg-amber-400',
-    H: 'bg-cyan-400',
+    '': 'bg-slate-400',
+    P: 'bg-stone-600',
+    D: 'bg-orange-500',
+    X: 'bg-amber-500',
+    H: 'bg-cyan-500',
 };
 
 // Stone families derived from catalogue names, so new codes fall into a group automatically.
@@ -63,10 +56,11 @@ const STONE_GROUPS: { id: string; label: string; match: (stone: StoneCatalogEntr
 
 const getStoneGroupId = (stone: StoneCatalogEntry) => STONE_GROUPS.find((g) => g.match(stone))?.id ?? 'natural';
 
-const inputClass =
-    'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-800 outline-hidden transition-all placeholder:font-medium placeholder:text-slate-300 hover:border-slate-300 focus:border-emerald-400 focus:ring-4 focus:ring-emerald-500/10';
-const monoInputClass = `${inputClass} font-mono uppercase tracking-wide`;
-const labelClass = 'flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500';
+const labelClass = 'text-sm font-semibold text-slate-800';
+/** Selected / not selected look of every choice chip here. */
+const chipState = (selected: boolean) => (selected
+    ? 'border-laurel-500 bg-laurel-50 text-slate-900'
+    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900');
 
 const ALL_FINISH_CODES = availableFinishes.map((f) => f.code);
 
@@ -169,7 +163,7 @@ export default function SmartVariantBuilder({ masterSku, gender, initialFinishes
             <div>
                 <div className="mb-2 flex items-center justify-between">
                     <span className={labelClass}>Φινίρισμα</span>
-                    <button type="button" onClick={() => setFinishes(ALL_FINISH_CODES)} className="text-[11px] font-bold text-slate-400 transition-colors hover:text-emerald-600">
+                    <button type="button" onClick={() => setFinishes(ALL_FINISH_CODES)} className="rounded-md px-1.5 text-xs font-semibold text-laurel-700 transition-colors hover:bg-laurel-50">
                         Όλα
                     </button>
                 </div>
@@ -184,14 +178,12 @@ export default function SmartVariantBuilder({ masterSku, gender, initialFinishes
                                 aria-pressed={isSelected}
                                 onClick={() => toggleFinish(finish.code)}
                                 title={isComplete ? 'Όλοι οι επιλεγμένοι συνδυασμοί υπάρχουν ήδη' : undefined}
-                                className={`inline-flex h-9 select-none items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition-all duration-150 active:scale-95 ${isSelected
-                                    ? `${FINISH_CHIP_COLORS[finish.code]} shadow-xs`
-                                    : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-800'
-                                    } ${isComplete ? 'opacity-50' : ''}`}
+                                className={`inline-flex h-10 select-none items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold transition-colors ${chipState(isSelected)} ${isComplete ? 'opacity-50' : ''}`}
                             >
-                                {isSelected ? <Check size={13} strokeWidth={3} /> : <span className={`h-2.5 w-2.5 rounded-full ${FINISH_DOT[finish.code]}`} />}
+                                <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${FINISH_DOT[finish.code]}`} aria-hidden />
                                 {finish.label}
-                                {finish.code && <span className="font-mono text-[10px] opacity-50">{finish.code}</span>}
+                                {finish.code && <span className="font-mono text-xs text-slate-500">{finish.code}</span>}
+                                {isSelected && <Check size={14} strokeWidth={3} className="text-laurel-700" aria-hidden />}
                             </button>
                         );
                     })}
@@ -202,79 +194,47 @@ export default function SmartVariantBuilder({ masterSku, gender, initialFinishes
             <div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <span className={labelClass}>
-                        <Gem size={12} /> Πέτρες
-                        <span className="font-medium normal-case tracking-normal text-slate-400">
+                        Πέτρες{' '}
+                        <span className="font-normal text-slate-500">
                             ({resolvedGender === Gender.Men ? 'Ανδρικές' : resolvedGender === Gender.Women ? 'Γυναικείες' : 'Όλες'})
                         </span>
                     </span>
                     {selectedStones.length > 0 && (
-                        <button type="button" onClick={() => setSelectedStones([])} className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-rose-500">
-                            <Eraser size={12} /> Καθαρισμός ({formatNumber(selectedStones.length)})
+                        <button type="button" onClick={() => setSelectedStones([])} className="rounded-md px-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            Καθαρισμός ({formatNumber(selectedStones.length)})
                         </button>
                     )}
                 </div>
 
-                <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1 custom-scrollbar">
+                <div className="mb-3 flex flex-wrap gap-1.5">
                     {groups.map((g) => (
-                        <button
-                            key={g.id}
-                            type="button"
-                            onClick={() => setGroupId(g.id)}
-                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition-all ${activeGroupId === g.id
-                                ? 'bg-slate-900 text-white shadow-md shadow-slate-900/15'
-                                : 'bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-700'
-                                }`}
-                        >
-                            {g.label}
-                            <span className={`rounded-full px-1.5 text-[10px] ${activeGroupId === g.id ? 'bg-white/20' : 'bg-white text-slate-400'}`}>{g.count}</span>
-                        </button>
+                        <FilterChip key={g.id} active={activeGroupId === g.id} count={g.count} onClick={() => setGroupId(g.id)}>{g.label}</FilterChip>
                     ))}
                 </div>
 
                 <div className="mb-3 flex flex-col gap-2 sm:flex-row">
-                    <div className="relative flex-1">
-                        <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                        <input
-                            type="text"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Αναζήτηση πέτρας ή κωδικού…"
-                            className={`${inputClass} pl-9`}
-                        />
-                        {search && (
-                            <button type="button" onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100" aria-label="Καθαρισμός αναζήτησης">
-                                <X size={13} />
-                            </button>
-                        )}
-                    </div>
-                    <button
-                        type="button"
+                    <SearchField label="Αναζήτηση πέτρας ή κωδικού" placeholder="Αναζήτηση πέτρας ή κωδικού…" value={search} onChange={setSearch} className="flex-1" />
+                    <Button
+                        icon={CheckCheck}
                         onClick={selectAllVisible}
                         disabled={visibleStones.length === 0}
-                        className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-black transition-all active:scale-95 disabled:opacity-40 ${allVisibleSelected
-                            ? 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                            : 'border-amber-300 bg-linear-to-r from-amber-50 to-orange-50 text-amber-800 hover:from-amber-100 hover:to-orange-100'
-                            }`}
                         title={`Επιλογή όλων των πετρών: ${activeGroupLabel}`}
                     >
-                        <CheckCheck size={15} />
                         {allVisibleSelected ? 'Αποεπιλογή' : 'Όλες'} {activeGroupId === 'all' ? 'οι πέτρες' : `· ${activeGroupLabel}`}
-                        <span className="rounded-full bg-white/80 px-1.5 text-[10px]">{formatNumber(visibleStones.length)}</span>
-                    </button>
+                        <span className="font-medium tabular-nums text-slate-500">{formatNumber(visibleStones.length)}</span>
+                    </Button>
                 </div>
 
-                <div className="flex max-h-56 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50/60 p-2.5 custom-scrollbar">
+                <div className="custom-scrollbar flex max-h-60 flex-wrap gap-1.5 overflow-y-auto">
                     <button
                         type="button"
                         aria-pressed={includePlain}
                         onClick={() => setSelectedStones([])}
-                        className={`inline-flex h-8 select-none items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold transition-all active:scale-95 ${includePlain
-                            ? 'border-slate-400 bg-white text-slate-800 shadow-xs'
-                            : 'border-dashed border-slate-300 bg-transparent text-slate-400 hover:text-slate-600'
-                            }`}
+                        className={`inline-flex h-9 select-none items-center gap-1.5 rounded-lg border px-2.5 text-sm font-medium transition-colors ${chipState(includePlain)}`}
                     >
-                        {includePlain ? <Check size={12} strokeWidth={3} /> : <span className="h-2 w-2 rounded-full border border-slate-400" />}
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-full border border-slate-400" aria-hidden />
                         Σκέτο μέταλλο
+                        {includePlain && <Check size={14} strokeWidth={3} className="text-laurel-700" aria-hidden />}
                     </button>
                     {visibleStones.map((stone) => {
                         const style = getStoneChipStyle(stone.code);
@@ -286,14 +246,12 @@ export default function SmartVariantBuilder({ masterSku, gender, initialFinishes
                                 aria-pressed={isActive}
                                 aria-label={`Πέτρα ${stone.name}`}
                                 onClick={() => toggleStone(stone.code)}
-                                className={`inline-flex h-8 select-none items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold transition-all duration-150 active:scale-95 ${style.bg} ${style.text} ${isActive
-                                    ? 'border-current shadow-md'
-                                    : 'border-transparent opacity-75 hover:opacity-100 hover:shadow-xs'
-                                    }`}
+                                className={`inline-flex h-9 select-none items-center gap-1.5 rounded-lg border px-2.5 text-sm font-medium transition-colors ${chipState(isActive)}`}
                             >
-                                {isActive ? <Check size={12} strokeWidth={3} className="shrink-0" /> : <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${style.dot}`} />}
+                                <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${style.dot}`} aria-hidden />
                                 {stone.name}
-                                <span className="font-mono text-[10px] opacity-60"><StoneCodeText code={stone.code} /></span>
+                                <span className="font-mono text-xs"><StoneCodeText code={stone.code} /></span>
+                                {isActive && <Check size={14} strokeWidth={3} className="shrink-0 text-laurel-700" aria-hidden />}
                             </button>
                         );
                     })}
@@ -303,36 +261,33 @@ export default function SmartVariantBuilder({ masterSku, gender, initialFinishes
                             type="button"
                             aria-pressed
                             onClick={() => toggleStone(code)}
-                            className="inline-flex h-8 select-none items-center gap-1.5 rounded-full border border-slate-400 bg-white px-3 font-mono text-[11px] font-bold text-slate-700 shadow-xs"
+                            className="inline-flex h-9 select-none items-center gap-1.5 rounded-lg border border-laurel-500 bg-laurel-50 px-2.5 font-mono text-sm font-semibold text-slate-900"
                         >
-                            <Check size={12} strokeWidth={3} /> {code}
+                            {code} <Check size={14} strokeWidth={3} className="text-laurel-700" aria-hidden />
                         </button>
                     ))}
-                    {visibleStones.length === 0 && <p className="px-2 py-1.5 text-xs font-medium text-slate-400">Δεν υπάρχουν άλλες πέτρες για νέους συνδυασμούς.</p>}
+                    {visibleStones.length === 0 && <p className="px-2 py-1.5 text-sm text-slate-500">Δεν υπάρχουν άλλες πέτρες για νέους συνδυασμούς.</p>}
                 </div>
 
-                <div className="mt-2 flex items-center gap-2">
+                <div className="mt-3 flex max-w-sm items-center gap-2">
                     <input
                         type="text"
                         value={customCode}
                         onChange={(e) => setCustomCode(e.target.value.toUpperCase())}
                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustomCode(); } }}
                         placeholder="Άλλος κωδικός πέτρας + Enter"
-                        className={`${monoInputClass} py-2! text-xs`}
+                        aria-label="Άλλος κωδικός πέτρας"
+                        className={`${INPUT} h-10`}
                     />
-                    <button type="button" onClick={addCustomCode} disabled={!customCode.trim()} className="shrink-0 rounded-xl border border-slate-200 bg-white p-2 text-slate-500 transition-colors hover:bg-slate-50 disabled:opacity-40" aria-label="Προσθήκη κωδικού πέτρας">
-                        <Plus size={16} />
-                    </button>
+                    <IconButton icon={Plus} label="Προσθήκη κωδικού πέτρας" bordered onClick={addCustomCode} disabled={!customCode.trim()} />
                 </div>
             </div>
 
             {/* Preview */}
-            <div className="rounded-2xl border border-slate-200 bg-linear-to-br from-slate-50 to-white p-4">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-slate-500">
-                        <Sparkles size={13} className="text-amber-500" /> Προεπισκόπηση
-                    </span>
-                    <span className="text-[11px] font-bold text-slate-400">
+            <div className="border-t border-slate-200 pt-4">
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className={labelClass}>Προεπισκόπηση</span>
+                    <span className="text-sm tabular-nums text-slate-600">
                         {formatNumber(newCount)} νέες{entries.length - newCount > 0 ? ` · ${formatNumber(entries.length - newCount)} παραλείπονται` : ''}
                         {estimateCost && newCount > 0 ? ` · ${formatCurrency(totalCost / newCount)} μ.ό. κόστος` : ''}
                     </span>
@@ -347,30 +302,24 @@ export default function SmartVariantBuilder({ masterSku, gender, initialFinishes
                                     : entry.status === 'incompatible'
                                         ? 'Μη συμβατό με το φινίρισμα του Master'
                                         : [stoneNames.get(entry.stoneCode), estimateCost ? formatCurrency(estimateCost(entry.suffix)) : null].filter(Boolean).join(' · ')}
-                                className={`inline-flex items-center rounded-lg border bg-white px-2 py-1 text-xs shadow-xs ${entry.status === 'new' ? 'border-slate-200' : 'border-dashed border-slate-200 opacity-40 line-through'}`}
+                                className={`inline-flex items-center rounded-lg border bg-white px-2 py-1 text-xs ${entry.status === 'new' ? 'border-slate-200' : 'border-dashed border-slate-300 line-through opacity-50'}`}
                             >
                                 <SkuColorizedText sku={masterSku} suffix={entry.suffix} gender={resolvedGender} mono />
                             </span>
                         ))}
                     </div>
                 ) : (
-                    <p className="text-xs font-medium text-slate-400">Επιλέξτε τουλάχιστον ένα φινίρισμα.</p>
+                    <p className="text-sm text-slate-500">Επιλέξτε τουλάχιστον ένα φινίρισμα.</p>
                 )}
-                <button
-                    type="button"
-                    onClick={handleCreate}
-                    disabled={newCount === 0}
-                    className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 text-sm font-black text-white shadow-lg shadow-slate-900/20 transition-all hover:bg-black active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
-                >
-                    <Plus size={18} />
+                <Button variant="primary" icon={Plus} onClick={handleCreate} disabled={newCount === 0} className="mt-4">
                     {newCount > 0 ? `Δημιουργία ${formatNumber(newCount)} ${newCount === 1 ? 'παραλλαγής' : 'παραλλαγών'}` : 'Δημιουργία'}
-                </button>
+                </Button>
             </div>
 
             {/* Manual suffix */}
             <div className="border-t border-slate-100 pt-4">
-                <button type="button" onClick={() => setShowManual((v) => !v)} className="flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-800">
-                    <Keyboard size={14} /> Χειροκίνητη προσθήκη πλήρους suffix
+                <button type="button" onClick={() => setShowManual((v) => !v)} className="flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-slate-900">
+                    Χειροκίνητη προσθήκη πλήρους suffix
                     <ChevronDown size={14} className={`transition-transform ${showManual ? 'rotate-180' : ''}`} />
                 </button>
                 {showManual && (
@@ -381,7 +330,7 @@ export default function SmartVariantBuilder({ masterSku, gender, initialFinishes
                             onChange={(e) => setManualSuffix(e.target.value.toUpperCase())}
                             placeholder="π.χ. XBSU"
                             aria-label="Πλήρες suffix"
-                            className={monoInputClass}
+                            className={`${INPUT} h-10 font-mono`}
                         />
                         <input
                             type="text"
@@ -389,11 +338,9 @@ export default function SmartVariantBuilder({ masterSku, gender, initialFinishes
                             onChange={(e) => setManualDesc(e.target.value)}
                             placeholder="Περιγραφή (αυτόματη αν μείνει κενή)"
                             aria-label="Περιγραφή παραλλαγής"
-                            className={inputClass}
+                            className={`${INPUT} h-10`}
                         />
-                        <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-black text-white hover:bg-emerald-600">
-                            <Plus size={15} /> Προσθήκη
-                        </button>
+                        <Button type="submit" icon={Plus}>Προσθήκη</Button>
                     </form>
                 )}
             </div>

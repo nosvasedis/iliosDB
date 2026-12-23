@@ -40,23 +40,23 @@ export default function InventoryAvailabilityNote({ item, product, mode, orderId
   }, [availabilityQuery.data, reservationsQuery.data, item, warehouseId]);
 
   if (!product || availabilityQuery.isLoading) {
-    return <p className={`${compact ? 'text-[10px]' : 'text-xs'} mt-1 font-semibold text-slate-400`}>Έλεγχος διαθέσιμου αποθέματος…</p>;
+    return <p className={`${compact ? 'text-[11px]' : 'text-xs'} mt-1 font-medium text-slate-500`}>Έλεγχος διαθέσιμου αποθέματος…</p>;
   }
   if (availabilityQuery.isError) {
-    return <p className={`${compact ? 'text-[10px]' : 'text-xs'} mt-1 font-semibold text-amber-700`}>Η διαθεσιμότητα δεν είναι προσωρινά διαθέσιμη. Θα επανελεγχθεί κατά την αποθήκευση.</p>;
+    return <p className={`${compact ? 'text-[11px]' : 'text-xs'} mt-1 font-medium text-amber-700`}>Η διαθεσιμότητα δεν είναι προσωρινά διαθέσιμη. Θα επανελεγχθεί κατά την αποθήκευση.</p>;
   }
 
   if (mode === 'offer') {
     return (
-      <p className={`${compact ? 'text-[10px]' : 'text-xs'} mt-1 leading-relaxed font-semibold text-slate-500`}>
-        Διαθεσιμότητα αυτή τη στιγμή: <strong className="text-slate-800">{formatInventoryQuantity(allocation.availableForSave)}</strong>. Η προσφορά δεν δεσμεύει απόθεμα.
+      <p className={`${compact ? 'text-[11px]' : 'text-xs'} mt-1 leading-relaxed font-medium text-slate-500`}>
+        Διαθέσιμα τώρα: <strong className="text-slate-800">{formatInventoryQuantity(allocation.availableForSave)}</strong>{compact ? '' : '. Η προσφορά δεν δεσμεύει απόθεμα.'}
       </p>
     );
   }
 
   if (allocation.shortage === 0) {
     return (
-      <p className={`${compact ? 'text-[10px]' : 'text-xs'} mt-1 font-semibold text-emerald-700`}>
+      <p className={`${compact ? 'text-[11px]' : 'text-xs'} mt-1 font-medium text-emerald-700`}>
         Θα δημιουργηθεί Δέσμευση Αποθέματος για {formatInventoryQuantity(allocation.reservedFromStock)}.
       </p>
     );
@@ -66,7 +66,7 @@ export default function InventoryAvailabilityNote({ item, product, mode, orderId
     ? `και ${formatInventoryQuantity(allocation.shortage)} θα καταχωριστούν ως Ανεκτέλεστη Ζήτηση Προμήθειας`
     : `και ${formatInventoryQuantity(allocation.shortage)} θα δρομολογηθούν στην παραγωγή`;
   return (
-    <p className={`${compact ? 'text-[10px]' : 'text-xs'} mt-1 leading-relaxed font-semibold text-amber-700`}>
+    <p className={`${compact ? 'text-[11px]' : 'text-xs'} mt-1 leading-relaxed font-medium text-amber-700`}>
       {formatInventoryQuantity(allocation.reservedFromStock)} {inventoryQuantityAgreement(allocation.reservedFromStock, 'θα δεσμευτεί', 'θα δεσμευτούν')} από το Διαθέσιμο Απόθεμα {shortageDestination}.
     </p>
   );

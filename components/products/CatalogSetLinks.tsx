@@ -7,13 +7,13 @@ export interface SetCatalogProduct {
     sku: string;
     image_url?: string | null;
     gender: Gender;
-    variants?: Array<{ suffix: string }>;
+    variants?: ReadonlyArray<{ suffix: string }>;
     link_groups?: ProductLinkMembership[];
 }
 
 export default function CatalogSetLinks<P extends SetCatalogProduct>({ product, products, suffix, onSelect }: {
     product: P;
-    products: P[];
+    products: readonly P[];
     suffix?: string;
     onSelect: (product: P, suffix: string | null) => void;
 }) {

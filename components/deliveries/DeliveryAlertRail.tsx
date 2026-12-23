@@ -1,11 +1,13 @@
+import Spinner from '../ui/Spinner';
 import OrderCustomerName from '../orders/OrderCustomerName';
 import { formatNumber } from '../../utils/numberFormat';
 import React from 'react';
-import { BellRing, CheckCircle2, Loader2, PauseCircle, Phone } from 'lucide-react';
+import { CheckCircle2, PauseCircle, Phone } from 'lucide-react';
 import { DeliveryAttentionEntry } from '../../utils/deliveryScheduling';
-import { DELIVERY_ACTION_LABELS, } from '../../utils/deliveryLabels';
+import { DELIVERY_ACTION_LABELS } from '../../utils/deliveryLabels';
 import { isCallReminderAction } from '../../utils/deliveryWorklist';
 import { OrderDeliveryReminder } from '../../types';
+import { Button, StatusPill } from '../ui/kit';
 
 interface Props {
   attentionItems: DeliveryAttentionEntry[];
@@ -15,7 +17,11 @@ interface Props {
   onShowAll?: () => void;
   loadingReminders: Set<string>;
   maxItems?: number;
+  /** Σε στήλη, δίπλα στο ημερολόγιο. Αλλιώς κυλάει οριζόντια. */
+  stacked?: boolean;
 }
+
+const CHIP_BUTTON = 'inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50 md:h-8';
 
 export default function DeliveryAlertRail({
   attentionItems,
@@ -25,6 +31,7 @@ export default function DeliveryAlertRail({
   onShowAll,
   loadingReminders,
   maxItems = 3,
+  stacked = false,
 }: Props) {
   if (attentionItems.length === 0) return null;
 
@@ -32,89 +39,48 @@ export default function DeliveryAlertRail({
   const hiddenCount = attentionItems.length - visible.length;
 
   return (
-    <div className="rounded-xl border border-amber-100/80 bg-amber-50/60 px-3 py-2.5">
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <div className="flex items-center gap-1.5 text-slate-700 min-w-0">
-          <BellRing size={14} className="shrink-0 text-amber-700" />
-          <span className="text-[11px] font-black uppercase tracking-wide truncate">Προσοχή</span>
-          <span className="text-[11px] font-bold text-slate-500">({formatNumber(attentionItems.length)})</span>
-        </div>
-        {hiddenCount > 0 && onShowAll && (
-          <button
-            type="button"
-            onClick={onShowAll}
-            className="text-[11px] font-bold text-amber-800 hover:text-amber-950 shrink-0"
-          >
-            Δείτε όλα
-          </button>
-        )}
+    <section aria-label="Προσοχή">
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden />
+          Προσοχή
+          <span className="font-normal tabular-nums text-slate-500">{formatNumber(attentionItems.length)}</span>
+        </h3>
+        {hiddenCount > 0 && onShowAll && <Button size="sm" variant="quiet" onClick={onShowAll}>Δείτε όλα</Button>}
       </div>
 
-      <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-0.5">
+      <div className={stacked ? 'divide-y divide-slate-100' : 'scrollbar-hide flex divide-x divide-slate-200 overflow-x-auto'}>
         {visible.map(({ item, reminder, urgency }) => {
-          const tone = urgency === 'overdue'
-            ? 'border-red-200 bg-white'
-            : 'border-amber-200/80 bg-white';
-
+          const busy = loadingReminders.has(reminder.id);
           return (
-            <div
-              key={reminder.id}
-              className={`shrink-0 w-[min(100%,18rem)] rounded-xl border px-3 py-2 ${tone}`}
-            >
+            <div key={reminder.id} className={stacked ? 'py-2.5' : 'w-[17rem] shrink-0 px-3 py-1.5 first:pl-0'}>
               <button
                 type="button"
                 onClick={() => onSelectItem({ item, reminder, urgency })}
-                className="w-full text-left"
+                className="group flex w-full items-start justify-between gap-2 text-left"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-800 truncate">
-                      <OrderCustomerName order={item.order} />
-                    </div>
-                    <div className="text-[11px] font-medium text-slate-500 mt-0.5 truncate">
-                      {DELIVERY_ACTION_LABELS[reminder.action_type]}
-                    </div>
-                  </div>
-                  <span className={`text-[9px] font-black uppercase tracking-wide shrink-0 ${
-                    urgency === 'overdue' ? 'text-red-600' : 'text-amber-700'
-                  }`}>
-                    {urgency === 'overdue' ? 'Εκπρ.' : 'Σήμερα'}
-                  </span>
-                </div>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-slate-900 group-hover:underline"><OrderCustomerName order={item.order} /></span>
+                  <span className="block truncate text-xs text-slate-500">{DELIVERY_ACTION_LABELS[reminder.action_type]}</span>
+                </span>
+                <StatusPill tone={urgency === 'overdue' ? 'danger' : 'warning'}>{urgency === 'overdue' ? 'Εκπρόθεσμο' : 'Σήμερα'}</StatusPill>
               </button>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <div className="mt-2 flex flex-wrap gap-1.5">
                 {isCallReminderAction(reminder.action_type) && item.phone && (
-                  <a
-                    href={`tel:${item.phone}`}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#060b00] text-white text-[11px] font-bold"
-                  >
-                    <Phone size={11} /> Κλήση
-                  </a>
+                  <a href={`tel:${item.phone}`} className={CHIP_BUTTON}><Phone size={14} aria-hidden /> Κλήση</a>
                 )}
-                <button
-                  type="button"
-                  onClick={() => onSnoozeReminder(reminder)}
-                  disabled={loadingReminders.has(reminder.id)}
-                  className="px-2 py-1 rounded-lg bg-slate-50 text-slate-600 text-[11px] font-bold border border-slate-200 flex items-center gap-1 disabled:opacity-50"
-                >
-                  <PauseCircle size={11} /> Αναβολή
+                <button type="button" onClick={() => onCompleteReminder(reminder)} disabled={busy} className={CHIP_BUTTON}>
+                  {busy ? <Spinner size={14} aria-hidden /> : <CheckCircle2 size={14} className="text-emerald-700" aria-hidden />}
+                  Ολοκλήρωσα
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onCompleteReminder(reminder)}
-                  disabled={loadingReminders.has(reminder.id)}
-                  className="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1 disabled:opacity-50"
-                >
-                  {loadingReminders.has(reminder.id)
-                    ? <Loader2 size={11} className="animate-spin" />
-                    : <CheckCircle2 size={11} />}
-                  Οκ
+                <button type="button" onClick={() => onSnoozeReminder(reminder)} disabled={busy} className={CHIP_BUTTON}>
+                  <PauseCircle size={14} aria-hidden /> Αναβολή
                 </button>
               </div>
             </div>
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }

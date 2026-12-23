@@ -1,6 +1,7 @@
+import Spinner from '../ui/Spinner';
 import { formatDecimal } from '../../utils/numberFormat';
 import React from 'react';
-import { Camera, ImageIcon, Loader2, PieChart, ScrollText, Trash2 } from 'lucide-react';
+import { Camera, ImageIcon, Trash2 } from 'lucide-react';
 import { ACCEPTED_IMAGE_INPUT_TYPES } from '../../utils/imageHelpers';
 import { formatCurrency } from '../../utils/pricingEngine';
 import { DetailsFact, DetailsIconButton } from './detailsUi';
@@ -46,20 +47,20 @@ export default function DetailsSidebar({
     const compositionTotal = COMPOSITION_PARTS.reduce((sum, part) => sum + Math.max(0, composition[part.key] || 0), 0);
 
     return (
-        <div className="space-y-4">
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-1 shadow-xs">
-                <label className="group relative block aspect-square cursor-pointer overflow-hidden rounded-xl bg-linear-to-b from-slate-50 to-white">
+        <div className="space-y-6 md:max-lg:grid md:max-lg:grid-cols-3 md:max-lg:gap-6 md:max-lg:space-y-0">
+            <div>
+                <label className="group relative block aspect-square cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-white p-1">
                     {imageUrl ? (
-                        <img src={imageUrl} className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]" alt={sku} />
+                        <img src={imageUrl} className="h-full w-full object-contain" alt={sku} />
                     ) : (
-                        <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-slate-300 transition-colors group-hover:text-slate-400">
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-slate-400 transition-colors group-hover:text-slate-600">
                             <ImageIcon size={40} strokeWidth={1.5} />
-                            <span className="text-[11px] font-semibold text-slate-400">Πατήστε για προσθήκη φωτογραφίας</span>
+                            <span className="px-4 text-center text-xs">Πατήστε για προσθήκη φωτογραφίας</span>
                         </div>
                     )}
                     {isUploadingImage && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-[2px]">
-                            <Loader2 size={24} className="animate-spin text-slate-500" />
+                        <div className="absolute inset-0 flex items-center justify-center bg-white/70">
+                            <Spinner size={24} className="text-slate-500" />
                         </div>
                     )}
                     <input type="file" aria-label="Αλλαγή φωτογραφίας SKU" className="sr-only" accept={ACCEPTED_IMAGE_INPUT_TYPES} onChange={onImageUpdate} disabled={isUploadingImage} />
@@ -67,7 +68,7 @@ export default function DetailsSidebar({
                         <ImageZoomButton onZoom={onZoomImage} className="absolute bottom-2 right-2" />
                     )}
                 </label>
-                <div className="flex items-center gap-1 px-1 pb-0.5 pt-1.5">
+                <div className="flex items-center gap-1 pt-1">
                     <label className={`inline-flex h-8 flex-1 cursor-pointer select-none items-center justify-center gap-1.5 rounded-lg text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 ${isUploadingImage ? 'pointer-events-none opacity-50' : ''}`}>
                         <Camera size={14} />
                         {isUploadingImage ? 'Μεταφόρτωση…' : imageUrl ? 'Αλλαγή φωτογραφίας' : 'Προσθήκη φωτογραφίας'}
@@ -75,26 +76,22 @@ export default function DetailsSidebar({
                     </label>
                     {imageUrl && (
                         <DetailsIconButton
-                            icon={isDeletingImage ? Loader2 : Trash2}
+                            icon={isDeletingImage ? Spinner : Trash2}
                             label="Διαγραφή φωτογραφίας"
                             variant="danger"
                             size="sm"
                             onClick={onDeleteImage}
                             disabled={isDeletingImage}
-                            className={`h-8 w-8 ${isDeletingImage ? '[&>svg]:animate-spin' : ''}`}
+                            className={`h-8 w-8`}
                         />
                     )}
                 </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-                <div className="mb-3 flex items-center justify-between">
-                    <h3 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        <PieChart size={13} className="text-slate-400" /> Σύνθεση κόστους
-                    </h3>
-                    <span className="font-mono text-sm font-bold text-slate-900">{formatCurrency(cost)}</span>
-                </div>
-                <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+            <div>
+                <h3 className="text-sm font-semibold text-slate-900">Σύνθεση κόστους</h3>
+                <p className="mb-3 truncate text-xs text-slate-500" title={scopeLabel}>{scopeLabel}</p>
+                <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-100">
                     {compositionTotal > 0 && COMPOSITION_PARTS.map(part => (
                         <div
                             key={part.key}
@@ -104,29 +101,32 @@ export default function DetailsSidebar({
                         />
                     ))}
                 </div>
-                <ul className="mt-3 space-y-1.5">
+                <ul className="mt-3 space-y-2">
                     {COMPOSITION_PARTS.map(part => {
                         const value = composition[part.key] || 0;
                         const share = compositionTotal > 0 ? (Math.max(0, value) / compositionTotal) * 100 : 0;
                         return (
-                            <li key={part.key} className="flex items-center justify-between gap-2 text-xs">
+                            <li key={part.key} className="flex items-center justify-between gap-2 text-sm">
                                 <span className="flex items-center gap-2 text-slate-600">
                                     <span className={`h-2 w-2 rounded-xs ${part.color}`} /> {part.label}
                                 </span>
                                 <span className="flex items-baseline gap-2">
-                                    <span className="w-9 text-right text-[10px] font-semibold text-slate-400">{formatDecimal(share, 0)}%</span>
-                                    <span className="w-16 text-right font-mono font-bold text-slate-800">{formatCurrency(value)}</span>
+                                    <span className="w-9 text-right text-xs tabular-nums text-slate-500">{formatDecimal(share, 0)}%</span>
+                                    <span className="w-17 text-right font-medium tabular-nums text-slate-900">{formatCurrency(value)}</span>
                                 </span>
                             </li>
                         );
                     })}
                 </ul>
-                <p className="mt-3 truncate border-t border-slate-100 pt-2 text-[10px] font-medium text-slate-400">Αφορά: {scopeLabel}</p>
+                <p className="mt-2 flex items-center justify-between border-t border-slate-200 pt-2 text-sm font-semibold text-slate-900">
+                    <span>Κόστος</span>
+                    <span className="tabular-nums">{formatCurrency(cost)}</span>
+                </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-                <h3 className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    <ScrollText size={13} className="text-slate-400" /> Στοιχεία εγγραφής
+            <div>
+                <h3 className="mb-1 text-sm font-semibold text-slate-900">
+                    Στοιχεία εγγραφής
                 </h3>
                 <dl className="divide-y divide-slate-100">
                     {facts.map(fact => (

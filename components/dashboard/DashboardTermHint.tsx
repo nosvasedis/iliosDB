@@ -5,7 +5,7 @@ import { HelpCircle } from 'lucide-react';
 type Variant = 'default' | 'light' | 'dark';
 
 const ICON_CLASS: Record<Variant, string> = {
-  default: 'text-slate-300 hover:text-slate-500',
+  default: 'text-slate-400 hover:text-slate-700',
   light: 'text-white/50 hover:text-white/80',
   dark: 'text-emerald-300/50 hover:text-emerald-200/80',
 };
@@ -58,7 +58,7 @@ function DashboardTermHint({ text, variant = 'default' }: { text: string; varian
       ? createPortal(
           <span
             role="tooltip"
-            className="pointer-events-none fixed w-52 -translate-x-1/2 -translate-y-[calc(100%+6px)] rounded-lg bg-slate-800 px-2.5 py-2 text-[10px] font-medium leading-snug text-white shadow-xl ring-1 ring-black/10"
+            className="pointer-events-none fixed w-64 -translate-x-1/2 -translate-y-[calc(100%+6px)] rounded-lg bg-slate-900 px-3 py-2 text-xs font-normal leading-snug text-white shadow-lg"
             style={{ left: coords.left, top: coords.top, zIndex: TOOLTIP_Z }}
           >
             {text}
@@ -80,7 +80,7 @@ function DashboardTermHint({ text, variant = 'default' }: { text: string; varian
         tabIndex={0}
       >
         <HelpCircle
-          size={12}
+          size={14}
           className={`cursor-help transition-colors ${ICON_CLASS[variant]}`}
           aria-hidden
         />

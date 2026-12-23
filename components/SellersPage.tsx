@@ -1,8 +1,9 @@
+import Spinner from './ui/Spinner';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import OrderCustomerName from './orders/OrderCustomerName';
 import { formatCount, formatDecimal, formatNumber } from '../utils/numberFormat';
 import React, { useState, useMemo } from 'react';
-import { UserCheck, Plus, Search, X, Mail, Lock, Percent, ToggleLeft, ToggleRight, Pencil, Eye, EyeOff, KeyRound, TrendingUp, ShoppingCart, Euro, ArrowUpRight, ArrowDownRight, Minus, Package, Clock } from 'lucide-react';
+import { UserCheck, Plus, Pencil, Eye, EyeOff, KeyRound, ArrowUpRight, ArrowDownRight, Minus, Power, PowerOff } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/supabase';
 import { useOrdersList } from '../hooks/api/useOrders';
@@ -15,6 +16,9 @@ import { formatCurrency } from '../utils/pricingEngine';
 import DesktopPageHeader, { HeaderPrimaryButton } from './DesktopPageHeader';
 import IliosLoader from './ui/IliosLoader';
 import EmptyState from './ui/EmptyState';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { Button, DIALOG, DialogFooter, DialogHeader, Field, IconButton, INPUT, MetricStrip, OVERLAY, SearchField, StatusPill, TABLE_HEAD, TABLE_NUMBER, TABLE_ROW, type Tone } from './ui/kit';
+import { CustomerAvatar } from './customers/customerUi';
 
 interface SellerFormState {
   full_name: string;
@@ -108,13 +112,13 @@ const statusLabels: Record<string, string> = {
   [OrderStatus.Cancelled]: 'Ακυρώθηκε',
 };
 
-const statusColors: Record<string, string> = {
-  [OrderStatus.Pending]: 'bg-amber-100 text-amber-700',
-  [OrderStatus.InProduction]: 'bg-blue-100 text-blue-700',
-  [OrderStatus.Ready]: 'bg-emerald-100 text-emerald-700',
-  [OrderStatus.PartiallyDelivered]: 'bg-purple-100 text-purple-700',
-  [OrderStatus.Delivered]: 'bg-green-100 text-green-700',
-  [OrderStatus.Cancelled]: 'bg-red-100 text-red-700',
+const statusTones: Record<string, Tone> = {
+  [OrderStatus.Pending]: 'neutral',
+  [OrderStatus.InProduction]: 'info',
+  [OrderStatus.Ready]: 'success',
+  [OrderStatus.PartiallyDelivered]: 'warning',
+  [OrderStatus.Delivered]: 'success',
+  [OrderStatus.Cancelled]: 'danger',
 };
 
 export default function SellersPage() {
@@ -137,8 +141,17 @@ export default function SellersPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [resetPassword, setResetPassword] = useState('');
   const [showResetField, setShowResetField] = useState(false);
-    useRestartDraft('Στοιχεία πλασιέ', { form, resetPassword }, { enabled: showCreateModal, identity: editingSeller?.id, busy: isSaving });
+  const { dirty } = useRestartDraft('Στοιχεία πλασιέ', { form, resetPassword }, { enabled: showCreateModal, identity: editingSeller?.id, busy: isSaving });
 
+  const closeForm = () => { setShowCreateModal(false); setEditingSeller(null); };
+  /** Escape and a click outside are easy to hit by accident: ask before dropping what was typed. */
+  const dismissForm = async () => {
+    if (isSaving) return;
+    if (dirty && !await confirm({ title: 'Απόρριψη αλλαγών;', message: 'Τα στοιχεία του πλασιέ δεν έχουν αποθηκευτεί.', confirmText: 'Απόρριψη', cancelText: 'Συνέχεια επεξεργασίας', isDestructive: true })) return;
+    closeForm();
+  };
+  useEscapeToClose(() => setDetailSeller(null), !detailSeller);
+  useEscapeToClose(dismissForm, !showCreateModal || isSaving);
 
   const globalStats = useMemo(() => {
     if (!orders || !sellers) return null;
@@ -220,277 +233,181 @@ export default function SellersPage() {
   const detailStats = detailSeller ? sellerStatsMap.get(detailSeller.id) : null;
 
   if (isLoading || financeLoading || !financeStats) {
-    return <IliosLoader variant="section" detail="Πλασιέ" />;
+    return <IliosLoader withHeader variant="section" detail="Πλασιέ" />;
   }
 
+  const ledger = (rows: UserProfile[], inactive = false) => (
+    <SellerLedger
+      sellers={rows}
+      statsById={sellerStatsMap}
+      inactive={inactive}
+      onDetail={setDetailSeller}
+      onEdit={openEdit}
+      onToggle={handleToggleActive}
+    />
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <DesktopPageHeader
         icon={UserCheck}
         title="Πλασιέ"
-        subtitle="Διαχείριση & Οικονομικά Πωλητών"
         tail={
-          <div className="flex items-center gap-3">
-            <div className="relative">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                placeholder="Αναζήτηση..."
-                className="pl-9 pr-4 py-2 w-64 rounded-xl bg-white border border-slate-200 text-sm font-medium outline-hidden focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
-              />
-              {searchTerm && (
-                <button onClick={() => setSearchTerm('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                  <X size={14} />
-                </button>
-              )}
-            </div>
-            <HeaderPrimaryButton icon={Plus} onClick={openCreate}>
-              Νέος Πλασιέ
-            </HeaderPrimaryButton>
-          </div>
+          <>
+            <SearchField className="w-64" label="Αναζήτηση πλασιέ" value={searchTerm} onChange={setSearchTerm} placeholder="Όνομα ή email…" />
+            <HeaderPrimaryButton icon={Plus} onClick={openCreate}>Νέος πλασιέ</HeaderPrimaryButton>
+          </>
         }
       />
 
-      {/* ── Global Summary Cards ── */}
       {globalStats && (
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          <SummaryCard label="Ενεργοί Πλασιέ" value={formatNumber(globalStats.activeSellers)} icon={<UserCheck size={20} />} color="sky" />
-          <SummaryCard label="Σύνολο Παραγγελιών" value={formatNumber(globalStats.totalOrders)} icon={<ShoppingCart size={20} />} color="violet" />
-          <SummaryCard label="Πραγματοποιημένα έσοδα" value={formatCurrency(globalStats.totalRevenue)} icon={<Euro size={20} />} color="emerald" />
-          <SummaryCard label="Κερδισμένες προμήθειες" value={formatCurrency(globalStats.totalCommission)} icon={<Percent size={20} />} color="amber" />
-          <SummaryCard label="Εκκρεμείς προμήθειες" value={formatCurrency(globalStats.pendingCommission)} icon={<Clock size={20} />} color="violet" />
-        </div>
+        <MetricStrip label="Σύνοψη πλασιέ" items={[
+          { id: 'active', label: 'Ενεργοί πλασιέ', value: formatNumber(globalStats.activeSellers) },
+          { id: 'orders', label: 'Παραγγελίες', value: formatNumber(globalStats.totalOrders), hint: 'χωρίς τις ακυρωμένες' },
+          { id: 'revenue', label: 'Πραγματοποιημένα έσοδα', value: formatCurrency(globalStats.totalRevenue) },
+          { id: 'earned', label: 'Κερδισμένες προμήθειες', value: formatCurrency(globalStats.totalCommission) },
+          { id: 'pending', label: 'Εκκρεμείς προμήθειες', value: formatCurrency(globalStats.pendingCommission) },
+        ]} />
       )}
 
-      {/* ── Active Sellers ── */}
       {activeSellers.length > 0 && (
-        <div>
-          <h3 className="text-xs font-black uppercase text-slate-400 tracking-wider mb-3">Ενεργοί Πλασιέ ({formatNumber(activeSellers.length)})</h3>
-          <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-            {activeSellers.map(seller => (
-              <SellerCard
-                key={seller.id}
-                seller={seller}
-                stats={sellerStatsMap.get(seller.id)}
-                onEdit={() => openEdit(seller)}
-                onToggle={() => handleToggleActive(seller)}
-                onDetail={() => setDetailSeller(seller)}
-              />
-            ))}
-          </div>
-        </div>
+        <section aria-labelledby="sellers-active">
+          <SectionHeading id="sellers-active" count={activeSellers.length}>Ενεργοί πλασιέ</SectionHeading>
+          {ledger(activeSellers)}
+        </section>
       )}
 
-      {/* ── Inactive Sellers ── */}
       {inactiveSellers.length > 0 && (
-        <div>
-          <h3 className="text-xs font-black uppercase text-slate-400 tracking-wider mb-3">Ανενεργοί Πλασιέ ({formatNumber(inactiveSellers.length)})</h3>
-          <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-            {inactiveSellers.map(seller => (
-              <SellerCard
-                key={seller.id}
-                seller={seller}
-                stats={sellerStatsMap.get(seller.id)}
-                onEdit={() => openEdit(seller)}
-                onToggle={() => handleToggleActive(seller)}
-                onDetail={() => setDetailSeller(seller)}
-                inactive
-              />
-            ))}
-          </div>
-        </div>
+        <section aria-labelledby="sellers-inactive">
+          <SectionHeading id="sellers-inactive" count={inactiveSellers.length}>Ανενεργοί πλασιέ</SectionHeading>
+          {ledger(inactiveSellers, true)}
+        </section>
       )}
 
       {filteredSellers.length === 0 && (
         <EmptyState
           icon={UserCheck}
           title={searchTerm ? 'Δεν βρέθηκαν πλασιέ' : 'Κανένας πλασιέ'}
-          hint={searchTerm ? 'Δοκιμάστε διαφορετική αναζήτηση.' : 'Πατήστε «Νέος Πλασιέ» για να ξεκινήσετε.'}
+          hint={searchTerm ? 'Δοκιμάστε διαφορετική αναζήτηση.' : 'Προσθέστε τον πρώτο πλασιέ για να ξεκινήσετε.'}
+          action={searchTerm ? undefined : <Button variant="primary" icon={Plus} onClick={openCreate}>Νέος πλασιέ</Button>}
         />
       )}
 
-      {/* ── Detail Modal ── */}
+      {/* ── One seller ── */}
       {detailSeller && detailStats && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs" onClick={() => setDetailSeller(null)}>
-          <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[85vh] overflow-hidden shadow-2xl" onClick={e => e.stopPropagation()}>
-            {/* Header */}
-            <div className="px-6 py-5 border-b border-slate-100 bg-linear-to-r from-slate-50 to-white flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center text-xl font-black">
-                  {detailSeller.full_name.charAt(0).toUpperCase()}
-                </div>
-                <div>
-                  <h2 className="text-lg font-black text-slate-800">{detailSeller.full_name}</h2>
-                  <p className="text-xs text-slate-500">{detailSeller.email} · Προμήθεια: {formatNumber(detailSeller.commission_percent ?? 0)}%</p>
-                </div>
-              </div>
-              <button onClick={() => setDetailSeller(null)} className="p-2 rounded-full hover:bg-slate-100 transition-colors">
-                <X size={20} className="text-slate-400" />
-              </button>
-            </div>
+        <div className={`fixed inset-0 z-100 flex items-center justify-center p-4 ${OVERLAY}`} onMouseDown={e => { if (e.target === e.currentTarget) setDetailSeller(null); }}>
+          <div className={`${DIALOG} w-full max-w-3xl`} role="dialog" aria-modal="true" aria-labelledby="seller-detail-title">
+            <DialogHeader
+              titleId="seller-detail-title"
+              title={detailSeller.full_name}
+              description={<>{detailSeller.email} · Προμήθεια {formatNumber(detailSeller.commission_percent ?? 0)}%</>}
+              onClose={() => setDetailSeller(null)}
+            />
 
-            <div className="overflow-y-auto max-h-[calc(85vh-80px)] p-6 space-y-6">
-              {/* KPI Grid */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <KpiCard label="Παραγγελίες" value={formatNumber(detailStats.totalOrders)} sub={`${formatNumber(detailStats.activeOrders)} ενεργές`} color="sky" />
-                <KpiCard label="Πραγματοποιημένα έσοδα" value={formatCurrency(detailStats.totalRevenue)} sub={`Μ.Ο. ${formatCurrency(detailStats.avgOrderValue)}`} color="emerald" />
-                <KpiCard label="Κερδισμένες προμήθειες" value={formatCurrency(detailStats.totalCommission)} sub={`${formatDecimal(detailStats.avgCommissionRate, 1)}% στα έσοδα`} color="amber" />
-                <KpiCard label="Εκκρεμείς προμήθειες" value={formatCurrency(detailStats.pendingCommission)} sub={`${formatCurrency(detailStats.pendingRevenue)} εκκρεμής αξία`} color="violet" />
-              </div>
+            <div className="custom-scrollbar min-h-0 flex-1 space-y-6 overflow-y-auto p-5">
+              <MetricStrip label="Αποτελέσματα πλασιέ" items={[
+                { id: 'revenue', label: 'Πραγματοποιημένα έσοδα', value: formatCurrency(detailStats.totalRevenue), hint: `μέσος όρος ${formatCurrency(detailStats.avgOrderValue)}` },
+                { id: 'earned', label: 'Κερδισμένες προμήθειες', value: formatCurrency(detailStats.totalCommission), hint: `${formatDecimal(detailStats.avgCommissionRate, 1)}% στα έσοδα` },
+                { id: 'pending', label: 'Εκκρεμείς προμήθειες', value: formatCurrency(detailStats.pendingCommission), hint: `${formatCurrency(detailStats.pendingRevenue)} εκκρεμής αξία` },
+              ]} />
 
-              {/* 30-day Trend */}
-              <div className="bg-linear-to-r from-slate-50 to-white rounded-xl border border-slate-100 p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Τελευταίες 30 Ημέρες</p>
-                    <p className="text-xl font-black text-slate-800 mt-1">{formatCurrency(detailStats.last30DaysRevenue)}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{formatCount(detailStats.last30DaysOrders, 'παραγγελία', 'παραγγελίες')} με αποστολή</p>
+              <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+                <section>
+                  <h3 className="text-sm font-semibold text-slate-900">Τελευταίες 30 ημέρες</h3>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <span className="text-lg font-semibold tabular-nums text-slate-900">{formatCurrency(detailStats.last30DaysRevenue)}</span>
+                    <Trend current={detailStats.last30DaysRevenue} previous={detailStats.prev30DaysRevenue} />
                   </div>
-                  <TrendBadge current={detailStats.last30DaysRevenue} previous={detailStats.prev30DaysRevenue} />
-                </div>
+                  <p className="text-xs text-slate-500">{formatCount(detailStats.last30DaysOrders, 'παραγγελία', 'παραγγελίες')} με αποστολή</p>
+                </section>
+
+                <section>
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Παραγγελίες <span className="font-normal tabular-nums text-slate-500">{formatNumber(detailStats.totalOrders)} · {formatNumber(detailStats.activeOrders)} ενεργές</span>
+                  </h3>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {Object.entries(detailStats.ordersByStatus).map(([status, count]) => (
+                      <StatusPill key={status} tone={statusTones[status] ?? 'neutral'}>
+                        {statusLabels[status] || status} <span className="tabular-nums">{formatNumber(count)}</span>
+                      </StatusPill>
+                    ))}
+                    {Object.keys(detailStats.ordersByStatus).length === 0 && (
+                      <p className="text-sm text-slate-500">Δεν υπάρχουν παραγγελίες</p>
+                    )}
+                  </div>
+                </section>
               </div>
 
-              {/* Order Breakdown by Status */}
-              <div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">Ανάλυση Κατάστασης Παραγγελιών</p>
-                <div className="flex flex-wrap gap-2">
-                  {Object.entries(detailStats.ordersByStatus).map(([status, count]) => (
-                    <div key={status} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold ${statusColors[status] || 'bg-slate-100 text-slate-600'}`}>
-                      <span>{statusLabels[status] || status}</span>
-                      <span className="font-black">{formatNumber(count)}</span>
-                    </div>
-                  ))}
-                  {Object.keys(detailStats.ordersByStatus).length === 0 && (
-                    <p className="text-xs text-slate-400">Δεν υπάρχουν παραγγελίες</p>
-                  )}
-                </div>
-              </div>
-
-              {/* Commission Summary */}
-              <div className="bg-amber-50/50 rounded-xl border border-amber-100 p-4">
-                <p className="text-[10px] font-bold text-amber-600 uppercase tracking-wider mb-2">Σύνοψη προμηθειών</p>
-                <div className="grid grid-cols-3 gap-4">
-                  <div>
-                    <p className="text-xs text-amber-600/70">Κερδισμένες</p>
-                    <p className="text-lg font-black text-amber-700">{formatCurrency(detailStats.totalCommission)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-amber-600/70">Εκκρεμείς</p>
-                    <p className="text-lg font-black text-amber-700">{formatCurrency(detailStats.pendingCommission)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-amber-600/70">Ποσοστό στα έσοδα</p>
-                    <p className="text-lg font-black text-amber-700">{formatDecimal(detailStats.avgCommissionRate, 1)}%</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Recent Orders */}
               {detailStats.recentOrders.length > 0 && (
-                <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">Πρόσφατες Παραγγελίες</p>
-                  <div className="space-y-2">
-                    {detailStats.recentOrders.map(order => {
-                      const orderFinance = detailStats.realizedByOrder[order.id] || { revenue: 0, commission: 0, pendingRevenue: 0, pendingCommission: 0 };
-                      return (
-                        <div key={order.id} className="flex items-center justify-between bg-slate-50 rounded-lg px-4 py-2.5 border border-slate-100">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className={`h-2 w-2 rounded-full shrink-0 ${order.status === OrderStatus.Delivered ? 'bg-green-500' : order.status === OrderStatus.Cancelled ? 'bg-red-400' : 'bg-sky-500'}`} />
-                            <div className="min-w-0">
-                              <p className="text-sm font-bold text-slate-700 truncate"><OrderCustomerName order={order} /></p>
-                              <p className="text-[10px] text-slate-400">{new Date(order.created_at).toLocaleDateString('el-GR')}</p>
-                            </div>
-                          </div>
-                          <div className="text-right shrink-0 ml-3">
-                            <p className="text-sm font-black text-slate-700">{formatCurrency(orderFinance.revenue)}</p>
-                            <p className="text-[10px] text-amber-600 font-bold">
-                              {formatCurrency(orderFinance.commission)} κερδ. · {formatCurrency(orderFinance.pendingCommission)} εκκρ.
-                            </p>
-                          </div>
-                        </div>
-                      );
-                    })}
+                <section>
+                  <h3 className="mb-2 text-sm font-semibold text-slate-900">Πρόσφατες παραγγελίες</h3>
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="w-full min-w-[600px] text-sm">
+                      <thead className={TABLE_HEAD}>
+                        <tr>
+                          <th scope="col" className="px-4 py-2">Πελάτης</th>
+                          <th scope="col" className="px-3 py-2">Κατάσταση</th>
+                          <th scope="col" className="px-3 py-2 text-right">Έσοδα</th>
+                          <th scope="col" className="px-3 py-2 text-right">Κερδισμένες</th>
+                          <th scope="col" className="px-4 py-2 text-right">Εκκρεμείς</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {detailStats.recentOrders.map(order => {
+                          const orderFinance = detailStats.realizedByOrder[order.id] || { revenue: 0, commission: 0, pendingRevenue: 0, pendingCommission: 0 };
+                          return (
+                            <tr key={order.id} className={TABLE_ROW}>
+                              <td className="max-w-56 px-4 py-2">
+                                <div className="truncate font-medium text-slate-900"><OrderCustomerName order={order} /></div>
+                                <div className="text-xs tabular-nums text-slate-500">{new Date(order.created_at).toLocaleDateString('el-GR')}</div>
+                              </td>
+                              <td className="px-3 py-2"><StatusPill tone={statusTones[order.status] ?? 'neutral'}>{statusLabels[order.status] || order.status}</StatusPill></td>
+                              <td className={`px-3 py-2 ${TABLE_NUMBER} ${amountColour(orderFinance.revenue)}`}>{formatCurrency(orderFinance.revenue)}</td>
+                              <td className={`px-3 py-2 ${TABLE_NUMBER} ${amountColour(orderFinance.commission)}`}>{formatCurrency(orderFinance.commission)}</td>
+                              <td className={`px-4 py-2 ${TABLE_NUMBER} ${amountColour(orderFinance.pendingCommission)}`}>{formatCurrency(orderFinance.pendingCommission)}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
-                </div>
+                </section>
               )}
             </div>
           </div>
         </div>
       )}
 
-      {/* ── Create / Edit Modal ── */}
+      {/* ── Create / edit ── */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs" onClick={() => { setShowCreateModal(false); setEditingSeller(null); }}>
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl" onClick={e => e.stopPropagation()}>
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h2 className="text-lg font-black text-slate-800">{editingSeller ? 'Επεξεργασία Πλασιέ' : 'Νέος Πλασιέ'}</h2>
-              <button onClick={() => { setShowCreateModal(false); setEditingSeller(null); }} className="p-2 rounded-full hover:bg-slate-100">
-                <X size={18} className="text-slate-400" />
-              </button>
-            </div>
-            <div className="p-6 space-y-4">
-              {/* Full Name */}
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Ονοματεπώνυμο</label>
-                <input value={form.full_name} onChange={e => setForm(p => ({ ...p, full_name: e.target.value }))} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden font-bold text-slate-800 focus:ring-2 focus:ring-sky-500/20" placeholder="π.χ. Γιάννης Παπαδόπουλος" autoFocus />
-              </div>
-              {/* Email */}
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Ηλ. ταχυδρομείο</label>
-                <div className="relative">
-                  <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} className="w-full p-3 pl-10 bg-slate-50 border border-slate-200 rounded-xl outline-hidden font-bold text-slate-800 focus:ring-2 focus:ring-sky-500/20" placeholder="seller@example.com" type="email" disabled={!!editingSeller} />
-                </div>
-              </div>
-              {/* Password (create) or Reset (edit) */}
+        <div className={`fixed inset-0 z-100 flex items-center justify-center p-4 ${OVERLAY}`} onMouseDown={e => { if (e.target === e.currentTarget) void dismissForm(); }}>
+          <div className={`${DIALOG} w-full max-w-md`} role="dialog" aria-modal="true" aria-labelledby="seller-form-title">
+            <DialogHeader titleId="seller-form-title" icon={UserCheck} title={editingSeller ? 'Επεξεργασία πλασιέ' : 'Νέος πλασιέ'} onClose={closeForm} closeDisabled={isSaving} />
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+              <Field label="Ονοματεπώνυμο">
+                <input value={form.full_name} onChange={e => setForm(p => ({ ...p, full_name: e.target.value }))} className={INPUT} placeholder="π.χ. Γιάννης Παπαδόπουλος" autoFocus />
+              </Field>
+              <Field label="Ηλ. ταχυδρομείο">
+                <input value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} className={INPUT} placeholder="seller@example.com" type="email" disabled={!!editingSeller} />
+              </Field>
               {!editingSeller ? (
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Κωδικός</label>
-                  <div className="relative">
-                    <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input value={form.password} onChange={e => setForm(p => ({ ...p, password: e.target.value }))} className="w-full p-3 pl-10 pr-10 bg-slate-50 border border-slate-200 rounded-xl outline-hidden font-bold text-slate-800 focus:ring-2 focus:ring-sky-500/20" placeholder="Τουλάχιστον 6 χαρακτήρες" type={showPassword ? 'text' : 'password'} />
-                    <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
-                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
-                  </div>
-                </div>
+                <PasswordField label="Κωδικός" placeholder="Τουλάχιστον 6 χαρακτήρες" value={form.password} onChange={password => setForm(p => ({ ...p, password }))} visible={showPassword} onToggleVisible={() => setShowPassword(!showPassword)} />
+              ) : showResetField ? (
+                <PasswordField label="Νέος κωδικός" placeholder="Νέος κωδικός" value={resetPassword} onChange={setResetPassword} visible={showPassword} onToggleVisible={() => setShowPassword(!showPassword)} />
               ) : (
-                <div>
-                  {!showResetField ? (
-                    <button type="button" onClick={() => setShowResetField(true)} className="flex items-center gap-2 text-sm text-sky-600 font-bold hover:underline">
-                      <KeyRound size={14} /> Αλλαγή κωδικού
-                    </button>
-                  ) : (
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Νέος Κωδικός</label>
-                      <div className="relative">
-                        <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                        <input value={resetPassword} onChange={e => setResetPassword(e.target.value)} className="w-full p-3 pl-10 bg-slate-50 border border-slate-200 rounded-xl outline-hidden font-bold text-slate-800 focus:ring-2 focus:ring-sky-500/20" placeholder="Νέος κωδικός" type={showPassword ? 'text' : 'password'} />
-                        <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
-                          {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <Button size="sm" icon={KeyRound} onClick={() => setShowResetField(true)}>Αλλαγή κωδικού</Button>
               )}
-              {/* Commission */}
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Προμήθεια (%)</label>
-                <div className="relative">
-                  <Percent size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input value={form.commission_percent} onChange={e => { const val = e.target.value.replace(/[^0-9.,]/g, ''); setForm(p => ({ ...p, commission_percent: val })); }} className="w-full p-3 pl-10 bg-slate-50 border border-slate-200 rounded-xl outline-hidden font-bold text-slate-800 focus:ring-2 focus:ring-sky-500/20" placeholder="π.χ. 5" inputMode="decimal" />
-                </div>
-                <p className="text-[10px] text-slate-400 mt-1">Μπορεί να αλλαχτεί ανά παραγγελία</p>
-              </div>
+              <Field label="Προμήθεια (%)" hint="Μπορεί να αλλαχτεί ανά παραγγελία">
+                <input value={form.commission_percent} onChange={e => { const val = e.target.value.replace(/[^0-9.,]/g, ''); setForm(p => ({ ...p, commission_percent: val })); }} className={`${INPUT} tabular-nums`} placeholder="π.χ. 5" inputMode="decimal" />
+              </Field>
             </div>
-            <div className="px-6 pb-6 flex gap-3">
-              <button onClick={() => { setShowCreateModal(false); setEditingSeller(null); }} className="flex-1 py-3 bg-slate-100 text-slate-600 rounded-xl font-bold text-sm hover:bg-slate-200 transition-colors">Ακύρωση</button>
-              <button onClick={editingSeller ? handleUpdate : handleCreate} disabled={isSaving} className="flex-1 py-3 bg-sky-600 text-white rounded-xl font-bold text-sm hover:bg-sky-700 active:scale-[0.98] disabled:opacity-50 transition-all">
+            <DialogFooter>
+              <Button onClick={closeForm} disabled={isSaving}>Ακύρωση</Button>
+              <Button variant="primary" onClick={editingSeller ? handleUpdate : handleCreate} disabled={isSaving}>
+                {isSaving ? <Spinner size={17} /> : null}
                 {isSaving ? 'Αποθήκευση...' : (editingSeller ? 'Αποθήκευση' : 'Δημιουργία')}
-              </button>
-            </div>
+              </Button>
+            </DialogFooter>
           </div>
         </div>
       )}
@@ -500,105 +417,110 @@ export default function SellersPage() {
 
 /* ── Sub-components ── */
 
-function SummaryCard({ label, value, icon, color }: { label: string; value: string; icon: React.ReactNode; color: 'sky' | 'violet' | 'emerald' | 'amber' }) {
-  const colors = {
-    sky: 'bg-sky-50 text-sky-600 border-sky-100',
-    violet: 'bg-violet-50 text-violet-600 border-violet-100',
-    emerald: 'bg-emerald-50 text-emerald-600 border-emerald-100',
-    amber: 'bg-amber-50 text-amber-600 border-amber-100',
-  };
+const amountColour = (value: number) => (value ? 'text-slate-900' : 'text-slate-400');
+
+function SectionHeading({ id, count, children }: { id: string; count: number; children: React.ReactNode }) {
   return (
-    <div className={`rounded-xl border p-4 ${colors[color]}`}>
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider opacity-70">{label}</p>
-          <p className="text-2xl font-black mt-1">{value}</p>
-        </div>
-        <div className="opacity-40">{icon}</div>
-      </div>
+    <h2 id={id} className="mb-2 text-sm font-semibold text-slate-900">
+      {children} <span className="ml-1 text-xs font-normal tabular-nums text-slate-500">{formatNumber(count)}</span>
+    </h2>
+  );
+}
+
+function PasswordField({ label, placeholder, value, onChange, visible, onToggleVisible }: { label: string; placeholder: string; value: string; onChange: (value: string) => void; visible: boolean; onToggleVisible: () => void }) {
+  return (
+    <div className="flex items-end gap-1">
+      <Field label={label} className="min-w-0 flex-1">
+        <input value={value} onChange={e => onChange(e.target.value)} className={INPUT} placeholder={placeholder} type={visible ? 'text' : 'password'} autoComplete="new-password" />
+      </Field>
+      <IconButton icon={visible ? EyeOff : Eye} label={visible ? 'Απόκρυψη κωδικού' : 'Εμφάνιση κωδικού'} onClick={onToggleVisible} />
     </div>
   );
 }
 
-function KpiCard({ label, value, sub, color }: { label: string; value: string; sub: string; color: 'sky' | 'emerald' | 'amber' | 'violet' }) {
-  const bg = { sky: 'bg-sky-50', emerald: 'bg-emerald-50', amber: 'bg-amber-50', violet: 'bg-violet-50' };
-  const text = { sky: 'text-sky-700', emerald: 'text-emerald-700', amber: 'text-amber-700', violet: 'text-violet-700' };
+/** Last 30 days against the 30 before them. */
+function Trend({ current, previous }: { current: number; previous: number }) {
+  const change = previous === 0 ? 0 : ((current - previous) / previous) * 100;
+  const isNew = previous === 0 && current !== 0;
+  const steady = !isNew && Math.abs(change) < 1;
+  const Icon = steady ? Minus : isNew || change > 0 ? ArrowUpRight : ArrowDownRight;
+  const colour = steady ? 'text-slate-500' : isNew || change > 0 ? 'text-emerald-700' : 'text-red-700';
   return (
-    <div className={`rounded-xl ${bg[color]} p-3`}>
-      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{label}</p>
-      <p className={`text-lg font-black ${text[color]} mt-0.5`}>{value}</p>
-      <p className="text-[10px] text-slate-500 mt-0.5">{sub}</p>
-    </div>
+    <span className={`inline-flex items-center gap-0.5 whitespace-nowrap text-xs font-semibold tabular-nums ${colour}`} title="Σε σύγκριση με τις προηγούμενες 30 ημέρες">
+      <Icon size={13} aria-hidden />
+      {steady ? 'Σταθερά' : isNew ? 'Νέο' : `${change > 0 ? '+' : ''}${formatDecimal(change, 0)}%`}
+    </span>
   );
 }
 
-function TrendBadge({ current, previous }: { current: number; previous: number }) {
-  if (previous === 0 && current === 0) return <div className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-500 text-xs font-bold"><Minus size={14} /> Σταθερά</div>;
-  if (previous === 0) return <div className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-700 text-xs font-bold"><ArrowUpRight size={14} /> Νέο</div>;
-  const change = ((current - previous) / previous) * 100;
-  if (Math.abs(change) < 1) return <div className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-500 text-xs font-bold"><Minus size={14} /> Σταθερά</div>;
-  return change > 0 ? (
-    <div className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-700 text-xs font-bold"><ArrowUpRight size={14} /> +{formatDecimal(change, 0)}%</div>
-  ) : (
-    <div className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-100 text-red-600 text-xs font-bold"><ArrowDownRight size={14} /> {formatDecimal(change, 0)}%</div>
-  );
-}
-
-function SellerCard({ seller, stats, onEdit, onToggle, onDetail, inactive }: { seller: UserProfile; stats?: SellerStats; onEdit: () => void; onToggle: () => void; onDetail: () => void; inactive?: boolean }) {
+/** One line per person, so commission and results line up and compare. */
+function SellerLedger({ sellers, statsById, inactive, onDetail, onEdit, onToggle }: {
+  sellers: UserProfile[];
+  statsById: Map<string, SellerStats>;
+  inactive: boolean;
+  onDetail: (seller: UserProfile) => void;
+  onEdit: (seller: UserProfile) => void;
+  onToggle: (seller: UserProfile) => void;
+}) {
   return (
-    <div className={`bg-white rounded-2xl border p-5 shadow-xs hover:shadow-md transition-all ${inactive ? 'border-slate-200 opacity-60' : 'border-slate-100'}`}>
-      {/* Header row */}
-      <div className="flex items-start gap-3 mb-4">
-        <div className={`w-11 h-11 rounded-xl flex items-center justify-center font-black text-lg shrink-0 ${inactive ? 'bg-slate-100 text-slate-400' : 'bg-sky-50 text-sky-600'}`}>
-          {seller.full_name.charAt(0).toUpperCase()}
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <h4 className="font-black text-slate-800 truncate">{seller.full_name}</h4>
-            <div className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full shrink-0 ${seller.is_approved ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-400'}`}>
-              {seller.is_approved ? 'Ενεργός' : 'Ανενεργός'}
-            </div>
-          </div>
-          <p className="text-xs text-slate-500 truncate">{seller.email}</p>
-          <div className="flex items-center gap-1 mt-1">
-            <Percent size={11} className="text-amber-500" />
-            <span className="text-xs font-black text-amber-600">{formatNumber(seller.commission_percent ?? 0)}%</span>
-            <span className="text-[10px] text-slate-400">προμήθεια</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Stats row */}
-      {stats && (
-        <div className="grid grid-cols-3 gap-2 mb-4">
-          <div className="bg-slate-50 rounded-lg p-2 text-center">
-            <p className="text-[10px] text-slate-400 font-bold">Παραγγελίες</p>
-            <p className="text-sm font-black text-slate-700">{formatNumber(stats.totalOrders)}</p>
-          </div>
-          <div className="bg-emerald-50/60 rounded-lg p-2 text-center">
-            <p className="text-[10px] text-emerald-600 font-bold">Πραγμ. έσοδα</p>
-            <p className="text-sm font-black text-emerald-700">{formatCurrency(stats.totalRevenue)}</p>
-          </div>
-          <div className="bg-amber-50/60 rounded-lg p-2 text-center">
-            <p className="text-[10px] text-amber-600 font-bold">Κερδισμ.</p>
-            <p className="text-sm font-black text-amber-700">{formatCurrency(stats.totalCommission)}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Actions */}
-      <div className="flex items-center justify-between border-t border-slate-100 pt-3">
-        <button onClick={onDetail} className="text-xs font-bold text-sky-600 hover:text-sky-700 hover:underline flex items-center gap-1">
-          <TrendingUp size={13} /> Λεπτομέρειες
-        </button>
-        <div className="flex items-center gap-1">
-          <button onClick={onEdit} className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition-colors" title="Επεξεργασία">
-            <Pencil size={14} />
-          </button>
-          <button onClick={onToggle} className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors" title={seller.is_approved ? 'Απενεργοποίηση' : 'Ενεργοποίηση'}>
-            {seller.is_approved ? <ToggleRight size={14} /> : <ToggleLeft size={14} />}
-          </button>
-        </div>
+    <div className="@container">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <table className="w-full table-fixed text-sm">
+          <thead className={TABLE_HEAD}>
+            <tr>
+              <th scope="col" className="py-2.5 pl-4 pr-3">Πλασιέ</th>
+              <th scope="col" className="w-22 px-3 py-2.5 text-right">Προμήθεια</th>
+              <th scope="col" className="hidden w-26 px-3 py-2.5 text-right @3xl:table-cell">Παραγγελίες</th>
+              <th scope="col" className="w-30 px-3 py-2.5 text-right" title="Πραγματοποιημένα έσοδα">Έσοδα</th>
+              <th scope="col" className="hidden w-28 px-3 py-2.5 text-right @5xl:table-cell">30 ημέρες</th>
+              <th scope="col" className="w-27 px-3 py-2.5 text-right" title="Κερδισμένες προμήθειες">Κερδισμένες</th>
+              <th scope="col" className="hidden w-26 px-3 py-2.5 text-right @4xl:table-cell" title="Εκκρεμείς προμήθειες">Εκκρεμείς</th>
+              <th scope="col" className="w-20 px-2 py-2.5"><span className="sr-only">Ενέργειες</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {sellers.map(seller => {
+              const stats = statsById.get(seller.id);
+              return (
+                <tr key={seller.id} onClick={() => onDetail(seller)} className={`cursor-pointer ${TABLE_ROW}`}>
+                  <td className="py-2.5 pl-4 pr-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <CustomerAvatar name={seller.full_name} seed={seller.id} size={36} className={inactive ? 'opacity-60' : ''} />
+                      <div className="min-w-0">
+                        <button type="button" onClick={e => { e.stopPropagation(); onDetail(seller); }} title={`Λεπτομέρειες: ${seller.full_name}`} className={`line-clamp-2 max-w-full text-left font-semibold leading-snug ${inactive ? 'text-slate-600' : 'text-slate-900'}`}>
+                          {seller.full_name}
+                        </button>
+                        <p className="truncate text-xs text-slate-500" title={seller.email}>{seller.email}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className={`px-3 py-2.5 text-slate-700 ${TABLE_NUMBER}`}>{formatNumber(seller.commission_percent ?? 0)}%</td>
+                  <td className={`hidden px-3 py-2.5 @3xl:table-cell ${TABLE_NUMBER}`}>
+                    {stats && <>
+                      <div className="text-slate-900">{formatNumber(stats.totalOrders)}</div>
+                      <div className="text-xs text-slate-500">{formatNumber(stats.activeOrders)} ενεργές</div>
+                    </>}
+                  </td>
+                  <td className={`px-3 py-2.5 font-semibold ${TABLE_NUMBER} ${amountColour(stats?.totalRevenue ?? 0)}`}>{stats && formatCurrency(stats.totalRevenue)}</td>
+                  <td className={`hidden px-3 py-2.5 @5xl:table-cell ${TABLE_NUMBER}`}>
+                    {stats && <>
+                      <div className={amountColour(stats.last30DaysRevenue)}>{formatCurrency(stats.last30DaysRevenue)}</div>
+                      <Trend current={stats.last30DaysRevenue} previous={stats.prev30DaysRevenue} />
+                    </>}
+                  </td>
+                  <td className={`px-3 py-2.5 font-semibold ${TABLE_NUMBER} ${amountColour(stats?.totalCommission ?? 0)}`}>{stats && formatCurrency(stats.totalCommission)}</td>
+                  <td className={`hidden px-3 py-2.5 @4xl:table-cell ${TABLE_NUMBER} ${amountColour(stats?.pendingCommission ?? 0)}`}>{stats && formatCurrency(stats.pendingCommission)}</td>
+                  <td className="px-2 py-2.5">
+                    <div className="flex justify-end gap-0.5">
+                      <IconButton icon={Pencil} size="sm" label="Επεξεργασία" onClick={e => { e.stopPropagation(); onEdit(seller); }} />
+                      <IconButton icon={seller.is_approved ? PowerOff : Power} size="sm" label={seller.is_approved ? 'Απενεργοποίηση' : 'Ενεργοποίηση'} danger={seller.is_approved} onClick={e => { e.stopPropagation(); onToggle(seller); }} />
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );

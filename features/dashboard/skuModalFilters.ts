@@ -113,7 +113,7 @@ export function buildOrderMetaIndex(orders: Order[], sellers?: UserProfile[]): M
 const GENDER_LABELS: Record<Gender, string> = {
   [Gender.Men]: 'Ανδρικά',
   [Gender.Women]: 'Γυναικεία',
-  [Gender.Unisex]: 'Ουδέτερο',
+  [Gender.Unisex]: 'Unisex',
 };
 
 type VariantAgg = FinanceVariantRanking & {

@@ -1,3 +1,4 @@
+import Spinner from '../ui/Spinner';
 import { getProductCategoryBreadcrumb } from '../../utils/productCategories';
 import { productThemeLabel, type ProductTheme } from '../../features/products/productThemes';
 import { formatDecimal, formatNumber } from '../../utils/numberFormat';
@@ -12,13 +13,14 @@ import {
   ExternalLink,
   ImageIcon,
   Gift,
-  Loader2,
-} from 'lucide-react';
+  } from 'lucide-react';
 import { Gender, Order, Product, UserProfile } from '../../types';
 import { resolveImageUrl } from '../../lib/supabase';
 import { formatCurrency, splitSkuComponents } from '../../utils/pricingEngine';
 import { FinanceLineEvent, FinancePeriodMode } from '../../utils/financeAnalytics';
 import SkuColorizedText from '../SkuColorizedText';
+import { Button, SearchField, SegmentedControl } from '../ui/kit';
+import { EmptyNote } from './DashboardKit';
 import SpecialCreationNote from '../SpecialCreationNote';
 import SkuVariantDetailPanel from './SkuVariantDetailPanel';
 import SkuModalFiltersPanel from './SkuModalFiltersPanel';
@@ -72,14 +74,11 @@ const SORT_OPTIONS: { id: VariantAnalyticsSort; label: string }[] = [
   { id: 'margin', label: 'Περιθώριο' },
 ];
 
-const RANK_STYLES: Record<number, string> = {
-  1: 'bg-amber-400 text-amber-950',
-  2: 'bg-slate-300 text-slate-800',
-  3: 'bg-orange-300 text-orange-950',
-};
+/** Quantity, revenue, profit, margin: shared by the column heads and every row. */
+const METRIC_GRID = 'grid-cols-[2.75rem_5.25rem_5.25rem_3.25rem]';
 
-/** Estimated virtual row slot — content + gap between rows (rows are measured). */
-const ROW_HEIGHT = 92;
+/** Estimated virtual row slot — rows are measured. */
+const ROW_HEIGHT = 78;
 
 function metricValue(row: Pick<EnrichedVariantAnalyticsRow, 'quantity' | 'revenue' | 'profit' | 'margin'>, sort: VariantAnalyticsSort): number {
   if (sort === 'revenue') return row.revenue;
@@ -122,33 +121,26 @@ const VariantListRow = memo(function VariantListRow({
   const src = resolveImageUrl(row.image);
   const profitNote = describeNegativeProfit(row);
   const marginLabel = formatVariantMargin(row);
-  const rankStyle = RANK_STYLES[row.rank];
   const negative = row.profit < 0;
 
   return (
     <button
       type="button"
       onClick={onSelect}
-      className={`group relative w-full rounded-2xl bg-white p-3 text-left transition-all ${
-        isSelected
-          ? 'shadow-md ring-2 ring-emerald-500'
-          : 'ring-1 ring-slate-200/70 hover:shadow-xs hover:ring-slate-300'
+      aria-pressed={isSelected}
+      className={`group relative w-full border-b border-slate-100 px-4 py-2.5 text-left transition-colors ${
+        isSelected ? 'bg-laurel-50' : 'bg-white hover:bg-slate-50'
       }`}
     >
+      {isSelected ? <span className="absolute inset-y-0 left-0 w-0.5 bg-laurel-500" aria-hidden /> : null}
       <div className="flex items-center gap-3">
-        <span
-          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-black tabular-nums ${
-            rankStyle ?? 'bg-slate-100 text-slate-500'
-          }`}
-        >
-          {formatNumber(row.rank)}
-        </span>
+        <span className="w-6 shrink-0 text-right text-xs tabular-nums text-slate-500">{formatNumber(row.rank)}</span>
 
-        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-200/60">
+        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-slate-100">
           {src ? (
             <img src={src} alt={row.sku} loading="lazy" decoding="async" className="h-full w-full object-cover" />
           ) : (
-            <div className="flex h-full w-full items-center justify-center text-slate-300">
+            <div className="flex h-full w-full items-center justify-center text-slate-400">
               <ImageIcon size={18} />
             </div>
           )}
@@ -165,32 +157,32 @@ const VariantListRow = memo(function VariantListRow({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onCopy(); }
               }}
-              className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 transition-opacity hover:bg-slate-100 hover:text-slate-700 ${
+              className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 transition-opacity hover:bg-slate-200/60 hover:text-slate-700 ${
                 isCopied ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'
               }`}
             >
               {isCopied ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
             </span>
           </div>
-          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-slate-400">
+          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
             <span className="truncate">{getProductCategoryBreadcrumb(row.category)}</span>
             {(row.giftQuantity ?? 0) > 0 && (
-              <span className="inline-flex items-center gap-0.5 font-bold text-fuchsia-600" title="Δώρα με τιμή 0€">
-                <Gift size={10} />
+              <span className="inline-flex items-center gap-0.5 font-medium text-slate-700" title="Δώρα με τιμή 0€">
+                <Gift size={12} aria-hidden />
                 {formatNumber(row.giftQuantity)} δώρο
               </span>
             )}
           </div>
           <SpecialCreationNote sku={row.sku} note={row.itemNote} compact className="mt-1" />
-          <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-slate-100" aria-hidden>
+          <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-100" aria-hidden>
             <div
-              className={`h-full rounded-full ${sort === 'profit' && negative ? 'bg-rose-400' : 'bg-emerald-500'}`}
+              className={`h-full rounded-full ${sort === 'profit' && negative ? 'bg-red-600' : 'bg-slate-500'}`}
               style={{ width: `${Math.max(2, share)}%` }}
             />
           </div>
         </div>
 
-        <div className="hidden shrink-0 grid-cols-[3.25rem_5.75rem_5.75rem_3.25rem] items-center gap-2 text-right sm:grid">
+        <div className={`hidden shrink-0 items-center gap-2 text-right sm:grid ${METRIC_GRID}`}>
           <Metric label="Τεμ." value={formatNumber(row.quantity)} active={sort === 'quantity'} />
           <Metric label="Έσοδα" value={formatCurrency(row.revenue)} active={sort === 'revenue'} />
           <Metric label="Κέρδος" value={formatCurrency(row.profit)} active={sort === 'profit'} tone={negative ? 'negative' : undefined} title={profitNote ?? undefined} />
@@ -198,11 +190,11 @@ const VariantListRow = memo(function VariantListRow({
         </div>
       </div>
 
-      <div className="mt-2.5 grid grid-cols-4 gap-1.5 text-center sm:hidden">
-        <Metric label="Τεμ." value={formatNumber(row.quantity)} active={sort === 'quantity'} compact />
-        <Metric label="Έσοδα" value={formatCurrency(row.revenue)} active={sort === 'revenue'} compact />
-        <Metric label="Κέρδος" value={formatCurrency(row.profit)} active={sort === 'profit'} tone={negative ? 'negative' : undefined} compact />
-        <Metric label="Περιθ." value={marginLabel} active={sort === 'margin'} compact />
+      <div className="mt-2 grid grid-cols-4 gap-2 sm:hidden">
+        <Metric label="Τεμ." value={formatNumber(row.quantity)} active={sort === 'quantity'} labelled />
+        <Metric label="Έσοδα" value={formatCurrency(row.revenue)} active={sort === 'revenue'} labelled />
+        <Metric label="Κέρδος" value={formatCurrency(row.profit)} active={sort === 'profit'} tone={negative ? 'negative' : undefined} labelled />
+        <Metric label="Περιθ." value={marginLabel} active={sort === 'margin'} labelled />
       </div>
     </button>
   );
@@ -214,21 +206,22 @@ function Metric({
   active,
   tone,
   title,
-  compact = false,
+  labelled = false,
 }: {
   label: string;
   value: string;
   active: boolean;
   tone?: 'negative';
   title?: string;
-  compact?: boolean;
+  /** Phones have no column heads, so each figure carries its own label. */
+  labelled?: boolean;
 }) {
   return (
-    <div className={compact ? 'rounded-lg bg-slate-50 px-1 py-1' : ''} title={title}>
-      <p className={`text-[9px] font-bold uppercase tracking-wide ${active ? 'text-emerald-600' : 'text-slate-400'}`}>{label}</p>
+    <div title={title}>
+      {labelled ? <p className="text-[11px] text-slate-500">{label}</p> : <span className="sr-only">{label} </span>}
       <p
-        className={`truncate text-xs font-black tabular-nums ${
-          tone === 'negative' ? 'text-rose-600' : active ? 'text-slate-900' : 'text-slate-600'
+        className={`truncate text-xs tabular-nums ${
+          tone === 'negative' ? 'font-semibold text-red-700' : active ? 'font-semibold text-slate-900' : 'text-slate-600'
         }`}
       >
         {value}
@@ -239,11 +232,11 @@ function Metric({
 
 function SummaryStat({ label, value, tone = 'default' }: { label: string; value: string; tone?: 'default' | 'positive' | 'negative' }) {
   return (
-    <div className="min-w-0 px-4 py-2.5 sm:px-5">
-      <p className="truncate text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</p>
+    <div className="min-w-0 px-5 py-2.5">
+      <p className="truncate text-xs text-slate-500">{label}</p>
       <p
-        className={`truncate text-base font-black tabular-nums sm:text-lg ${
-          tone === 'negative' ? 'text-rose-600' : tone === 'positive' ? 'text-emerald-700' : 'text-slate-900'
+        className={`truncate text-lg font-semibold tabular-nums ${
+          tone === 'negative' ? 'text-red-700' : tone === 'positive' ? 'text-emerald-700' : 'text-slate-900'
         }`}
       >
         {value}
@@ -518,7 +511,7 @@ function TopVariantsModalBody({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="grid shrink-0 grid-cols-2 divide-x divide-y divide-slate-100 border-b border-slate-200/70 bg-white sm:grid-cols-5 sm:divide-y-0">
+      <div className="grid shrink-0 grid-cols-2 divide-x divide-y divide-slate-100 border-b border-slate-200 bg-white sm:grid-cols-5 sm:divide-y-0">
         <SummaryStat label={showDesigns ? 'Παραστάσεις' : 'Παραλλαγές'} value={formatNumber(summary.count)} />
         <SummaryStat label="Τεμάχια" value={formatNumber(summary.quantity)} />
         <SummaryStat label="Έσοδα" value={formatCurrency(summary.revenue)} />
@@ -530,36 +523,26 @@ function TopVariantsModalBody({
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <section
-          className={`min-h-0 min-w-0 flex-1 flex-col border-slate-200/70 lg:flex lg:max-w-[46%] lg:border-r ${
+          className={`min-h-0 min-w-0 flex-1 flex-col border-slate-200 lg:flex lg:max-w-[52%] lg:border-r ${
             mobileView === 'list' ? 'flex' : 'hidden'
           }`}
           aria-label="Κατάταξη"
         >
-          <div className="shrink-0 space-y-2.5 border-b border-slate-200/70 bg-white px-4 py-3 sm:px-5">
+          <div className="shrink-0 space-y-2.5 border-b border-slate-200 bg-white px-4 py-3">
             <div className="flex items-center gap-2">
-              <div className="relative min-w-0 flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    if (e.target.value.trim().length >= 2) setSelectedKey(null);
-                  }}
-                  placeholder="Αναζήτηση κωδικού…"
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm font-medium text-slate-700 outline-hidden transition-colors focus:border-emerald-300 focus:bg-white focus:ring-4 focus:ring-emerald-500/10"
-                />
-              </div>
+              <SearchField
+                type="search"
+                className="flex-1"
+                label="Αναζήτηση κωδικού"
+                placeholder="Αναζήτηση κωδικού…"
+                value={query}
+                onChange={(value) => {
+                  setQuery(value);
+                  if (value.trim().length >= 2) setSelectedKey(null);
+                }}
+              />
               {onOpenRegistry && (
-                <button
-                  type="button"
-                  onClick={onOpenRegistry}
-                  title="Άνοιγμα Μητρώου Κωδικών"
-                  className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
-                >
-                  <ExternalLink size={14} />
-                  <span className="hidden sm:inline">Μητρώο</span>
-                </button>
+                <Button icon={ExternalLink} onClick={onOpenRegistry} title="Άνοιγμα Μητρώου Κωδικών">Μητρώο</Button>
               )}
             </div>
 
@@ -573,53 +556,44 @@ function TopVariantsModalBody({
             )}
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-xl bg-slate-100 p-0.5" role="radiogroup" aria-label="Ταξινόμηση">
-                {SORT_OPTIONS.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={sort === option.id}
-                    onClick={() => setSort(option.id)}
-                    className={`rounded-[10px] px-2.5 py-1 text-[11px] font-bold transition-all ${
-                      sort === option.id ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl<VariantAnalyticsSort>
+                size="sm"
+                label="Ταξινόμηση"
+                value={sort}
+                onChange={setSort}
+                options={SORT_OPTIONS.map(({ id, label }) => ({ value: id, label }))}
+              />
               {orionEligible && (forceSkuList || selectedDesignNo != null) && (
-                <button
-                  type="button"
+                <Button
+                  variant="quiet"
+                  size="sm"
                   onClick={() => {
                     setForceSkuList(false);
                     setSelectedDesignNo(null);
                     setSelectedKey(null);
                   }}
-                  className="rounded-lg bg-fuchsia-50 px-2.5 py-1 text-[11px] font-bold text-fuchsia-700 transition-colors hover:bg-fuchsia-100"
                 >
                   Παραστάσεις
-                </button>
+                </Button>
               )}
               {!showDesigns && displayed.length > 0 && (
-                <span className="ml-auto text-[11px] font-semibold text-slate-400">
+                <span className="ml-auto text-xs tabular-nums text-slate-500">
                   {formatNumber(displayed.length)} παραλλαγές · κατά {sortLabel.toLowerCase()}
                 </span>
               )}
             </div>
 
             {selectedDesign && (
-              <div className="flex flex-wrap items-center gap-1 text-xs font-semibold text-slate-500">
+              <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
                 <button
                   type="button"
                   onClick={() => { setSelectedDesignNo(null); setSelectedKey(null); }}
-                  className="rounded-md px-1.5 py-0.5 text-fuchsia-700 hover:bg-fuchsia-50"
+                  className="rounded-md px-1.5 py-0.5 font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
                 >
                   Παραστάσεις
                 </button>
                 <span className="text-slate-300">/</span>
-                <span className="text-slate-800">{selectedDesign.displayName}</span>
+                <span className="font-semibold text-slate-900">{selectedDesign.displayName}</span>
               </div>
             )}
           </div>
@@ -651,21 +625,30 @@ function TopVariantsModalBody({
               }}
             />
           ) : (
-            <div ref={listParentRef} className="relative min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-4">
+            <>
+            {displayed.length > 0 ? (
+              <div className="hidden shrink-0 items-center gap-3 border-b border-slate-200 bg-slate-50 py-1.5 pl-4 pr-6 text-xs text-slate-500 sm:flex" aria-hidden>
+                <span className="flex-1 pl-24">Κωδικός</span>
+                <span className={`grid gap-2 text-right ${METRIC_GRID}`}>
+                  <span className={sort === 'quantity' ? 'font-semibold text-slate-900' : ''}>Τεμ.</span>
+                  <span className={sort === 'revenue' ? 'font-semibold text-slate-900' : ''}>Έσοδα</span>
+                  <span className={sort === 'profit' ? 'font-semibold text-slate-900' : ''}>Κέρδος</span>
+                  <span className={sort === 'margin' ? 'font-semibold text-slate-900' : ''}>Περιθ.</span>
+                </span>
+              </div>
+            ) : null}
+            <div ref={listParentRef} className="relative min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
               {isStale && (
                 <div className="pointer-events-none sticky top-0 z-10 flex justify-center">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-[10px] font-bold text-slate-500 shadow-xs ring-1 ring-slate-200">
-                    <Loader2 size={12} className="animate-spin text-emerald-500" />
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600">
+                    <Spinner size={12} />
                     Ενημέρωση…
                   </span>
                 </div>
               )}
 
               {displayed.length === 0 ? (
-                <div className="flex flex-col items-center gap-2 py-16 text-center">
-                  <Search size={20} className="text-slate-300" />
-                  <p className="text-sm font-semibold text-slate-400">Δεν βρέθηκαν αποτελέσματα με τα τρέχοντα φίλτρα.</p>
-                </div>
+                <EmptyNote icon={Search} message="Δεν βρέθηκαν αποτελέσματα με τα τρέχοντα φίλτρα." />
               ) : (
                 <div style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative' }}>
                   {virtualizer.getVirtualItems().map((virtualRow) => {
@@ -682,7 +665,6 @@ function TopVariantsModalBody({
                           left: 0,
                           width: '100%',
                           transform: `translateY(${virtualRow.start}px)`,
-                          paddingBottom: 8,
                         }}
                       >
                         <VariantListRow
@@ -700,19 +682,20 @@ function TopVariantsModalBody({
                 </div>
               )}
             </div>
+            </>
           )}
 
           {inspectDetail && (
             <button
               type="button"
               onClick={() => setMobileView('detail')}
-              className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200/70 bg-white px-4 py-3 text-left lg:hidden"
+              className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 text-left lg:hidden"
             >
               <span className="min-w-0">
-                <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">Ανάλυση</span>
-                <span className="block truncate text-sm font-black text-slate-900">{inspectDetail.sku}{inspectDetail.variantSuffix}</span>
+                <span className="block text-xs text-slate-500">Ανάλυση</span>
+                <span className="block truncate font-mono text-sm font-semibold text-slate-900">{inspectDetail.sku}{inspectDetail.variantSuffix}</span>
               </span>
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-laurel-600 px-3 py-2 text-sm font-semibold text-white">
                 Προβολή <ChevronRight size={14} />
               </span>
             </button>
@@ -726,7 +709,7 @@ function TopVariantsModalBody({
           <button
             type="button"
             onClick={() => setMobileView('list')}
-            className="flex shrink-0 items-center gap-1.5 border-b border-slate-200/70 px-4 py-2.5 text-xs font-bold text-slate-600 lg:hidden"
+            className="flex shrink-0 items-center gap-1.5 border-b border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 lg:hidden"
           >
             <ChevronLeft size={15} />
             Πίσω στην κατάταξη
@@ -761,7 +744,7 @@ export default function TopVariantsAnalyticsModal(props: Props) {
         <TopVariantsModalBody {...props} onPrintReady={bindPrint} />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
-          <div className="min-h-0 flex-1 overflow-hidden lg:max-w-[46%] lg:border-r lg:border-slate-200/70">
+          <div className="min-h-0 flex-1 overflow-hidden lg:max-w-[52%] lg:border-r lg:border-slate-200">
             <ModalListSkeleton />
           </div>
           <div className="hidden min-h-0 flex-1 bg-white lg:block">

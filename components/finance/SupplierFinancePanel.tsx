@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Tags, Wallet } from 'lucide-react';
+import { Plus, Wallet } from 'lucide-react';
 import type { Product, Supplier } from '../../types';
 import BookedResourceQuantitiesPanel from './BookedResourceQuantitiesPanel';
 import { useAuth } from '../AuthContext';
@@ -13,7 +13,9 @@ import type { FinanceExpense } from '../../features/finance/types';
 import ExpenseEditor from './ExpenseEditor';
 import PaymentModal from './PaymentModal';
 import RateCardEditor from './RateCardEditor';
-import { BillingBadge, EmptyNote, primaryButton, secondaryButton } from './financeUi';
+import { Button } from '../ui/kit';
+import { BalanceFigures, PartyStatementTable } from './PartyStatement';
+import { EmptyNote, SectionCard } from './financeUi';
 
 /** «Οικονομικά» tab of a supplier: balance, καρτέλα, payment and (for partners) rate card. */
 export default function SupplierFinancePanel({ supplier, products }: { supplier: Supplier; products: Product[] }) {
@@ -38,46 +40,33 @@ export default function SupplierFinancePanel({ supplier, products }: { supplier:
   const purchaseExpenses = useMemo(() => workspace?.expenses.filter((expense) => expense.party_id === supplier.id) || [], [workspace, supplier.id]);
 
   if (!isAdmin) return <EmptyNote title="Μόνο για διαχειριστές" />;
-  if (!workspace || !balance) return <div className="py-10 text-center text-sm font-semibold text-slate-400">Φόρτωση…</div>;
+  if (!workspace || !balance) return <div className="py-10 text-center text-sm text-slate-500">Φόρτωση…</div>;
 
   return (
     <div className="space-y-5 animate-in fade-in">
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {[['Χρεώσεις', balance.billed, 'text-slate-900'], ['Πληρωμές', balance.paid, 'text-emerald-700'], ['Υπόλοιπο', balance.balance, balance.balance > 0.01 ? 'text-rose-700' : 'text-slate-900'], ['Ληξιπρόθεσμα', balance.overdue, balance.overdue > 0.01 ? 'text-rose-700' : 'text-slate-400']].map(([label, value, tone]) => (
-          <div key={label as string} className="rounded-2xl border border-slate-100 bg-white p-3 shadow-xs">
-            <div className="text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</div>
-            <div className={`text-lg font-black tabular-nums ${tone}`}>{formatEuro(value as number)}</div>
-          </div>
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => setEditing({ party_id: supplier.id, category_id: supplier.default_category_id || undefined, billing: supplier.default_billing || undefined })} className={secondaryButton}><Plus size={15} /> Νέο έξοδο</button>
-        <button type="button" onClick={() => setPaying(true)} className={primaryButton}><Wallet size={15} /> Πληρωμή</button>
-      </div>
-
-      <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-xs">
-        <h4 className="border-b border-slate-100 px-4 py-2.5 text-sm font-black text-slate-900">Καρτέλα</h4>
-        {statement.length === 0 ? <div className="p-4"><EmptyNote title="Καμία κίνηση ακόμη" /></div> : (
-          <div className="divide-y divide-slate-50">
-            {[...statement].reverse().slice(0, 50).map((row) => (
-              <div key={`${row.kind}-${row.refId}`} className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto_6rem] items-center gap-2 px-4 py-2 text-sm">
-                <span className="text-xs font-semibold text-slate-500">{row.date}</span>
-                <span className="truncate font-semibold text-slate-800">{row.label}</span>
-                <BillingBadge billing={row.billing} compact />
-                <span className={`text-right font-black tabular-nums ${row.kind === 'payment' ? 'text-emerald-700' : 'text-slate-900'}`}>{row.kind === 'payment' ? '−' : ''}{formatEuro(row.debit || row.credit)}</span>
-              </div>
-            ))}
-          </div>
+      <SectionCard
+        title="Υπόλοιπο"
+        actions={(
+          <>
+            <Button icon={Plus} onClick={() => setEditing({ party_id: supplier.id, category_id: supplier.default_category_id || undefined, billing: supplier.default_billing || undefined })}>Νέο έξοδο</Button>
+            <Button variant="primary" icon={Wallet} onClick={() => setPaying(true)}>Πληρωμή</Button>
+          </>
         )}
-      </section>
+        bodyClassName="p-0"
+      >
+        <BalanceFigures balance={balance} />
+      </SectionCard>
+
+      <SectionCard title="Καρτέλα" subtitle={statement.length > 50 ? 'Οι 50 πιο πρόσφατες κινήσεις' : undefined} bodyClassName="border-t border-slate-200">
+        {statement.length === 0 ? <EmptyNote title="Καμία κίνηση ακόμη" /> : <PartyStatementTable rows={[...statement].reverse().slice(0, 50)} />}
+      </SectionCard>
 
       {materialsQuery.isSuccess && <BookedResourceQuantitiesPanel expenses={purchaseExpenses} categories={workspace.categories} materials={materialsQuery.data} products={products} periodLabel="Όλες οι καταγεγραμμένες αγορές αυτού του προμηθευτή" />}
 
       {supplier.kind === 'worker' && (
-        <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-xs">
-          <h4 className="mb-3 flex items-center gap-2 text-sm font-black text-slate-900"><Tags size={15} /> Τιμοκατάλογος συνεργάτη</h4>
+        <SectionCard title="Τιμοκατάλογος συνεργάτη">
           <RateCardEditor partyId={supplier.id} cards={workspace.rateCards.filter((card) => card.party_id === supplier.id)} materials={materialsQuery.data || []} />
-        </section>
+        </SectionCard>
       )}
 
       {paying && <PaymentModal balance={balance} party={supplier} onClose={() => setPaying(false)} />}

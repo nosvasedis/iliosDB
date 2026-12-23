@@ -4,42 +4,42 @@ import type { LegalDocument } from '../../types';
 import { useUI } from '../UIProvider';
 import { useFinanceMutation } from '../../hooks/api/useFinance';
 import { financeRepository } from '../../features/finance/repository';
-import { formatEuro, normalizeSplit, PAYMENT_METHOD_LABELS, roundMoney, splitExpected, toIsoDate } from '../../features/finance/financeMath';
+import { formatEuro, normalizeSplit, roundMoney, splitExpected, toIsoDate } from '../../features/finance/financeMath';
 import type { CustomerBalance, OrderIncome } from '../../features/finance/incomeLedger';
 import type { FinanceBillingMode, FinanceCustomerTerms, FinanceOrderBilling, FinancePaymentMethod } from '../../features/finance/types';
-import { AmountInput, amountToInput, Field, FinanceModal, inputClass, parseAmount, SaveButton, secondaryButton, SplitBar } from './financeUi';
+import { Button } from '../ui/kit';
+import { AmountInput, amountToInput, BILLING_TONE, Field, FinanceModal, GroupField, inputClass, parseAmount, PaymentMethodPicker, SaveButton, SplitBar } from './financeUi';
 
 /** Mode buttons + Τ% slider, shared by order and customer terms. */
 export function SplitEditor({ mode, tPercent, onChange }: { mode: FinanceBillingMode; tPercent: number; onChange: (mode: FinanceBillingMode, tPercent: number) => void }) {
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-3 gap-2">
+      <div role="group" aria-label="Κατανομή Χ/Τ" className="grid grid-cols-3 gap-2">
         {([['T', 'Όλο Τ', 'με τιμολόγιο'], ['split', 'Μικτό', 'Τ + Χ'], ['X', 'Όλο Χ', 'χωρίς παραστατικό']] as Array<[FinanceBillingMode, string, string]>).map(([key, label, hint]) => (
           <button
             key={key}
             type="button"
+            aria-pressed={mode === key}
             onClick={() => onChange(key, key === 'T' ? 100 : key === 'X' ? 0 : (tPercent > 0 && tPercent < 100 ? tPercent : 50))}
-            className={`rounded-2xl border-2 p-3 text-left transition ${mode === key
-              ? key === 'T' ? 'border-indigo-500 bg-indigo-50' : key === 'X' ? 'border-amber-400 bg-amber-50' : 'border-slate-900 bg-slate-50'
-              : 'border-slate-100 hover:border-slate-200'}`}
+            className={`rounded-xl border p-3 text-left transition-colors ${mode === key ? 'border-laurel-600 bg-laurel-50 ring-1 ring-laurel-600' : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'}`}
           >
-            <div className="text-sm font-black text-slate-900">{label}</div>
-            <div className="text-[11px] font-semibold text-slate-500">{hint}</div>
+            <div className="text-sm font-semibold text-slate-900">{label}</div>
+            <div className="text-xs text-slate-500">{hint}</div>
           </button>
         ))}
       </div>
       {mode === 'split' && (
-        <div className="rounded-2xl bg-slate-50 p-3">
-          <div className="mb-2 flex items-center justify-between text-xs font-black">
-            <span className="text-indigo-700">Τ {Math.round(tPercent)}%</span>
-            <span className="text-amber-700">Χ {Math.round(100 - tPercent)}%</span>
+        <div>
+          <div className="mb-2 flex items-center justify-between text-sm font-semibold tabular-nums">
+            <span className={BILLING_TONE.T.text}>Τ {Math.round(tPercent)}%</span>
+            <span className={BILLING_TONE.X.text}>Χ {Math.round(100 - tPercent)}%</span>
           </div>
-          <input type="range" min={0} max={100} step={5} value={tPercent} onChange={(event) => onChange('split', Number(event.target.value))} className="w-full accent-indigo-600" />
+          <input type="range" min={0} max={100} step={5} value={tPercent} onChange={(event) => onChange('split', Number(event.target.value))} aria-label="Ποσοστό Τ" className="w-full accent-ink" />
           <div className="mt-2 flex flex-wrap gap-1.5">
             {[30, 50, 60, 70, 80].map((value) => (
-              <button key={value} type="button" onClick={() => onChange('split', value)} className={`rounded-lg px-2 py-1 text-[11px] font-black ${tPercent === value ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>
+              <Button key={value} size="sm" aria-pressed={tPercent === value} className={tPercent === value ? 'border-laurel-600! bg-laurel-50! text-slate-900!' : ''} onClick={() => onChange('split', value)}>
                 {value}/{100 - value}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
@@ -80,9 +80,14 @@ export function OrderBillingModal({ income, onClose }: { income: OrderIncome; on
       footer={(
         <>
           {income.explicitSplit && (
-            <button type="button" onClick={() => reset.mutateAsync(undefined).then(onClose).catch((error) => showToast(error.message, 'error'))} className={`${secondaryButton} mr-auto`}>
-              <RotateCcw size={15} /> Όπως ο πελάτης
-            </button>
+            <Button
+              variant="quiet"
+              icon={RotateCcw}
+              className="mr-auto"
+              onClick={() => reset.mutateAsync(undefined).then(onClose).catch((error) => showToast(error.message, 'error'))}
+            >
+              Όπως ο πελάτης
+            </Button>
           )}
           <SaveButton busy={save.isPending} onClick={submit}><Check size={16} /> Αποθήκευση</SaveButton>
         </>
@@ -90,13 +95,13 @@ export function OrderBillingModal({ income, onClose }: { income: OrderIncome; on
     >
       <div className="space-y-4">
         <SplitEditor mode={mode} tPercent={tPercent} onChange={(nextMode, nextPercent) => { setMode(nextMode); setTPercent(nextPercent); }} />
-        <div className="rounded-2xl border border-slate-100 p-3">
-          <div className="mb-2 flex justify-between text-sm font-black">
-            <span className="text-indigo-700">Τ {formatEuro(preview.T)}</span>
-            <span className="text-amber-700">Χ {formatEuro(preview.X)}</span>
+        <div className="border-y border-slate-100 py-4">
+          <div className="mb-2 flex justify-between text-base font-semibold tabular-nums">
+            <span className={BILLING_TONE.T.text}>Τ {formatEuro(preview.T)}</span>
+            <span className={BILLING_TONE.X.text}>Χ {formatEuro(preview.X)}</span>
           </div>
-          <SplitBar t={preview.T} x={preview.X} collectedT={income.collected.T} collectedX={income.collected.X} height="h-3" />
-          <p className="mt-2 text-[11px] font-semibold text-slate-500">Καθαρή αξία {formatEuro(income.net)}. Το Τ επιβαρύνεται με ΦΠΑ {Math.round(income.vatRate * 100)}%, το Χ όχι.</p>
+          <SplitBar t={preview.T} x={preview.X} collectedT={income.collected.T} collectedX={income.collected.X} height="h-2" />
+          <p className="mt-2 text-xs text-slate-500">Καθαρή αξία {formatEuro(income.net)}. Το Τ επιβαρύνεται με ΦΠΑ {Math.round(income.vatRate * 100)}%, το Χ όχι.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Συμφωνημένο σύνολο (προαιρετικό)" hint="Αν συμφωνήθηκε στρογγυλό ποσό.">
@@ -132,7 +137,7 @@ export function CustomerTermsModal({ customerId, customerName, terms, onClose }:
       footer={<SaveButton busy={save.isPending} onClick={submit}><Check size={16} /> Αποθήκευση</SaveButton>}>
       <div className="space-y-4">
         <SplitEditor mode={mode} tPercent={tPercent} onChange={(nextMode, nextPercent) => { setMode(nextMode); setTPercent(nextPercent); }} />
-        <p className="text-xs font-semibold text-slate-500">Ισχύει για κάθε παραγγελία και προσφορά του πελάτη που δεν έχει δικούς της όρους.</p>
+        <p className="text-xs text-slate-500">Ισχύει για κάθε παραγγελία και προσφορά του πελάτη που δεν έχει δικούς της όρους.</p>
         <Field label="Σημείωση"><input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="π.χ. πληρώνει πάντα με επιταγή" className={inputClass} /></Field>
       </div>
     </FinanceModal>
@@ -195,27 +200,21 @@ export function ReceiptModal({ income, balance, legalDocuments = [], onClose }: 
       footer={<SaveButton busy={save.isPending} onClick={submit}><Check size={16} /> Είσπραξη {formatEuro(total)}</SaveButton>}
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-2 text-center">
-          <div className="rounded-2xl bg-indigo-50 p-3"><div className="text-[11px] font-black uppercase text-indigo-600">Υπόλοιπο Τ</div><div className="text-lg font-black tabular-nums text-indigo-900">{formatEuro(open.T)}</div></div>
-          <div className="rounded-2xl bg-amber-50 p-3"><div className="text-[11px] font-black uppercase text-amber-600">Υπόλοιπο Χ</div><div className="text-lg font-black tabular-nums text-amber-900">{formatEuro(open.X)}</div></div>
+        <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+          <Field label="Τ · με παραστατικό" hint={<>Υπόλοιπο <span className="font-semibold tabular-nums text-slate-900">{formatEuro(open.T)}</span></>}><AmountInput value={tInput} onChange={setTInput} large /></Field>
+          <Field label="Χ · χωρίς παραστατικό" hint={<>Υπόλοιπο <span className="font-semibold tabular-nums text-slate-900">{formatEuro(open.X)}</span></>}><AmountInput value={xInput} onChange={setXInput} large /></Field>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          <button type="button" onClick={() => quick(open.T, open.X)} className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-black text-white">Όλο το υπόλοιπο</button>
+        <div role="group" aria-label="Συμπλήρωση ποσού" className="flex flex-wrap gap-1.5">
+          <Button size="sm" onClick={() => quick(open.T, open.X)}>Όλο το υπόλοιπο</Button>
           {income && (delivered.T !== open.T || delivered.X !== open.X) && (
-            <button type="button" onClick={() => quick(delivered.T, delivered.X)} className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-black text-slate-700">Μόνο παραδομένα</button>
+            <Button size="sm" onClick={() => quick(delivered.T, delivered.X)}>Μόνο παραδομένα</Button>
           )}
-          <button type="button" onClick={() => quick(open.T, 0)} className="rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-black text-indigo-700">Μόνο Τ</button>
-          <button type="button" onClick={() => quick(0, open.X)} className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-black text-amber-700">Μόνο Χ</button>
+          <Button size="sm" onClick={() => quick(open.T, 0)}>Μόνο Τ</Button>
+          <Button size="sm" onClick={() => quick(0, open.X)}>Μόνο Χ</Button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Τ · με παραστατικό"><AmountInput value={tInput} onChange={setTInput} className="text-lg" /></Field>
-          <Field label="Χ · χωρίς παραστατικό"><AmountInput value={xInput} onChange={setXInput} className="text-lg" /></Field>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {(Object.keys(PAYMENT_METHOD_LABELS) as FinancePaymentMethod[]).map((key) => (
-            <button key={key} type="button" onClick={() => setMethod(key)} className={`rounded-lg px-3 py-1.5 text-xs font-black ${method === key ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'}`}>{PAYMENT_METHOD_LABELS[key]}</button>
-          ))}
-          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} className={`${inputClass} ml-auto w-auto py-1.5`} />
+        <div className="grid gap-x-4 gap-y-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
+          <GroupField label="Τρόπος πληρωμής"><PaymentMethodPicker value={method} onChange={setMethod} /></GroupField>
+          <Field label="Ημερομηνία"><input type="date" value={date} onChange={(event) => setDate(event.target.value)} className={inputClass} /></Field>
         </div>
         {orderDocuments.length > 0 && parseAmount(tInput) > 0 && (
           <Field label="Παραστατικό Τ">

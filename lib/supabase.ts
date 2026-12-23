@@ -4742,6 +4742,25 @@ const apiMethods = {
 
         // ── STEP 1: Re-point batches ──────────────────────────────────────────────────
         const repointedIds: string[] = [];
+        /** Returns false when any batch is still on Order B (or its return only waits in the offline queue). */
+        const moveBatchesBack = async (): Promise<boolean> => {
+            let allReturned = true;
+            for (const batchId of repointedIds) {
+                try {
+                    const result = await commitMutation(
+                        'production_batches',
+                        'UPDATE',
+                        { order_id: freshOrderA.id, updated_at: now },
+                        { match: { id: batchId }, noSelect: true },
+                    );
+                    if (result.queued) allReturned = false;
+                } catch {
+                    allReturned = false;
+                    console.error(`[transferRemainingItemsToOrder] Rollback failed for batch ${batchId}`);
+                }
+            }
+            return allReturned;
+        };
         try {
             for (const batch of safePlan.batchesToRepoint) {
                 await requireCloudMutation(
@@ -4754,20 +4773,7 @@ const apiMethods = {
             }
         } catch (err) {
             // Rollback: re-point already-moved batches back to Order A.
-            for (const batchId of repointedIds) {
-                try {
-                    await commitMutation(
-                        'production_batches',
-                        'UPDATE',
-                        { order_id: freshOrderA.id, updated_at: now },
-                        { match: { id: batchId }, noSelect: true },
-                    );
-                } catch {
-                    // Best-effort rollback — log but continue.
-                    console.error(`[transferRemainingItemsToOrder] Rollback failed for batch ${batchId}`);
-                }
-            }
-            return { success: false, rolledBack: true, error: String(err) };
+            return { success: false, rolledBack: await moveBatchesBack(), error: String(err) };
         }
 
         // ── STEP 2: Update Order B ────────────────────────────────────────────────────
@@ -4783,19 +4789,7 @@ const apiMethods = {
             await api.updateOrder(updatedOrderB);
         } catch (err) {
             // Rollback: re-point all batches back to Order A.
-            for (const batchId of repointedIds) {
-                try {
-                    await commitMutation(
-                        'production_batches',
-                        'UPDATE',
-                        { order_id: freshOrderA.id, updated_at: now },
-                        { match: { id: batchId }, noSelect: true },
-                    );
-                } catch {
-                    console.error(`[transferRemainingItemsToOrder] Rollback failed for batch ${batchId}`);
-                }
-            }
-            return { success: false, rolledBack: true, error: String(err) };
+            return { success: false, rolledBack: await moveBatchesBack(), error: String(err) };
         }
 
         // ── STEP 3: Close Order A (best-effort) ────────────────────────────────────────

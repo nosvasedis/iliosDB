@@ -1,5 +1,9 @@
-import React, { useEffect } from 'react';
-import { RotateCcw, X } from 'lucide-react';
+import React from 'react';
+import { PackageOpen, RotateCcw, X } from 'lucide-react';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
+import EmptyState from '../ui/EmptyState';
+import { Button, IconButton, OVERLAY } from '../ui/kit';
+import { useViewport } from '../shell/viewport';
 import { formatNumber } from '../../utils/numberFormat';
 import { getProductCategoryRoot } from '../../utils/productCategories';
 
@@ -10,78 +14,77 @@ export const getCategoryGroup = getProductCategoryRoot;
 
 export const skuCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-/** Horizontal (phone) / wrapping (desktop) category chips. 'All' is the "Όλα" chip. */
-export function CategoryChips({ groups, value, onChange }: { groups: readonly string[]; value: string; onChange: (group: string) => void }) {
-    return (
-        <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 ilios-no-scrollbar min-[400px]:-mx-4 min-[400px]:px-4 lg:mx-0 lg:flex-wrap lg:px-0">
-            {['All', ...groups].map((g) => (
-                <button
-                    key={g}
-                    type="button"
-                    onClick={() => onChange(g)}
-                    className={`h-8 shrink-0 whitespace-nowrap rounded-full border px-3 text-[12px] font-bold transition-colors ${
-                        value === g ? 'border-[#060b00] bg-[#060b00] text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
-                    }`}
-                >
-                    {g === 'All' ? 'Όλα' : g}
-                </button>
-            ))}
-        </div>
-    );
-}
-
 export const optionClass = (active: boolean) =>
-    `min-h-9 rounded-xl border px-3 text-[12px] font-bold transition-colors active:scale-[0.97] ${
-        active ? 'border-[#060b00] bg-[#060b00] text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+    `inline-flex min-h-11 items-center gap-2 rounded-full border px-3.5 text-[13px] font-medium outline-hidden transition-[background-color,border-color,color,scale] duration-200 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-laurel-600 lg:min-h-9 ${
+        active ? 'border-laurel-600 bg-laurel-50 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900'
     }`;
 
 export const FilterSection = ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <section className="space-y-2">
-        <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{title}</h3>
-        <div className="flex flex-wrap gap-1.5">{children}</div>
+    <section>
+        <h3 className="mb-2.5 text-sm font-semibold text-slate-900">{title}</h3>
+        <div className="flex flex-wrap gap-2">{children}</div>
     </section>
 );
 
+/** The whole row switches, not only the small knob. */
 export const FilterToggle = ({ title, hint, checked, onChange }: { title: string; hint: string; checked: boolean; onChange: (next: boolean) => void }) => (
-    <section className="flex items-center justify-between rounded-2xl border border-slate-200 px-4 py-3">
-        <div>
-            <p className="text-[13px] font-bold text-slate-800">{title}</p>
-            <p className="text-[11px] text-slate-400">{hint}</p>
-        </div>
-        <button
-            type="button"
-            role="switch"
-            aria-checked={checked}
-            onClick={() => onChange(!checked)}
-            className={`relative h-7 w-12 rounded-full transition-colors ${checked ? 'bg-emerald-500' : 'bg-slate-200'}`}
-        >
-            <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${checked ? 'translate-x-6' : 'translate-x-1'}`} />
-        </button>
-    </section>
+    <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className={`flex w-full items-center gap-4 rounded-2xl px-4 py-3 text-left outline-hidden transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-laurel-600 ${checked ? 'bg-laurel-100' : 'bg-slate-100 hover:bg-slate-200/70'}`}
+    >
+        <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-slate-900">{title}</span>
+            <span className="block text-xs text-slate-600">{hint}</span>
+        </span>
+        <span aria-hidden className={`flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition-colors duration-200 ${checked ? 'bg-laurel-600' : 'bg-slate-400'}`}>
+            <span className={`h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${checked ? 'translate-x-5' : ''}`} />
+        </span>
+    </button>
 );
 
 export const ActiveChip = ({ label, onClear }: { label: string; onClear: () => void }) => (
     <button
         type="button"
         onClick={onClear}
-        className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-[#060b00] pl-2.5 pr-1.5 text-[11px] font-bold text-white"
+        title="Αφαίρεση φίλτρου"
+        className="inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-laurel-100 pl-3.5 pr-2.5 text-[13px] font-medium text-laurel-900 transition-colors animate-in fade-in zoom-in-95 hover:bg-laurel-200 lg:h-9"
     >
         {label}
-        <X size={12} className="opacity-70" />
+        <X size={14} className="text-laurel-700" aria-hidden />
     </button>
 );
 
-/** Row of removable chips for the active filters, with a trailing "Καθαρισμός". */
-export function ActiveChipsRow({ children, onClearAll }: { children: React.ReactNode; onClearAll: () => void }) {
+/** A filter used so often that it stands on the page itself. */
+export const QuickFilter = ({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) => (
+    <button
+        type="button"
+        aria-pressed={active}
+        onClick={onClick}
+        className={`inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium outline-hidden transition-[background-color,color,scale] duration-200 active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-laurel-600 lg:h-9 ${active ? 'bg-laurel-600 text-white' : 'bg-white text-slate-700 hover:bg-laurel-50 hover:text-slate-900'}`}
+    >
+        {children}
+    </button>
+);
+
+/** Nothing fits: say which way out has results, instead of an empty page. */
+export function CatalogEmpty({ search, elsewhere, hasFilters, onDropFilters, onReset }: { search: string; elsewhere: number; hasFilters: boolean; onDropFilters: () => void; onReset: () => void }) {
     return (
-        <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 ilios-no-scrollbar min-[400px]:-mx-4 min-[400px]:px-4 lg:mx-0 lg:flex-wrap lg:px-0">
-            {children}
-            <button type="button" onClick={onClearAll} className="h-7 shrink-0 px-2 text-[11px] font-bold text-rose-600">Καθαρισμός</button>
-        </div>
+        <EmptyState
+            icon={PackageOpen}
+            variant="plain"
+            title={search ? `Τίποτα για «${search}»` : 'Κανένας κωδικός με αυτά τα φίλτρα'}
+            hint={hasFilters && elsewhere > 0 ? 'Χωρίς τα φίλτρα υπάρχουν αποτελέσματα.' : search ? 'Δοκιμάστε κωδικό, είδος, μέταλλο, πέτρα ή τιμή.' : undefined}
+            action={hasFilters && elsewhere > 0
+                ? <Button variant="primary" size="lg" onClick={onDropFilters}>Εμφάνιση {formatNumber(elsewhere)} χωρίς φίλτρα</Button>
+                : search || hasFilters ? <Button size="lg" onClick={onReset}>Όλος ο κατάλογος</Button> : undefined}
+        />
     );
 }
 
-/** Bottom sheet on phones, right-hand drawer on desktop. Filters apply live; the footer just closes. */
+/** Beside the photos on desktop, where every choice shows at once; a sheet on phones. Choices apply as they are made. */
 export function FilterSheet({ title = 'Φίλτρα', resultCount, activeCount, onClear, onClose, children }: {
     title?: string;
     resultCount: number;
@@ -90,40 +93,35 @@ export function FilterSheet({ title = 'Φίλτρα', resultCount, activeCount, 
     onClose: () => void;
     children: React.ReactNode;
 }) {
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [onClose]);
+    const { isDesktop } = useViewport();
+    useEscapeToClose(onClose);
+    const clear = <Button variant="quiet" size={isDesktop ? 'sm' : 'lg'} icon={RotateCcw} onClick={onClear} disabled={activeCount === 0}>Καθαρισμός</Button>;
+    const body = <div className="custom-scrollbar min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 py-5">{children}</div>;
 
-    return (
-        <div className="fixed inset-0 z-70 flex items-end justify-center lg:items-stretch lg:justify-end" role="dialog" aria-modal="true" aria-label={title}>
-            <button type="button" aria-label="Κλείσιμο" onClick={onClose} className="absolute inset-0 bg-[#060b00]/40" />
-            <div className="relative flex max-h-[88dvh] w-full flex-col rounded-t-3xl bg-white shadow-2xl lg:max-h-none lg:w-[400px] lg:rounded-none lg:rounded-l-3xl">
-                <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-200 lg:hidden" />
-                <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
-                    <h2 className="text-base font-bold text-[#060b00]">{title}</h2>
-                    <button type="button" onClick={onClose} aria-label="Κλείσιμο" className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100">
-                        <X size={18} />
-                    </button>
+    if (isDesktop) {
+        return (
+            <aside aria-label={title} className="ml-5 flex w-80 shrink-0 flex-col overflow-hidden rounded-2xl bg-white animate-in fade-in slide-in-from-right-4 duration-300">
+                <div className="flex items-center gap-1 pb-1 pl-5 pr-3 pt-3">
+                    <h2 className="flex-1 font-display text-lg font-bold text-slate-900">{title}</h2>
+                    {clear}
+                    <IconButton icon={X} label="Κλείσιμο φίλτρων" onClick={onClose} />
                 </div>
-                <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
-                <div className="flex gap-2 border-t border-slate-100 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-                    <button
-                        type="button"
-                        onClick={onClear}
-                        disabled={activeCount === 0}
-                        className="flex h-12 items-center gap-1.5 rounded-xl border border-slate-200 px-4 text-sm font-bold text-slate-600 disabled:opacity-40"
-                    >
-                        <RotateCcw size={15} /> Καθαρισμός
-                    </button>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="flex h-12 flex-1 items-center justify-center rounded-xl bg-[#060b00] text-sm font-bold text-white active:scale-[0.99]"
-                    >
-                        Προβολή {formatNumber(resultCount)}
-                    </button>
+                {body}
+            </aside>
+        );
+    }
+    return (
+        <div className="fixed inset-0 z-70 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title}>
+            <button type="button" aria-label="Κλείσιμο" onClick={onClose} className={`absolute inset-0 ${OVERLAY}`} />
+            <div className="relative flex max-h-[88dvh] w-full max-w-xl flex-col rounded-t-3xl bg-white shadow-2xl animate-in slide-in-from-bottom duration-300">
+                <div className="flex items-center pb-1 pl-5 pr-3 pt-3">
+                    <h2 className="flex-1 font-display text-xl font-bold text-slate-900">{title}</h2>
+                    <IconButton icon={X} label="Κλείσιμο" size="lg" onClick={onClose} />
+                </div>
+                {body}
+                <div className="flex gap-2 border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                    {clear}
+                    <Button variant="primary" size="lg" className="flex-1" onClick={onClose}>Εμφάνιση {formatNumber(resultCount)}</Button>
                 </div>
             </div>
         </div>

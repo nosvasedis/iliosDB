@@ -14,6 +14,8 @@ import { useUI } from '../UIProvider';
 import DeliveryFilters from '../deliveries/DeliveryFilters';
 import DeliveryAlertRail from '../deliveries/DeliveryAlertRail';
 import DeliveryAgendaList from '../deliveries/DeliveryAgendaList';
+import UnplannedOrdersList from '../deliveries/UnplannedOrdersList';
+import { getUnplannedOrders } from '../../features/orders/unplannedOrders';
 import MobilePlannerSheet from '../deliveries/mobile/MobilePlannerSheet';
 import MobileDeliveryDetailSheet from '../deliveries/mobile/MobileDeliveryDetailSheet';
 import ShipmentCreationModal from '../deliveries/ShipmentCreationModal';
@@ -70,6 +72,11 @@ export default function MobileDeliveries({ pendingOrderId, onConsumePendingOrder
   const filteredItems = useMemo(
     () => filterDeliveryItems(enrichedItems, filter, search),
     [enrichedItems, filter, search]
+  );
+
+  const unplannedOrders = useMemo(
+    () => getUnplannedOrders(ordersQuery.data || [], plansQuery.data || [], batchesQuery.data || []),
+    [ordersQuery.data, plansQuery.data, batchesQuery.data]
   );
 
   const plannerPlan = useMemo(() => {
@@ -137,7 +144,12 @@ export default function MobileDeliveries({ pendingOrderId, onConsumePendingOrder
   };
 
   const handleDeletePlan = async (item: EnrichedDeliveryItem) => {
-    await api.deleteOrderDeliveryPlan(item.plan.id);
+    try {
+      await api.deleteOrderDeliveryPlan(item.plan.id);
+    } catch (e: any) {
+      showToast(e?.message || 'Το πλάνο παράδοσης δεν διαγράφηκε. Δοκιμάστε ξανά.', 'error');
+      return;
+    }
     showToast('Το πλάνο παράδοσης διαγράφηκε.', 'success');
     setSelectedItem(null);
     handleRefresh();
@@ -230,12 +242,11 @@ export default function MobileDeliveries({ pendingOrderId, onConsumePendingOrder
   };
 
   return (
-    <div className="flex min-h-0 flex-col bg-slate-50 pb-28">
+    <div className="flex min-h-full flex-col bg-slate-50 pb-6">
       <MobileScreenHeader
         icon={CalendarRange}
         title="Ημερολόγιο"
-        subtitle={`${formatSelectedDayLabel(today)} · κλήσεις & παραδόσεις`}
-        iconClassName="text-emerald-700"
+        subtitle={`${formatSelectedDayLabel(today)}`}
         right={(
           <button
             type="button"
@@ -244,32 +255,30 @@ export default function MobileDeliveries({ pendingOrderId, onConsumePendingOrder
               setSelectedItem(null);
               setIsPlannerOpen(true);
             }}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#060b00] text-white shadow-lg transition-transform active:scale-95"
+            className="grid h-11 w-11 place-items-center rounded-xl bg-laurel-600 text-white transition-colors active:bg-laurel-700"
             aria-label="Νέο πλάνο"
           >
-            <Plus size={18} />
+            <Plus size={20} aria-hidden />
           </button>
         )}
       />
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pt-3">
-        <div className="rounded-xl border border-slate-100 bg-white/80 p-3 space-y-3 shadow-xs">
-          <DeliveryAlertRail
-            attentionItems={attentionItems}
-            onSelectItem={(entry) => setSelectedItem(entry.item)}
-            onCompleteReminder={(reminder) => handleReminderAction(reminder, 'complete')}
-            onSnoozeReminder={(reminder) => handleReminderAction(reminder, 'snooze')}
-            onShowAll={() => setFilter('attention')}
-            loadingReminders={loadingReminders}
-          />
-          <DeliveryFilters
-            filter={filter}
-            search={search}
-            onFilterChange={setFilter}
-            onSearchChange={setSearch}
-            compact
-          />
-        </div>
+      <div className="space-y-4 px-4 pt-3">
+        <DeliveryAlertRail
+          attentionItems={attentionItems}
+          onSelectItem={(entry) => setSelectedItem(entry.item)}
+          onCompleteReminder={(reminder) => handleReminderAction(reminder, 'complete')}
+          onSnoozeReminder={(reminder) => handleReminderAction(reminder, 'snooze')}
+          onShowAll={() => setFilter('attention')}
+          loadingReminders={loadingReminders}
+        />
+        <DeliveryFilters
+          filter={filter}
+          search={search}
+          onFilterChange={setFilter}
+          onSearchChange={setSearch}
+          compact
+        />
 
         <DeliveryAgendaList
           items={filteredItems}
@@ -281,6 +290,18 @@ export default function MobileDeliveries({ pendingOrderId, onConsumePendingOrder
           loadingReminders={loadingReminders}
           grouped={filter === 'today' || filter === 'attention' || filter === 'overdue' || filter === 'all'}
         />
+
+        {!search && filter !== 'completed' && (
+          <UnplannedOrdersList
+            framed
+            entries={unplannedOrders}
+            onPlan={(order) => {
+              setSelectedItem(null);
+              setPlannerOrder(order);
+              setIsPlannerOpen(true);
+            }}
+          />
+        )}
       </div>
 
       <MobilePlannerSheet

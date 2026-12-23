@@ -1,9 +1,14 @@
-import React, { useEffect, useRef } from 'react';
+import Spinner from '../ui/Spinner';
+import React from 'react';
 import { createPortal } from 'react-dom';
 import { CATEGORY_ICON_MAP } from './categoryIcons';
-import { HardHat, Loader2, Receipt, Sparkles, Store, UserRound, Wrench, X, Zap, type LucideIcon } from 'lucide-react';
-import { formatEuro } from '../../features/finance/financeMath';
-import type { FinanceBilling, FinancePartyKind } from '../../features/finance/types';
+import { HardHat, Receipt, Store, UserRound, Wrench, Zap, type LucideIcon } from 'lucide-react';
+import { dateOnly, formatEuro, PAYMENT_METHOD_LABELS } from '../../features/finance/financeMath';
+import type { FinanceBilling, FinancePartyKind, FinancePaymentMethod } from '../../features/finance/types';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
+import { DialogFooter, DialogHeader, Field, FilterChip, INPUT, OVERLAY, SegmentedControl } from '../ui/kit';
+
+export { Field };
 
 /** Icons the user can pick for a category; stored by key (full grouped library in categoryIcons). */
 export const CATEGORY_ICONS = CATEGORY_ICON_MAP;
@@ -16,10 +21,10 @@ export const CATEGORY_COLORS = [
 
 export function CategoryGlyph({ icon, color, size = 'md' }: { icon?: string | null; color: string; size?: 'sm' | 'md' | 'lg' }) {
   const Icon = (icon && CATEGORY_ICONS[icon]) || Receipt;
-  const box = size === 'sm' ? 'h-7 w-7 rounded-lg' : size === 'lg' ? 'h-12 w-12 rounded-2xl' : 'h-9 w-9 rounded-xl';
+  const box = size === 'sm' ? 'h-7 w-7 rounded-lg' : size === 'lg' ? 'h-12 w-12 rounded-xl' : 'h-9 w-9 rounded-xl';
   return (
     <span className={`flex shrink-0 items-center justify-center ${box}`} style={{ backgroundColor: `${color}1f`, color }}>
-      <Icon size={size === 'sm' ? 14 : size === 'lg' ? 22 : 17} strokeWidth={2.25} />
+      <Icon size={size === 'sm' ? 14 : size === 'lg' ? 22 : 17} aria-hidden />
     </span>
   );
 }
@@ -32,18 +37,30 @@ export const PARTY_KIND_META: Record<FinancePartyKind, { label: string; pluralLa
   person: { label: 'Πρόσωπο', pluralLabel: 'Πρόσωπα', icon: UserRound, tone: 'bg-slate-100 text-slate-700 ring-slate-200' },
 };
 
+/** Τ (με παραστατικό) is ink, Χ (χωρίς) is gold, everywhere the two are compared. */
 export const BILLING_TONE: Record<FinanceBilling, { chip: string; bar: string; text: string; hex: string }> = {
-  T: { chip: 'bg-indigo-50 text-indigo-700 ring-indigo-100', bar: 'bg-indigo-500', text: 'text-indigo-700', hex: '#6366f1' },
-  X: { chip: 'bg-amber-50 text-amber-700 ring-amber-100', bar: 'bg-amber-400', text: 'text-amber-700', hex: '#f59e0b' },
+  T: { chip: 'bg-slate-100 text-slate-800', bar: 'bg-slate-700', text: 'text-slate-700', hex: '#454c3d' },
+  X: { chip: 'bg-gold-50 text-gold-700', bar: 'bg-gold-500', text: 'text-gold-700', hex: '#b1842c' },
 };
 
 export function BillingBadge({ billing, compact = false }: { billing: FinanceBilling; compact?: boolean }) {
   return (
     <span
       title={billing === 'T' ? 'Με παραστατικό' : 'Χωρίς παραστατικό'}
-      className={`inline-flex items-center justify-center rounded-md px-1.5 py-0.5 text-[10px] font-black ring-1 ${BILLING_TONE[billing].chip}`}
+      className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center whitespace-nowrap rounded-md px-1.5 text-xs font-semibold ${BILLING_TONE[billing].chip}`}
     >
       {billing === 'T' ? 'Τ' : 'Χ'}{compact ? '' : billing === 'T' ? ' · τιμολόγιο' : ' · μετρητά'}
+    </span>
+  );
+}
+
+/** «Τ 1.200 € · Χ 300 €» under a total. */
+export function BillingPair({ t, x, className = '' }: { t: number; x: number; className?: string }) {
+  return (
+    <span className={`whitespace-nowrap tabular-nums ${className}`}>
+      <span className={BILLING_TONE.T.text}>Τ {formatEuro(t, 0)}</span>
+      <span className="text-slate-400"> · </span>
+      <span className={BILLING_TONE.X.text}>Χ {formatEuro(x, 0)}</span>
     </span>
   );
 }
@@ -55,15 +72,15 @@ export function SplitBar({ t, x, collectedT = 0, collectedX = 0, height = 'h-2' 
   const xWidth = (Math.max(0, x) / total) * 100;
   const fill = (part: number, collected: number) => (part > 0 ? Math.min(100, (Math.max(0, collected) / part) * 100) : 0);
   return (
-    <div className={`flex w-full overflow-hidden rounded-full bg-slate-100 ${height}`}>
+    <div className={`flex w-full gap-px overflow-hidden rounded-full bg-slate-100 ${height}`}>
       {tWidth > 0 && (
-        <div className="relative h-full bg-indigo-200" style={{ width: `${tWidth}%` }}>
-          <div className="absolute inset-y-0 left-0 bg-indigo-500" style={{ width: `${fill(t, collectedT)}%` }} />
+        <div className="relative h-full bg-slate-300" style={{ width: `${tWidth}%` }}>
+          <div className="absolute inset-y-0 left-0 bg-slate-700" style={{ width: `${fill(t, collectedT)}%` }} />
         </div>
       )}
       {xWidth > 0 && (
-        <div className="relative h-full bg-amber-200" style={{ width: `${xWidth}%` }}>
-          <div className="absolute inset-y-0 left-0 bg-amber-400" style={{ width: `${fill(x, collectedX)}%` }} />
+        <div className="relative h-full bg-gold-200" style={{ width: `${xWidth}%` }}>
+          <div className="absolute inset-y-0 left-0 bg-gold-500" style={{ width: `${fill(x, collectedX)}%` }} />
         </div>
       )}
     </div>
@@ -71,159 +88,106 @@ export function SplitBar({ t, x, collectedT = 0, collectedX = 0, height = 'h-2' 
 }
 
 export function BillingToggle({ value, onChange, allowAll = false }: { value: FinanceBilling | 'all'; onChange: (value: any) => void; allowAll?: boolean }) {
-  const options: Array<[FinanceBilling | 'all', string]> = allowAll ? [['all', 'Όλα'], ['T', 'Τ'], ['X', 'Χ']] : [['T', 'Τ · Τιμολόγιο'], ['X', 'Χ · Μετρητά']];
+  const options: Array<{ value: FinanceBilling | 'all'; label: string }> = allowAll
+    ? [{ value: 'all', label: 'Όλα' }, { value: 'T', label: 'Τ' }, { value: 'X', label: 'Χ' }]
+    : [{ value: 'T', label: 'Τ · Τιμολόγιο' }, { value: 'X', label: 'Χ · Μετρητά' }];
+  return <SegmentedControl value={value} options={options} onChange={onChange} label="Με ή χωρίς παραστατικό" />;
+}
+
+export function PaymentMethodPicker({ value, onChange }: { value: FinancePaymentMethod; onChange: (value: FinancePaymentMethod) => void }) {
   return (
-    <div className="inline-flex rounded-xl bg-slate-100 p-0.5 ring-1 ring-slate-200/60">
-      {options.map(([key, label]) => (
-        <button
-          key={key}
-          type="button"
-          onClick={() => onChange(key)}
-          className={`rounded-lg px-3 py-1.5 text-xs font-black transition-all ${value === key
-            ? key === 'T' ? 'bg-indigo-600 text-white shadow-xs' : key === 'X' ? 'bg-amber-400 text-amber-950 shadow-xs' : 'bg-white text-slate-900 shadow-xs'
-            : 'text-slate-500 hover:text-slate-800'}`}
-        >
-          {label}
-        </button>
+    <div role="group" aria-label="Τρόπος πληρωμής" className="flex flex-wrap gap-1.5">
+      {(Object.keys(PAYMENT_METHOD_LABELS) as FinancePaymentMethod[]).map((key) => (
+        <FilterChip key={key} active={value === key} onClick={() => onChange(key)}>{PAYMENT_METHOD_LABELS[key]}</FilterChip>
       ))}
     </div>
   );
 }
 
 export function Money({ value, className = '', signed = false }: { value: number; className?: string; signed?: boolean }) {
-  const negative = value < -0.004;
   return (
     <span className={`tabular-nums ${className}`}>
       {signed && value > 0.004 ? '+' : ''}{formatEuro(value)}
-      {negative && !signed ? null : null}
     </span>
   );
 }
 
-export function KpiTile({ icon: Icon, label, value, hint, tone = 'slate', onClick, children }: {
-  icon: LucideIcon;
-  label: string;
-  value: React.ReactNode;
-  hint?: React.ReactNode;
-  tone?: 'slate' | 'emerald' | 'rose' | 'indigo' | 'amber' | 'sky' | 'violet';
-  onClick?: () => void;
-  children?: React.ReactNode;
-}) {
-  const tones = {
-    slate: 'from-slate-50 text-slate-700 ring-slate-200/70',
-    emerald: 'from-emerald-50 text-emerald-700 ring-emerald-100',
-    rose: 'from-rose-50 text-rose-700 ring-rose-100',
-    indigo: 'from-indigo-50 text-indigo-700 ring-indigo-100',
-    amber: 'from-amber-50 text-amber-700 ring-amber-100',
-    sky: 'from-sky-50 text-sky-700 ring-sky-100',
-    violet: 'from-violet-50 text-violet-700 ring-violet-100',
-  }[tone];
-  const Wrapper: any = onClick ? 'button' : 'div';
-  return (
-    <Wrapper
-      type={onClick ? 'button' : undefined}
-      onClick={onClick}
-      className={`group flex min-w-0 flex-col gap-2 rounded-3xl bg-linear-to-br to-white p-4 text-left shadow-xs ring-1 ${tones} ${onClick ? 'transition-all hover:-translate-y-0.5 hover:shadow-md' : ''}`}
-    >
-      <div className="flex items-center gap-2">
-        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/80 shadow-xs ring-1 ring-black/5"><Icon size={16} /></span>
-        <span className="truncate text-[11px] font-black uppercase tracking-wide opacity-80">{label}</span>
-      </div>
-      <div className="truncate text-2xl font-black tracking-tight text-slate-900 tabular-nums">{value}</div>
-      {hint ? <div className="text-xs font-bold text-slate-500">{hint}</div> : null}
-      {children}
-    </Wrapper>
-  );
-}
-
-export function SectionCard({ title, subtitle, icon: Icon, actions, children, className = '', bodyClassName = 'p-4' }: {
+/** One framed section. `bodyClassName="p-0"` for tables and lists that run edge to edge. */
+export function SectionCard({ title, subtitle, actions, children, className = '', bodyClassName = 'p-5' }: {
   title: React.ReactNode;
   subtitle?: React.ReactNode;
-  icon?: LucideIcon;
   actions?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
   bodyClassName?: string;
 }) {
   return (
-    <section className={`overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-xs ${className}`}>
-      <header className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-3">
-        {Icon ? <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-50 text-slate-600 ring-1 ring-slate-100"><Icon size={16} /></span> : null}
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate text-sm font-black text-slate-900">{title}</h3>
-          {subtitle ? <p className="truncate text-xs font-semibold text-slate-500">{subtitle}</p> : null}
+    <section className={`overflow-hidden rounded-2xl border border-slate-200 bg-white ${className}`}>
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+        <div className="min-w-0 flex-1 basis-56">
+          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+          {subtitle ? <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p> : null}
         </div>
-        {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+        {actions ? <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
       </header>
-      <div className={bodyClassName}>{children}</div>
+      <div className={bodyClassName === 'p-5' ? 'px-5 pb-5' : bodyClassName}>{children}</div>
     </section>
   );
 }
 
-export function EmptyNote({ icon: Icon = Sparkles, title, detail, action }: { icon?: LucideIcon; title: string; detail?: string; action?: React.ReactNode }) {
+export function EmptyNote({ icon: Icon, title, detail, action }: { icon?: LucideIcon; title: string; detail?: string; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-8 text-center">
-      <Icon size={22} className="text-slate-300" />
-      <p className="text-sm font-black text-slate-700">{title}</p>
-      {detail ? <p className="max-w-sm text-xs font-semibold text-slate-500">{detail}</p> : null}
+    <div className="flex flex-col items-center justify-center gap-1.5 px-6 py-8 text-center">
+      {Icon ? <Icon size={20} className="mb-1 text-slate-400" aria-hidden /> : null}
+      <p className="text-sm font-semibold text-slate-800">{title}</p>
+      {detail ? <p className="max-w-sm text-sm text-slate-500">{detail}</p> : null}
       {action}
     </div>
   );
 }
 
+/** Spent against a budget: turns amber close to it and red over it. */
 export function ProgressBar({ ratio, tone }: { ratio: number; tone?: string }) {
-  const color = tone || (ratio > 1 ? 'bg-rose-500' : ratio >= 0.9 ? 'bg-amber-400' : 'bg-emerald-500');
+  const color = tone || (ratio > 1 ? 'bg-red-600' : ratio >= 0.9 ? 'bg-amber-500' : 'bg-emerald-600');
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+    <div className="h-1 w-full overflow-hidden rounded-full bg-slate-200/70">
       <div className={`h-full rounded-full ${color}`} style={{ width: `${Math.min(100, Math.max(0, ratio * 100))}%` }} />
     </div>
   );
 }
 
-export const inputClass =
-  'w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800 outline-hidden transition-all placeholder:font-medium placeholder:text-slate-400 focus:border-slate-400 focus:bg-white focus:ring-4 focus:ring-slate-900/5';
-export const labelClass = 'mb-1.5 block text-[11px] font-black uppercase tracking-wide text-slate-500';
+export const inputClass = INPUT;
+export const labelClass = 'mb-1.5 block text-xs font-semibold text-slate-600';
 export const primaryButton =
-  'inline-flex items-center justify-center gap-2 rounded-xl bg-[#060b00] px-4 py-2.5 text-sm font-black text-white shadow-xs transition-all hover:bg-black disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-laurel-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-laurel-700 disabled:cursor-not-allowed disabled:opacity-50';
 export const secondaryButton =
-  'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-bold text-slate-700 shadow-xs transition-all hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50';
+  'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50';
 export const ghostButton =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-black text-slate-500 transition-all hover:bg-slate-100 hover:text-slate-800';
+  'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-200/60 hover:text-slate-900';
 
-export function Field({ label, children, hint, className = '' }: { label: string; children: React.ReactNode; hint?: React.ReactNode; className?: string }) {
+/** "2026-01-17" (or a timestamp) as 17/1/2026. */
+export function formatDay(value: string | null | undefined): string {
+  const [year, month, day] = dateOnly(value).split('-').map(Number);
+  return year && month && day ? `${day}/${month}/${year}` : value || '—';
+}
+
+/** Cells of the tables inside a flush `SectionCard`. */
+export const TH = 'whitespace-nowrap px-3 py-2 first:pl-5 last:pr-5';
+export const TD = 'px-3 py-2.5 first:pl-5 last:pr-5';
+
+/** Label over a set of buttons. (A real <label> would press the first one.) */
+export function GroupField({ label, children, className = '' }: { label: string; children: React.ReactNode; className?: string }) {
   return (
-    <label className={`block ${className}`}>
+    <div role="group" aria-label={label} className={className}>
       <span className={labelClass}>{label}</span>
       {children}
-      {hint ? <span className="mt-1 block text-[11px] font-semibold text-slate-500">{hint}</span> : null}
-    </label>
+    </div>
   );
 }
 
-/** Open finance modals, innermost last: Escape closes only the one on top. */
-const modalStack: symbol[] = [];
-
-function useTopmostEscape(onClose: () => void, disabled: boolean) {
-  const id = useRef(Symbol('finance-modal')).current;
-  const latest = useRef({ onClose, disabled });
-  latest.current = { onClose, disabled };
-  useEffect(() => {
-    modalStack.push(id);
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || modalStack[modalStack.length - 1] !== id || latest.current.disabled) return;
-      event.preventDefault();
-      latest.current.onClose();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      modalStack.splice(modalStack.indexOf(id), 1);
-    };
-  }, [id]);
-}
-
-export function FinanceModal({ title, eyebrow, icon: Icon, onClose, busy = false, children, footer, size = 'md' }: {
+export function FinanceModal({ title, eyebrow, icon, onClose, busy = false, children, footer, size = 'md', flush = false }: {
   title: React.ReactNode;
+  /** What this window is, under the name it is about. */
   eyebrow?: string;
   icon?: LucideIcon;
   onClose: () => void;
@@ -231,31 +195,27 @@ export function FinanceModal({ title, eyebrow, icon: Icon, onClose, busy = false
   children: React.ReactNode;
   footer?: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
+  /** The content brings its own scrolling body and footer. */
+  flush?: boolean;
 }) {
-  useTopmostEscape(onClose, busy);
+  useEscapeToClose(onClose, busy);
+  const titleId = React.useId();
   const width = { sm: 'max-w-md', md: 'max-w-2xl', lg: 'max-w-4xl', xl: 'max-w-6xl' }[size];
   // Portal: a modal opened from inside another (transformed) modal must still cover the screen.
   return createPortal(
     <div
-      className="fixed inset-0 z-150 flex items-end justify-center bg-slate-950/50 backdrop-blur-xs animate-in fade-in sm:items-center sm:p-4"
+      className={`fixed inset-0 z-150 flex items-end justify-center sm:items-center sm:p-4 ${OVERLAY}`}
       onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}
     >
-      <div role="dialog" aria-modal="true" className={`flex max-h-[94vh] w-full ${width} flex-col overflow-hidden rounded-t-4xl border border-slate-100 bg-white shadow-2xl animate-in zoom-in-95 sm:rounded-4xl`}>
-        <div className="relative overflow-hidden border-b border-slate-100 bg-linear-to-br from-slate-50 to-white px-5 py-4">
-          <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-amber-200/30 blur-3xl" />
-          <div className="relative flex items-center gap-3">
-            {Icon ? <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-linear-to-br from-[#1c2812] via-[#0b1204] to-[#060b00] text-amber-300 shadow-xs"><Icon size={18} /></span> : null}
-            <div className="min-w-0 flex-1">
-              {eyebrow ? <p className="text-[11px] font-black uppercase tracking-[0.16em] text-amber-700">{eyebrow}</p> : null}
-              <h2 className="truncate text-lg font-black text-slate-900">{title}</h2>
-            </div>
-            <button type="button" onClick={onClose} disabled={busy} className="rounded-xl p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700" aria-label="Κλείσιμο">
-              <X size={20} />
-            </button>
-          </div>
-        </div>
-        <div className="flex-1 overflow-y-auto p-5 custom-scrollbar">{children}</div>
-        {footer ? <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3">{footer}</div> : null}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={`flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-200 sm:rounded-3xl ${width}`}
+      >
+        <DialogHeader title={title} description={eyebrow} icon={icon} onClose={onClose} closeDisabled={busy} titleId={titleId} />
+        {flush ? children : <div className="flex-1 overflow-y-auto p-5 custom-scrollbar">{children}</div>}
+        {footer ? <DialogFooter>{footer}</DialogFooter> : null}
       </div>
     </div>,
     document.body,
@@ -265,7 +225,7 @@ export function FinanceModal({ title, eyebrow, icon: Icon, onClose, busy = false
 export function SaveButton({ busy, disabled, onClick, children }: { busy?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick} disabled={busy || disabled} className={primaryButton}>
-      {busy ? <Loader2 size={16} className="animate-spin" /> : null}
+      {busy ? <Spinner size={16} /> : null}
       {children}
     </button>
   );
@@ -278,11 +238,12 @@ export function parseAmount(value: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-export function AmountInput({ value, onChange, autoFocus, className = '', placeholder = '0,00' }: {
+export function AmountInput({ value, onChange, autoFocus, large = false, placeholder = '0,00' }: {
   value: string;
   onChange: (value: string) => void;
   autoFocus?: boolean;
-  className?: string;
+  /** The amount the window is about. */
+  large?: boolean;
   placeholder?: string;
 }) {
   return (
@@ -293,9 +254,9 @@ export function AmountInput({ value, onChange, autoFocus, className = '', placeh
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value.replace(/[^\d,.\-]/g, ''))}
-        className={`${inputClass} pr-8 text-right font-black tabular-nums ${className}`}
+        className={`${inputClass} pr-8 text-right font-semibold tabular-nums ${large ? 'text-xl!' : ''}`}
       />
-      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-black text-slate-400">€</span>
+      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">€</span>
     </div>
   );
 }

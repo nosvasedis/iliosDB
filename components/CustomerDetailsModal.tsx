@@ -1,3 +1,4 @@
+import Spinner from './ui/Spinner';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import CustomerPhoneFields from './customers/CustomerPhoneFields';
 import CustomerVatStatusAlert from './customers/CustomerVatStatusAlert';
@@ -10,48 +11,27 @@ import { Customer, Order, OrderShipmentItem, OrderStatus, VatRegime } from '../t
 import {
     Phone,
     Mail,
-    MapPin,
     Save,
-    Loader2,
     X,
     ShoppingBag,
-    Calendar,
-    PieChart,
     Trash2,
     Printer,
     Trophy,
-    Zap,
-    Wallet,
-    Package,
     Users as UsersIcon,
     ArrowRight,
     Gift,
     Copy,
     Check,
     Search,
-    LayoutDashboard,
-    Receipt,
-    StickyNote,
     ArrowRightLeft,
     HandHeart,
     Wrench,
     Plus,
     Pencil,
     Navigation,
-    Building2,
-    Hash,
-    Contact as IdCard,
-    Briefcase,
-    TrendingUp,
-    Clock,
     Store,
-    ChevronRight,
     Globe2,
-    Landmark,
     Star,
-    Gem,
-    Radar,
-    Sparkles,
     Warehouse,
 } from 'lucide-react';
 import { INTERNAL_CUSTOMER_ID, RETAIL_CUSTOMER_ID, RETAIL_CUSTOMER_NAME } from '../lib/supabase';
@@ -60,7 +40,7 @@ import { formatCurrency } from '../utils/pricingEngine';
 import { extractRetailClientFromNotes } from '../utils/retailNotes';
 import { getNextNamedayForName } from '../utils/namedays';
 import { formatGreekDate } from '../utils/deliveryLabels';
-import { getOrderStatusClasses, getOrderStatusLabel } from '../features/orders/statusPresentation';
+import { OrderStatusPill } from './orders/OrderStatusPill';
 import { canOfferRemainingTransfer, getCandidateTransferTargetOrders } from '../features/orders/transferHelpers';
 import { useAllShipmentItems, useAllShipments } from '../hooks/api/useOrders';
 import { useProductionBatches } from '../hooks/api/useProductionBatches';
@@ -69,18 +49,25 @@ import TransferRemainingItemsModal from './TransferRemainingItemsModal';
 import CustomerAssortmentPanel from './customers/CustomerAssortmentPanel';
 import { CustomerProfileEditor, CustomerProfileSummary, CustomerSocialsPane, SocialIconRow } from './customers/customerProfileUi';
 import { useAssortmentIndex, useTerritoryPrefs } from './customers/useCustomerTerritory';
-import { getCustomerAssortment, getCustomerAssortmentForOrders, overlapsForCustomer, SEVERITY_META } from '../features/customers/customerAssortment';
+import { getCustomerAssortment, getCustomerAssortmentForOrders, overlapsForCustomer } from '../features/customers/customerAssortment';
 import { cleanCustomerProfile, collectCustomerTags, readCustomerProfile, savedSocials } from '../features/customers/customerProfile';
 import { useCustomers } from '../hooks/api/useOrders';
-import { useCustomerServiceWorkspace } from '../hooks/api/useCustomerService';
-import { CONSIGNMENT_STATUS_LABELS, REPAIR_ORIGIN_LABELS, consignmentSaleTotal, findLiveRepairBatch, formatGreekDateOnly, formatGreekMoney } from '../features/customerService';
-import ConsignmentBadge from './customerService/ConsignmentBadge';
-import RepairBadge from './customerService/RepairBadge';
-import RepairStageBadge from './customerService/RepairStageBadge';
-import CustomerServiceQuickForm from './customerService/CustomerServiceQuickForm';
+import { useConsignmentData } from '../hooks/api/useConsignments';
+import { useRepairData } from '../hooks/api/useRepairs';
+import { CONSIGNMENT_STATUS_LABELS, consignmentSaleTotal } from '../features/consignments';
+import { REPAIR_ORIGIN_LABELS, findLiveRepairBatch } from '../features/repairs';
+import { formatGreekDateOnly, formatGreekMoney } from '../features/records';
+import ConsignmentBadge from './consignments/ConsignmentBadge';
+import RepairBadge from './repairs/RepairBadge';
+import RepairStageBadge from './repairs/RepairStageBadge';
+import CustomerConsignmentForm from './consignments/CustomerConsignmentForm';
+import CustomerRepairForm from './repairs/CustomerRepairForm';
 import SkuColorizedText from './SkuColorizedText';
 import CustomerVatExemptionFields from './CustomerVatExemptionFields';
-import { ActivityBadge, CustomerAvatar, CustomerCategorySummary, RegionPill } from './customers/customerUi';
+import { ActivityBadge, CustomerAvatar, CustomerCategorySummary, FIELD_INPUT, RegionPill, SeverityPill } from './customers/customerUi';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import EmptyState from './ui/EmptyState';
+import { Button, IconButton, MetricStrip, OVERLAY, Panel, ProgressBar, SearchField, StatusPill, TABLE_HEAD, TABLE_NUMBER, TABLE_ROW, type Metric } from './ui/kit';
 import {
     addressCountryMismatch,
     CountryMismatchHint,
@@ -118,9 +105,6 @@ export interface CustomerDetailsModalProps {
     retailClient?: { name: string; phone?: string };
 }
 
-const inputClass =
-    'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-800 outline-hidden transition-all placeholder:font-medium placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-900/10';
-const sectionCard = 'rounded-2xl border border-slate-100 bg-white shadow-xs';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CLOSED_CONSIGNMENT_STATUSES = new Set(['completed', 'cancelled']);
 
@@ -131,66 +115,63 @@ const formatDate = (iso: string) => new Date(iso).toLocaleDateString('el-GR');
 // Small building blocks
 // ---------------------------------------------------------------------------
 
-function OrderIdRow({ orderId, copied, onCopy, compact }: { orderId: string; copied: boolean; onCopy: () => void; compact?: boolean }) {
+function OrderIdRow({ orderId, copied, onCopy }: { orderId: string; copied: boolean; onCopy: () => void }) {
     return (
-        <div className="flex min-w-0 items-center gap-1.5">
-            <span
-                className={`truncate font-mono font-bold tracking-tight text-slate-800 ${compact ? 'text-[11px]' : 'text-xs sm:text-sm'}`}
-                title={orderId}
-            >
-                {orderId}
-            </span>
+        <div className="flex min-w-0 items-center gap-1">
+            <span className="truncate font-mono text-sm font-semibold text-slate-900" title={orderId}>{orderId}</span>
             <button
                 type="button"
                 onClick={e => { e.stopPropagation(); onCopy(); }}
-                className="shrink-0 rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-800"
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-slate-200/60 hover:text-slate-900"
                 title="Αντιγραφή κωδικού"
                 aria-label="Αντιγραφή κωδικού παραγγελίας"
             >
-                {copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+                {copied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
             </button>
         </div>
     );
 }
 
-function SectionTitle({ icon: Icon, title, action }: { icon: typeof Phone; title: string; action?: React.ReactNode }) {
+/** One group of the client's details; groups are separated by a line, not by frames. */
+function DetailGroup({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
     return (
-        <div className="mb-2.5 flex items-center justify-between gap-2">
-            <h3 className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">
-                <Icon size={12} /> {title}
-            </h3>
-            {action}
-        </div>
+        <section className="py-4 first:pt-0 last:pb-0">
+            <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+                {action}
+            </div>
+            {children}
+        </section>
     );
 }
 
-function InfoRow({ icon: Icon, label, value, href, copyValue, mono, onCopy }: {
-    icon: typeof Phone; label: string; value?: React.ReactNode; href?: string; copyValue?: string; mono?: boolean;
+function InfoRow({ label, value, href, copyValue, mono, onCopy }: {
+    label: string; value?: React.ReactNode; href?: string; copyValue?: string; mono?: boolean;
     onCopy?: (value: string, label: string) => void;
 }) {
     const empty = value === undefined || value === null || value === '';
-    const content = empty ? <span className="font-medium italic text-slate-300">—</span> : value;
+    const text = `wrap-break-word text-sm font-medium text-slate-900 ${mono ? 'font-mono' : ''}`;
     return (
-        <div className="group flex items-start gap-3 rounded-xl px-2 py-2 transition hover:bg-white">
-            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-slate-400 shadow-xs ring-1 ring-slate-100">
-                <Icon size={14} />
-            </span>
-            <div className="min-w-0 flex-1">
-                <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</div>
-                {href && !empty ? (
-                    <a href={href} className={`block wrap-break-word text-[13px] font-bold text-slate-800 hover:text-sky-700 ${mono ? 'font-mono' : ''}`}>{content}</a>
+        <div className="flex items-start gap-1">
+            <div className="min-w-0 flex-1 py-1">
+                <div className="text-xs text-slate-500">{label}</div>
+                {empty ? (
+                    <div className="text-sm text-slate-400">—</div>
+                ) : href ? (
+                    <a href={href} className={`block underline-offset-2 hover:underline ${text}`}>{value}</a>
                 ) : (
-                    <div className={`wrap-break-word text-[13px] font-bold text-slate-800 ${mono ? 'font-mono' : ''}`}>{content}</div>
+                    <div className={text}>{value}</div>
                 )}
             </div>
             {copyValue && onCopy && (
                 <button
                     type="button"
                     onClick={() => onCopy(copyValue, label)}
-                    className="mt-1 shrink-0 rounded-md p-1 text-slate-300 opacity-0 transition hover:bg-slate-100 hover:text-slate-700 group-hover:opacity-100"
+                    className="mt-2 grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-slate-200/60 hover:text-slate-900"
                     title={`Αντιγραφή: ${label}`}
+                    aria-label={`Αντιγραφή: ${label}`}
                 >
-                    <Copy size={13} />
+                    <Copy size={14} />
                 </button>
             )}
         </div>
@@ -200,44 +181,41 @@ function InfoRow({ icon: Icon, label, value, href, copyValue, mono, onCopy }: {
 function QuickAction({ icon: Icon, label, href, onClick, disabled, title }: {
     icon: typeof Phone; label: string; href?: string; onClick?: () => void; disabled?: boolean; title?: string;
 }) {
-    const cls = `flex flex-col items-center justify-center gap-1 rounded-2xl border px-1 py-2.5 text-[11px] font-bold transition ${disabled
-        ? 'pointer-events-none border-slate-100 bg-slate-50 text-slate-300'
-        : 'border-slate-200 bg-white text-slate-700 shadow-xs hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md'}`;
+    const cls = `flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border px-1 text-xs font-semibold transition-colors lg:h-9 ${disabled
+        ? 'pointer-events-none border-slate-200 text-slate-400'
+        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:text-slate-900'}`;
     if (href && !disabled) {
-        return <a href={href} className={cls} title={title ?? label}><Icon size={17} /> {label}</a>;
+        return <a href={href} className={cls} title={title ?? label}><Icon size={15} aria-hidden /> {label}</a>;
     }
-    return <button type="button" onClick={onClick} disabled={disabled} className={cls} title={title ?? label}><Icon size={17} /> {label}</button>;
-}
-
-function KpiCard({ icon: Icon, label, value, sub, tone }: { icon: typeof Phone; label: string; value: React.ReactNode; sub?: React.ReactNode; tone: string }) {
-    return (
-        <div className={`${sectionCard} flex items-start gap-3 p-4`}>
-            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone}`}><Icon size={19} /></span>
-            <div className="min-w-0">
-                <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">{label}</div>
-                <div className="mt-0.5 truncate text-xl font-black tabular-nums text-slate-900">{value}</div>
-                {sub && <div className="truncate text-[11px] font-semibold text-slate-400">{sub}</div>}
-            </div>
-        </div>
-    );
+    return <button type="button" onClick={onClick} disabled={disabled} className={cls} title={title ?? label}><Icon size={15} aria-hidden /> {label}</button>;
 }
 
 function FormField({ label, hint, children, className = '' }: { label: string; hint?: React.ReactNode; children: React.ReactNode; className?: string }) {
     return (
         <label className={`block ${className}`}>
-            <span className="mb-1.5 block text-[11px] font-bold text-slate-500">{label}</span>
+            <span className="mb-1.5 block text-xs font-semibold text-slate-600">{label}</span>
             {children}
-            {hint && <span className="mt-1 block text-[11px] text-slate-400">{hint}</span>}
+            {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
         </label>
     );
 }
 
-function EmptyState({ icon: Icon, text }: { icon: typeof Phone; text: string }) {
+const EDIT_SECTIONS = [
+    { id: 'customer-edit-identity', title: 'Ταυτότητα' },
+    { id: 'customer-edit-contact', title: 'Επικοινωνία & διεύθυνση' },
+    { id: 'customer-edit-branches', title: 'Καταστήματα / υποκαταστήματα' },
+    { id: 'customer-edit-vat', title: 'Τιμολόγηση' },
+    { id: 'customer-edit-profile', title: 'Προφίλ, social media & όροι' },
+    { id: 'customer-edit-notes', title: 'Σημειώσεις' },
+] as const;
+
+function EditSection({ index, children }: { index: number; children: React.ReactNode }) {
+    const { id, title } = EDIT_SECTIONS[index];
     return (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white/60 py-12 text-center">
-            <Icon size={34} className="mb-2 text-slate-200" />
-            <p className="text-sm font-medium text-slate-400">{text}</p>
-        </div>
+        <section id={id} className="scroll-mt-4 p-5" aria-labelledby={`${id}-title`}>
+            <h3 id={`${id}-title`} className="mb-4 text-base font-semibold text-slate-900">{title}</h3>
+            {children}
+        </section>
     );
 }
 
@@ -273,7 +251,8 @@ export default function CustomerDetailsModal({
     const { data: allShipments } = useAllShipments();
     const { data: allShipmentItems } = useAllShipmentItems();
     const { data: batches } = useProductionBatches();
-    const { data: customerServiceData } = useCustomerServiceWorkspace();
+    const { data: consignmentData } = useConsignmentData();
+    const { data: repairData } = useRepairData();
     const { data: allCustomers } = useCustomers();
     const assortmentIndex = useAssortmentIndex();
     const territoryPrefs = useTerritoryPrefs();
@@ -309,12 +288,12 @@ export default function CustomerDetailsModal({
     );
 
     const customerConsignments = useMemo(
-        () => (customerServiceData?.consignments || []).filter(entry => entry.customer_id === customer.id),
-        [customerServiceData?.consignments, customer.id]
+        () => (consignmentData?.consignments || []).filter(entry => entry.customer_id === customer.id),
+        [consignmentData?.consignments, customer.id]
     );
     const customerRepairs = useMemo(
-        () => (customerServiceData?.repairItems || []).filter(entry => entry.customer_id === customer.id),
-        [customerServiceData?.repairItems, customer.id]
+        () => (repairData?.repairItems || []).filter(entry => entry.customer_id === customer.id),
+        [repairData?.repairItems, customer.id]
     );
     const openConsignments = customerConsignments.filter(c => !CLOSED_CONSIGNMENT_STATUSES.has(c.status)).length;
     const openRepairs = customerRepairs.filter(r => !r.is_archived).length;
@@ -380,16 +359,11 @@ export default function CustomerDetailsModal({
         return () => window.clearTimeout(id);
     }, [isEditing, editFocus]);
 
-    // Esc closes the card (but never discards an edit in progress).
-    useEffect(() => {
-        const onKey = (event: KeyboardEvent) => {
-            if (event.key !== 'Escape' || transferOrder || serviceForm) return;
-            if (isEditing) return;
-            onClose();
-        };
-        document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
-    }, [isEditing, onClose, transferOrder, serviceForm]);
+    // Esc closes the card, but never discards an edit in progress or the card under another window.
+    useEscapeToClose(() => {
+        if (isEditing || transferOrder || serviceForm) return;
+        onClose();
+    });
 
     const stats = useMemo(() => {
         const customerOrders = orders
@@ -574,19 +548,19 @@ export default function CustomerDetailsModal({
         setIsEditing(false);
     };
 
-    const retailTabList: { id: RetailTab; label: string; Icon: typeof LayoutDashboard; count?: number }[] = [
-        { id: 'overview', label: 'Επισκόπηση', Icon: LayoutDashboard },
-        { id: 'end_clients', label: 'Τελικοί πελάτες', Icon: UsersIcon },
-        { id: 'categories', label: 'Είδη', Icon: PieChart },
-        { id: 'orders', label: 'Παραγγελίες', Icon: ShoppingBag, count: stats.orderCount },
+    const retailTabList: { id: RetailTab; label: string; count?: number }[] = [
+        { id: 'overview', label: 'Επισκόπηση' },
+        { id: 'end_clients', label: 'Τελικοί πελάτες' },
+        { id: 'categories', label: 'Είδη' },
+        { id: 'orders', label: 'Παραγγελίες', count: stats.orderCount },
     ];
-    const normalTabList: { id: NormalTab; label: string; Icon: typeof LayoutDashboard; count?: number; narrowOnly?: boolean }[] = [
-        { id: 'overview', label: 'Επισκόπηση', Icon: LayoutDashboard },
-        { id: 'details', label: 'Στοιχεία', Icon: IdCard, narrowOnly: true },
-        { id: 'orders', label: 'Παραγγελίες', Icon: ShoppingBag, count: stats.orderCount },
-        { id: 'assortment', label: 'Γκάμα & Περιοχή', Icon: Gem, count: territoryOverlaps.length || undefined },
-        { id: 'consignments', label: 'Παρακαταθήκες', Icon: HandHeart, count: customerConsignments.length },
-        { id: 'repairs', label: 'Επισκευές', Icon: Wrench, count: customerRepairs.length },
+    const normalTabList: { id: NormalTab; label: string; shortLabel?: string; count?: number; narrowOnly?: boolean }[] = [
+        { id: 'overview', label: 'Επισκόπηση' },
+        { id: 'details', label: 'Στοιχεία', narrowOnly: true },
+        { id: 'orders', label: 'Παραγγελίες', count: stats.orderCount },
+        { id: 'assortment', label: 'Γκάμα & Περιοχή', shortLabel: 'Γκάμα', count: territoryOverlaps.length || undefined },
+        { id: 'consignments', label: 'Παρακαταθήκες', count: customerConsignments.length },
+        { id: 'repairs', label: 'Επισκευές', count: customerRepairs.length },
     ];
     const tabList = isRetailOverview ? retailTabList : isRetailSystemCustomer ? retailTabList.filter(t => t.id !== 'end_clients') : normalTabList;
 
@@ -624,167 +598,140 @@ export default function CustomerDetailsModal({
         || savedProfile.credit_limit || savedProfile.tags?.length || savedProfile.exclusivity,
     );
 
+    const editLink = (label: string) => <Button size="sm" variant="quiet" className="-mr-2.5" onClick={() => startEditing()}>{label}</Button>;
+
     const detailsSections = (
-        <div className="space-y-5">
+        <div className="divide-y divide-slate-200">
             {!isRetailSystemCustomer && addressCountryMismatch(customer) && !inspectionLocked && (
-                <CountryMismatchHint customer={customer} onFix={fixCountry} busy={isFixingCountry} />
+                <div className="pb-4"><CountryMismatchHint customer={customer} onFix={fixCountry} busy={isFixingCountry} /></div>
             )}
-            <section>
-                <SectionTitle icon={Phone} title="Επικοινωνία" />
-                <div className="space-y-0.5">
-                    <InfoRow icon={Phone} label="Κινητό" value={customer.mobile_phone} copyValue={customer.mobile_phone} onCopy={copyValue} />
-<InfoRow icon={Phone} label="Σταθερό" value={customer.landline_phone} copyValue={customer.landline_phone} onCopy={copyValue} />
-{customer.phone_unclassified && <InfoRow icon={Phone} label="Τηλέφωνο προς έλεγχο" value={customer.phone_unclassified} />}
-                    <InfoRow icon={Mail} label="Email" value={customer.email} href={customer.email ? `mailto:${customer.email}` : undefined} copyValue={customer.email} onCopy={copyValue} />
-                    <InfoRow
-                        icon={Landmark}
-                        label="Φορολογική έδρα · παραστατικά"
-                        value={customer.address ? (
-                            <span className="block">
-                                {customer.address}
-                                {!isDomestic && <span className="block text-xs font-semibold text-violet-700">{countryName}</span>}
-                                {branches.length === 0 && <span className="mt-1 flex"><RegionPill location={customerLocation} /></span>}
-                            </span>
-                        ) : (!isDomestic ? countryName : undefined)}
-                        copyValue={customer.address}
-                        onCopy={copyValue}
-                    />
-                </div>
-            </section>
-            {!isRetailSystemCustomer && (
-                <CustomerSocialsPane customer={customer} onEdit={inspectionLocked ? undefined : () => startEditing('socials')} />
-            )}
-            {!isRetailSystemCustomer && hasProfileSummary && (
-                <section>
-                    <SectionTitle
-                        icon={UsersIcon}
-                        title="Προφίλ & εμπορικοί όροι"
-                        action={<button type="button" onClick={() => startEditing()} className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-sky-700 hover:bg-sky-50">Επεξεργασία</button>}
-                    />
-                    <CustomerProfileSummary customer={customer} collectionNames={assortmentIndex?.collections} />
-                </section>
-            )}
-            <section>
-                <SectionTitle
-                    icon={Store}
-                    title={`Καταστήματα${branches.length ? ` (${branches.length})` : ''}`}
-                    action={<button type="button" onClick={() => startEditing()} className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-sky-700 hover:bg-sky-50">{branches.length ? 'Διαχείριση' : 'Προσθήκη'}</button>}
+            <DetailGroup title="Επικοινωνία">
+                <InfoRow label="Κινητό" value={customer.mobile_phone} copyValue={customer.mobile_phone} onCopy={copyValue} />
+                <InfoRow label="Σταθερό" value={customer.landline_phone} copyValue={customer.landline_phone} onCopy={copyValue} />
+                {customer.phone_unclassified && <InfoRow label="Τηλέφωνο προς έλεγχο" value={customer.phone_unclassified} />}
+                <InfoRow label="Email" value={customer.email} href={customer.email ? `mailto:${customer.email}` : undefined} copyValue={customer.email} onCopy={copyValue} />
+                <InfoRow
+                    label="Φορολογική έδρα · παραστατικά"
+                    value={customer.address ? (
+                        <span className="block">
+                            {customer.address}
+                            {!isDomestic && <span className="block text-xs text-slate-600">{countryName}</span>}
+                            {branches.length === 0 && <span className="mt-1 flex font-normal"><RegionPill location={customerLocation} /></span>}
+                        </span>
+                    ) : (!isDomestic ? countryName : undefined)}
+                    copyValue={customer.address}
+                    onCopy={copyValue}
                 />
+            </DetailGroup>
+            <DetailGroup title="Φορολογικά στοιχεία">
+                {isRetailSystemCustomer ? <p className="text-sm leading-relaxed text-slate-600">{isInternalAccount
+                    ? 'Καρτέλα του συστήματος για παραγγελίες προς δικό μας απόθεμα. Δεν έχει ΑΦΜ και δεν εκδίδονται παραστατικά.'
+                    : 'Γενική καρτέλα λιανικών πωλήσεων, χωρίς δικό της ΑΦΜ. Για τιμολόγιο χρησιμοποιήστε ξεχωριστή καρτέλα με τα πραγματικά στοιχεία του πελάτη.'}</p> : <>
+                    <InfoRow label={isDomestic ? 'ΑΦΜ' : 'VAT / Tax ID'} value={customer.vat_number} mono copyValue={customer.vat_number} onCopy={copyValue} />
+                    {isDomestic
+                        ? <InfoRow label="ΔΟΥ" value={customer.tax_office} />
+                        : <InfoRow label="Χώρα" value={countryName} />}
+                    <InfoRow label="Επάγγελμα" value={customer.profession} />
+                    <InfoRow
+                        label="Καθεστώς ΦΠΑ"
+                        value={customer.vat_rate === 0 ? <StatusPill tone="warning">{vatPercent}% ΦΠΑ</StatusPill> : `${vatPercent}% ΦΠΑ`}
+                    />
+                    {customer.vat_rate === 0 && (
+                        <div className="mt-1 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950">
+                            <div className="font-semibold">Αιτία απαλλαγής myDATA: {customer.vat_exemption_category || 'δεν έχει οριστεί'}</div>
+                            {customer.vat_exemption_legal_note && <div className="mt-0.5">{customer.vat_exemption_legal_note}</div>}
+                        </div>
+                    )}
+                </>}
+            </DetailGroup>
+            <DetailGroup title={`Καταστήματα${branches.length ? ` (${branches.length})` : ''}`} action={editLink(branches.length ? 'Διαχείριση' : 'Προσθήκη')}>
                 {branches.length === 0 ? (
-                    <p className="rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-[12px] text-slate-400">
+                    <p className="text-xs leading-relaxed text-slate-500">
                         Χωρίς καταχωρημένα καταστήματα — στον χάρτη χρησιμοποιείται η φορολογική έδρα.
                     </p>
                 ) : (
-                    <div className="space-y-2">
+                    <ul className="space-y-3">
                         {branches.map(branch => {
                             const location = resolveBranchLocation(customer, branch);
                             const address = composeBranchAddress(branch);
                             return (
-                                <div key={branch.id} className="rounded-xl border border-slate-100 bg-white px-3 py-2.5">
-                                    <div className="flex items-center gap-1.5">
-                                        {branch.is_primary ? <Star size={12} className="shrink-0 fill-sky-500 text-sky-500" /> : <Store size={12} className="shrink-0 text-slate-400" />}
-                                        <span className="truncate text-[13px] font-black text-slate-800">{branch.label}</span>
-                                        {branch.is_primary && <span className="ml-auto shrink-0 rounded-full bg-sky-50 px-1.5 py-px text-[9px] font-black uppercase text-sky-700">Κύριο</span>}
+                                <li key={branch.id}>
+                                    <div className="flex items-center gap-1.5 text-sm">
+                                        <span className="truncate font-semibold text-slate-900">{branch.label}</span>
+                                        {branch.is_primary && <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-laurel-700"><Star size={12} className="fill-laurel-500 text-laurel-500" aria-hidden /> Κύριο</span>}
                                     </div>
                                     {address && (
-                                        <div className="mt-0.5 flex items-start gap-1 text-[12px] font-semibold text-slate-600">
+                                        <div className="flex items-start gap-1 text-sm text-slate-700">
                                             <span className="min-w-0 flex-1 wrap-break-word">{address}</span>
-                                            <button type="button" onClick={() => copyValue(address, branch.label)} className="shrink-0 rounded-sm p-0.5 text-slate-300 hover:text-slate-700" title="Αντιγραφή διεύθυνσης"><Copy size={12} /></button>
+                                            <button type="button" onClick={() => copyValue(address, branch.label)} className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-slate-200/60 hover:text-slate-900" title="Αντιγραφή διεύθυνσης" aria-label={`Αντιγραφή διεύθυνσης: ${branch.label}`}><Copy size={14} /></button>
                                         </div>
                                     )}
-                                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                                         <RegionPill location={location} />
                                         {branch.phone && (
-                                            <a href={`tel:${branch.phone}`} className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-600 ring-1 ring-slate-100 hover:text-sky-700">
-                                                <Phone size={10} /> {branch.phone}
+                                            <a href={`tel:${branch.phone}`} className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-slate-700 underline-offset-2 hover:underline">
+                                                <Phone size={12} className="text-slate-400" aria-hidden /> {branch.phone}
                                             </a>
                                         )}
                                     </div>
                                     {(branch.contact_person || branch.notes) && (
-                                        <div className="mt-1 text-[11px] text-slate-400">{[branch.contact_person, branch.notes].filter(Boolean).join(' · ')}</div>
+                                        <div className="mt-1 text-xs text-slate-500">{[branch.contact_person, branch.notes].filter(Boolean).join(' · ')}</div>
                                     )}
-                                </div>
+                                </li>
                             );
                         })}
-                    </div>
+                    </ul>
                 )}
-            </section>
-            <section>
-                <SectionTitle icon={Receipt} title="Φορολογικά στοιχεία" />
-                {isRetailSystemCustomer ? <p className="rounded-xl bg-slate-50 px-3 py-3 text-sm text-slate-600">{isInternalAccount
-                    ? 'Καρτέλα του συστήματος για παραγγελίες προς δικό μας απόθεμα. Δεν έχει ΑΦΜ και δεν εκδίδονται παραστατικά.'
-                    : 'Γενική καρτέλα λιανικών πωλήσεων, χωρίς δικό της ΑΦΜ. Για τιμολόγιο χρησιμοποιήστε ξεχωριστή καρτέλα με τα πραγματικά στοιχεία του πελάτη.'}</p> : <div className="space-y-0.5">
-                    <InfoRow icon={Hash} label={isDomestic ? 'ΑΦΜ' : 'VAT / Tax ID'} value={customer.vat_number} mono copyValue={customer.vat_number} onCopy={copyValue} />
-                    {isDomestic
-                        ? <InfoRow icon={Building2} label="ΔΟΥ" value={customer.tax_office} />
-                        : <InfoRow icon={Globe2} label="Χώρα" value={countryName} />}
-                    <InfoRow icon={Briefcase} label="Επάγγελμα" value={customer.profession} />
-                    <InfoRow
-                        icon={Receipt}
-                        label="Καθεστώς ΦΠΑ"
-                        value={(
-                            <span className={`inline-flex rounded-lg px-2 py-0.5 text-xs font-black ${customer.vat_rate === 0 ? 'bg-amber-50 text-amber-800' : 'bg-sky-50 text-sky-800'}`}>
-                                {vatPercent}% ΦΠΑ
-                            </span>
-                        )}
-                    />
-                    {customer.vat_rate === 0 && (
-                        <div className="ml-12 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
-                            <div className="font-black">Αιτία απαλλαγής myDATA: {customer.vat_exemption_category || 'δεν έχει οριστεί'}</div>
-                            {customer.vat_exemption_legal_note && <div className="mt-0.5 font-semibold">{customer.vat_exemption_legal_note}</div>}
-                        </div>
-                    )}
-                </div>}
-            </section>
-            <section>
-                <SectionTitle
-                    icon={StickyNote}
-                    title="Σημειώσεις"
-                    action={<button type="button" onClick={() => startEditing()} className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-sky-700 hover:bg-sky-50">Επεξεργασία</button>}
-                />
-                <p className={`whitespace-pre-wrap rounded-xl border border-slate-100 bg-white px-3 py-2.5 text-[13px] leading-relaxed ${customer.notes ? 'text-slate-700' : 'italic text-slate-400'}`}>
+            </DetailGroup>
+            <DetailGroup title="Σημειώσεις" action={editLink('Επεξεργασία')}>
+                <p className={`whitespace-pre-wrap wrap-break-word text-sm leading-relaxed ${customer.notes ? 'text-slate-800' : 'text-slate-500'}`}>
                     {customer.notes || 'Καμία σημείωση.'}
                 </p>
-            </section>
+            </DetailGroup>
+            {!isRetailSystemCustomer && hasProfileSummary && (
+                <DetailGroup title="Προφίλ & εμπορικοί όροι" action={editLink('Επεξεργασία')}>
+                    <CustomerProfileSummary customer={customer} collectionNames={assortmentIndex?.collections} />
+                </DetailGroup>
+            )}
+            {!isRetailSystemCustomer && (
+                <div className="pt-4">
+                    <CustomerSocialsPane customer={customer} onEdit={inspectionLocked ? undefined : () => startEditing('socials')} />
+                </div>
+            )}
         </div>
     );
 
     const recentOrdersCard = (
-        <div className={`${sectionCard} overflow-hidden`}>
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
-                <h3 className="flex items-center gap-2 text-sm font-black text-slate-800"><ShoppingBag size={16} className="text-sky-600" /> Πρόσφατες παραγγελίες</h3>
-                {stats.orderCount > 0 && (
-                    <button type="button" onClick={() => setActiveTab('orders')} className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-sky-700 hover:bg-sky-50">
-                        Όλες ({formatNumber(stats.orderCount)}) <ArrowRight size={12} />
-                    </button>
-                )}
-            </div>
+        <Panel
+            flush
+            className="min-w-0 self-start overflow-hidden"
+            title="Πρόσφατες παραγγελίες"
+            actions={stats.orderCount > 0 ? (
+                <Button size="sm" variant="quiet" onClick={() => setActiveTab('orders')}>Όλες ({formatNumber(stats.orderCount)}) <ArrowRight size={14} aria-hidden /></Button>
+            ) : undefined}
+        >
             {stats.history.length > 0 ? (
-                <div className="divide-y divide-slate-50">
-                    {stats.history.slice(0, 5).map(o => {
-                        return (
-                            <div key={o.id} className="flex items-center gap-3 px-5 py-3 transition hover:bg-slate-50/70">
-                                <div className="min-w-0 flex-1">
-                                    <OrderIdRow orderId={o.id} copied={copiedOrderId === o.id} onCopy={() => copyOrderId(o.id)} compact />
-                                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold text-slate-400">
-                                        <span>{formatDate(o.created_at)}</span>
-                                        <span>·</span>
-                                        <span>{formatCount(o.items.length, 'είδος', 'είδη')}</span>
-                                        {isRetailOverview && <span className="text-sm font-bold text-slate-800"><OrderCustomerName order={o} /></span>}
-                                    </div>
+                <ul className="divide-y divide-slate-100">
+                    {stats.history.slice(0, 5).map(o => (
+                        <li key={o.id} className="flex items-center gap-3 px-5 py-2.5">
+                            <div className="min-w-0 flex-1">
+                                <OrderIdRow orderId={o.id} copied={copiedOrderId === o.id} onCopy={() => copyOrderId(o.id)} />
+                                <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+                                    <span className="tabular-nums">{formatDate(o.created_at)} · {formatCount(o.items.length, 'είδος', 'είδη')}</span>
+                                    {isRetailOverview && <span className="text-sm font-medium text-slate-900"><OrderCustomerName order={o} /></span>}
                                 </div>
-                                <span className={`hidden shrink-0 rounded-lg border px-2 py-0.5 text-[10px] font-black uppercase tracking-wide sm:inline ${getOrderStatusClasses(o.status)}`}>
-                                    {getOrderStatusLabel(o.status)}
-                                </span>
-                                <span className="w-24 shrink-0 text-right font-mono text-sm font-black text-slate-800">{formatCurrency(netOf(o))}</span>
                             </div>
-                        );
-                    })}
-                </div>
+                            <div className="flex shrink-0 flex-col items-end gap-1 @2xl:flex-row @2xl:items-center @2xl:gap-3">
+                                <OrderStatusPill status={o.status} />
+                                <span className="min-w-24 text-right text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(netOf(o))}</span>
+                            </div>
+                        </li>
+                    ))}
+                </ul>
             ) : (
-                <p className="py-10 text-center text-sm text-slate-400">Δεν υπάρχουν παραγγελίες ακόμα.</p>
+                <EmptyState variant="plain" size="compact" icon={ShoppingBag} title="Δεν υπάρχουν παραγγελίες ακόμα." />
             )}
-        </div>
+        </Panel>
     );
 
     /** Jewellery kinds bought (all time), from the shared assortment index. */
@@ -793,131 +740,122 @@ export default function CustomerDetailsModal({
             <div className="space-y-3">{[0, 1, 2].map(i => <div key={i} className="h-7 animate-pulse rounded-lg bg-slate-100" />)}</div>
         ) : assortment.kinds.length > 0 ? (
             <div className="space-y-3">
-                {assortment.kinds.slice(0, limit).map((item, index) => (
+                {assortment.kinds.slice(0, limit).map(item => (
                     <div key={item.key}>
-                        <div className="mb-1 flex items-baseline justify-between gap-2">
-                            <span className="flex min-w-0 items-center gap-1.5 truncate text-xs font-bold text-slate-700">
-                                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-black ${index === 0 ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>{index + 1}</span>
-                                <span className="truncate">{item.label}</span>
-                            </span>
-                            <span className="shrink-0 text-[11px] font-bold text-slate-500">{formatNumber(item.qty)} τεμ. · {formatNumber(item.skuCount)} κωδ.</span>
+                        <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                            <span className="truncate text-sm font-medium text-slate-900">{item.label}</span>
+                            <span className="shrink-0 text-xs tabular-nums text-slate-500">{formatNumber(item.qty)} τεμ. · {formatNumber(item.skuCount)} κωδ.</span>
                         </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                            <div className="h-full rounded-full bg-linear-to-r from-sky-400 to-indigo-500 transition-all duration-700" style={{ width: `${Math.max(4, item.share)}%` }} />
-                        </div>
+                        <ProgressBar value={Math.max(4, item.share)} label={`${item.label}: ${Math.round(item.share)}%`} tone="neutral" />
                     </div>
                 ))}
                 {assortment.collections.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-1">
-                        {assortment.collections.slice(0, 4).map(c => (
-                            <span key={c.key} className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700 ring-1 ring-violet-100">{c.label} · {formatNumber(c.qty)}</span>
-                        ))}
-                    </div>
+                    <p className="text-xs leading-relaxed text-slate-500">
+                        Συλλογές: {assortment.collections.slice(0, 4).map(c => `${c.label} (${formatNumber(c.qty)})`).join(' · ')}
+                    </p>
                 )}
             </div>
         ) : (
-            <p className="py-6 text-center text-xs text-slate-400">Δεν υπάρχουν δεδομένα αγορών.</p>
+            <p className="py-4 text-sm text-slate-500">Δεν υπάρχουν δεδομένα αγορών.</p>
         )
     );
 
     const worstOverlap = territoryOverlaps[0] ?? null;
     const sharedSkuCount = new Set(territoryOverlaps.flatMap(o => o.sharedSkus.map(x => x.sku))).size;
-    const territoryCard = (
-        <div className={`${sectionCard} p-5`}>
-            <h3 className="mb-2 flex items-center gap-2 text-sm font-black text-slate-800"><Radar size={16} className="text-orange-500" /> Περιοχή</h3>
-            {!assortmentIndex ? (
-                <div className="h-10 animate-pulse rounded-xl bg-slate-100" />
-            ) : !worstOverlap ? (
-                <p className="text-xs leading-relaxed text-slate-500">Κανένας γειτονικός πελάτης σε {territoryPrefs.radiusKm.toLocaleString('el-GR')} km δεν έχει ίδιους κωδικούς ή συλλογές.</p>
-            ) : (
-                <div className="space-y-1.5">
-                    <div className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${SEVERITY_META[worstOverlap.severity].tone}`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${SEVERITY_META[worstOverlap.severity].dot}`} /> {SEVERITY_META[worstOverlap.severity].label}
-                    </div>
-                    <p className="text-xs text-slate-600">
-                        <b>{formatNumber(territoryOverlaps.length)}</b> {territoryOverlaps.length === 1 ? 'γειτονικός πελάτης' : 'γειτονικοί πελάτες'} με κοινή γκάμα
-                        {sharedSkuCount ? ` · ${formatNumber(sharedSkuCount)} κοινοί κωδικοί` : ''}.
-                    </p>
-                </div>
-            )}
-            <div className="mt-3 grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => openAssortment('territory')} className="flex items-center justify-center gap-1 rounded-xl bg-slate-50 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-100"><Radar size={12} /> Επικαλύψεις</button>
-                <button type="button" onClick={() => openAssortment('ideas')} className="flex items-center justify-center gap-1 rounded-xl bg-slate-50 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-100"><Sparkles size={12} /> Προτάσεις</button>
-            </div>
-        </div>
+
+    const priceNote = stats.orderCount > 0 && (
+        <p className="text-xs text-slate-500">Τιμές χωρίς ΦΠΑ · Ακυρωμένες παραγγελίες εξαιρούνται</p>
     );
+
+    /** Words, not a figure: smaller, so «πριν 2 μήνες» stays on one line. */
+    const lastOrderText = <span className="text-base leading-6">{stats.latestOrder ? formatDaysAgo(stats.daysSinceLast) : '—'}</span>;
+
+    const normalMetrics: Metric[] = [
+        { id: 'net', label: 'Καθαρός τζίρος', value: formatCurrency(stats.totalSpent), hint: `${formatCurrency(stats.last12mSpent)} σε 12 μήνες` },
+        { id: 'orders', label: 'Παραγγελίες', value: formatNumber(stats.orderCount), hint: `${formatCount(stats.totalItems, 'τεμάχιο', 'τεμάχια')} συνολικά` },
+        { id: 'average', label: 'Μέση αξία', value: formatCurrency(stats.avgOrderValue), hint: 'ανά παραγγελία' },
+        { id: 'last', label: 'Τελευταία παραγγελία', value: lastOrderText, hint: stats.latestOrder ? formatDate(stats.latestOrder.created_at) : 'Καμία ακόμα' },
+    ];
 
     const normalOverview = (
         <div className="space-y-5">
-            <CustomerCategorySummary summary={stats.summary} />
-            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-                <KpiCard icon={Wallet} label="Καθαρός τζίρος" value={formatCurrency(stats.totalSpent)} sub={`${formatCurrency(stats.last12mSpent)} τους τελευταίους 12 μήνες`} tone="bg-emerald-50 text-emerald-600" />
-                <KpiCard icon={ShoppingBag} label="Παραγγελίες" value={formatNumber(stats.orderCount)} sub={`${formatCount(stats.totalItems, 'τεμάχιο', 'τεμάχια')} συνολικά`} tone="bg-sky-50 text-sky-600" />
-                <KpiCard icon={TrendingUp} label="Μέση αξία" value={formatCurrency(stats.avgOrderValue)} sub="ανά παραγγελία" tone="bg-violet-50 text-violet-600" />
-                <KpiCard
-                    icon={Clock}
-                    label="Τελευταία παραγγελία"
-                    value={stats.latestOrder ? formatDaysAgo(stats.daysSinceLast) : '—'}
-                    sub={stats.latestOrder ? formatDate(stats.latestOrder.created_at) : 'Καμία ακόμα'}
-                    tone="bg-amber-50 text-amber-600"
-                />
-            </div>
+            <MetricStrip label="Σύνοψη πελάτη" items={normalMetrics} />
 
-            <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-                {recentOrdersCard}
+            <div className="grid gap-5 @3xl:grid-cols-[minmax(0,1fr)_19rem]">
+                <div className="min-w-0 space-y-3">
+                    {recentOrdersCard}
+                    {priceNote}
+                </div>
 
-                <div className="space-y-5">
-                    <div className={`${sectionCard} p-5`}>
-                        <h3 className="mb-4 flex items-center gap-2 text-sm font-black text-slate-800"><Gem size={16} className="text-indigo-500" /> Τι αγοράζει</h3>
+                <div className="min-w-0 divide-y divide-slate-200 self-start rounded-2xl border border-slate-200 bg-white">
+                    <div className="p-4"><CustomerCategorySummary summary={stats.summary} plain /></div>
+
+                    <section className="p-4">
+                        <h3 className="mb-3 text-sm font-semibold text-slate-900">Τι αγοράζει</h3>
                         {categoriesBars(4)}
                         {Boolean(assortment?.kinds.length) && (
-                            <button type="button" onClick={() => openAssortment('range')} className="mt-4 flex w-full items-center justify-center gap-1 rounded-xl bg-slate-50 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">
-                                Γκάμα: κωδικοί & συλλογές <ArrowRight size={12} />
-                            </button>
+                            <Button size="sm" variant="quiet" className="-ml-2.5 mt-2" onClick={() => openAssortment('range')}>
+                                Γκάμα: κωδικοί & συλλογές <ArrowRight size={14} aria-hidden />
+                            </Button>
                         )}
-                    </div>
+                    </section>
 
-                    {territoryCard}
-
-                    <div className={`${sectionCard} p-5`}>
-                        <h3 className="mb-3 flex items-center gap-2 text-sm font-black text-slate-800"><HandHeart size={16} className="text-indigo-500" /> Εξυπηρέτηση</h3>
-                        <div className="grid grid-cols-2 gap-2">
-                            <button type="button" onClick={() => setActiveTab('consignments')} className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3 text-left transition hover:border-indigo-200">
-                                <div className="text-lg font-black text-indigo-900">{formatNumber(openConsignments)}</div>
-                                <div className="text-[10px] font-bold uppercase text-indigo-700/70">Ενεργές παρακαταθ.</div>
-                            </button>
-                            <button type="button" onClick={() => setActiveTab('repairs')} className="rounded-xl border border-sky-100 bg-sky-50/60 p-3 text-left transition hover:border-sky-200">
-                                <div className="text-lg font-black text-sky-900">{formatNumber(openRepairs)}</div>
-                                <div className="text-[10px] font-bold uppercase text-sky-700/70">Ανοιχτές επισκευές</div>
-                            </button>
+                    <section className="p-4">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="text-sm font-semibold text-slate-900">Περιοχή</h3>
+                            {worstOverlap && <SeverityPill severity={worstOverlap.severity} />}
                         </div>
-                        <div className="mt-2 grid grid-cols-2 gap-2">
-                            <button type="button" onClick={() => setServiceForm('consignment')} className="flex items-center justify-center gap-1 rounded-xl bg-slate-50 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-100"><Plus size={13} /> Παρακαταθήκη</button>
-                            <button type="button" onClick={() => setServiceForm('repair')} className="flex items-center justify-center gap-1 rounded-xl bg-slate-50 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-100"><Plus size={13} /> Επισκευή</button>
+                        {!assortmentIndex ? (
+                            <div className="h-10 animate-pulse rounded-xl bg-slate-100" />
+                        ) : !worstOverlap ? (
+                            <p className="text-sm leading-relaxed text-slate-600">Κανένας γειτονικός πελάτης σε {territoryPrefs.radiusKm.toLocaleString('el-GR')} km δεν έχει ίδιους κωδικούς ή συλλογές.</p>
+                        ) : (
+                            <p className="text-sm text-slate-600">
+                                <b className="font-semibold text-slate-900">{formatNumber(territoryOverlaps.length)}</b> {territoryOverlaps.length === 1 ? 'γειτονικός πελάτης' : 'γειτονικοί πελάτες'} με κοινή γκάμα
+                                {sharedSkuCount ? ` · ${formatNumber(sharedSkuCount)} κοινοί κωδικοί` : ''}.
+                            </p>
+                        )}
+                        <div className="mt-3 flex flex-wrap gap-2">
+                            <Button size="sm" onClick={() => openAssortment('territory')}>Επικαλύψεις</Button>
+                            <Button size="sm" onClick={() => openAssortment('ideas')}>Προτάσεις</Button>
                         </div>
-                    </div>
+                    </section>
 
-                    <div className={`${sectionCard} p-5`}>
-                        <h3 className="mb-3 flex items-center gap-2 text-sm font-black text-slate-800">
-                            <MapPin size={16} className="text-sky-500" /> {branches.length > 1 ? `Καταστήματα (${branches.length})` : mainBranch ? 'Κατάστημα' : 'Τοποθεσία'}
+                    <section className="p-4">
+                        <h3 className="mb-1 text-sm font-semibold text-slate-900">Εξυπηρέτηση</h3>
+                        {([
+                            { kind: 'consignment', tab: 'consignments', label: 'Ενεργές παρακαταθήκες', count: openConsignments, add: 'Νέα παρακαταθήκη' },
+                            { kind: 'repair', tab: 'repairs', label: 'Ανοιχτές επισκευές', count: openRepairs, add: 'Νέα επισκευή' },
+                        ] as const).map(row => (
+                            <div key={row.kind} className="flex items-center gap-1">
+                                <button type="button" onClick={() => setActiveTab(row.tab)} className="-ml-2 flex min-h-10 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 text-left text-sm text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900">
+                                    {row.label}
+                                    <span className={`font-semibold tabular-nums ${row.count ? 'text-slate-900' : 'text-slate-400'}`}>{formatNumber(row.count)}</span>
+                                </button>
+                                <IconButton icon={Plus} size="sm" label={row.add} onClick={() => setServiceForm(row.kind)} />
+                            </div>
+                        ))}
+                    </section>
+
+                    <section className="p-4">
+                        <h3 className="mb-2 text-sm font-semibold text-slate-900">
+                            {branches.length > 1 ? `Καταστήματα (${branches.length})` : mainBranch ? 'Κατάστημα' : 'Τοποθεσία'}
                         </h3>
-                        {mainBranch && <div className="mb-1 flex items-center gap-1 text-[11px] font-black uppercase text-sky-700"><Star size={11} className="fill-sky-500 text-sky-500" /> {mainBranch.label}</div>}
-                        <div className="text-sm font-bold text-slate-800">{mainLocation.town || mainLocation.unitLabel || 'Άγνωστη περιοχή'}</div>
+                        {mainBranch && <div className="mb-0.5 flex items-center gap-1 text-xs font-medium text-laurel-700"><Star size={12} className="shrink-0 fill-laurel-500 text-laurel-500" aria-hidden /> {mainBranch.label}</div>}
+                        <div className="text-sm font-medium text-slate-900">{mainLocation.town || mainLocation.unitLabel || 'Άγνωστη περιοχή'}</div>
                         <div className="text-xs text-slate-500">
                             {[mainLocation.unitLabel !== mainLocation.town ? mainLocation.unitLabel : null, mainLocation.periferiaLabel].filter(Boolean).join(' · ') || 'Συμπληρώστε ΤΚ και πόλη στη διεύθυνση.'}
                         </div>
-                        <div className="mt-1 text-[11px] text-slate-400">{PRECISION_LABEL[mainLocation.precision]}{mainLocation.postalCode ? ` · ΤΚ ${mainLocation.postalCode}` : ''}</div>
+                        <div className="text-xs text-slate-500">{PRECISION_LABEL[mainLocation.precision]}{mainLocation.postalCode ? ` · ΤΚ ${mainLocation.postalCode}` : ''}</div>
                         {branches.length > 1 && (
-                            <div className="mt-2 flex flex-wrap gap-1">
+                            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                                 {branches.slice(1).map(branch => <RegionPill key={branch.id} location={resolveBranchLocation(customer, branch)} />)}
                             </div>
                         )}
                         {onShowOnMap && mainLocation.coords && (
-                            <button type="button" onClick={onShowOnMap} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#060b00] py-2 text-xs font-bold text-white hover:bg-black">
-                                <Navigation size={13} /> Προβολή στον χάρτη
-                            </button>
+                            <Button size="sm" icon={Navigation} className="mt-3" onClick={onShowOnMap}>Προβολή στον χάρτη</Button>
                         )}
-                    </div>
+                    </section>
                 </div>
             </div>
         </div>
@@ -925,52 +863,49 @@ export default function CustomerDetailsModal({
 
     const retailOverview = (
         <div className="space-y-5">
-            {isInternalAccount ? (
-                <div className="rounded-2xl border border-teal-100 bg-teal-50/70 px-4 py-3 text-xs leading-relaxed text-teal-950">
-                    <span className="font-bold">Εσωτερικές παραγγελίες.</span> Παραγγελίες που κάνουμε για δικό μας απόθεμα (π.χ. έκθεση, δειγματολόγιο).
-                    Περνούν κανονικά από την παραγωγή, αλλά <b>δεν μετράνε</b> σε πωλήσεις, στατιστικά, προμήθειες πλασιέ, χάρτη πελατών και παραστατικά.
-                    Οι αξίες παρακάτω είναι ενδεικτικές τιμές καταλόγου.
+            <p className="text-sm leading-relaxed text-slate-600">
+                {isInternalAccount ? (
+                    <>
+                        <b className="font-semibold text-slate-900">Εσωτερικές παραγγελίες.</b> Παραγγελίες που κάνουμε για δικό μας απόθεμα (π.χ. έκθεση, δειγματολόγιο).
+                        Περνούν κανονικά από την παραγωγή, αλλά <b className="font-semibold text-slate-900">δεν μετράνε</b> σε πωλήσεις, στατιστικά, προμήθειες πλασιέ, χάρτη πελατών και παραστατικά.
+                        Οι αξίες παρακάτω είναι ενδεικτικές τιμές καταλόγου.
+                    </>
+                ) : retailClient ? (
+                    <><b className="font-semibold text-slate-900">Πελάτης λιανικής.</b> Η καρτέλα συγκεντρώνει τις παραγγελίες λιανικής με αυτό το όνομα.</>
+                ) : (
+                    <>
+                        <b className="font-semibold text-slate-900">Συλλογικός λογαριασμός λιανικής.</b> Δεν αντιστοιχεί σε ένα νομικό πρόσωπο — οι τελικοί πελάτες
+                        αναδεικνύονται από τις σημειώσεις των παραγγελιών.
+                    </>
+                )}
+            </p>
+            <MetricStrip label="Σύνοψη παραγγελιών" items={[
+                { id: 'net', label: isInternalAccount ? 'Αξία καταλόγου' : 'Καθαρός τζίρος', value: formatCurrency(stats.totalSpent), hint: `${formatCurrency(stats.last12mSpent)} σε 12 μήνες` },
+                { id: 'orders', label: 'Παραγγελίες', value: formatNumber(stats.orderCount), hint: `μέσος όρος ${formatCurrency(stats.avgOrderValue)}` },
+                { id: 'items', label: 'Τεμάχια', value: formatNumber(stats.totalItems), hint: `${formatNumber(stats.activeMonths)} ενεργοί μήνες` },
+                { id: 'last', label: 'Τελευταία', value: lastOrderText, hint: stats.latestOrder ? formatDate(stats.latestOrder.created_at) : undefined },
+            ]} />
+            <div className="grid gap-5 @3xl:grid-cols-[minmax(0,1fr)_19rem]">
+                <div className="min-w-0 space-y-3">
+                    {recentOrdersCard}
+                    {priceNote}
                 </div>
-            ) : retailClient ? (
-                <div className="rounded-2xl border border-fuchsia-100 bg-fuchsia-50/60 px-4 py-3 text-xs leading-relaxed text-fuchsia-950">
-                    <span className="font-bold">Πελάτης λιανικής.</span> Η καρτέλα συγκεντρώνει τις παραγγελίες λιανικής με αυτό το όνομα.
-                </div>
-            ) : (
-                <div className="rounded-2xl border border-fuchsia-100 bg-fuchsia-50/60 px-4 py-3 text-xs leading-relaxed text-fuchsia-950">
-                    <span className="font-bold">Συλλογικός λογαριασμός λιανικής.</span> Δεν αντιστοιχεί σε ένα νομικό πρόσωπο — οι τελικοί πελάτες
-                    αναδεικνύονται από τις σημειώσεις των παραγγελιών.
-                </div>
-            )}
-            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-                <KpiCard icon={Wallet} label={isInternalAccount ? 'Αξία καταλόγου' : 'Καθαρός τζίρος'} value={formatCurrency(stats.totalSpent)} sub={`${formatCurrency(stats.last12mSpent)} σε 12 μήνες`} tone="bg-emerald-50 text-emerald-600" />
-                <KpiCard icon={ShoppingBag} label="Παραγγελίες" value={formatNumber(stats.orderCount)} sub={`Μ.Ο. ${formatCurrency(stats.avgOrderValue)}`} tone="bg-sky-50 text-sky-600" />
-                <KpiCard icon={Package} label="Τεμάχια" value={formatNumber(stats.totalItems)} sub={`${formatNumber(stats.activeMonths)} ενεργοί μήνες`} tone="bg-violet-50 text-violet-600" />
-                <KpiCard icon={Calendar} label="Τελευταία" value={stats.latestOrder ? formatDaysAgo(stats.daysSinceLast) : '—'} sub={stats.latestOrder ? formatDate(stats.latestOrder.created_at) : undefined} tone="bg-amber-50 text-amber-600" />
-            </div>
-            <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-                {recentOrdersCard}
-                <div className={`${sectionCard} p-5`}>
-                    <h3 className="mb-4 flex items-center gap-2 text-sm font-black text-slate-800"><PieChart size={16} className="text-indigo-500" /> Κορυφαία είδη</h3>
-                    {categoriesBars(5)}
-                </div>
+                <Panel title="Κορυφαία είδη" className="self-start">{categoriesBars(5)}</Panel>
             </div>
         </div>
     );
 
     const ordersTab = (
         <div className="space-y-4">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div className="relative flex-1">
-                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                        type="search"
-                        value={orderQuery}
-                        onChange={e => setOrderQuery(e.target.value)}
-                        placeholder={isRetailOverview ? 'Κωδικός, ημερομηνία, τελικός πελάτης…' : 'Κωδικός, ημερομηνία, SKU ή κατηγορία…'}
-                        className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm font-semibold text-slate-800 shadow-xs outline-hidden transition-all focus:border-slate-400 focus:ring-2 focus:ring-slate-900/10"
-                    />
-                </div>
-                <span className="shrink-0 text-xs font-bold text-slate-400">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <SearchField
+                    className="flex-1"
+                    label="Αναζήτηση παραγγελίας"
+                    value={orderQuery}
+                    onChange={setOrderQuery}
+                    placeholder={isRetailOverview ? 'Κωδικός, ημερομηνία, τελικός πελάτης…' : 'Κωδικός, ημερομηνία, SKU ή κατηγορία…'}
+                />
+                <span className="shrink-0 text-xs tabular-nums text-slate-500" role="status">
                     {filteredOrders.length === stats.history.length
                         ? `${formatCount(stats.history.length, 'παραγγελία', 'παραγγελίες')}`
                         : `${formatNumber(filteredOrders.length)} από ${formatNumber(stats.history.length)}`}
@@ -978,207 +913,183 @@ export default function CustomerDetailsModal({
             </div>
 
             {filteredOrders.length > 0 && (
-                <div className={`${sectionCard} divide-y divide-slate-50 overflow-hidden`}>
-                    {filteredOrders.map(o => {
-                        return (
-                            <div key={o.id} className="flex flex-col gap-3 px-4 py-3.5 transition hover:bg-slate-50/60 sm:flex-row sm:items-center sm:px-5">
-                                <div className={`hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border sm:flex ${getOrderStatusClasses(o.status)}`}>
-                                    {o.status === OrderStatus.Delivered ? <Wallet size={18} /> : <Calendar size={18} />}
-                                </div>
-                                <div className="min-w-0 flex-1 space-y-1">
-                                    <div className="flex flex-wrap items-center gap-2">
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                    <table className="w-full table-fixed text-sm">
+                        <thead className={TABLE_HEAD}>
+                            <tr>
+                                <th scope="col" className="py-2.5 pl-4 pr-3">Παραγγελία</th>
+                                <th scope="col" className="hidden w-28 px-3 py-2.5 @2xl:table-cell">Ημερομηνία</th>
+                                <th scope="col" className="hidden w-40 px-3 py-2.5 @2xl:table-cell">Κατάσταση</th>
+                                <th scope="col" className="hidden w-16 px-3 py-2.5 text-right @3xl:table-cell">Είδη</th>
+                                <th scope="col" className="hidden w-28 px-3 py-2.5 text-right @3xl:table-cell">Με ΦΠΑ</th>
+                                <th scope="col" className="w-28 px-3 py-2.5 text-right">Καθαρή αξία</th>
+                                <th scope="col" className="w-20 py-2.5 pr-3"><span className="sr-only">Ενέργειες</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filteredOrders.map(o => (
+                                <tr key={o.id} className={TABLE_ROW}>
+                                    <td className="py-2 pl-4 pr-3">
                                         <OrderIdRow orderId={o.id} copied={copiedOrderId === o.id} onCopy={() => copyOrderId(o.id)} />
-                                        <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide ${getOrderStatusClasses(o.status)}`}>
-                                            {getOrderStatusLabel(o.status)}
-                                        </span>
-                                        {isRetailOverview && <span className="text-sm font-bold text-slate-800"><OrderCustomerName order={o} /></span>}
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-500">
-                                        <span className="flex items-center gap-1"><Calendar size={11} /> {formatDate(o.created_at)}</span>
-                                        <span className="flex items-center gap-1"><ShoppingBag size={11} /> {formatCount(o.items.length, 'είδος', 'είδη')}</span>
-                                        <span className="font-mono text-slate-400">Με ΦΠΑ {formatCurrency(o.total_price)}</span>
-                                    </div>
-                                </div>
-                                <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
-                                    <div className="text-left sm:mr-2 sm:text-right">
-                                        <div className="text-[9px] font-black uppercase tracking-widest text-slate-400">Καθαρή αξία</div>
-                                        <div className="text-base font-black tabular-nums text-slate-900">{formatCurrency(netOf(o))}</div>
-                                    </div>
-                                    <div className="flex gap-1.5">
-                                        {canTransferOrderFromCustomerList(o) && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setTransferOrder(o)}
-                                                className="rounded-xl border border-violet-100 bg-violet-50 p-2.5 text-violet-700 transition-colors hover:bg-violet-100 hover:text-violet-900"
-                                                title="Μεταφορά υπολοίπου σε άλλη παραγγελία"
-                                            >
-                                                <ArrowRightLeft size={16} />
-                                            </button>
-                                        )}
-                                        {onPrintOrder && (
-                                            <button
-                                                type="button"
-                                                onClick={() => onPrintOrder(o)}
-                                                className="rounded-xl bg-slate-100 p-2.5 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-900"
-                                                title="Εκτύπωση"
-                                            >
-                                                <Printer size={16} />
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        );
-                    })}
+                                        {isRetailOverview && <div className="truncate font-medium text-slate-900"><OrderCustomerName order={o} /></div>}
+                                        <div className="mt-0.5 space-y-1 text-xs tabular-nums text-slate-500 @3xl:hidden">
+                                            <div className="@2xl:hidden">{formatDate(o.created_at)}</div>
+                                            <div>{formatCount(o.items.length, 'είδος', 'είδη')} · με ΦΠΑ {formatCurrency(o.total_price)}</div>
+                                            <div className="@2xl:hidden"><OrderStatusPill status={o.status} /></div>
+                                        </div>
+                                    </td>
+                                    <td className="hidden px-3 py-2 tabular-nums text-slate-600 @2xl:table-cell">{formatDate(o.created_at)}</td>
+                                    <td className="hidden px-3 py-2 @2xl:table-cell"><OrderStatusPill status={o.status} /></td>
+                                    <td className={`hidden px-3 py-2 text-slate-600 @3xl:table-cell ${TABLE_NUMBER}`}>{formatNumber(o.items.length)}</td>
+                                    <td className={`hidden px-3 py-2 text-slate-600 @3xl:table-cell ${TABLE_NUMBER}`}>{formatCurrency(o.total_price)}</td>
+                                    <td className={`px-3 py-2 font-semibold text-slate-900 ${TABLE_NUMBER}`}>{formatCurrency(netOf(o))}</td>
+                                    <td className="py-2 pr-3">
+                                        <div className="flex justify-end">
+                                            {canTransferOrderFromCustomerList(o) && (
+                                                <IconButton icon={ArrowRightLeft} size="sm" label="Μεταφορά υπολοίπου σε άλλη παραγγελία" onClick={() => setTransferOrder(o)} />
+                                            )}
+                                            {onPrintOrder && (
+                                                <IconButton icon={Printer} size="sm" label="Εκτύπωση" onClick={() => onPrintOrder(o)} />
+                                            )}
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
                 </div>
             )}
             {stats.history.length > 0 && filteredOrders.length === 0 && (
-                <div className="rounded-2xl border border-dashed border-amber-200 bg-amber-50/50 py-10 text-center text-sm font-medium text-amber-900">
-                    Κανένα αποτέλεσμα για «{orderQuery}». Δοκιμάστε άλλο κείμενο.
-                </div>
+                <EmptyState icon={Search} title={`Κανένα αποτέλεσμα για «${orderQuery}»`} hint="Δοκιμάστε άλλο κείμενο." />
             )}
-            {stats.history.length === 0 && <EmptyState icon={ShoppingBag} text="Δεν υπάρχουν παραγγελίες." />}
+            {stats.history.length === 0 && <EmptyState icon={ShoppingBag} title="Δεν υπάρχουν παραγγελίες." />}
         </div>
     );
 
     const consignmentsTab = (
-        <section className={`${sectionCard} overflow-hidden`}>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-indigo-50/60 px-5 py-4">
-                <div className="flex items-center gap-3">
-                    <div className="rounded-xl bg-indigo-100 p-2 text-indigo-800"><HandHeart size={18} /></div>
-                    <div>
-                        <h3 className="font-black text-slate-800">Παρακαταθήκες</h3>
-                        <p className="text-xs text-slate-500">{formatNumber(openConsignments)} ενεργές · {formatNumber(customerConsignments.length)} συνολικά</p>
-                    </div>
-                </div>
-                <button type="button" onClick={() => setServiceForm('consignment')} className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-700 px-3 py-2 text-xs font-black text-white shadow-xs hover:bg-indigo-800">
-                    <Plus size={14} /> Νέα παρακαταθήκη
-                </button>
-            </div>
-            <div className="divide-y divide-slate-100">
-                {customerConsignments.length === 0 ? (
-                    <div className="p-10 text-center text-sm text-slate-400">Δεν υπάρχουν παρακαταθήκες για αυτόν τον πελάτη.</div>
-                ) : customerConsignments.map(entry => {
-                    const lines = (customerServiceData?.consignmentLines || []).filter(line => line.consignment_id === entry.id);
-                    const pending = lines.reduce((sum, line) => sum + line.pending_quantity, 0);
-                    const value = lines.reduce((sum, line) => sum + consignmentSaleTotal(line, line.pending_quantity, customerServiceData?.consignmentSettlements), 0);
-                    return (
-                        <div key={entry.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                            <div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className="font-mono text-sm font-black text-slate-800">{entry.code}</span>
-                                    <ConsignmentBadge compact />
-                                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-black text-slate-600">{CONSIGNMENT_STATUS_LABELS[entry.status]}</span>
+        <Panel
+            flush
+            className="overflow-hidden"
+            title="Παρακαταθήκες"
+            description={`${formatNumber(openConsignments)} ενεργές · ${formatNumber(customerConsignments.length)} συνολικά`}
+            actions={<Button icon={Plus} onClick={() => setServiceForm('consignment')}>Νέα παρακαταθήκη</Button>}
+        >
+            {customerConsignments.length === 0 ? (
+                <EmptyState variant="plain" icon={HandHeart} title="Δεν υπάρχουν παρακαταθήκες για αυτόν τον πελάτη." />
+            ) : (
+                <ul className="divide-y divide-slate-100">
+                    {customerConsignments.map(entry => {
+                        const lines = (consignmentData?.consignmentLines || []).filter(line => line.consignment_id === entry.id);
+                        const pending = lines.reduce((sum, line) => sum + line.pending_quantity, 0);
+                        const value = lines.reduce((sum, line) => sum + consignmentSaleTotal(line, line.pending_quantity, consignmentData?.consignmentSettlements), 0);
+                        return (
+                            <li key={entry.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3">
+                                <div className="min-w-0 flex-1 basis-56">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="font-mono text-sm font-semibold text-slate-900">{entry.code}</span>
+                                        <ConsignmentBadge compact />
+                                        <StatusPill>{CONSIGNMENT_STATUS_LABELS[entry.status]}</StatusPill>
+                                    </div>
+                                    <div className="mt-1 text-xs text-slate-500">Επανέλεγχος {formatGreekDateOnly(entry.review_due_at)} · {formatNumber(lines.length)} γραμμές</div>
                                 </div>
-                                <div className="mt-1 text-xs text-slate-500">Επανέλεγχος {formatGreekDateOnly(entry.review_due_at)} · {formatNumber(lines.length)} γραμμές</div>
-                            </div>
-                            <div className="flex gap-6 text-right">
-                                <div><div className="font-black text-slate-800">{formatNumber(pending)}</div><div className="text-[9px] font-bold uppercase text-slate-400">Εκκρεμή τεμ.</div></div>
-                                <div><div className="font-black text-indigo-800">{formatGreekMoney(value)}</div><div className="text-[9px] font-bold uppercase text-slate-400">Αξία</div></div>
-                            </div>
-                        </div>
-                    );
-                })}
-            </div>
-        </section>
+                                <div className="flex gap-6 text-right tabular-nums">
+                                    <div className="w-20"><div className="text-xs text-slate-500">Εκκρεμή τεμ.</div><div className="text-sm font-semibold text-slate-900">{formatNumber(pending)}</div></div>
+                                    <div className="w-24"><div className="text-xs text-slate-500">Αξία</div><div className="text-sm font-semibold text-slate-900">{formatGreekMoney(value)}</div></div>
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+        </Panel>
     );
 
     const repairsTab = (
-        <section className={`${sectionCard} overflow-hidden`}>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-sky-50/60 px-5 py-4">
-                <div className="flex items-center gap-3">
-                    <div className="rounded-xl bg-sky-100 p-2 text-sky-700"><Wrench size={18} /></div>
-                    <div>
-                        <h3 className="font-black text-slate-800">Επισκευές</h3>
-                        <p className="text-xs text-slate-500">{formatNumber(openRepairs)} ανοιχτές · {formatNumber(customerRepairs.length)} συνολικά</p>
-                    </div>
-                </div>
-                <button type="button" onClick={() => setServiceForm('repair')} className="inline-flex items-center gap-1.5 rounded-xl bg-sky-700 px-3 py-2 text-xs font-black text-white shadow-xs hover:bg-sky-800">
-                    <Plus size={14} /> Νέα παραλαβή
-                </button>
-            </div>
-            <div className="divide-y divide-slate-100">
-                {customerRepairs.length === 0 ? (
-                    <div className="p-10 text-center text-sm text-slate-400">Δεν υπάρχουν επισκευές για αυτόν τον πελάτη.</div>
-                ) : customerRepairs.map(item => {
-                    const liveBatch = findLiveRepairBatch(item.id, customerServiceData?.repairCycles || [], batches || []);
-                    return (
-                        <div key={item.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className="font-mono text-sm font-black text-slate-800">{item.code}</span>
-                                    <RepairBadge compact />
-                                    <RepairStageBadge item={item} batch={liveBatch} />
-                                    {item.is_archived && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-black text-slate-500">Αρχείο</span>}
-                                    {item.current_cycle_number > 1 && <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-black text-rose-700">Κύκλος {formatNumber(item.current_cycle_number)}</span>}
+        <Panel
+            flush
+            className="overflow-hidden"
+            title="Επισκευές"
+            description={`${formatNumber(openRepairs)} ανοιχτές · ${formatNumber(customerRepairs.length)} συνολικά`}
+            actions={<Button icon={Plus} onClick={() => setServiceForm('repair')}>Νέα παραλαβή</Button>}
+        >
+            {customerRepairs.length === 0 ? (
+                <EmptyState variant="plain" icon={Wrench} title="Δεν υπάρχουν επισκευές για αυτόν τον πελάτη." />
+            ) : (
+                <ul className="divide-y divide-slate-100">
+                    {customerRepairs.map(item => {
+                        const liveBatch = findLiveRepairBatch(item.id, repairData?.repairCycles || [], batches || []);
+                        return (
+                            <li key={item.id} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 px-5 py-3">
+                                <div className="min-w-0 flex-1 basis-56">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="font-mono text-sm font-semibold text-slate-900">{item.code}</span>
+                                        <RepairBadge compact />
+                                        <RepairStageBadge item={item} batch={liveBatch} />
+                                        {item.is_archived && <StatusPill>Αρχείο</StatusPill>}
+                                        {item.current_cycle_number > 1 && <StatusPill tone="danger">Κύκλος {formatNumber(item.current_cycle_number)}</StatusPill>}
+                                    </div>
+                                    <p className="mt-1 text-sm text-slate-700">{item.description}</p>
+                                    <p className="text-xs text-slate-500">{REPAIR_ORIGIN_LABELS[item.origin_type]}</p>
                                 </div>
-                                <p className="mt-1 text-sm text-slate-600">{item.description}</p>
-                                <p className="mt-0.5 text-[10px] font-bold text-slate-400">{REPAIR_ORIGIN_LABELS[item.origin_type]}</p>
-                            </div>
-                            <div className="shrink-0 text-right text-xs text-slate-500">
-                                <div className="font-black text-slate-700">{item.product_sku ? <SkuColorizedText sku={item.product_sku} suffix={item.variant_suffix || ''} /> : 'Χωρίς SKU'}</div>
-                                <div>{formatGreekDateOnly(item.created_at)}</div>
-                            </div>
-                        </div>
-                    );
-                })}
-            </div>
-        </section>
+                                <div className="shrink-0 text-right text-xs text-slate-500">
+                                    <div className="text-sm font-semibold text-slate-900">{item.product_sku ? <SkuColorizedText sku={item.product_sku} suffix={item.variant_suffix || ''} /> : 'Χωρίς SKU'}</div>
+                                    <div className="tabular-nums">{formatGreekDateOnly(item.created_at)}</div>
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+        </Panel>
     );
 
     const endClientsTab = (
-        <div className={`${sectionCard} p-6`}>
-            <h3 className="mb-1 flex items-center gap-2 text-sm font-black text-slate-800"><UsersIcon size={16} className="text-indigo-500" /> Κορυφαίοι τελικοί πελάτες</h3>
-            <p className="mb-5 text-xs text-slate-500">Κατάταξη από τις σημειώσεις λιανικής στις παραγγελίες.</p>
+        <Panel title="Κορυφαίοι τελικοί πελάτες" description="Κατάταξη από τις σημειώσεις λιανικής στις παραγγελίες.">
             {retailClientStats.length > 0 ? (
-                <div className="space-y-3">
+                <ol className="space-y-4">
                     {retailClientStats.map((client, index) => {
                         const maxRevenue = retailClientStats[0]?.totalRevenue || 1;
                         const isUnlabeled = client.name === 'Χωρίς τελικό πελάτη';
                         return (
-                            <div key={client.name} className="flex items-center gap-4">
-                                <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-black ${index === 0 ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-500'}`}>{formatNumber(index + 1)}</div>
+                            <li key={client.name} className="flex items-baseline gap-3">
+                                <span className="w-6 shrink-0 text-right text-xs tabular-nums text-slate-500">{formatNumber(index + 1)}</span>
                                 <div className="min-w-0 flex-1">
-                                    <div className="mb-1 flex items-center justify-between">
-                                        <span className={`truncate text-sm font-bold ${isUnlabeled ? 'italic text-slate-400' : 'text-slate-700'}`}>{client.name}</span>
-                                        <div className="ml-3 flex shrink-0 items-center gap-3 text-right">
-                                            <span className="text-[10px] font-bold text-slate-400">{formatNumber(client.orderCount)} παρ.</span>
-                                            <span className="font-mono text-sm font-black text-slate-800">{formatCurrency(client.totalRevenue)}</span>
-                                        </div>
+                                    <div className="mb-1.5 flex items-baseline justify-between gap-3">
+                                        <span className={`truncate text-sm ${isUnlabeled ? 'text-slate-500' : 'font-medium text-slate-900'}`}>{client.name}</span>
+                                        <span className="flex shrink-0 items-baseline gap-3 text-right tabular-nums">
+                                            <span className="text-xs text-slate-500">{formatNumber(client.orderCount)} παρ.</span>
+                                            <span className="min-w-24 text-sm font-semibold text-slate-900">{formatCurrency(client.totalRevenue)}</span>
+                                        </span>
                                     </div>
-                                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                                        <div className="h-full rounded-full bg-linear-to-r from-indigo-400 to-purple-500 transition-all duration-700" style={{ width: `${(client.totalRevenue / maxRevenue) * 100}%` }} />
-                                    </div>
+                                    <ProgressBar value={(client.totalRevenue / maxRevenue) * 100} label={client.name} tone="neutral" />
                                 </div>
-                            </div>
+                            </li>
                         );
                     })}
-                </div>
+                </ol>
             ) : (
-                <EmptyState icon={UsersIcon} text="Δεν υπάρχουν δεδομένα τελικών πελατών." />
+                <EmptyState variant="plain" icon={UsersIcon} title="Δεν υπάρχουν δεδομένα τελικών πελατών." />
             )}
-        </div>
+        </Panel>
     );
 
     const categoriesTab = (
-        <div className={`${sectionCard} p-6`}>
-            <h3 className="mb-1 flex items-center gap-2 text-sm font-black text-slate-800"><Trophy size={16} className="text-amber-500" /> Κορυφαία είδη</h3>
-            <p className="mb-5 text-xs text-slate-500">Κατανομή τεμαχίων ανά είδος κοσμήματος, από όλο το ιστορικό.</p>
+        <Panel title="Κορυφαία είδη" description="Κατανομή τεμαχίων ανά είδος κοσμήματος, από όλο το ιστορικό.">
             {categoriesBars(5)}
-        </div>
+        </Panel>
     );
 
     const editFormView = (
-        <div className="mx-auto max-w-3xl space-y-5 pb-4">
-            <section className={`${sectionCard} p-5`}>
-                <SectionTitle icon={IdCard} title="Ταυτότητα" />
+        <div className="mx-auto max-w-3xl divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white">
+            <EditSection index={0}>
                 <div className="grid gap-4 sm:grid-cols-2">
                     <FormField label="Επωνυμία / Ονοματεπώνυμο *" className="sm:col-span-2">
                         <input
-                            className={`${inputClass} text-base`}
+                            className={FIELD_INPUT}
                             value={editForm.full_name}
                             onChange={e => setEditForm({ ...editForm, full_name: e.target.value })}
                             placeholder="π.χ. Κοσμήματα Ήλιος ΟΕ"
+                            aria-required="true"
                             autoFocus
                         />
                     </FormField>
@@ -1189,31 +1100,28 @@ export default function CustomerDetailsModal({
                         />
                     </FormField>
                     {draftIsDomestic ? (
-                        <FormField label="ΑΦΜ" hint="Πατήστε ⚡ για αυτόματη συμπλήρωση από το μητρώο ΑΑΔΕ.">
+                        <div>
+                            <label htmlFor="customer-edit-afm" className="mb-1.5 block text-xs font-semibold text-slate-600">ΑΦΜ</label>
                             <div className="flex gap-2">
                                 <input
-                                    className={`${inputClass} flex-1 font-mono`}
+                                    id="customer-edit-afm"
+                                    className={`${FIELD_INPUT} min-w-0 flex-1 font-mono`}
                                     placeholder="9 ψηφία"
                                     inputMode="numeric"
                                     value={editForm.vat_number || ''}
                                     onChange={e => setEditForm({ ...editForm, vat_number: e.target.value.replace(/\D/g, '').slice(0, 9) })}
                                 />
-                                <button
-                                    type="button"
-                                    onClick={handleAfmLookup}
-                                    disabled={isSearchingAfm}
-                                    className="flex shrink-0 items-center gap-1.5 rounded-xl bg-[#060b00] px-3.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-black disabled:opacity-50"
-                                    title="Αναζήτηση στο μητρώο ΑΑΔΕ"
-                                >
-                                    {isSearchingAfm ? <Loader2 size={15} className="animate-spin" /> : <Zap size={15} />} ΑΑΔΕ
-                                </button>
+                                <Button className="h-11 sm:h-10" onClick={handleAfmLookup} disabled={isSearchingAfm} title="Αναζήτηση στο μητρώο ΑΑΔΕ">
+                                    {isSearchingAfm ? <Spinner size={17} /> : <Search size={17} />} ΑΑΔΕ
+                                </Button>
                             </div>
                             <CustomerVatStatusAlert lookup={vatLookupEvidence} vatNumber={editForm.vat_number} applied={vatLookup.applied} onApply={vatLookup.applyEvidence} />
-                        </FormField>
+                            <p className="mt-1 text-xs text-slate-500">Πατήστε «ΑΑΔΕ» για αυτόματη συμπλήρωση από το μητρώο.</p>
+                        </div>
                     ) : (
                         <FormField label="VAT / Tax ID" hint="Π.χ. DE123456789 ή τοπικός φορολογικός αριθμός.">
                             <input
-                                className={`${inputClass} font-mono uppercase`}
+                                className={`${FIELD_INPUT} font-mono uppercase`}
                                 value={editForm.vat_number || ''}
                                 onChange={e => setEditForm({ ...editForm, vat_number: e.target.value.slice(0, 20) })}
                                 placeholder="VAT number"
@@ -1222,25 +1130,23 @@ export default function CustomerDetailsModal({
                     )}
                     {draftIsDomestic && (
                         <FormField label="ΔΟΥ">
-                            <input className={inputClass} value={editForm.tax_office || ''} onChange={e => setEditForm({ ...editForm, tax_office: e.target.value })} placeholder="π.χ. Α' Αθηνών" />
+                            <input className={FIELD_INPUT} value={editForm.tax_office || ''} onChange={e => setEditForm({ ...editForm, tax_office: e.target.value })} placeholder="π.χ. Α' Αθηνών" />
                         </FormField>
                     )}
-                    <FormField label="Επάγγελμα / κύρια δραστηριότητα" className="sm:col-span-2">
-                        <input className={inputClass} value={editForm.profession || ''} onChange={e => setEditForm({ ...editForm, profession: e.target.value })} />
+                    <FormField label="Επάγγελμα / κύρια δραστηριότητα" className={draftIsDomestic ? '' : 'sm:col-span-2'}>
+                        <input className={FIELD_INPUT} value={editForm.profession || ''} onChange={e => setEditForm({ ...editForm, profession: e.target.value })} />
                     </FormField>
                 </div>
-            </section>
+            </EditSection>
 
-            <section className={`${sectionCard} p-5`}>
-                <SectionTitle icon={Phone} title="Επικοινωνία & διεύθυνση" />
-                <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="sm:col-span-2"><CustomerPhoneFields customer={editForm} onChange={setEditForm} /></div>
+            <EditSection index={1}>
+                <div className="space-y-4">
+                    <CustomerPhoneFields customer={editForm} onChange={setEditForm} />
                     <FormField label="Email">
-                        <input type="email" className={inputClass} value={editForm.email || ''} onChange={e => setEditForm({ ...editForm, email: e.target.value })} placeholder="name@example.gr" />
+                        <input type="email" className={FIELD_INPUT} value={editForm.email || ''} onChange={e => setEditForm({ ...editForm, email: e.target.value })} placeholder="name@example.gr" />
                     </FormField>
                     <FormField
                         label={draftIsDomestic ? 'Φορολογική έδρα (όπως στην ΑΑΔΕ)' : 'Διεύθυνση έδρας'}
-                        className="sm:col-span-2"
                         hint={(
                             <span className="flex flex-wrap items-center gap-1.5">
                                 Εμφανίζεται στα παραστατικά και τις παραγγελίες.{draftIsDomestic ? ' Μορφή: «Οδός αριθμός, ΤΚ - Πόλη».' : ' Μορφή: «Street 1, City».'} Αναγνωρίστηκε:
@@ -1248,31 +1154,27 @@ export default function CustomerDetailsModal({
                             </span>
                         )}
                     >
-                        <div className="relative">
-                            <Landmark size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" />
-                            <input className={`${inputClass} pl-9`} value={editForm.address || ''} onChange={e => setEditForm({ ...editForm, address: e.target.value })} placeholder={draftIsDomestic ? 'π.χ. Ερμού 12, 10563 - Αθήνα' : 'e.g. 31-05 Ditmars Blvd, New York'} />
-                        </div>
+                        <input className={FIELD_INPUT} value={editForm.address || ''} onChange={e => setEditForm({ ...editForm, address: e.target.value })} placeholder={draftIsDomestic ? 'π.χ. Ερμού 12, 10563 - Αθήνα' : 'e.g. 31-05 Ditmars Blvd, New York'} />
                     </FormField>
-                    <div className="sm:col-span-2 empty:hidden">
+                    <div className="empty:hidden">
                         <CountryMismatchHint customer={editForm} onFix={code => setEditForm(withCustomerCountry(editForm, code))} />
                     </div>
                 </div>
-            </section>
+            </EditSection>
 
-            <section className={`${sectionCard} p-5`}>
-                <SectionTitle icon={Store} title="Καταστήματα / υποκαταστήματα" />
+            <EditSection index={2}>
                 <CustomerBranchesEditor
                     customer={editForm}
                     onChange={next => setEditForm({ ...editForm, branches: next })}
                     disabled={inspectionLocked}
                     disabledReason="Σε λειτουργία ελέγχου τα καταστήματα δεν τροποποιούνται."
                 />
-            </section>
+            </EditSection>
 
-            <section className={`${sectionCard} p-5`}>
-                <SectionTitle icon={Receipt} title="Τιμολόγηση" />
-                <div className="mb-3"><OverseasVatSuggestion customer={editForm} onChange={setEditForm} /></div>
-                <FormField label="Καθεστώς ΦΠΑ">
+            <EditSection index={3}>
+                <div className="mb-3 empty:hidden"><OverseasVatSuggestion customer={editForm} onChange={setEditForm} /></div>
+                <div role="group" aria-labelledby="customer-edit-vat-label">
+                    <span id="customer-edit-vat-label" className="mb-1.5 block text-xs font-semibold text-slate-600">Καθεστώς ΦΠΑ</span>
                     <div className="grid grid-cols-3 gap-2">
                         {[
                             { value: VatRegime.Standard, label: '24%', sub: 'Κανονικό' },
@@ -1284,24 +1186,23 @@ export default function CustomerDetailsModal({
                                 <button
                                     key={opt.value}
                                     type="button"
+                                    aria-pressed={active}
                                     onClick={() => setEditForm({ ...editForm, vat_rate: opt.value, ...(opt.value === 0 ? {} : { vat_exemption_category: null, vat_exemption_legal_note: null }) })}
-                                    className={`rounded-xl border px-3 py-2.5 text-left transition ${active ? 'border-[#060b00] bg-[#060b00] text-white shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'}`}
+                                    className={`rounded-xl border px-3 py-2 text-left transition-colors ${active ? 'border-laurel-500 bg-laurel-50' : 'border-slate-200 bg-white hover:border-slate-400'}`}
                                 >
-                                    <div className="text-base font-black">{opt.label}</div>
-                                    <div className={`text-[11px] font-semibold ${active ? 'text-white/70' : 'text-slate-400'}`}>{opt.sub}</div>
+                                    <span className="block text-base font-semibold tabular-nums text-slate-900">{opt.label}</span>
+                                    <span className="block text-xs text-slate-500">{opt.sub}</span>
                                 </button>
                             );
                         })}
                     </div>
-                </FormField>
+                </div>
                 <div className="mt-3">
                     <CustomerVatProfileSuggestion customer={editForm} onChange={setEditForm} lookup={vatLookupEvidence} /><CustomerVatExemptionFields customer={editForm} onChange={setEditForm} />
                 </div>
-            </section>
+            </EditSection>
 
-            <section className={`${sectionCard} p-5`}>
-                <div id="customer-edit-profile" className="scroll-mt-4" />
-                <SectionTitle icon={UsersIcon} title="Προφίλ, social media & όροι" />
+            <EditSection index={4}>
                 <CustomerProfileEditor
                     value={editForm.profile ?? {}}
                     onChange={profile => setEditForm(prev => ({ ...prev, profile }))}
@@ -1309,17 +1210,17 @@ export default function CustomerDetailsModal({
                     tagSuggestions={tagSuggestions}
                     socialsOpen={editFocus === 'socials' ? true : undefined}
                 />
-            </section>
+            </EditSection>
 
-            <section className={`${sectionCard} p-5`}>
-                <SectionTitle icon={StickyNote} title="Σημειώσεις" />
+            <EditSection index={5}>
                 <textarea
-                    className={`${inputClass} min-h-[120px] resize-y font-medium`}
+                    className={`${FIELD_INPUT} min-h-32 resize-y`}
+                    aria-labelledby="customer-edit-notes-title"
                     placeholder="Εσωτερικές σημειώσεις — ορατές μόνο στην εφαρμογή…"
                     value={editForm.notes || ''}
                     onChange={e => setEditForm({ ...editForm, notes: e.target.value })}
                 />
-            </section>
+            </EditSection>
         </div>
     );
 
@@ -1327,7 +1228,7 @@ export default function CustomerDetailsModal({
         if (isEditing) return editFormView;
         switch (activeTab) {
             case 'overview': return isRetailSystemCustomer ? retailOverview : normalOverview;
-            case 'details': return <div className="mx-auto max-w-xl rounded-2xl bg-slate-50 p-3">{detailsSections}</div>;
+            case 'details': return <div className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-4">{detailsSections}</div>;
             case 'orders': return ordersTab;
             case 'assortment': return (
                 <CustomerAssortmentPanel
@@ -1354,152 +1255,153 @@ export default function CustomerDetailsModal({
         <>
         {!transferOrder && (
         <div
-            className="fixed inset-0 z-100 flex items-center justify-center bg-slate-900/50 p-2 backdrop-blur-xs animate-in fade-in duration-200 sm:p-4 lg:p-6"
+            className={`fixed inset-0 z-100 flex items-center justify-center sm:p-4 lg:p-6 ${OVERLAY}`}
             onMouseDown={e => { if (e.target === e.currentTarget && !isEditing) onClose(); }}
         >
             <div
-                className="flex h-[min(94vh,980px)] w-full max-w-[1320px] flex-col overflow-hidden rounded-[28px] bg-white shadow-2xl ring-1 ring-slate-900/5 animate-in zoom-in-95 duration-200 lg:flex-row"
+                className="flex h-dvh w-full max-w-[1320px] flex-col overflow-hidden bg-white shadow-2xl duration-200 animate-in fade-in zoom-in-95 sm:h-[min(calc(100dvh-2rem),980px)] sm:rounded-3xl lg:flex-row"
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="customer-modal-title"
             >
-                {/* ---------------- Profile sidebar ---------------- */}
-                <aside className="flex shrink-0 flex-col border-b border-slate-100 bg-slate-50/80 lg:w-[320px] lg:border-b-0 lg:border-r xl:w-[340px]">
-                    <div className="custom-scrollbar flex-1 overflow-y-auto">
-                        {/* Hero */}
-                        <div className="relative px-5 pb-4 pt-5 lg:px-6 lg:pt-7">
-                            <div
-                                className="pointer-events-none absolute inset-x-0 top-0 h-24 opacity-[0.12]"
-                                style={{ background: isInternalAccount ? 'linear-gradient(135deg,#14b8a6,#059669)' : isRetailSystemCustomer ? 'linear-gradient(135deg,#d946ef,#7c3aed)' : 'linear-gradient(135deg,#0ea5e9,#6366f1)' }}
-                                aria-hidden
-                            />
-                            <button
-                                type="button"
-                                onClick={onClose}
-                                className="absolute right-3 top-3 rounded-xl p-2 text-slate-400 transition hover:bg-white hover:text-slate-800 lg:hidden"
-                                aria-label="Κλείσιμο"
-                            >
-                                <X size={20} />
-                            </button>
-
-                            <div className="relative flex items-center gap-4 lg:flex-col lg:items-start">
-                                {retailClient ? (
-                                    <CustomerAvatar name={retailClient.name} seed={retailClient.name} size={72} className="rounded-3xl shadow-lg ring-4" />
-                                ) : isRetailSystemCustomer ? (
-                                    <div className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br text-white shadow-lg ring-4 ring-white lg:h-20 lg:w-20 ${isInternalAccount ? 'from-teal-500 to-emerald-600' : 'from-fuchsia-500 to-violet-600'}`}>
-                                        {isInternalAccount ? <Warehouse size={30} /> : <Store size={30} />}
-                                    </div>
-                                ) : (
-                                    <CustomerAvatar name={customer.full_name || '?'} seed={customer.id} size={72} className="rounded-3xl shadow-lg ring-4" />
+                {/* ---------------- Who this is ---------------- */}
+                <aside className={`shrink-0 flex-col bg-slate-50 lg:flex lg:w-[288px] xl:w-[320px] lg:border-r lg:border-slate-200 ${isEditing ? 'hidden' : 'flex'}`}>
+                    <div className="custom-scrollbar flex-1 overflow-y-auto p-4 sm:px-5 lg:py-5">
+                        <div className="flex items-start gap-3">
+                            {retailClient ? (
+                                <CustomerAvatar name={retailClient.name} seed={retailClient.name} size={48} />
+                            ) : isRetailSystemCustomer ? (
+                                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-slate-700 text-white" aria-hidden>
+                                    {isInternalAccount ? <Warehouse size={22} /> : <Store size={22} />}
+                                </span>
+                            ) : (
+                                <CustomerAvatar name={customer.full_name || '?'} seed={customer.id} size={48} />
+                            )}
+                            <div className="min-w-0 flex-1">
+                                <h2 id="customer-modal-title" className="wrap-break-word font-display text-lg font-bold leading-snug text-slate-900">
+                                    {retailClient?.name ?? customer.full_name}
+                                </h2>
+                                {customer.profession && !isRetailSystemCustomer && (
+                                    <p className="line-clamp-2 text-xs text-slate-500" title={customer.profession}>{customer.profession}</p>
                                 )}
-                                <div className="min-w-0 pr-8 lg:pr-0">
-                                    <h2 id="customer-modal-title" className="text-xl font-black leading-tight tracking-tight text-[#060b00] lg:text-[22px]">
-                                        {retailClient?.name ?? customer.full_name}
-                                    </h2>
-                                    {customer.profession && !isRetailSystemCustomer && (
-                                        <p className="mt-0.5 line-clamp-2 text-xs font-semibold text-slate-500">{customer.profession}</p>
-                                    )}
-                                </div>
-                            </div>
-
-                            <div className="relative mt-3 flex flex-wrap items-center gap-1.5">
                                 {customer.customer_code && !retailClient && (
-                                    <span className="rounded-lg bg-white px-2 py-0.5 font-mono text-[10px] font-black text-slate-600 ring-1 ring-slate-200">#{customer.customer_code}</span>
-                                )}
-                                {retailClient ? (
-                                    <span className="rounded-full bg-fuchsia-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-fuchsia-800">Πελάτης λιανικής</span>
-                                ) : isRetailSystemCustomer ? (
-                                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wide ${isInternalAccount ? 'bg-teal-100 text-teal-800' : 'bg-fuchsia-100 text-fuchsia-800'}`}>Συστημικός · μόνο ανάγνωση</span>
-                                ) : (
-                                    <ActivityBadge activity={stats.summary.activity} tier={stats.summary.tier} />
-                                )}
-                                {!isRetailSystemCustomer && !isDomestic && (
-                                    <span className="flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-black text-violet-800"><Globe2 size={11} /> {countryName}</span>
-                                )}
-                                {isVip && (
-                                    <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black uppercase text-amber-900"><Trophy size={10} /> VIP</span>
-                                )}
-                                {nextNameday && (
-                                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${nextNameday.is_today ? 'bg-rose-100 text-rose-800' : 'bg-sky-50 text-sky-800 ring-1 ring-sky-100'}`}>
-                                        <Gift size={11} />
-                                        {nextNameday.is_today
-                                            ? `Γιορτάζει σήμερα`
-                                            : nextNameday.days_until <= 7
-                                              ? `Γιορτή σε ${formatNumber(nextNameday.days_until)} ημ.`
-                                              : `${nextNameday.label} ${formatGreekDate(nextNameday.date)}`}
-                                    </span>
+                                    <p className="font-mono text-xs text-slate-500">#{customer.customer_code}</p>
                                 )}
                             </div>
+                            {/* Narrow screens: the file's own actions sit next to the name. */}
+                            <div className="-mr-1.5 -mt-1 flex shrink-0 lg:hidden">
+                                {!isRetailSystemCustomer && (
+                                    <>
+                                        <IconButton icon={Pencil} size="lg" label="Επεξεργασία στοιχείων" onClick={() => startEditing()} />
+                                        <IconButton icon={Trash2} size="lg" danger label="Διαγραφή πελάτη" onClick={() => onDelete(customer.id)} />
+                                    </>
+                                )}
+                                <IconButton icon={X} size="lg" label="Κλείσιμο" onClick={onClose} />
+                            </div>
+                        </div>
 
-                            {retailClient?.phone && (
-                                <a
-                                    href={`tel:${retailClient.phone}`}
-                                    className="relative mt-3 inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-200 transition hover:text-sky-700"
-                                >
-                                    <Phone size={14} /> {retailClient.phone}
-                                </a>
+                        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                            {retailClient ? (
+                                <StatusPill>Πελάτης λιανικής</StatusPill>
+                            ) : isRetailSystemCustomer ? (
+                                <StatusPill>Συστημικός · μόνο ανάγνωση</StatusPill>
+                            ) : (
+                                <ActivityBadge activity={stats.summary.activity} tier={stats.summary.tier} />
                             )}
-
-                            {!isRetailSystemCustomer && savedSocials(savedProfile).length > 0 && (
-                                <div className="relative mt-3"><SocialIconRow customer={customer} size="md" /></div>
-                            )}
-
-                            {!isRetailSystemCustomer && (
-                                <div className="relative mt-4 grid grid-cols-4 gap-2">
-                                    <QuickAction icon={Phone} label="Κλήση" href={customer.phone ? `tel:${customer.phone}` : undefined} disabled={!customer.phone} />
-                                    <QuickAction icon={Mail} label="Email" href={customer.email ? `mailto:${customer.email}` : undefined} disabled={!customer.email} />
-                                    <QuickAction icon={Navigation} label="Χάρτης" onClick={onShowOnMap} disabled={!onShowOnMap || !mainLocation.coords} title={mainLocation.coords ? 'Προβολή στον χάρτη' : 'Χωρίς τοποθεσία'} />
-                                    <QuickAction icon={Pencil} label="Αλλαγή" onClick={() => startEditing()} disabled={isEditing} title="Επεξεργασία στοιχείων" />
-                                </div>
+                            {isVip && <StatusPill tone="brand" icon={Trophy}>VIP</StatusPill>}
+                            {!isRetailSystemCustomer && !isDomestic && <StatusPill icon={Globe2}>{countryName}</StatusPill>}
+                            {nextNameday && (
+                                <StatusPill tone={nextNameday.is_today ? 'brand' : 'neutral'} icon={Gift}>
+                                    {nextNameday.is_today
+                                        ? `Γιορτάζει σήμερα`
+                                        : nextNameday.days_until <= 7
+                                          ? `Γιορτή σε ${formatNumber(nextNameday.days_until)} ημ.`
+                                          : `${nextNameday.label} ${formatGreekDate(nextNameday.date)}`}
+                                </StatusPill>
                             )}
                         </div>
 
-                        {/* Details (wide screens; narrow screens use the «Στοιχεία» tab) */}
-                        {!isRetailSystemCustomer && (
-                            <div className="hidden border-t border-slate-200/70 px-4 py-5 lg:block">
-                                {detailsSections}
-                            </div>
-                        )}
-                        {isRetailSystemCustomer && (
-                            <div className="hidden border-t border-slate-200/70 px-6 py-5 text-xs leading-relaxed text-slate-500 lg:block">
-                                {isInternalAccount
-                                    ? 'Νέα εσωτερική παραγγελία: στη Νέα παραγγελία πατήστε «Εσωτερική παραγγελία». Δεν μετράει στις πωλήσεις.'
-                                    : retailClient
-                                        ? 'Ανήκει στον συλλογικό λογαριασμό Λιανική. Όνομα και τηλέφωνο αλλάζουν μέσα από κάθε παραγγελία.'
-                                        : 'Οι παραγγελίες λιανικής καταχωρούνται εδώ· οι τελικοί πελάτες προκύπτουν από τις σημειώσεις κάθε παραγγελίας.'}
-                            </div>
+                        {isEditing ? (
+                            /* The saved details would only compete with the form: show where each part of it is. */
+                            <nav className="mt-5 border-t border-slate-200 pt-3" aria-label="Ενότητες φόρμας">
+                                {EDIT_SECTIONS.map(({ id, title }) => (
+                                    <button
+                                        key={id}
+                                        type="button"
+                                        onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                                        className="-mx-2 flex min-h-9 w-[calc(100%+1rem)] items-center rounded-lg px-2 text-left text-sm font-medium text-slate-600 transition-colors hover:bg-slate-200/60 hover:text-slate-900"
+                                    >
+                                        {title}
+                                    </button>
+                                ))}
+                            </nav>
+                        ) : (
+                            <>
+                                {retailClient?.phone && (
+                                    <a
+                                        href={`tel:${retailClient.phone}`}
+                                        className="mt-3 inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold tabular-nums text-slate-700 transition-colors hover:border-slate-400 lg:h-9"
+                                    >
+                                        <Phone size={15} aria-hidden /> {retailClient.phone}
+                                    </a>
+                                )}
+
+                                {!isRetailSystemCustomer && (
+                                    <>
+                                        <div className="mt-3 flex gap-1.5">
+                                            <QuickAction icon={Phone} label="Κλήση" href={customer.phone ? `tel:${customer.phone}` : undefined} disabled={!customer.phone} />
+                                            <QuickAction icon={Mail} label="Email" href={customer.email ? `mailto:${customer.email}` : undefined} disabled={!customer.email} />
+                                            <QuickAction icon={Navigation} label="Χάρτης" onClick={onShowOnMap} disabled={!onShowOnMap || !mainLocation.coords} title={mainLocation.coords ? 'Προβολή στον χάρτη' : 'Χωρίς τοποθεσία'} />
+                                        </div>
+                                        <Button size="sm" icon={Pencil} className="mt-1.5 h-9! w-full rounded-xl! max-lg:hidden" onClick={() => startEditing()}>Επεξεργασία στοιχείων</Button>
+                                        {savedSocials(savedProfile).length > 0 && (
+                                            <div className="mt-3"><SocialIconRow customer={customer} size="md" /></div>
+                                        )}
+                                    </>
+                                )}
+
+                                {/* Details (wide screens; narrow screens use the «Στοιχεία» tab) */}
+                                <div className="mt-5 hidden border-t border-slate-200 pt-4 lg:block">
+                                    {!isRetailSystemCustomer ? detailsSections : (
+                                        <p className="text-sm leading-relaxed text-slate-600">
+                                            {isInternalAccount
+                                                ? 'Νέα εσωτερική παραγγελία: στη Νέα παραγγελία πατήστε «Εσωτερική παραγγελία». Δεν μετράει στις πωλήσεις.'
+                                                : retailClient
+                                                    ? 'Ανήκει στον συλλογικό λογαριασμό Λιανική. Όνομα και τηλέφωνο αλλάζουν μέσα από κάθε παραγγελία.'
+                                                    : 'Οι παραγγελίες λιανικής καταχωρούνται εδώ· οι τελικοί πελάτες προκύπτουν από τις σημειώσεις κάθε παραγγελίας.'}
+                                        </p>
+                                    )}
+                                </div>
+                            </>
                         )}
                     </div>
 
-                    {!isRetailSystemCustomer && (
-                        <div className="hidden items-center justify-between gap-2 border-t border-slate-200/70 px-6 py-3 text-[11px] text-slate-400 lg:flex">
+                    {!isRetailSystemCustomer && !isEditing && (
+                        <div className="hidden items-center justify-between gap-2 border-t border-slate-200 py-2 pl-5 pr-3 text-xs text-slate-500 lg:flex">
                             <span>
                                 {stats.firstOrder ? `Πελάτης από ${formatDate(stats.firstOrder.created_at)}` : `Καταχωρήθηκε ${formatDate(customer.created_at)}`}
                             </span>
-                            <button
-                                type="button"
-                                onClick={() => onDelete(customer.id)}
-                                className="flex items-center gap-1 rounded-lg px-2 py-1 font-bold text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
-                            >
-                                <Trash2 size={13} /> Διαγραφή
-                            </button>
+                            <Button size="sm" variant="danger-quiet" icon={Trash2} onClick={() => onDelete(customer.id)}>Διαγραφή</Button>
                         </div>
                     )}
                 </aside>
 
                 {/* ---------------- Main panel ---------------- */}
                 <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-                    <header className="flex shrink-0 items-center gap-3 border-b border-slate-100 bg-white px-3 py-2.5 sm:px-5">
-                        {isEditing ? (
-                            <div className="flex min-w-0 flex-1 items-center gap-2.5 px-1">
-                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700"><Pencil size={17} /></span>
-                                <div className="min-w-0">
-                                    <div className="text-sm font-black text-slate-900">Επεξεργασία στοιχείων</div>
-                                    <div className="truncate text-[11px] text-slate-400">Οι αλλαγές αποθηκεύονται όταν πατήσετε «Αποθήκευση».</div>
-                                </div>
+                    {isEditing ? (
+                        <header className="flex shrink-0 items-center gap-3 border-b border-t-3 border-b-slate-200 border-t-laurel-500 bg-laurel-50 px-4 py-3 sm:px-5">
+                            <div className="min-w-0 flex-1">
+                                <div className="text-base font-semibold text-slate-900">Επεξεργασία στοιχείων</div>
+                                <div className="truncate text-xs text-slate-600 max-sm:hidden">Οι αλλαγές αποθηκεύονται όταν πατήσετε «Αποθήκευση».</div>
                             </div>
-                        ) : (
-                            <nav className="flex min-w-0 flex-1 gap-1 overflow-x-auto scrollbar-none" role="tablist" aria-label="Ενότητες καρτέλας πελάτη">
+                            <Button className="max-sm:h-11" onClick={cancelEditing}>Άκυρο</Button>
+                            <Button variant="primary" className="max-sm:h-11" onClick={handleSave} disabled={isSaving}>
+                                {isSaving ? <Spinner size={17} /> : <Save size={17} className="max-sm:hidden" />} Αποθήκευση
+                            </Button>
+                        </header>
+                    ) : (
+                        <header className="flex shrink-0 items-end gap-3 border-b border-slate-200 px-4 max-lg:border-t sm:px-5 lg:pt-2">
+                            <div className="ilios-no-scrollbar -mb-px flex min-w-0 flex-1 gap-4 overflow-x-auto xl:gap-5" role="tablist" aria-label="Ενότητες καρτέλας πελάτη">
                                 {tabList.map(tab => {
                                     const active = activeTab === tab.id;
                                     return (
@@ -1509,81 +1411,29 @@ export default function CustomerDetailsModal({
                                             role="tab"
                                             aria-selected={active}
                                             onClick={() => setActiveTab(tab.id)}
-                                            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-bold transition ${'narrowOnly' in tab && tab.narrowOnly ? 'lg:hidden' : ''} ${active ? 'bg-[#060b00] text-white shadow-xs' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}
+                                            className={`flex h-12 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-0.5 text-sm font-semibold transition-colors ${'narrowOnly' in tab && tab.narrowOnly ? 'lg:hidden' : ''} ${active ? 'border-laurel-500 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}
                                         >
-                                            <tab.Icon size={15} />
-                                            {tab.label}
+                                            {'shortLabel' in tab && tab.shortLabel ? (
+                                                /* The full name needs a wide window; every tab must stay in view. */
+                                                <><span className="hidden xl:inline">{tab.label}</span><span className="xl:hidden" title={tab.label}>{tab.shortLabel}</span></>
+                                            ) : tab.label}
                                             {tab.count !== undefined && tab.count > 0 && (
-                                                <span className={`rounded-full px-1.5 py-px text-[10px] font-black ${active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}`}>{formatNumber(tab.count)}</span>
+                                                <span className="text-xs font-medium tabular-nums text-slate-500">{formatNumber(tab.count)}</span>
                                             )}
                                         </button>
                                     );
                                 })}
-                            </nav>
-                        )}
+                            </div>
 
-                        <div className="flex shrink-0 items-center gap-2">
-                            {isEditing ? (
-                                <>
-                                    <button type="button" onClick={cancelEditing} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-50">
-                                        Άκυρο
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={handleSave}
-                                        disabled={isSaving}
-                                        className="flex items-center gap-2 rounded-xl bg-[#060b00] px-4 py-2 text-sm font-bold text-white shadow-xs transition-colors hover:bg-black disabled:opacity-60"
-                                    >
-                                        {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Αποθήκευση
-                                    </button>
-                                </>
-                            ) : (
-                                <>
-                                    {!isRetailSystemCustomer && (
-                                        <button
-                                            type="button"
-                                            onClick={() => startEditing()}
-                                            className="hidden items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 sm:flex"
-                                        >
-                                            <Pencil size={14} /> Επεξεργασία
-                                        </button>
-                                    )}
-                                    {!isRetailSystemCustomer && (
-                                        <button
-                                            type="button"
-                                            onClick={() => onDelete(customer.id)}
-                                            className="rounded-xl p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 lg:hidden"
-                                            aria-label="Διαγραφή πελάτη"
-                                        >
-                                            <Trash2 size={17} />
-                                        </button>
-                                    )}
-                                    <button
-                                        type="button"
-                                        onClick={onClose}
-                                        className="hidden rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-800 lg:block"
-                                        aria-label="Κλείσιμο"
-                                        title="Κλείσιμο (Esc)"
-                                    >
-                                        <X size={20} />
-                                    </button>
-                                </>
-                            )}
-                        </div>
-                    </header>
+                            <div className="hidden shrink-0 items-center gap-1 pb-1.5 lg:flex">
+                                <IconButton icon={X} label="Κλείσιμο" onClick={onClose} />
+                            </div>
+                        </header>
+                    )}
 
-                    <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto bg-slate-50/60 p-4 sm:p-5 xl:p-6">
+                    <div className="custom-scrollbar @container min-h-0 flex-1 overflow-y-auto bg-slate-50 p-4 sm:p-5">
                         {activeContent}
                     </div>
-
-                    {!isEditing && stats.orderCount > 0 && activeTab === 'overview' && (
-                        <div className="hidden shrink-0 items-center justify-between border-t border-slate-100 bg-white px-5 py-2.5 text-[11px] text-slate-400 xl:flex">
-                            <span>Τιμές χωρίς ΦΠΑ · Ακυρωμένες παραγγελίες εξαιρούνται</span>
-                            <button type="button" onClick={() => setActiveTab('orders')} className="flex items-center gap-0.5 font-bold text-slate-500 hover:text-slate-800">
-                                Ιστορικό παραγγελιών <ChevronRight size={13} />
-                            </button>
-                        </div>
-                    )}
                 </section>
             </div>
         </div>
@@ -1598,8 +1448,11 @@ export default function CustomerDetailsModal({
                 }}
             />
         )}
-        {serviceForm && customer.id && (
-            <CustomerServiceQuickForm kind={serviceForm} customerId={customer.id} onClose={() => setServiceForm(null)} />
+        {serviceForm === 'consignment' && customer.id && (
+            <CustomerConsignmentForm customerId={customer.id} onClose={() => setServiceForm(null)} />
+        )}
+        {serviceForm === 'repair' && customer.id && (
+            <CustomerRepairForm customerId={customer.id} onClose={() => setServiceForm(null)} />
         )}
         </>
     );

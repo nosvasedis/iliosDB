@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --project tsconfig.json",
-    "check:greek": "vitest run tests/customerService/greekPresentation.test.ts",
+    "check:greek": "vitest run tests/records/greekPresentation.test.ts",
     "check": "npm run typecheck && npm run check:greek && npm run build",
     "deploy:worker": "wrangler deploy",
     "icons:generate": "node scripts/generate-app-icons.mjs"

@@ -53,7 +53,7 @@ function mount(surface: Surface, skusText = '') {
     : surface === 'mobile' ? <MobileBatchPrint />
       : <OffersPage products={products} materials={[]} collections={[]} settings={INITIAL_SETTINGS} onPrintOffer={vi.fn()} />);
   if (surface === 'offers') {
-    fireEvent.click(buttons().find(button => (button.textContent ?? '').includes('Νέα Προσφορά'))!);
+    fireEvent.click(buttons().find(button => (button.textContent ?? '').includes('Νέα προσφορά'))!);
   }
   return { setSkusText, setPrintItems };
 }

@@ -1,12 +1,14 @@
+import Spinner from '../ui/Spinner';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import { requestAppRestart } from '../../lib/appUpdates';
 
 import React, { useState, useRef } from 'react';
-import { ShieldCheck, Server, Key, ArrowRight, HardDrive, Upload, Loader2 } from 'lucide-react';
+import { ArrowRight, HardDrive, Server, ShieldCheck, Upload } from 'lucide-react';
 import { saveConfiguration, api } from '../../lib/supabase';
-import { APP_ICON_ONLY } from '../../constants';
+import BrandMark from '../ui/BrandMark';
 import { validateBackup, getDefaultRestoreOptions } from '../../lib/backupConfig';
 import { useUI } from '../UIProvider';
+import { Button, Field, INPUT, SegmentedControl } from '../ui/kit';
 import { isEncryptedBackupPackage, readBackupBytes } from '../../lib/backupPackage';
 
 export default function MobileSetupScreen() {
@@ -67,78 +69,62 @@ export default function MobileSetupScreen() {
     };
 
     return (
-        <div className="min-h-screen bg-slate-50 flex flex-col p-6">
-            <div className="flex-1 flex flex-col justify-center max-w-sm mx-auto w-full">
-                <div className="flex flex-col items-center mb-10">
-                     <div className="w-20 h-20 bg-white rounded-3xl flex items-center justify-center shadow-xl mb-4 p-4">
-                         <img src={APP_ICON_ONLY} alt="Logo" className="w-full h-full object-contain"/>
-                     </div>
-                     <h1 className="text-2xl font-black text-slate-900">Ρύθμιση Ilios</h1>
-                     <p className="text-slate-500 text-sm mt-1 font-medium">Επιλέξτε τρόπο λειτουργίας</p>
+        <main className="flex min-h-dvh flex-col bg-slate-50 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
+            <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-6">
+                <div className="mb-6 flex flex-col items-center text-center">
+                    <BrandMark size={76} />
+                    <h1 className="mt-3 font-display text-2xl font-bold text-slate-900">Εκκίνηση Ilios ERP</h1>
+                    <p className="mt-1 text-sm text-slate-500">Επιλέξτε τρόπο λειτουργίας για τη βάση δεδομένων σας.</p>
                 </div>
 
-                <div className="bg-white p-1.5 rounded-2xl shadow-xs border border-slate-200 flex mb-6">
-                    <button onClick={() => setMode('cloud')} className={`flex-1 py-3 rounded-xl font-bold text-sm transition-all ${mode === 'cloud' ? 'bg-[#060b00] text-white shadow-md' : 'text-slate-500'}`}>Σύνδεση cloud</button>
-                    <button onClick={() => setMode('local')} className={`flex-1 py-3 rounded-xl font-bold text-sm transition-all ${mode === 'local' ? 'bg-[#060b00] text-white shadow-md' : 'text-slate-500'}`}>Τοπική βάση</button>
-                </div>
+                <div className="rounded-3xl border border-slate-200 bg-white p-5">
+                    <SegmentedControl<'cloud' | 'local'>
+                        label="Τρόπος λειτουργίας"
+                        className="mb-5 flex w-full [&>button]:h-10! [&>button]:flex-1"
+                        value={mode}
+                        options={[{ value: 'cloud', label: 'Σύνδεση cloud', icon: Server }, { value: 'local', label: 'Τοπική βάση', icon: HardDrive }]}
+                        onChange={setMode}
+                    />
 
-                {mode === 'cloud' ? (
-                    <form onSubmit={handleSave} className="space-y-4 animate-in fade-in slide-in-from-right-4">
-                        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-                            <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">URL έργου Supabase</label>
-                                <div className="relative">
-                                    <Server className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18}/>
-                                    <input 
-                                        type="text" required value={url} onChange={e => setUrl(e.target.value)}
-                                        className="w-full pl-10 p-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-hidden focus:ring-2 focus:ring-emerald-500 font-mono text-sm font-bold"
-                                    />
-                                </div>
-                            </div>
-                            <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-1 block">Ανώνυμο κλειδί Supabase</label>
-                                <div className="relative">
-                                    <Key className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18}/>
-                                    <input 
-                                        type="password" required value={key} onChange={e => setKey(e.target.value)}
-                                        className="w-full pl-10 p-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-hidden focus:ring-2 focus:ring-emerald-500 font-mono text-sm font-bold"
-                                    />
-                                </div>
-                            </div>
+                    {mode === 'cloud' ? (
+                        <form onSubmit={handleSave} className="space-y-4">
+                            <Field label="URL έργου Supabase">
+                                <input type="text" inputMode="url" required value={url} onChange={e => setUrl(e.target.value)} placeholder="https://….supabase.co" autoComplete="off" autoCapitalize="none" spellCheck={false} className={`${INPUT} h-12 font-mono text-base!`} />
+                            </Field>
+                            <Field label="Ανώνυμο κλειδί Supabase">
+                                <input type="password" required value={key} onChange={e => setKey(e.target.value)} autoComplete="off" className={`${INPUT} h-12 font-mono text-base!`} />
+                            </Field>
+                            <Button type="submit" variant="primary" size="lg" className="w-full">
+                                Σύνδεση <ArrowRight size={18} aria-hidden />
+                            </Button>
+                        </form>
+                    ) : (
+                        <div>
+                            <p className="text-sm leading-relaxed text-slate-600">
+                                Λειτουργία χωρίς ίντερνετ. Τα δεδομένα αποθηκεύονται <strong className="font-semibold text-amber-800">μόνο</strong> στη συσκευή.
+                            </p>
+                            <input type="file" accept=".json,.iliosbackup" className="hidden" ref={fileInputRef} onChange={handleRestoreBackup}/>
+                            <Button size="lg" className="mt-5 w-full" disabled={isRestoring} onClick={() => fileInputRef.current?.click()}>
+                                {isRestoring ? <Spinner size={18} aria-hidden /> : <Upload size={18} aria-hidden />}
+                                Φόρτωση από backup
+                            </Button>
+                            <Button
+                                variant="quiet"
+                                size="lg"
+                                className="mt-2 w-full"
+                                disabled={isRestoring}
+                                onClick={() => { localStorage.setItem('ILIOS_LOCAL_MODE', 'true'); setupRestart.markSaved(); requestAppRestart('Οι αλλαγές θα εφαρμοστούν μετά την επανεκκίνηση.'); }}
+                            >
+                                Συνέχεια με κενή βάση
+                            </Button>
                         </div>
-                        <button className="w-full bg-[#060b00] text-white py-4 rounded-2xl font-black text-lg shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2">
-                            Σύνδεση <ArrowRight size={20}/>
-                        </button>
-                    </form>
-                ) : (
-                    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 animate-in fade-in slide-in-from-left-4">
-                        <div className="text-center mb-2">
-                            <HardDrive size={32} className="text-slate-300 mx-auto mb-2"/>
-                            <p className="text-xs text-slate-500 font-medium">Λειτουργία χωρίς ίντερνετ. Τα δεδομένα αποθηκεύονται στη συσκευή.</p>
-                        </div>
-                        
-                        <input type="file" accept=".json,.iliosbackup" className="hidden" ref={fileInputRef} onChange={handleRestoreBackup}/>
-                        <button 
-                            onClick={() => fileInputRef.current?.click()}
-                            className="w-full bg-slate-100 text-slate-700 py-4 rounded-2xl font-bold flex items-center justify-center gap-2 active:scale-95 transition-all"
-                        >
-                            {isRestoring ? <Loader2 size={20} className="animate-spin" /> : <Upload size={20}/>}
-                            Φόρτωση Backup
-                        </button>
-                        
-                        <button 
-                            onClick={() => { localStorage.setItem('ILIOS_LOCAL_MODE', 'true'); setupRestart.markSaved(); requestAppRestart('Οι αλλαγές θα εφαρμοστούν μετά την επανεκκίνηση.'); }}
-                            className="w-full border-2 border-slate-100 text-slate-400 py-3 rounded-2xl font-bold text-xs active:bg-slate-50"
-                        >
-                            Είσοδος χωρίς δεδομένα
-                        </button>
-                    </div>
-                )}
+                    )}
+                </div>
             </div>
-            
-            <div className="mt-auto text-center text-[10px] text-slate-400 font-bold uppercase tracking-widest flex items-center justify-center gap-2 opacity-50">
-                <ShieldCheck size={12}/> Mobile Secure
-            </div>
-        </div>
+
+            <p className="flex items-center justify-center gap-2 text-xs text-slate-500">
+                <ShieldCheck size={14} aria-hidden /> Προστασία δεδομένων
+            </p>
+        </main>
     );
 }

@@ -1,9 +1,11 @@
 import type { PricingSettings } from '../../utils/pricingRules';
-import React from 'react';
+import React, { useId } from 'react';
 import { createPortal } from 'react-dom';
-import { RotateCcw as ResetIcon, Save, X } from 'lucide-react';
+import { RotateCcw, Save, Tag } from 'lucide-react';
 import { Product, ProductVariant } from '../../types';
 import BarcodeView from '../BarcodeView';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
+import { Button, DIALOG, DialogFooter, DialogHeader, Field, INPUT, OVERLAY } from '../ui/kit';
 import {
   buildLabelText,
   LabelPriceTier,
@@ -58,28 +60,23 @@ const LabelPreviewEditModal: React.FC<LabelPreviewEditModalProps> = ({
     overrides,
   });
 
-  return createPortal(
-    <div className="fixed inset-0 z-250 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
-      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
-        <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4">
-          <div className="min-w-0">
-            <h3 className="truncate text-lg font-black text-slate-900">Προεπισκόπηση / Επεξεργασία ετικέτας</h3>
-            <p className="mt-0.5 text-xs font-bold text-slate-400">
-              Οι αλλαγές ισχύουν μόνο για αυτή την εκτύπωση. Το QR κρατά τον πραγματικό κωδικό {labelText.sourceSku}.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200"
-          >
-            <X size={20} />
-          </button>
-        </div>
+  const titleId = useId();
+  useEscapeToClose(onClose);
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="flex min-h-[260px] items-center justify-center bg-slate-100 p-6">
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-inner">
+  return createPortal(
+    <div className={`fixed inset-0 z-250 flex items-center justify-center p-4 ${OVERLAY}`}>
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={`${DIALOG} w-full max-w-4xl`}>
+        <DialogHeader
+          icon={Tag}
+          titleId={titleId}
+          title="Προεπισκόπηση / Επεξεργασία ετικέτας"
+          description={<>Το QR κρατά τον πραγματικό κωδικό <span className="font-mono font-semibold text-slate-700">{labelText.sourceSku}</span>.</>}
+          onClose={onClose}
+        />
+
+        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="flex min-h-[260px] items-center justify-center overflow-auto bg-slate-100 p-6">
+            <div className="border border-slate-300 bg-white">
               <BarcodeView
                 settings={settings}
                 product={product}
@@ -96,43 +93,28 @@ const LabelPreviewEditModal: React.FC<LabelPreviewEditModalProps> = ({
             </div>
           </div>
 
-          <div className="space-y-4 border-l border-slate-100 p-5">
-            <div className="rounded-2xl bg-amber-50 p-3 text-xs font-bold leading-relaxed text-amber-800">
-              Επεξεργάζεσαι την εμφάνιση της ετικέτας, όχι το προϊόν. Άφησε κενό ένα πεδίο για να μη φαίνεται.
-            </div>
+          <div className="space-y-4 border-slate-200 p-5 lg:border-l">
+            <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-medium leading-relaxed text-amber-900">
+              Αλλάζει μόνο η εμφάνιση αυτής της ετικέτας, όχι το προϊόν. Ό,τι αφήσετε κενό δεν τυπώνεται.
+            </p>
 
             {LABEL_TEXT_OVERRIDE_FIELDS.map(([field, label]) => (
-              <label key={field} className="block">
-                <span className="mb-1.5 block text-[10px] font-black uppercase tracking-widest text-slate-400">{label}</span>
+              <Field key={field} label={label}>
                 <input
                   type="text"
                   value={labelText[field]}
                   onChange={(event) => onChangeField(field, event.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-900 outline-hidden transition-all focus:border-amber-400 focus:bg-white focus:ring-4 focus:ring-amber-500/10"
+                  className={INPUT}
                 />
-              </label>
+              </Field>
             ))}
           </div>
         </div>
 
-        <div className="flex flex-col gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            onClick={onReset}
-            className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-600 hover:bg-slate-100"
-          >
-            <ResetIcon size={16} />
-            Reset
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-black text-white hover:bg-slate-800"
-          >
-            <Save size={16} />
-            Αποθήκευση για αυτή την εκτύπωση
-          </button>
-        </div>
+        <DialogFooter>
+          <Button variant="quiet" icon={RotateCcw} onClick={onReset}>Αρχικό κείμενο</Button>
+          <Button variant="primary" icon={Save} onClick={onClose}>Αποθήκευση για αυτή την εκτύπωση</Button>
+        </DialogFooter>
       </div>
     </div>,
     document.body,

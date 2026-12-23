@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Check, ChevronDown, MapPinOff, Map as MapIcon, Search, X } from 'lucide-react';
+import { Check, ChevronDown, MapPinOff, X } from 'lucide-react';
 import { GREEK_PERIFERIES, GREEK_REGIONAL_UNITS } from '../../features/customers/greekRegions';
 import { NO_REGION_KEY, type RegionCounts, type RegionFilterKey } from '../../features/customers/customerLocation';
 import { normalizedIncludes } from '../../utils/greekSearch';
+import { Button, SearchField } from '../ui/kit';
 
 interface Props {
   counts: RegionCounts;
@@ -40,12 +41,12 @@ export function toggleRegionKey(selection: RegionFilterKey[], key: RegionFilterK
 
 function Tick({ state }: { state: 'on' | 'off' | 'partial' }) {
   return (
-    <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-md border transition ${
-      state === 'on' ? 'border-[#060b00] bg-[#060b00] text-white'
-        : state === 'partial' ? 'border-[#060b00] bg-white' : 'border-slate-300 bg-white group-hover:border-slate-400'}`}
+    <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+      state === 'on' ? 'border-laurel-300 bg-laurel-100 text-laurel-800'
+        : state === 'partial' ? 'border-laurel-600 bg-white' : 'border-slate-300 bg-white group-hover:border-slate-400'}`}
     >
       {state === 'on' && <Check size={11} strokeWidth={3.5} />}
-      {state === 'partial' && <span className="h-1.5 w-1.5 rounded-xs bg-[#060b00]" />}
+      {state === 'partial' && <span className="h-0.5 w-2 bg-laurel-600" />}
     </span>
   );
 }
@@ -59,7 +60,6 @@ export default function CustomerRegionFilter({ counts, selection, onChange, clas
     () => Object.values(counts.periferia).reduce((a, b) => a + b, 0) + counts.none,
     [counts],
   );
-  const max = Math.max(1, ...Object.values(counts.periferia), counts.none);
 
   const regions = useMemo(() => GREEK_PERIFERIES
     .map(p => ({
@@ -76,35 +76,22 @@ export default function CustomerRegionFilter({ counts, selection, onChange, clas
 
   return (
     <div className={`flex min-h-0 flex-col ${className}`}>
-      <div className="flex items-center justify-between gap-2 px-1">
-        <div className="flex items-center gap-2 text-sm font-black text-slate-800">
-          <MapIcon size={16} className="text-sky-600" /> Περιοχές
-        </div>
-        {selection.length > 0 && (
-          <button type="button" onClick={() => onChange([])} className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800">
-            <X size={12} /> Καθαρισμός
-          </button>
-        )}
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-slate-900">Περιοχές</h2>
+        {selection.length > 0 && <Button size="sm" variant="quiet" icon={X} onClick={() => onChange([])}>Καθαρισμός</Button>}
       </div>
 
-      <div className="relative mt-3">
-        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input
-          value={query}
-          onChange={e => setQuery(e.target.value)}
-          placeholder="Εύρεση περιοχής…"
-          className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-8 pr-3 text-xs font-semibold outline-hidden transition focus:border-slate-400 focus:bg-white"
-        />
-      </div>
+      <SearchField className="mt-2 shrink-0" label="Εύρεση περιοχής" value={query} onChange={setQuery} placeholder="Εύρεση περιοχής…" />
 
-      <div className="custom-scrollbar -mx-1 mt-3 min-h-0 flex-1 overflow-y-auto px-1">
+      <div className="custom-scrollbar -mx-2 mt-2 min-h-0 flex-1 overflow-y-auto px-2">
         <button
           type="button"
+          aria-pressed={selection.length === 0}
           onClick={() => onChange([])}
-          className={`mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-bold transition ${selection.length === 0 ? 'bg-[#060b00] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}
+          className={`mb-1 flex min-h-11 w-full items-center justify-between rounded-lg px-2 text-sm transition-colors sm:min-h-9 ${selection.length === 0 ? 'bg-laurel-50 font-semibold text-slate-900' : 'font-medium text-slate-600 hover:bg-slate-100'}`}
         >
           Όλες οι περιοχές
-          <span className={`rounded-full px-2 py-0.5 text-[10px] ${selection.length === 0 ? 'bg-white/15' : 'bg-slate-100 text-slate-500'}`}>{total}</span>
+          <span className="text-xs tabular-nums text-slate-500">{total}</span>
         </button>
 
         {regions.map(region => {
@@ -115,43 +102,45 @@ export default function CustomerRegionFilter({ counts, selection, onChange, clas
           const visibleUnits = region.units.filter(u => (showEmpty || u.count > 0 || selection.includes(`u:${u.id}`))
             && (!query || normalizedIncludes(u.label, query) || normalizedIncludes(region.label, query)));
           return (
-            <div key={region.id} className="rounded-xl">
-              <div className="group flex items-center">
+            <div key={region.id}>
+              <div className="flex items-center">
                 <button
                   type="button"
+                  aria-pressed={regionOn}
                   onClick={() => toggle(regionKey)}
-                  className={`relative flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-xl px-3 py-2 text-left transition ${regionOn ? 'bg-sky-50' : 'hover:bg-slate-50'}`}
+                  className={`group flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 text-left text-sm transition-colors sm:min-h-9 ${regionOn ? 'bg-laurel-50' : 'hover:bg-slate-100'}`}
                 >
-                  <span className="absolute inset-y-1 left-0 rounded-r-full bg-sky-100/70 transition-all" style={{ width: `${(region.count / max) * 100}%` }} aria-hidden />
-                  <span className="relative"><Tick state={regionOn ? 'on' : someUnits ? 'partial' : 'off'} /></span>
-                  <span className={`relative min-w-0 flex-1 truncate text-xs font-bold ${region.count ? 'text-slate-700' : 'text-slate-400'}`}>{region.label}</span>
-                  <span className="relative text-[11px] font-black tabular-nums text-slate-500">{region.count}</span>
+                  <Tick state={regionOn ? 'on' : someUnits ? 'partial' : 'off'} />
+                  <span className={`min-w-0 flex-1 truncate ${regionOn || someUnits ? 'font-semibold' : 'font-medium'} ${region.count ? 'text-slate-800' : 'text-slate-400'}`} title={region.label}>{region.label}</span>
+                  <span className="text-xs tabular-nums text-slate-500">{region.count}</span>
                 </button>
-                {visibleUnits.length > 0 && (
+                {visibleUnits.length > 0 ? (
                   <button
                     type="button"
                     onClick={() => setExpanded(prev => ({ ...prev, [region.id]: !isOpen }))}
-                    className="ml-0.5 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                    aria-label={isOpen ? 'Σύμπτυξη' : 'Ανάπτυξη'}
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-9 sm:w-8"
+                    aria-expanded={isOpen}
+                    aria-label={isOpen ? `Σύμπτυξη: ${region.label}` : `Ανάπτυξη: ${region.label}`}
                   >
-                    <ChevronDown size={14} className={`transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                    <ChevronDown size={15} className={`transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                   </button>
-                )}
+                ) : <span className="w-11 shrink-0 sm:w-8" />}
               </div>
               {isOpen && visibleUnits.length > 0 && (
-                <div className="mb-1 ml-5 border-l border-slate-100 pl-2">
+                <div className="mb-1 ml-4 mr-11 border-l border-slate-200 pl-2 sm:mr-8">
                   {visibleUnits.map(u => {
                     const unitOn = regionOn || selection.includes(`u:${u.id}`);
                     return (
                       <button
                         key={u.id}
                         type="button"
+                        aria-pressed={unitOn}
                         onClick={() => toggle(`u:${u.id}`)}
-                        className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-slate-50"
+                        className="group flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-xs transition-colors hover:bg-slate-100 sm:min-h-8"
                       >
                         <Tick state={unitOn ? 'on' : 'off'} />
-                        <span className={`min-w-0 flex-1 truncate text-[11px] font-semibold ${u.count ? 'text-slate-600' : 'text-slate-400'}`}>{u.label}</span>
-                        <span className="text-[10px] font-bold tabular-nums text-slate-400">{u.count}</span>
+                        <span className={`min-w-0 flex-1 truncate ${u.count ? 'text-slate-700' : 'text-slate-400'}`} title={u.label}>{u.label}</span>
+                        <span className="tabular-nums text-slate-500">{u.count}</span>
                       </button>
                     );
                   })}
@@ -164,26 +153,23 @@ export default function CustomerRegionFilter({ counts, selection, onChange, clas
         {(counts.none > 0 || selection.includes(NO_REGION_KEY)) && !query && (
           <button
             type="button"
+            aria-pressed={selection.includes(NO_REGION_KEY)}
             onClick={() => toggle(NO_REGION_KEY)}
-            className={`group mt-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left transition ${selection.includes(NO_REGION_KEY) ? 'bg-amber-50' : 'hover:bg-slate-50'}`}
+            className={`group mt-1 flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm transition-colors sm:min-h-9 ${selection.includes(NO_REGION_KEY) ? 'bg-laurel-50' : 'hover:bg-slate-100'}`}
           >
             <Tick state={selection.includes(NO_REGION_KEY) ? 'on' : 'off'} />
-            <MapPinOff size={13} className="text-amber-500" />
-            <span className="flex-1 text-xs font-bold text-slate-600">Χωρίς περιοχή</span>
-            <span className="text-[11px] font-black tabular-nums text-slate-500">{counts.none}</span>
+            <MapPinOff size={14} className="shrink-0 text-amber-600" />
+            <span className="flex-1 font-medium text-slate-700">Χωρίς περιοχή</span>
+            <span className="text-xs tabular-nums text-slate-500">{counts.none}</span>
           </button>
         )}
 
-        {regions.length === 0 && <div className="py-6 text-center text-xs italic text-slate-400">Δεν βρέθηκε περιοχή.</div>}
+        {regions.length === 0 && <p className="py-6 text-center text-sm text-slate-500">Δεν βρέθηκε περιοχή.</p>}
       </div>
 
-      <button
-        type="button"
-        onClick={() => setShowEmpty(v => !v)}
-        className="mt-2 rounded-lg px-2 py-1.5 text-[11px] font-bold text-slate-400 transition hover:bg-slate-50 hover:text-slate-600"
-      >
+      <Button size="sm" variant="quiet" className="mt-2 w-full" onClick={() => setShowEmpty(v => !v)}>
         {showEmpty ? 'Απόκρυψη κενών περιοχών' : 'Εμφάνιση όλων των περιοχών'}
-      </button>
+      </Button>
     </div>
   );
 }

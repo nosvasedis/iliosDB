@@ -111,7 +111,7 @@ describe('legal document page catalog loading', () => {
     await settle(() => { response.resolve(catalog()); });
     expect(text()).toContain('Δημιουργία βήμα προς βήμα');
     expect(text()).not.toContain('Ανανέωση καταλόγου');
-    await click('Χειροκίνητα');
+    await click('Πελάτης');
     await click('Έναρξη καταχώρισης');
     expect(view!.queryByTestId('sku-picker')).not.toBeNull();
     expect(mocks.pickerProps.mock.calls.at(-1)![0].products.find((product: Product) => product.sku === item.sku)).toMatchObject({
@@ -124,7 +124,7 @@ describe('legal document page catalog loading', () => {
     client.setQueryData(['legal_catalog', 'owner'], catalog());
     mocks.loadLegalCatalog.mockResolvedValue(catalog());
     await mount();
-    await click('Χειροκίνητα');
+    await click('Πελάτης');
     await click('Έναρξη καταχώρισης');
     // Inline under the ΑΦΜ input, not only in the final list.
     const vatField = view!.container.querySelector('[data-legal-field="counterpart.vat_number"]');

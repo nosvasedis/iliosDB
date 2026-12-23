@@ -5,21 +5,17 @@ import { INTERNAL_CUSTOMER_ID } from '../../utils/retailConstants';
 import { buildOrderCustomerFields, getRetailClientName, isRetailCustomerOrder } from '../../utils/orderCustomer';
 import RetailClientField from '../orders/RetailClientField';
 import { getOrderCustomerName } from '../../utils/orderCustomer';
-import OrderCustomerName from '../orders/OrderCustomerName';
-import { formatCount, formatNumber } from '../../utils/numberFormat';
+import { formatNumber } from '../../utils/numberFormat';
 
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, CLOUDFLARE_WORKER_URL, workerAuthHeaders, RETAIL_CUSTOMER_ID, RETAIL_CUSTOMER_NAME } from '../../lib/supabase';
-import { Offer, Product, Customer, OrderItem, VatRegime } from '../../types';
+import { Offer, OfferStatus, Customer, OrderItem, VatRegime } from '../../types';
 import { DEFAULT_OFFER_VALIDITY_DAYS } from '../../constants';
-import {
-    Plus, Search, Trash2, Printer, Save, FileText, FileBadge, User, Phone, Check, RefreshCw,
-    Loader2, ChevronRight, X, ArrowLeft, Coins, Percent, MoreHorizontal, Ban, ShoppingCart, ScanBarcode, Box, Image as ImageIcon,
-    Settings, ListPlus, FolderKanban
-} from 'lucide-react';
+import { ArrowLeft, ChevronDown, FileBadge, FolderKanban, Image as ImageIcon, Minus, Percent, Plus, RefreshCw, Save, ScanBarcode, X } from 'lucide-react';
 import { useUI } from '../UIProvider';
-import MobileScreenHeader from './MobileScreenHeader';
+import MobileScreenHeader, { MOBILE_HEADER_SURFACE } from './MobileScreenHeader';
+import { Button, Field, IconButton, INPUT, SearchField, SegmentedControl } from '../ui/kit';
 import { formatCurrency, formatDecimal, calculateProductCost, calculateSuggestedWholesalePrice, findProductByScannedCode, expandSkuRange } from '../../utils/pricingEngine';
 import { normalizedIncludes } from '../../utils/greekSearch';
 import { generateOrderId } from '../../utils/orderUtils';
@@ -28,17 +24,29 @@ import { extractRetailClientFromNotes } from '../../utils/retailNotes';
 import IliosLoader from '../ui/IliosLoader';
 import SpecialCreationNote from '../SpecialCreationNote';
 import InventoryAvailabilityNote from '../inventory/InventoryAvailabilityNote';
-import { OFFER_STATUS_LABELS } from '../../features/inventory';
+
+import OfferList, { offerStatusChoices } from '../offers/OfferList';
 
 interface Props {
     onPrintOffer: (offer: Offer) => void;
 }
 
-const STATUS_STYLES: Record<string, string> = {
-    'Pending': 'bg-amber-50 text-amber-700 border-amber-200',
-    'Accepted': 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    'Declined': 'bg-red-50 text-red-700 border-red-200'
-};
+/** 44px high with 16px text, so that iOS does not zoom in on focus. */
+const PHONE_INPUT = `h-11 text-base! ${INPUT}`;
+
+function SwitchRow({ label, hint, checked, onToggle }: { label: string; hint: string; checked: boolean; onToggle: () => void }) {
+    return (
+        <button type="button" role="switch" aria-checked={checked} onClick={onToggle} className="flex min-h-13 w-full items-center justify-between gap-3 py-1.5 text-left">
+            <span className="min-w-0">
+                <span className="block text-sm font-medium text-slate-900">{label}</span>
+                <span className="block text-xs text-slate-500">{hint}</span>
+            </span>
+            <span className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${checked ? 'justify-end bg-laurel-600' : 'justify-start bg-slate-300'}`} aria-hidden>
+                <span className="h-5 w-5 rounded-full bg-white" />
+            </span>
+        </button>
+    );
+}
 
 export default function MobileOffers({ onPrintOffer }: Props) {
     const queryClient = useQueryClient();
@@ -55,7 +63,7 @@ export default function MobileOffers({ onPrintOffer }: Props) {
     // UI State
     const [view, setView] = useState<'list' | 'builder'>('list');
     const [search, setSearch] = useState('');
-    const [filterStatus, setFilterStatus] = useState<string>('ALL');
+    const [filterStatus, setFilterStatus] = useState<OfferStatus>('Pending');
 
     // --- BUILDER STATE ---
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -79,7 +87,7 @@ export default function MobileOffers({ onPrintOffer }: Props) {
     const [showSettings, setShowSettings] = useState(false); // Toggle for pricing settings
     const [isFetchingPrice, setIsFetchingPrice] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
-    useRestartDraft('Προσφορά', { customerName, customerPhone, customerId, customSilverPrice, hideSilverPriceInPdf, hideOfferValidityInPdf, offerValidityDays, discountPercent, vatRate, notes, retailClientLabel, items: orderItemsDraftSnapshot(items), skuInput, qtyInput }, { enabled: view === 'builder', identity: editingId, busy: isSaving });
+    const { dirty } = useRestartDraft('Προσφορά', { customerName, customerPhone, customerId, customSilverPrice, hideSilverPriceInPdf, hideOfferValidityInPdf, offerValidityDays, discountPercent, vatRate, notes, retailClientLabel, items: orderItemsDraftSnapshot(items), skuInput, qtyInput }, { enabled: view === 'builder', identity: editingId, busy: isSaving });
 
     // Convert-after-edit state
     const [pendingConvertOffer, setPendingConvertOffer] = useState<Offer | null>(null);
@@ -129,8 +137,10 @@ export default function MobileOffers({ onPrintOffer }: Props) {
             setRetailClientLabel('');
             setItems([]);
         }
+        // Only «convert → edit first» sets this again, right after this call.
+        setPendingConvertOffer(null);
         setView('builder');
-        setShowSettings(true); // Open settings by default for new offers
+        setShowSettings(false);
     };
 
     // Filter Logic
@@ -138,10 +148,9 @@ export default function MobileOffers({ onPrintOffer }: Props) {
         if (!offers) return [];
         return offers.filter(o => {
             const matchesSearch = (getOrderCustomerName(o) + ' ' + o.customer_name).toLowerCase().includes(search.toLowerCase()) || o.id.includes(search);
-            const matchesStatus = filterStatus === 'ALL' || o.status === filterStatus;
-            return matchesSearch && matchesStatus;
+            return matchesSearch;
         });
-    }, [offers, search, filterStatus]);
+    }, [offers, search]);
 
     const filteredCustomers = useMemo(() => {
         if (!customers || !customerName) return [];
@@ -377,18 +386,19 @@ export default function MobileOffers({ onPrintOffer }: Props) {
             title: 'Έλεγχος Προσφοράς',
             message: 'Υπάρχουν αλλαγές που θέλετε να κάνετε στην προσφορά πριν τη μετατρέψετε σε παραγγελία;',
             confirmText: 'Ναι, θέλω να επεξεργαστώ',
-            cancelText: 'Όχι, μετατροπή άμεσα'
+            thirdOptionText: 'Όχι, μετατροπή άμεσα',
+            cancelText: 'Ακύρωση'
         });
 
         if (choice === true) {
             // User wants to edit first - navigate to edit mode
-            setPendingConvertOffer(offer);
             initBuilder(offer);
+            setPendingConvertOffer(offer);
         } else if (choice === false) {
             // User wants direct conversion
             await performConvertToOrder(offer);
         }
-        // If choice is undefined (dialog dismissed), do nothing
+        // null: cancelled or Escape — nothing changes
     };
 
     const performConvertToOrder = async (offer: Offer) => {
@@ -432,29 +442,28 @@ export default function MobileOffers({ onPrintOffer }: Props) {
         } catch { showToast("Η προσφορά δεν διαγράφηκε. Δεν πραγματοποιήθηκε καμία μεταβολή. Δοκιμάστε ξανά.", "error"); }
     };
 
+    const closeBuilder = async () => {
+        if (dirty && !await confirm({ title: 'Κλείσιμο χωρίς αποθήκευση;', message: 'Οι αλλαγές σε αυτή την προσφορά θα χαθούν.', confirmText: 'Κλείσιμο', cancelText: 'Συνέχεια', isDestructive: true })) return;
+        setPendingConvertOffer(null);
+        setView('list');
+    };
+
     // ---------------- UI RENDERING ----------------
 
-    if (loadingOffers) return <IliosLoader variant="section" detail="Προσφορές" />;
+    if (loadingOffers) return <IliosLoader withHeader variant="section" detail="Προσφορές" />;
 
     // BUILDER VIEW
     if (view === 'builder') {
         return (
-            <div className="flex flex-col h-full bg-slate-50 relative">
-                {/* Header */}
-                <div className="bg-white p-4 border-b border-slate-200 flex justify-between items-center shadow-xs z-20">
-                    <button onClick={() => setView('list')} className="p-2 -ml-2 text-slate-500 hover:bg-slate-100 rounded-full"><ArrowLeft size={24} /></button>
-                    <h2 className="text-lg font-black text-slate-800">{editingId ? 'Επεξεργασία' : 'Νέα Προσφορά'}</h2>
-                    <button onClick={handleSave} disabled={isSaving} className="bg-purple-600 text-white p-2 rounded-xl shadow-md disabled:opacity-50"><Save size={20} /></button>
+            <div className="flex h-full min-h-0 flex-col bg-slate-50">
+                <div className={`flex items-center gap-1 px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top,0px))] ${MOBILE_HEADER_SURFACE}`}>
+                    <IconButton icon={ArrowLeft} label="Ακύρωση και επιστροφή" size="lg" onClick={closeBuilder} />
+                    <h1 className="min-w-0 truncate font-display text-xl font-bold text-slate-900">{editingId ? 'Επεξεργασία προσφοράς' : 'Νέα προσφορά'}</h1>
                 </div>
 
-                <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4 pb-32">
-
-                    {/* Customer Section */}
-                    <div className="bg-white p-4 rounded-2xl shadow-xs border border-slate-100">
-                        <div className="flex items-center gap-2 mb-2">
-                            <User size={16} className="text-purple-600" />
-                            <span className="text-xs font-black text-slate-500 uppercase tracking-wide">Πελάτης</span>
-                        </div>
+                <div className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto overscroll-contain bg-white">
+                    <section className="space-y-3 p-4" aria-label="Πελάτης">
+                        <h2 className="text-base font-semibold text-slate-900">Πελάτης</h2>
                         {isRetailCustomer ? <RetailClientField
                             value={retailClientLabel} onChange={setRetailClientLabel}
                             onChangeCustomer={() => { setCustomerId(null); setCustomerName(''); setRetailClientLabel(''); setCustomerPhone(''); }}
@@ -463,224 +472,194 @@ export default function MobileOffers({ onPrintOffer }: Props) {
                                 <input
                                     value={customerName}
                                     onChange={e => { setCustomerName(e.target.value); setShowCustSuggestions(true); setCustomerId(null); }}
-                                    placeholder="Αναζήτηση ή Όνομα..."
-                                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-hidden focus:border-purple-400"
+                                    placeholder="Αναζήτηση ή όνομα..."
+                                    aria-label="Πελάτης"
+                                    autoComplete="off"
+                                    className={`font-semibold ${PHONE_INPUT}`}
                                     onFocus={() => setShowCustSuggestions(true)}
                                 />
                                 {showCustSuggestions && customerName && !customerId && filteredCustomers.length > 0 && (
-                                    <div className="absolute top-full left-0 right-0 bg-white border border-slate-200 rounded-xl shadow-xl mt-1 overflow-hidden z-30">
+                                    <div className="absolute inset-x-0 top-full z-30 mt-1 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
                                         {filteredCustomers.map(c => (
-                                            <div key={c.id} onClick={() => { handleSelectCustomer(c); }} className="p-3 hover:bg-slate-50 border-b border-slate-50 font-medium text-sm cursor-pointer">
+                                            <button key={c.id} type="button" onClick={() => { handleSelectCustomer(c); }} className="flex min-h-11 w-full items-center px-3 py-2 text-left text-base font-medium text-slate-900 active:bg-slate-50">
                                                 {c.full_name}
-                                            </div>
+                                            </button>
                                         ))}
                                     </div>
                                 )}
                             </div>
-                            <button
-                                type="button"
-                                onClick={handleUseRetailCustomer}
-                                className="w-full mt-2 py-2.5 rounded-xl border border-fuchsia-200 bg-fuchsia-50 text-fuchsia-700 text-xs font-black"
-                            >
-                                Χρήση Λιανικής
-                            </button>
+                            <Button onClick={handleUseRetailCustomer} className="h-11 w-full">Χρήση λιανικής</Button>
                         </>}
-                        <div className="flex items-center gap-2 mt-2">
-                            <Phone size={14} className="text-slate-400" />
-                            <input value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} placeholder="Τηλέφωνο" className="flex-1 p-2 bg-transparent border-b border-slate-200 outline-hidden text-sm font-medium" />
-                        </div>
-                    </div>
+                        <input type="tel" value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} placeholder="Τηλέφωνο" aria-label="Τηλέφωνο" className={PHONE_INPUT} />
+                    </section>
 
-                    {/* Pricing Settings (Accordion) */}
-                    <div className="bg-amber-50 p-4 rounded-2xl border border-amber-100">
-                        <div className="flex justify-between items-center" onClick={() => setShowSettings(!showSettings)}>
-                            <div className="flex items-center gap-2">
-                                <Coins size={16} className="text-amber-600" />
-                                <span className="text-xs font-black text-amber-700 uppercase tracking-wide">Τιμολόγηση</span>
-                            </div>
-                            <button className="text-amber-600">{showSettings ? <X size={16} /> : <Settings size={16} />}</button>
-                        </div>
-
-                        {showSettings && (
-                            <div className="mt-4 space-y-3 animate-in slide-in-from-top-2">
-                                <div>
-                                    <label className="text-[10px] font-bold text-amber-600 uppercase block mb-1">Τιμή Ασημιού (€/g)</label>
-                                    <div className="flex gap-2">
-                                        <input
-                                            type="number" step="0.01"
-                                            value={customSilverPrice}
-                                            onChange={e => setCustomSilverPrice(parseFloat(e.target.value) || 0)}
-                                            className="flex-1 p-2 bg-white border border-amber-200 rounded-lg font-mono font-bold text-amber-900 outline-hidden text-center"
-                                        />
-                                        <button onClick={fetchLivePrice} disabled={isFetchingPrice} className="p-2 bg-amber-200 text-amber-800 rounded-lg">
-                                            {isFetchingPrice ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
-                                        </button>
-                                    </div>
-                                </div>
-                                <button
-                                    type="button"
-                                    role="switch"
-                                    aria-checked={hideSilverPriceInPdf}
-                                    onClick={() => setHideSilverPriceInPdf(prev => !prev)}
-                                    className="w-full flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white px-3 py-2.5 text-left"
-                                >
-                                    <span>
-                                        <span className="block text-xs font-black text-amber-900">Απόκρυψη Τιμής Ασημιού από PDF</span>
-                                        <span className="block text-[10px] text-amber-600/70 mt-0.5">Η επιλογή αποθηκεύεται στην Προσφορά.</span>
-                                    </span>
-                                    <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${hideSilverPriceInPdf ? 'bg-amber-500' : 'bg-slate-200'}`}>
-                                        <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${hideSilverPriceInPdf ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                                    </span>
-                                </button>
-                                <div className="rounded-xl border border-amber-200 bg-white p-3 space-y-2">
-                                    <button
-                                        type="button"
-                                        role="switch"
-                                        aria-checked={!hideOfferValidityInPdf}
-                                        onClick={() => setHideOfferValidityInPdf(prev => !prev)}
-                                        className="w-full flex items-center justify-between gap-3 text-left"
-                                    >
-                                        <span>
-                                            <span className="block text-xs font-black text-amber-900">Εμφάνιση Ισχύος Προσφοράς στο PDF</span>
-                                            <span className="block text-[10px] text-amber-600/70 mt-0.5">Απενεργοποιήστε το για να μην εμφανίζεται.</span>
-                                        </span>
-                                        <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${!hideOfferValidityInPdf ? 'bg-amber-500' : 'bg-slate-200'}`}>
-                                            <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${!hideOfferValidityInPdf ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                                        </span>
-                                    </button>
-                                    {!hideOfferValidityInPdf && (
-                                        <div>
-                                            <label className="text-[10px] font-bold text-amber-600 uppercase block mb-1">Διάρκεια Ισχύος (ημέρες)</label>
-                                            <input
-                                                type="number"
-                                                min="1"
-                                                step="1"
-                                                value={offerValidityDays}
-                                                onChange={e => setOfferValidityDays(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                                                className="w-full p-2 bg-amber-50 border border-amber-200 rounded-lg font-bold text-amber-900 outline-hidden text-center"
-                                            />
-                                        </div>
-                                    )}
-                                </div>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div>
-                                        <label className="text-[10px] font-bold text-amber-600 uppercase block mb-1">Έκπτωση (%)</label>
-                                        <div className="relative">
-                                            <input type="number" value={discountPercent} onChange={e => setDiscountPercent(parseFloat(e.target.value) || 0)} className="w-full p-2 bg-white border border-amber-200 rounded-lg font-bold text-amber-900 outline-hidden text-center" />
-                                            <Percent size={12} className="absolute right-2 top-1/2 -translate-y-1/2 text-amber-400" />
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <label className="text-[10px] font-bold text-amber-600 uppercase block mb-1">ΦΠΑ</label>
-                                        <select value={vatRate} onChange={e => setVatRate(parseFloat(e.target.value))} className="w-full p-2 bg-white border border-amber-200 rounded-lg font-bold text-xs text-amber-900 outline-hidden">
-                                            <option value={VatRegime.Standard}>24%</option>
-                                            <option value={VatRegime.Reduced}>17%</option>
-                                            <option value={VatRegime.Zero}>0%</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <button onClick={recalculateAllPrices} className="w-full py-2 bg-white border border-amber-200 text-amber-700 rounded-xl text-xs font-bold flex items-center justify-center gap-2 active:bg-amber-100">
-                                    <RefreshCw size={12} /> Επαναϋπολογισμός Τιμών
-                                </button>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Add Items */}
-                    <div className="bg-white p-4 rounded-2xl shadow-xs border border-slate-100 space-y-3">
-                        <label className="text-xs font-black text-slate-400 uppercase tracking-wide flex items-center gap-2"><ListPlus size={16} /> Προσθήκη Ειδών</label>
+                    <section className="space-y-3 p-4" aria-label="Είδη">
+                        <h2 className="text-base font-semibold text-slate-900">Είδη {items.length > 0 ? <span className="font-normal tabular-nums text-slate-500">{formatNumber(items.length)}</span> : null}</h2>
+                        <p className="-mt-2 text-xs text-slate-500">Η προσφορά δεν δεσμεύει απόθεμα.</p>
                         <div className="flex gap-2">
                             <input
                                 value={skuInput}
                                 onChange={e => setSkuInput(e.target.value.toUpperCase())}
                                 onKeyDown={e => e.key === 'Enter' && handleAddItem(skuInput)}
-                                placeholder="SKU ή Εύρος..."
-                                className="flex-1 p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold outline-hidden uppercase focus:ring-2 focus:ring-purple-500/20"
+                                placeholder="SKU ή εύρος..."
+                                aria-label="SKU ή εύρος"
+                                autoCapitalize="characters"
+                                autoComplete="off"
+                                spellCheck={false}
+                                className={`min-w-0 flex-1 font-mono font-semibold uppercase placeholder:font-sans placeholder:font-normal placeholder:normal-case ${PHONE_INPUT}`}
                             />
-                            <button onClick={() => setShowScanner(true)} className="p-3 bg-slate-100 text-slate-600 rounded-xl hover:bg-slate-200"><ScanBarcode size={20} /></button>
+                            <IconButton icon={ScanBarcode} label="Σάρωση κωδικού" size="lg" bordered onClick={() => setShowScanner(true)} />
                         </div>
-                        <div className="grid grid-cols-2 gap-2">
-                            <div className="flex items-center gap-2 bg-slate-50 p-2 rounded-xl border border-slate-200">
-                                <span className="text-[10px] font-bold text-slate-500 uppercase ml-1">ΠΟΣ.</span>
-                                <input type="number" min="1" value={qtyInput} onChange={e => setQtyInput(parseInt(e.target.value) || 1)} className="flex-1 bg-transparent font-black text-center outline-hidden text-slate-900" />
+                        <div className="flex gap-2">
+                            <label className="flex w-32 shrink-0 items-center gap-2">
+                                <span className="text-xs font-semibold text-slate-600">Ποσότητα</span>
+                                <input type="number" inputMode="numeric" min="1" value={qtyInput} onChange={e => setQtyInput(parseInt(e.target.value) || 1)} className={`min-w-0 flex-1 px-1! text-center font-semibold tabular-nums ${PHONE_INPUT}`} />
+                            </label>
+                            <Button icon={Plus} onClick={() => handleAddItem(skuInput)} className="h-11 min-w-0 flex-1">Προσθήκη</Button>
+                        </div>
+                        <Button variant="quiet" icon={FolderKanban} aria-expanded={showCollectionImport} onClick={() => setShowCollectionImport(!showCollectionImport)} className="h-11 w-full">Εισαγωγή από συλλογή</Button>
+                        {showCollectionImport && (
+                            <div className="max-h-56 divide-y divide-slate-100 overflow-y-auto overscroll-contain rounded-xl border border-slate-200">
+                                {collections?.map(c => (
+                                    <button key={c.id} type="button" onClick={() => handleImportCollection(c.id)} className="block min-h-11 w-full truncate px-3 text-left text-sm font-medium text-slate-900 active:bg-slate-50">
+                                        {c.name}
+                                    </button>
+                                ))}
                             </div>
-                            <button onClick={() => handleAddItem(skuInput)} className="bg-purple-600 text-white rounded-xl font-bold text-sm shadow-md active:scale-95">Προσθήκη</button>
-                        </div>
+                        )}
 
-                        <div className="pt-2 border-t border-slate-50">
-                            <button onClick={() => setShowCollectionImport(!showCollectionImport)} className="w-full flex items-center justify-center gap-2 py-2 text-xs font-bold text-purple-600 bg-purple-50 rounded-xl border border-purple-100">
-                                <FolderKanban size={14} /> Εισαγωγή από Συλλογή
-                            </button>
-                            {showCollectionImport && (
-                                <div className="mt-2 space-y-1 max-h-40 overflow-y-auto custom-scrollbar border border-purple-100 rounded-xl bg-purple-50/50 p-1">
-                                    {collections?.map(c => (
-                                        <button key={c.id} onClick={() => handleImportCollection(c.id)} className="w-full text-left p-2 hover:bg-white rounded-lg text-xs font-medium text-slate-700 truncate">
-                                            {c.name}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Items List */}
-                    <SetCompletionHints products={products} items={items} onChoose={(product, suffix) => setSkuInput(product.sku + (suffix || ''))} />
-                    <div className="space-y-2">
-                        {items.map((item, idx) => (
-                            <div key={idx} className="bg-white p-3 rounded-xl border border-slate-100 shadow-xs flex flex-col gap-2">
-                                <div className="flex justify-between items-start">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-10 h-10 bg-slate-100 rounded-lg overflow-hidden border border-slate-200 shrink-0">
-                                            {item.product_details?.image_url ? <img src={item.product_details.image_url} className="w-full h-full object-cover" /> : <ImageIcon size={16} className="m-auto text-slate-300" />}
+                        <SetCompletionHints products={products} items={items} onChoose={(product, suffix) => setSkuInput(product.sku + (suffix || ''))} />
+                        {items.length === 0 ? (
+                            <p className="py-6 text-center text-sm text-slate-500">Η λίστα είναι κενή.</p>
+                        ) : (
+                            <div className="divide-y divide-slate-100 border-t border-slate-100">
+                                {items.map((item, idx) => (
+                                    <div key={idx} className="flex gap-3 py-3">
+                                        <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100">
+                                            {item.product_details?.image_url ? <img src={item.product_details.image_url} alt="" className="h-full w-full object-cover" /> : <ImageIcon size={18} className="text-slate-400" aria-hidden />}
                                         </div>
-                                        <div>
-                                            <div className="font-black text-slate-800 text-sm">{item.sku}{item.variant_suffix}</div>
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <p className="wrap-break-word font-mono text-base font-semibold leading-tight text-slate-900">{item.sku}{item.variant_suffix}</p>
+                                                    <p className="text-xs tabular-nums text-slate-500">{formatCurrency(item.price_at_order)} /τεμ.</p>
+                                                </div>
+                                                <IconButton icon={X} label={`Αφαίρεση ${item.sku}${item.variant_suffix || ''}`} danger size="lg" onClick={() => removeItem(idx)} className="-mr-3 -mt-2.5" />
+                                            </div>
                                             <SpecialCreationNote sku={item.sku} note={item.notes} compact className="mt-1" />
-                                            <div className="text-[10px] text-slate-500 font-mono">{formatCurrency(item.price_at_order)} /τεμ</div>
                                             <InventoryAvailabilityNote item={item} product={item.product_details} mode="offer" compact />
+                                            <div className="mt-1.5 flex items-center justify-between gap-3">
+                                                <div className="flex items-center rounded-xl border border-slate-200">
+                                                    <IconButton icon={Minus} label="Μείωση ποσότητας" size="lg" onClick={() => setItems(prev => { const n = [...prev]; n[idx].quantity = Math.max(1, n[idx].quantity - 1); return n; })} />
+                                                    <span className="min-w-8 text-center text-base font-semibold tabular-nums text-slate-900">{formatNumber(item.quantity)}</span>
+                                                    <IconButton icon={Plus} label="Αύξηση ποσότητας" size="lg" onClick={() => setItems(prev => { const n = [...prev]; n[idx].quantity += 1; return n; })} />
+                                                </div>
+                                                <span className="text-base font-semibold tabular-nums text-slate-900">{formatCurrency(item.price_at_order * item.quantity)}</span>
+                                            </div>
                                         </div>
                                     </div>
-                                    <button onClick={() => removeItem(idx)} className="text-red-400 p-1"><X size={16} /></button>
-                                </div>
-                                <div className="flex justify-between items-center bg-slate-50 p-2 rounded-lg border border-slate-100">
-                                    <div className="flex items-center gap-2">
-                                        <button onClick={() => setItems(prev => { const n = [...prev]; n[idx].quantity = Math.max(1, n[idx].quantity - 1); return n; })} className="w-6 h-6 bg-white rounded-sm flex items-center justify-center shadow-xs font-bold text-slate-600">-</button>
-                                        <span className="font-black text-sm w-6 text-center">{formatNumber(item.quantity)}</span>
-                                        <button onClick={() => setItems(prev => { const n = [...prev]; n[idx].quantity += 1; return n; })} className="w-6 h-6 bg-white rounded-sm flex items-center justify-center shadow-xs font-bold text-slate-600">+</button>
-                                    </div>
-                                    <div className="font-black text-slate-900">{formatCurrency(item.price_at_order * item.quantity)}</div>
-                                </div>
+                                ))}
                             </div>
-                        ))}
-                        {items.length === 0 && <div className="text-center py-8 text-slate-400 text-xs italic">Η λίστα είναι κενή.</div>}
-                    </div>
+                        )}
+                    </section>
 
-                    <div className="mt-4">
-                        <label className="text-xs font-bold text-slate-400 uppercase ml-1">Σημειώσεις</label>
-                        <textarea value={notes} onChange={e => setNotes(e.target.value)} className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-hidden text-sm h-20 resize-none mt-1" placeholder="Εσωτερικές σημειώσεις..." />
-                    </div>
+                    <section className="px-4" aria-label="Τιμολόγηση">
+                        <button type="button" aria-expanded={showSettings} onClick={() => setShowSettings(!showSettings)} className="flex min-h-14 w-full items-center justify-between gap-3 text-left">
+                            <span>
+                                <span className="block text-base font-semibold text-slate-900">Τιμολόγηση</span>
+                                {!showSettings && (
+                                    <span className="block text-xs tabular-nums text-slate-500">
+                                        Ασήμι {formatDecimal(customSilverPrice, 3)} €/g · Έκπτωση {formatNumber(discountPercent)}% · ΦΠΑ {formatDecimal((vatRate * 100), 0)}%
+                                    </span>
+                                )}
+                            </span>
+                            <ChevronDown size={18} className={`shrink-0 text-slate-500 transition-transform ${showSettings ? 'rotate-180' : ''}`} aria-hidden />
+                        </button>
+
+                        {showSettings && (
+                            <div className="space-y-3 pb-4">
+                                <div>
+                                    <span className="mb-1.5 block text-xs font-semibold text-slate-600">Τιμή ασημιού (€/g)</span>
+                                    <div className="flex gap-2">
+                                        <input
+                                            type="number" step="0.01" inputMode="decimal"
+                                            aria-label="Τιμή ασημιού (€/g)"
+                                            value={customSilverPrice}
+                                            onChange={e => setCustomSilverPrice(parseFloat(e.target.value) || 0)}
+                                            className={`min-w-0 flex-1 font-semibold tabular-nums ${PHONE_INPUT}`}
+                                        />
+                                        <Button icon={RefreshCw} onClick={fetchLivePrice} disabled={isFetchingPrice} className="h-11 px-3!">{isFetchingPrice ? 'Ενημέρωση…' : 'Τρέχουσα τιμή'}</Button>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <Field label="Έκπτωση">
+                                        <span className="relative block">
+                                            <input type="number" inputMode="decimal" value={discountPercent} onChange={e => setDiscountPercent(parseFloat(e.target.value) || 0)} className={`pr-8 font-semibold tabular-nums ${PHONE_INPUT} ${discountPercent > 0 ? 'border-amber-300! bg-amber-50! text-amber-900!' : ''}`} />
+                                            <Percent size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
+                                        </span>
+                                    </Field>
+                                    <Field label="ΦΠΑ">
+                                        <select value={vatRate} onChange={e => setVatRate(parseFloat(e.target.value))} className={`font-semibold ${PHONE_INPUT}`}>
+                                            <option value={VatRegime.Standard}>24%</option>
+                                            <option value={VatRegime.Reduced}>17%</option>
+                                            <option value={VatRegime.Zero}>0%</option>
+                                        </select>
+                                    </Field>
+                                </div>
+                                <Button icon={RefreshCw} onClick={recalculateAllPrices} className="h-11 w-full">Επαναϋπολογισμός τιμών</Button>
+                                <div className="divide-y divide-slate-100 border-t border-slate-100">
+                                    <SwitchRow
+                                        label="Απόκρυψη τιμής ασημιού από PDF"
+                                        hint="Η επιλογή αποθηκεύεται στην προσφορά."
+                                        checked={hideSilverPriceInPdf}
+                                        onToggle={() => setHideSilverPriceInPdf(prev => !prev)}
+                                    />
+                                    <SwitchRow
+                                        label="Εμφάνιση ισχύος προσφοράς στο PDF"
+                                        hint="Απενεργοποιήστε το για να μην εμφανίζεται."
+                                        checked={!hideOfferValidityInPdf}
+                                        onToggle={() => setHideOfferValidityInPdf(prev => !prev)}
+                                    />
+                                </div>
+                                {!hideOfferValidityInPdf && (
+                                    <Field label="Διάρκεια ισχύος (ημέρες)">
+                                        <input
+                                            type="number"
+                                            inputMode="numeric"
+                                            min="1"
+                                            step="1"
+                                            value={offerValidityDays}
+                                            onChange={e => setOfferValidityDays(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                                            className={`font-semibold tabular-nums ${PHONE_INPUT}`}
+                                        />
+                                    </Field>
+                                )}
+                            </div>
+                        )}
+                    </section>
+
+                    <section className="p-4">
+                        <Field label="Σημειώσεις">
+                            <textarea value={notes} onChange={e => setNotes(e.target.value)} className={`h-24 resize-none text-base! ${INPUT}`} placeholder="Εσωτερικές σημειώσεις..." />
+                        </Field>
+                    </section>
                 </div>
 
-                {/* Footer Totals */}
-                <div className="bg-white border-t border-slate-200 p-4 shrink-0 shadow-lg z-20">
-                    <div className="flex justify-between items-center text-xs text-slate-500 mb-1">
-                        <span>Υποσύνολο</span>
-                        <span className="font-mono font-bold text-slate-800">{formatCurrency(subtotal)}</span>
+                <div className="shrink-0 space-y-2 border-t border-slate-200 bg-white px-4 py-3">
+                    <div className="flex items-end justify-between gap-3">
+                        <p className="min-w-0 text-xs tabular-nums leading-5 text-slate-500">
+                            Υποσύνολο {formatCurrency(subtotal)}
+                            {discountPercent > 0 && <span className="block text-amber-800">Έκπτωση ({formatNumber(discountPercent)}%) −{formatCurrency(discountAmount)}</span>}
+                            <span className="block">ΦΠΑ ({formatDecimal((vatRate * 100), 0)}%) {formatCurrency(vatAmount)}</span>
+                        </p>
+                        <p className="shrink-0 text-right">
+                            <span className="block text-xs text-slate-500">Σύνολο</span>
+                            <span className="block text-2xl font-semibold leading-tight tabular-nums text-slate-900">{formatCurrency(grandTotal)}</span>
+                        </p>
                     </div>
-                    {discountPercent > 0 && (
-                        <div className="flex justify-between items-center text-xs text-red-500 mb-1">
-                            <span>Έκπτωση ({formatNumber(discountPercent)}%)</span>
-                            <span className="font-mono font-bold">-{formatCurrency(discountAmount)}</span>
-                        </div>
-                    )}
-                    <div className="flex justify-between items-center text-xs text-slate-500 mb-2 border-b border-slate-100 pb-2">
-                        <span>ΦΠΑ ({formatDecimal((vatRate * 100), 0)}%)</span>
-                        <span className="font-mono font-bold text-slate-800">{formatCurrency(vatAmount)}</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                        <span className="font-black text-slate-900 uppercase">Συνολο</span>
-                        <span className="font-black text-2xl text-purple-700">{formatCurrency(grandTotal)}</span>
-                    </div>
+                    <Button variant="primary" size="lg" icon={Save} onClick={handleSave} disabled={isSaving} className="w-full">
+                        {isSaving ? 'Αποθήκευση…' : pendingConvertOffer ? 'Αποθήκευση και μετατροπή' : 'Αποθήκευση'}
+                    </Button>
                 </div>
 
                 {showScanner && <BarcodeScanner onScan={handleAddItem} onClose={() => setShowScanner(false)} />}
@@ -690,79 +669,33 @@ export default function MobileOffers({ onPrintOffer }: Props) {
 
     // LIST VIEW
     return (
-        <div className="flex h-full min-h-0 flex-col bg-slate-50">
-            <MobileScreenHeader
-                icon={FileBadge}
-                title="Προσφορές"
-                subtitle="Προσφορές πελατών"
-                iconClassName="text-amber-600"
-                right={
-                    <button type="button" onClick={() => initBuilder()} className="rounded-xl bg-[#060b00] p-2 text-white shadow-md transition-transform active:scale-95">
-                        <Plus size={22} />
-                    </button>
-                }
-            />
-
-            <div className="flex min-h-0 flex-1 flex-col px-4 pb-24 pt-3">
-            <div className="mb-4 flex shrink-0 overflow-x-auto rounded-xl border border-slate-100 bg-white p-1 shadow-xs">
-                {['ALL', 'Pending', 'Accepted', 'Declined'].map(s => (
-                    <button
-                        key={s}
-                        onClick={() => setFilterStatus(s)}
-                        className={`flex-1 py-2 px-3 rounded-lg text-[10px] font-bold uppercase transition-all whitespace-nowrap ${filterStatus === s ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-50'}`}
-                    >
-                        {s === 'ALL' ? 'Όλες' : OFFER_STATUS_LABELS[s]}
-                    </button>
-                ))}
+        <div className="flex min-h-full flex-col bg-slate-50">
+            <div className={`sticky top-0 z-10 space-y-2 px-4 pb-2.5 pt-[max(0.5rem,env(safe-area-inset-top,0px))] ${MOBILE_HEADER_SURFACE}`}>
+                <MobileScreenHeader embedded icon={FileBadge} title="Προσφορές" />
+                <SearchField label="Αναζήτηση προσφοράς" placeholder="Αναζήτηση πελάτη ή αριθμού..." value={search} onChange={setSearch} className="h-11! [&>input]:text-base!" />
+                <SegmentedControl<OfferStatus> label="Κατάσταση προσφορών" value={filterStatus} options={offerStatusChoices(filteredOffers)} onChange={setFilterStatus} className="[&>button]:h-9" />
             </div>
 
-            <div className="relative mb-4 shrink-0">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                <input
-                    type="text" placeholder="Αναζήτηση..." value={search} onChange={(e) => setSearch(e.target.value)}
-                    className="w-full pl-10 p-3 bg-white border border-slate-200 rounded-xl outline-hidden focus:ring-2 focus:ring-purple-500/20 shadow-xs font-medium"
+            <div className="p-4">
+                <OfferList
+                    offers={filteredOffers}
+                    total={offers?.length || 0}
+                    status={filterStatus}
+                    onStatus={setFilterStatus}
+                    products={products || []}
+                    onNew={() => initBuilder()}
+                    onOpen={initBuilder}
+                    onConvert={handleConvert}
+                    onDecline={handleDeclineOffer}
+                    onPrint={onPrintOffer}
+                    onDelete={(offer) => handleDeleteOffer(offer.id)}
                 />
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-3 pb-24 custom-scrollbar">
-                {filteredOffers.map(offer => (
-                    <div key={offer.id} className="bg-white p-4 rounded-xl border border-slate-100 shadow-xs active:scale-[0.98] transition-all">
-                        <div onClick={() => initBuilder(offer)} className="cursor-pointer">
-                            <div className="flex justify-between items-start mb-2">
-                                <div>
-                                    <div className="font-bold text-slate-800 text-base"><OrderCustomerName order={offer} /></div>
-                                    <div className="text-[10px] text-slate-400 font-mono">#{offer.id.slice(0, 8)}</div>
-                                </div>
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-sm border uppercase ${STATUS_STYLES[offer.status]}`}>
-                                    {OFFER_STATUS_LABELS[offer.status]}
-                                </span>
-                            </div>
-                            <div className="flex justify-between items-end border-t border-slate-50 pt-2 mt-2">
-                                <div className="text-xs text-slate-500 font-medium">{new Date(offer.created_at).toLocaleDateString('el-GR')} • {formatCount(offer.items.length, 'είδος', 'είδη')}</div>
-                                <div className="font-black text-slate-900 text-lg">{formatCurrency(offer.total_price)}</div>
-                            </div>
-                        </div>
-
-                        <div className="flex justify-end gap-2 mt-3 pt-2 border-t border-slate-50">
-                            <button onClick={() => onPrintOffer(offer)} className="p-2 bg-slate-50 text-slate-500 rounded-lg hover:bg-slate-100"><Printer size={16} /></button>
-                            {offer.status === 'Pending' && (
-                                <button onClick={() => handleConvert(offer)} className="flex items-center gap-1 bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold border border-emerald-100">
-                                    <Check size={14} /> Παραγγελία
-                                </button>
-                            )}
-                            <button onClick={async () => {
-                                if (await confirm({ title: 'Διαγραφή', message: 'Σίγουρα;', isDestructive: true })) {
-                                    await api.deleteOffer(offer.id);
-                                    queryClient.invalidateQueries({ queryKey: ['offers'] });
-                                    showToast("Διαγράφηκε.", "success");
-                                }
-                            }} className="p-2 bg-red-50 text-red-500 rounded-lg hover:bg-red-100"><Trash2 size={16} /></button>
-                        </div>
-                    </div>
-                ))}
-                {filteredOffers.length === 0 && <div className="text-center py-10 text-slate-400 text-sm font-medium">Δεν βρέθηκαν προσφορές.</div>}
-            </div>
-            </div>
+            {/* The empty screen offers its own first step. */}
+            {(offers?.length ?? 0) > 0 && <div className="pointer-events-none sticky bottom-0 z-10 mt-auto flex justify-end px-4 pb-4 pt-3">
+                <Button variant="primary" size="lg" icon={Plus} onClick={() => initBuilder()} className="pointer-events-auto shadow-lg">Νέα προσφορά</Button>
+            </div>}
         </div>
     );
 }

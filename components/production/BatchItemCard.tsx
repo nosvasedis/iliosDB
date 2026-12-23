@@ -1,10 +1,7 @@
 import { formatNumber } from '../../utils/numberFormat';
 import React, { useState, useMemo } from 'react';
 import { Product, ProductionBatch, ProductionStage, Gender, OrderItem, ProductionTimingStatus } from '../../types';
-import {
-    ImageIcon, Hash, Minus, Plus,
-    RefreshCw, StickyNote, Merge, ChevronDown, CheckSquare, Square
-} from 'lucide-react';
+import { ImageIcon, Minus, Plus, StickyNote, Merge, ChevronDown, X } from 'lucide-react';
 import { formatCurrency } from '../../utils/pricingEngine';
 import { getProductOptionColorLabel } from '../../utils/xrOptions';
 import ProductionSkuButton from './ProductionSkuButton';
@@ -15,7 +12,9 @@ import { buildOrderItemIdentityKey } from '../../features/orders/printHelpers';
 import { BatchRow } from './BatchRow';
 import { STAGES } from './stageConstants';
 import { ItemFulfillmentBadge } from './ItemFulfillmentBadge';
-import ConsignmentBadge from '../customerService/ConsignmentBadge';
+import ConsignmentBadge from '../consignments/ConsignmentBadge';
+import { Button, IconButton } from '../ui/kit';
+import { SelectionBox } from './ProductionDialog';
 import { ItemFulfillmentKind, ItemShipmentAllocation } from '../../utils/shipmentUtils';
 
 export interface RowItem extends OrderItem {
@@ -42,12 +41,10 @@ interface BatchItemCardProps {
     isWorking: boolean;
     movingBatchIds?: Set<string>;
     selectedBatchIds: Set<string>;
-    expandedBatches: Set<string>;
     getBatchTiming: (batch: ProductionBatch) => { timingLabel: string; timingStatus: ProductionTimingStatus; stageEnteredAt: string };
     rows: RowItem[];
     onUpdateToSend: (originalIdx: number, val: number) => void;
     onToggleBatchSelect: (batchId: string) => void;
-    onToggleBatchExpand: (batchId: string) => void;
     onStageMove: (batch: ProductionBatch, stage: ProductionStage, options?: { pendingDispatch?: boolean }) => void;
     onToggleHold: (batch: ProductionBatch) => void;
     onEditNote: (batch: ProductionBatch) => void;
@@ -68,12 +65,10 @@ export const BatchItemCard = React.memo(function BatchItemCard({
     isWorking,
     movingBatchIds,
     selectedBatchIds,
-    expandedBatches,
     getBatchTiming,
     rows,
     onUpdateToSend,
     onToggleBatchSelect,
-    onToggleBatchExpand,
     onStageMove,
     onToggleHold,
     onEditNote,
@@ -91,16 +86,23 @@ export const BatchItemCard = React.memo(function BatchItemCard({
     const hasBatches = row.batchDetails.length > 0;
     const inProductionQty = row.inProgressQty + row.readyQty;
 
-    const cardBorderClass = (() => {
-        if (row.fulfillment_mode === 'consignment') return 'border-indigo-200 ring-1 ring-indigo-100/70';
-        if (!isFullySent) return 'border-slate-200 hover:border-slate-300';
-        if (row.fulfillmentKind === 'fully_delivered') return 'border-emerald-200 bg-emerald-50/20';
-        if (row.fulfillmentKind === 'partially_delivered') return 'border-amber-200 bg-amber-50/20';
-        if (row.fulfillmentKind === 'in_production') return 'border-blue-100';
-        return isFullySent && !hasBatches ? 'border-slate-100 opacity-60' : 'border-emerald-100';
-    })();
+    const isWholeSelected = !isFullySent && currentSend >= row.remainingQty;
+    const isSelected = !isFullySent && currentSend > 0;
 
-    const [batchSectionOpen, setBatchSectionOpen] = useState(true);
+    const options = [
+        row.size_info ? `Μέγεθος ${row.size_info}` : null,
+        row.cord_color ? `Κορδόνι: ${getProductOptionColorLabel(row.cord_color)}` : null,
+        row.enamel_color ? `Σμάλτο: ${getProductOptionColorLabel(row.enamel_color)}` : null,
+    ].filter(Boolean).join(' · ');
+
+    const figures = [
+        { label: 'Παραγγελία', value: row.quantity, tone: 'text-slate-900' },
+        { label: 'Απεστάλη', value: row.shippedQty, tone: 'text-slate-900' },
+        { label: 'Σε εξέλιξη', value: inProductionQty, tone: 'text-sky-700' },
+        { label: 'Υπόλοιπο', value: row.remainingQty, tone: 'text-amber-700' },
+    ];
+
+    const [batchSectionOpen, setBatchSectionOpen] = useState(row.batchDetails.length <= 2);
 
     const batchesByStage = useMemo(() => groupProductionBatchesByStage(row.batchDetails), [row.batchDetails]);
     const sortedStages = useMemo(() =>
@@ -111,204 +113,185 @@ export const BatchItemCard = React.memo(function BatchItemCard({
         }),
     [batchesByStage]);
 
+    // One batch lives in the item's own row; more of them open underneath.
+    const singleBatch = row.batchDetails.length === 1 ? row.batchDetails[0] : null;
+    const stageSummary = sortedStages
+        .map(stageId => `${STAGES.find(s => s.id === stageId)?.label || stageId} ${formatNumber(batchesByStage[stageId].reduce((sum, b) => sum + b.quantity, 0))}`)
+        .join(' · ');
+
+    const renderBatchRow = (batch: ProductionBatch, inline = false) => {
+        const batchRow = rows.find(r => buildOrderItemIdentityKey(r) === buildOrderItemIdentityKey(batch));
+        const unitPrice = batchRow?.price || 0;
+        return (
+            <BatchRow
+                key={batch.id}
+                batch={batch}
+                inline={inline}
+                hideQuantity={inline && batch.quantity === inProductionQty}
+                isSelected={selectedBatchIds.has(batch.id)}
+                batchValue={unitPrice * batch.quantity * discountFactor}
+                timeInfo={getBatchTiming(batch)}
+                isWorking={isWorking}
+                isMoving={movingBatchIds?.has(batch.id) ?? false}
+                onToggleSelect={onToggleBatchSelect}
+                onStageMove={onStageMove}
+                onToggleHold={onToggleHold}
+                onEditNote={onEditNote}
+                onViewHistory={onViewHistory}
+                onRevert={onRevert}
+                onSplit={onSplit}
+                onDelete={onDelete}
+            />
+        );
+    };
+
     return (
-        <div className={`bg-white rounded-2xl border transition-all shadow-xs ${cardBorderClass}`}>
-            {/* TOP: Item Info & Send Controls */}
-            <div className="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-3 p-3">
-                <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <button
-                        type="button"
-                        className={`w-11 h-11 rounded-xl overflow-hidden shrink-0 border ${spStub ? 'bg-violet-50 border-violet-200' : 'bg-slate-50 border-slate-100'}`}
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            if (product?.image_url) onZoomImage(product.image_url, product.sku);
-                        }}
-                    >
-                        {product?.image_url ? (
-                            <img src={product.image_url} className="w-full h-full object-cover" alt="" />
-                        ) : (
-                            <div className="w-full h-full flex items-center justify-center">
-                                <ImageIcon size={18} className={spStub ? 'text-violet-400' : 'text-slate-300'} />
+        <div className={`rounded-2xl border bg-white transition-colors ${isSelected ? 'border-laurel-400' : 'border-slate-200'}`}>
+            <div className={`flex items-start gap-3 rounded-t-2xl px-3 py-1.5 ${singleBatch || !hasBatches ? 'rounded-b-2xl' : ''} ${isSelected ? 'bg-laurel-50' : ''}`}>
+                <button
+                    type="button"
+                    aria-label={`Μεγέθυνση φωτογραφίας ${row.sku}`}
+                    disabled={!product?.image_url}
+                    className={`h-18 w-18 shrink-0 overflow-hidden rounded-xl enabled:cursor-zoom-in ${spStub ? 'bg-violet-50' : 'bg-slate-100'}`}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        if (product?.image_url) onZoomImage(product.image_url, product.sku);
+                    }}
+                >
+                    {product?.image_url ? (
+                        <img src={product.image_url} className="h-full w-full object-cover" alt="" />
+                    ) : (
+                        <span className="grid h-full w-full place-items-center">
+                            <ImageIcon size={20} className={spStub ? 'text-violet-500' : 'text-slate-400'} aria-hidden />
+                        </span>
+                    )}
+                </button>
+                <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                        <div className="min-w-0 flex-1 basis-48">
+                            <div className="flex flex-wrap items-center gap-x-2">
+                                <ProductionSkuButton onOpen={onOpenProduct} sku={row.sku} suffix={row.variant_suffix} gender={row.gender} className="font-mono text-base font-semibold" masterClassName={spStub ? 'text-violet-900' : 'text-slate-900'} />
+                                {row.fulfillment_mode === 'consignment' && <ConsignmentBadge compact />}
+                                {options ? <span className="text-xs font-medium text-slate-700">{options}</span> : null}
                             </div>
-                        )}
-                    </button>
-                    <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                            <ProductionSkuButton onOpen={onOpenProduct} sku={row.sku} suffix={row.variant_suffix} gender={row.gender} className="font-black text-sm" masterClassName={spStub ? 'text-violet-900' : 'text-slate-900'} />
-                            {row.fulfillment_mode === 'consignment' && <ConsignmentBadge compact />}
-                            {row.size_info && <span className="text-[9px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded-sm border border-blue-100 font-bold flex items-center gap-0.5"><Hash size={8} /> {row.size_info}</span>}
-                            {row.cord_color && <span className="text-[9px] bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded-sm border border-amber-100 font-bold">Κορδόνι: {getProductOptionColorLabel(row.cord_color)}</span>}
-                            {row.enamel_color && <span className="text-[9px] bg-rose-50 text-rose-700 px-1.5 py-0.5 rounded-sm border border-rose-100 font-bold">Σμάλτο: {getProductOptionColorLabel(row.enamel_color)}</span>}
-                        </div>
-                        <div className={`text-[10px] font-bold uppercase truncate mt-0.5 ${spStub ? 'text-violet-600' : 'text-slate-400'}`}>
-                            {product?.category ?? spStub?.category}
-                        </div>
-
-                        {/* Quantity stats row */}
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
-                            <span className="bg-slate-50 text-slate-600 px-1.5 py-0.5 rounded-sm border border-slate-200">
-                                Παρ: {formatNumber(row.quantity)}
-                            </span>
-                            {row.shippedQty > 0 && (
-                                <span className="bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded-sm border border-emerald-200">
-                                    Αποστ: {formatNumber(row.shippedQty)}
-                                </span>
-                            )}
-                            <span className="bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded-sm border border-blue-200">
-                                Σε εξέλ: {formatNumber(row.inProgressQty + row.readyQty)}
-                            </span>
-                            {row.remainingQty > 0 && (
-                                <span className="bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded-sm border border-amber-200">
-                                    Υπόλ: {formatNumber(row.remainingQty)}
-                                </span>
-                            )}
-                        </div>
-
-                        {/* Unit price */}
-                        <div className="text-[10px] font-mono text-slate-400 mt-0.5">
-                            {discountFactor < 1 ? (
-                                <span className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="line-through opacity-60">{formatCurrency(row.price)}</span>
-                                    <span className="text-emerald-700 font-black bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded-sm text-[9px]">
-                                        {formatCurrency(row.price * discountFactor)} μετά έκπτωση
+                            <p className="flex gap-1.5 text-xs text-slate-500">
+                                <span className="truncate" title={product?.category ?? spStub?.category}>{product?.category ?? spStub?.category}</span>
+                                {discountFactor < 1 ? (
+                                    <span className="shrink-0 tabular-nums">
+                                        <span className="line-through">{formatCurrency(row.price)}</span>{' '}
+                                        <span className="font-medium text-emerald-700">{formatCurrency(row.price * discountFactor)} μετά έκπτωση</span>
                                     </span>
-                                </span>
-                            ) : (
-                                formatCurrency(row.price)
-                            )}
+                                ) : (
+                                    <span className="shrink-0 tabular-nums">{formatCurrency(row.price)}</span>
+                                )}
+                            </p>
                         </div>
-
-                        {/* Row note */}
-                        <SpecialCreationNote sku={row.sku} note={row.notes} compact className="mt-1" />
-                        {row.notes && !isSpecialCreationSku(row.sku) && (
-                            <div className="mt-1 flex items-start gap-1 p-1 bg-yellow-50 text-yellow-800 rounded-sm border border-yellow-100 max-w-fit">
-                                <StickyNote size={9} className="shrink-0 mt-0.5" />
-                                <span className="text-[9px] font-bold italic leading-tight">{row.notes}</span>
-                            </div>
-                        )}
+                        <dl className="flex shrink-0 gap-3">
+                            {figures.map(({ label, value, tone }) => (
+                                <div key={label} className="flex flex-col-reverse text-right">
+                                    <dt className="text-[11px] leading-4 text-slate-500">{label}</dt>
+                                    <dd className={`text-base font-semibold leading-6 tabular-nums ${value > 0 ? tone : 'text-slate-400'}`}>{formatNumber(value)}</dd>
+                                </div>
+                            ))}
+                        </dl>
                     </div>
-                </div>
 
-                {/* Send Controls / Fulfillment status */}
-                {isFullySent ? (
-                    <ItemFulfillmentBadge
-                        kind={row.fulfillmentKind}
-                        shippedQty={row.shippedQty}
-                        quantity={row.quantity}
-                        shipmentAllocations={row.shipmentAllocations}
-                        inProductionQty={inProductionQty}
-                    />
-                ) : (
-                    <div className="flex flex-col items-start xl:items-end gap-0.5 shrink-0">
-                        <div className="flex items-center gap-1.5">
+                    {isFullySent ? (
+                        // «Στην παραγωγή» is already said by the batch itself.
+                        row.fulfillmentKind === 'in_production' && hasBatches ? null : (
+                            <div className="py-1">
+                                <ItemFulfillmentBadge
+                                    kind={row.fulfillmentKind}
+                                    shippedQty={row.shippedQty}
+                                    quantity={row.quantity}
+                                    shipmentAllocations={row.shipmentAllocations}
+                                    inProductionQty={inProductionQty}
+                                />
+                            </div>
+                        )
+                    ) : (
+                        <div className="flex flex-wrap items-center gap-x-2">
+                            {/* Tick = send the whole remaining quantity */}
                             <button
                                 type="button"
-                                onClick={() => onUpdateToSend(originalIndex, currentSend >= row.remainingQty ? 0 : row.remainingQty)}
-                                className={`h-7 px-2 rounded-md border text-[10px] font-black transition-colors flex items-center gap-1 ${
-                                    currentSend >= row.remainingQty
-                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                                }`}
-                                title={currentSend >= row.remainingQty ? 'Αποεπιλογή είδους' : 'Επιλογή όλου του υπολοίπου'}
+                                role="checkbox"
+                                aria-checked={isWholeSelected ? true : isSelected ? 'mixed' : false}
+                                title={isWholeSelected ? 'Αποεπιλογή είδους' : 'Επιλογή όλου του υπολοίπου'}
+                                onClick={() => onUpdateToSend(originalIndex, isWholeSelected ? 0 : row.remainingQty)}
+                                className="flex min-h-9 items-center gap-2 rounded-lg px-1.5 text-left text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-200/50"
                             >
-                                {currentSend >= row.remainingQty ? <CheckSquare size={12} /> : <Square size={12} />}
-                                Όλο
+                                <SelectionBox checked={isWholeSelected} partial={isSelected && !isWholeSelected} />
+                                Όλο το υπόλοιπο προς παραγωγή
                             </button>
-                            {currentSend > 0 && (
-                                <button
-                                    type="button"
-                                    onClick={() => onUpdateToSend(originalIndex, 0)}
-                                    className="h-7 px-2 rounded-md border border-slate-200 bg-white text-[10px] font-black text-slate-500 hover:bg-slate-50 transition-colors"
-                                    title="Καθαρισμός επιλογής είδους"
-                                >
-                                    Καθ.
-                                </button>
+                            <div className="ml-auto flex items-center gap-1">
+                                {isSelected ? <IconButton icon={X} label="Καθαρισμός επιλογής είδους" size="sm" onClick={() => onUpdateToSend(originalIndex, 0)} /> : null}
+                            <div className="flex items-center rounded-xl border border-slate-200 bg-white focus-within:border-laurel-500 focus-within:ring-3 focus-within:ring-laurel-500/15">
+                                <IconButton icon={Minus} label="Μείωση ποσότητας" size="sm" onClick={() => onUpdateToSend(originalIndex, currentSend - 1)} />
+                                <input
+                                    type="number"
+                                    min="0"
+                                    max={row.remainingQty}
+                                    value={currentSend}
+                                    aria-label={`Τεμάχια προς παραγωγή ${row.sku}${row.variant_suffix || ''}`}
+                                    onFocus={(e) => e.target.select()}
+                                    onChange={(e) => onUpdateToSend(originalIndex, parseInt(e.target.value) || 0)}
+                                    className="w-11 bg-transparent text-center text-base font-semibold tabular-nums text-slate-900 outline-hidden [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                />
+                                <IconButton icon={Plus} label="Αύξηση ποσότητας" size="sm" onClick={() => onUpdateToSend(originalIndex, currentSend + 1)} />
+                            </div>
+                                <span className="text-xs tabular-nums text-slate-500">από {formatNumber(row.remainingQty)}</span>
+                            </div>
+                        </div>
+                    )}
+
+                    {singleBatch ? renderBatchRow(singleBatch, true) : null}
+
+                    {row.notes ? (
+                        <div className="py-1">
+                            <SpecialCreationNote sku={row.sku} note={row.notes} compact />
+                            {!isSpecialCreationSku(row.sku) && (
+                                <p className="flex items-start gap-1.5 text-xs text-amber-800">
+                                    <StickyNote size={13} className="mt-0.5 shrink-0" aria-hidden />
+                                    <span className="wrap-anywhere">{row.notes}</span>
+                                </p>
                             )}
                         </div>
-                        <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wide">Προς Παραγ. (Max: {formatNumber(row.remainingQty)})</div>
-                        <div className="flex items-center gap-0.5 bg-blue-50 p-0.5 rounded-lg border border-blue-100">
-                            <button onClick={() => onUpdateToSend(originalIndex, currentSend - 1)} className="w-7 h-7 flex items-center justify-center bg-white rounded-md shadow-xs text-blue-600 hover:text-blue-900 active:scale-95 transition-transform"><Minus size={13} /></button>
-                            <input
-                                type="number"
-                                min="0"
-                                max={row.remainingQty}
-                                value={currentSend}
-                                onChange={(e) => onUpdateToSend(originalIndex, parseInt(e.target.value) || 0)}
-                                className="w-9 text-center font-black text-base bg-transparent outline-hidden text-blue-900"
-                            />
-                            <button onClick={() => onUpdateToSend(originalIndex, currentSend + 1)} className="w-7 h-7 flex items-center justify-center bg-white rounded-md shadow-xs text-blue-600 hover:text-blue-900 active:scale-95 transition-transform"><Plus size={13} /></button>
-                        </div>
-                    </div>
-                )}
+                    ) : null}
+                </div>
             </div>
 
-            {/* BOTTOM: Active Batches Management */}
-            {hasBatches && (
-                <div className="border-t border-slate-100">
+            {/* What is already in the workshop */}
+            {hasBatches && !singleBatch && (
+                <div className="border-t border-slate-200">
                     <button
                         type="button"
+                        aria-expanded={batchSectionOpen}
                         onClick={() => setBatchSectionOpen(!batchSectionOpen)}
-                        className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-black text-slate-400 uppercase tracking-widest hover:bg-slate-50/50 transition-colors"
+                        className="flex min-h-9 w-full items-center justify-between px-3 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
                     >
-                        <span className="flex items-center gap-1">
-                            <RefreshCw size={10} /> Ενεργές Παρτίδες ({formatNumber(row.batchDetails.length)})
-                        </span>
-                        <ChevronDown size={14} className={`transition-transform duration-200 ${batchSectionOpen ? 'rotate-180' : ''}`} />
+                        <span className="min-w-0 truncate">Ενεργές παρτίδες <span className="font-medium tabular-nums text-slate-500">{formatNumber(row.batchDetails.length)}{batchSectionOpen ? '' : ` · ${stageSummary}`}</span></span>
+                        <ChevronDown size={16} className={`shrink-0 text-slate-400 transition-transform duration-200 ${batchSectionOpen ? 'rotate-180' : ''}`} aria-hidden />
                     </button>
 
-                    <div className={`grid transition-all duration-300 ease-in-out ${batchSectionOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
-                        <div className="overflow-hidden">
-                            <div className="px-3 pb-3 space-y-2">
+                    <div className={`grid transition-all duration-300 ease-in-out ${batchSectionOpen ? 'grid-rows-[1fr]' : 'invisible grid-rows-[0fr]'}`}>
+                        <div className="overflow-hidden rounded-b-2xl">
+                            <div>
                                 {sortedStages.map(stageId => {
                                     const stageBatches = batchesByStage[stageId];
                                     const stageLabel = STAGES.find(s => s.id === stageId)?.label || stageId;
 
                                     return (
-                                        <div key={stageId} className="space-y-1">
-                                            <div className="flex items-center justify-between">
-                                                <span className="text-[10px] font-bold text-slate-500 uppercase">{stageLabel}</span>
-                                                {stageBatches.length > 1 && (
-                                                    <button
-                                                        onClick={() => onMergeBatches(stageId as ProductionStage, stageBatches)}
-                                                        className="flex items-center gap-1 text-[9px] font-black bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded-sm border border-purple-100 hover:bg-purple-100 transition-colors"
-                                                    >
-                                                        <Merge size={9} /> Συγχ. ({formatNumber(stageBatches.length)})
-                                                    </button>
-                                                )}
-                                            </div>
+                                        <div key={stageId}>
+                                            {stageBatches.length > 1 && (
+                                                <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50 px-3 py-1">
+                                                    <span className="text-xs font-medium text-slate-600">{stageLabel}</span>
+                                                    <Button variant="quiet" size="sm" icon={Merge} onClick={() => onMergeBatches(stageId as ProductionStage, stageBatches)}>
+                                                        Συγχώνευση ({formatNumber(stageBatches.length)})
+                                                    </Button>
+                                                </div>
+                                            )}
 
-                                            {stageBatches.map(batch => {
-                                                const batchRow = rows.find(r => buildOrderItemIdentityKey(r) === buildOrderItemIdentityKey(batch));
-                                                const unitPrice = batchRow?.price || 0;
-                                                const batchVal = unitPrice * batch.quantity * discountFactor;
-                                                const isSelected = selectedBatchIds.has(batch.id);
-                                                const isExpanded = expandedBatches.has(batch.id);
-                                                const timeInfo = getBatchTiming(batch);
-
-                                                const isMoving = movingBatchIds?.has(batch.id) ?? false;
-
-                                                return (
-                                                    <BatchRow
-                                                        key={batch.id}
-                                                        batch={batch}
-                                                        isSelected={isSelected}
-                                                        isExpanded={isExpanded}
-                                                        batchValue={batchVal}
-                                                        timeInfo={timeInfo}
-                                                        isWorking={isWorking}
-                                                        isMoving={isMoving}
-                                                        onToggleSelect={onToggleBatchSelect}
-                                                        onToggleExpand={() => onToggleBatchExpand(batch.id)}
-                                                        onStageMove={onStageMove}
-                                                        onToggleHold={onToggleHold}
-                                                        onEditNote={onEditNote}
-                                                        onViewHistory={onViewHistory}
-                                                        onRevert={onRevert}
-                                                        onSplit={onSplit}
-                                                        onDelete={onDelete}
-                                                    />
-                                                );
-                                            })}
+                                            {stageBatches.map(batch => renderBatchRow(batch))}
                                         </div>
                                     );
                                 })}

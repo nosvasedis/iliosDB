@@ -41,20 +41,20 @@ export function AppUpdateProvider({ children }: { children: React.ReactNode }) {
     <NotificationCornerContext.Provider value={activityHost}>
       <div ref={workspace} style={{ display: 'contents' }} aria-busy={state.restarting || undefined}>{children}</div>
       <div className="ilios-notification-corner fixed left-4 bottom-4 z-250 flex flex-col gap-2 pointer-events-none print:hidden">
-        {visible && <section aria-label="Ενημέρωση εφαρμογής" className="pointer-events-auto shrink-0 max-h-full overflow-y-auto text-white rounded-2xl border border-white/10 shadow-xl" style={{ background: 'rgba(5,9,0,0.96)', borderLeft: '3px solid #f59e0b', width: 'min(340px, calc(100vw - 32px))' }}>
+        {visible && <section aria-label="Ενημέρωση εφαρμογής" className="pointer-events-auto shrink-0 max-h-full overflow-y-auto rounded-xl border border-white/15 bg-ink text-white shadow-lg" style={{ width: 'min(340px, calc(100vw - 32px))' }}>
           {!state.expanded ? (
-            <button type="button" onClick={() => appUpdates.expand()} className="w-full min-h-[44px] flex items-center gap-2 px-4 py-3 text-xs font-semibold rounded-2xl"><RefreshCw size={15} className="text-amber-400" />{state.availableBuildId ? 'Διαθέσιμη ενημέρωση' : 'Επανεκκίνηση εφαρμογής'}</button>
+            <button type="button" onClick={() => appUpdates.expand()} className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-colors hover:bg-white/10"><RefreshCw size={16} className="text-gold-300" />{state.availableBuildId ? 'Διαθέσιμη ενημέρωση' : 'Επανεκκίνηση εφαρμογής'}</button>
           ) : <div className="p-4">
-            <div className="flex items-center gap-2 text-sm font-bold"><RefreshCw size={17} className="text-amber-400 shrink-0" /><span role="status">{state.availableBuildId ? 'Διαθέσιμη ενημέρωση' : 'Επανεκκίνηση εφαρμογής'}</span></div>
-            <p className="text-xs text-white/70 leading-relaxed mt-2">{state.reason || 'Συνεχίστε την εργασία σας. Επανεκκινήστε όταν είστε έτοιμοι.'}</p>
+            <div className="flex items-center gap-2 text-sm font-semibold"><RefreshCw size={17} className="shrink-0 text-gold-300" /><span role="status">{state.availableBuildId ? 'Διαθέσιμη ενημέρωση' : 'Επανεκκίνηση εφαρμογής'}</span></div>
+            <p className="mt-1.5 text-sm leading-relaxed text-white/75">{state.reason || 'Συνεχίστε την εργασία σας. Επανεκκινήστε όταν είστε έτοιμοι.'}</p>
             {labels.length > 0 && <div id="restart-blockers" className="text-xs text-amber-200 mt-3 leading-relaxed">
               {dirtyLabels.length > 0 && <p>Αποθηκεύστε ή κλείστε τις εκκρεμείς εργασίες: {dirtyLabels.join(', ')}.</p>}
               {busyLabels.length > 0 && <p>Περιμένετε να ολοκληρωθούν οι ενεργές εργασίες: {busyLabels.join(', ')}.</p>}
             </div>}
             {state.error && <p role="status" className="mt-2 text-xs text-amber-200">{state.error}</p>}
             <div className="flex gap-2 mt-3">
-              <button type="button" onClick={() => void appUpdates.restart()} disabled={state.restarting || labels.length > 0} aria-describedby={labels.length ? 'restart-blockers' : undefined} className="flex-1 min-h-[44px] rounded-xl bg-amber-400 text-[#060b00] px-3 text-xs font-bold hover:bg-amber-300 disabled:opacity-45 disabled:cursor-not-allowed">{state.restarting ? 'Έλεγχος σύνδεσης…' : 'Επανεκκίνηση'}</button>
-              <button type="button" disabled={state.restarting} onClick={() => appUpdates.defer()} className="min-h-[44px] rounded-xl px-3 text-xs text-white/75 hover:bg-white/10 flex items-center gap-1">Αργότερα<ChevronDown size={13} /></button>
+              <button type="button" onClick={() => void appUpdates.restart()} disabled={state.restarting || labels.length > 0} aria-describedby={labels.length ? 'restart-blockers' : undefined} className="flex-1 min-h-[44px] rounded-xl bg-white px-3 text-sm font-semibold text-ink transition-colors hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-45">{state.restarting ? 'Έλεγχος σύνδεσης…' : 'Επανεκκίνηση'}</button>
+              <button type="button" disabled={state.restarting} onClick={() => appUpdates.defer()} className="flex min-h-[44px] items-center gap-1 rounded-xl px-3 text-sm font-medium text-white/75 transition-colors hover:bg-white/10 hover:text-white">Αργότερα<ChevronDown size={13} /></button>
             </div>
           </div>}
         </section>}

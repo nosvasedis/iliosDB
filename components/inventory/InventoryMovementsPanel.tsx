@@ -1,3 +1,4 @@
+import Spinner from '../ui/Spinner';
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
@@ -5,12 +6,8 @@ import {
   ArrowUpRight,
   Download,
   History,
-  Loader2,
   LockKeyhole,
-  MapPin,
   RotateCcw,
-  Search,
-  UserRound,
   X,
 } from 'lucide-react';
 import type { Warehouse } from '../../types';
@@ -24,7 +21,8 @@ import {
   INVENTORY_OPERATION_CATEGORIES,
   type InventoryOperationCategory,
 } from '../../features/inventory';
-import { BTN_SECONDARY, CARD } from '../ui/designTokens';
+import EmptyState from '../ui/EmptyState';
+import { Button, SearchField, StatusPill, TABLE_HEAD } from '../ui/kit';
 import { downloadInventoryCsv } from './inventoryCsv';
 
 interface InventoryMovementsPanelProps {
@@ -42,24 +40,27 @@ type CategoryFilter = 'all' | InventoryOperationCategory['id'];
 
 function deltaTone(value: number): string {
   if (value > 0) return 'text-emerald-700';
-  if (value < 0) return 'text-rose-700';
+  if (value < 0) return 'text-red-700';
   return 'text-slate-500';
 }
+
+const SELECT = 'h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-base font-medium text-slate-800 outline-hidden transition-colors hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15 sm:h-10 sm:text-sm';
+const COLUMNS = 'lg:grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1.1fr)_5rem_5rem_8.75rem] lg:gap-x-4';
 
 function signed(value: number): string {
   return `${value > 0 ? '+' : ''}${formatInventoryInteger(value)}`;
 }
 
 function MovementIcon({ event, reversed, reversal }: { event: InventoryEvent; reversed: boolean; reversal: boolean }) {
-  const base = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl';
-  if (reversal) return <span className={`${base} bg-blue-50 text-blue-700`}><RotateCcw size={18} aria-hidden="true" /></span>;
-  if (reversed) return <span className={`${base} bg-slate-200 text-slate-500`}><History size={18} aria-hidden="true" /></span>;
+  const base = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg';
+  if (reversal) return <span className={`${base} bg-sky-50 text-sky-700`}><RotateCcw size={18} aria-hidden="true" /></span>;
+  if (reversed) return <span className={`${base} bg-slate-100 text-slate-500`}><History size={18} aria-hidden="true" /></span>;
   if (event.operationType === 'transfer_out' || event.operationType === 'transfer_in') {
-    return <span className={`${base} bg-violet-50 text-violet-700`}><ArrowLeftRight size={18} aria-hidden="true" /></span>;
+    return <span className={`${base} bg-slate-100 text-slate-700`}><ArrowLeftRight size={18} aria-hidden="true" /></span>;
   }
   if (event.onHandDelta > 0) return <span className={`${base} bg-emerald-50 text-emerald-700`}><ArrowDownLeft size={18} aria-hidden="true" /></span>;
-  if (event.onHandDelta < 0) return <span className={`${base} bg-rose-50 text-rose-700`}><ArrowUpRight size={18} aria-hidden="true" /></span>;
-  return <span className={`${base} bg-indigo-50 text-indigo-700`}><LockKeyhole size={17} aria-hidden="true" /></span>;
+  if (event.onHandDelta < 0) return <span className={`${base} bg-red-50 text-red-700`}><ArrowUpRight size={18} aria-hidden="true" /></span>;
+  return <span className={`${base} bg-slate-100 text-slate-600`}><LockKeyhole size={17} aria-hidden="true" /></span>;
 }
 
 export default function InventoryMovementsPanel({
@@ -132,116 +133,108 @@ export default function InventoryMovementsPanel({
 
   return (
     <div className="space-y-4">
-      <section className={`${CARD} p-3 sm:p-4`} aria-label="Φίλτρα ιστορικού κινήσεων">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-50">
-            <Search size={17} className="shrink-0 text-slate-400" aria-hidden="true" />
-            <span className="sr-only">Αναζήτηση στο ιστορικό κινήσεων</span>
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="SKU, αιτιολογία, χειριστής ή αναφορά…"
-              className="min-w-0 flex-1 bg-transparent py-2.5 text-sm font-semibold text-slate-800 outline-hidden placeholder:text-slate-400"
-            />
-            {search && (
-              <button type="button" onClick={() => setSearch('')} aria-label="Καθαρισμός αναζήτησης" className="rounded-md p-1 text-slate-400 hover:text-slate-700">
-                <X size={15} />
-              </button>
-            )}
-          </label>
+      <section aria-label="Φίλτρα ιστορικού κινήσεων">
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+          <SearchField value={search} onChange={setSearch} label="Αναζήτηση στο ιστορικό κινήσεων" placeholder="SKU, αιτιολογία, χειριστής ή αναφορά…" className="lg:flex-1" />
           <div className="grid grid-cols-2 gap-2 sm:flex">
-            <select value={category} onChange={(event) => setCategory(event.target.value as CategoryFilter)} aria-label="Φίλτρο είδους κίνησης" className="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-700">
+            <select value={category} onChange={(event) => setCategory(event.target.value as CategoryFilter)} aria-label="Φίλτρο είδους κίνησης" className={SELECT}>
               <option value="all">Όλες οι πράξεις</option>
               {INVENTORY_OPERATION_CATEGORIES.filter((option) => isAdmin || !['order', 'shipment', 'receipt'].includes(option.id)).map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
             </select>
-            <select value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} aria-label="Φίλτρο αποθήκης κινήσεων" className="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-700">
+            <select value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} aria-label="Φίλτρο αποθήκης κινήσεων" className={SELECT}>
               <option value="all">Όλες οι αποθήκες</option>
               {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
             </select>
             {hasFilters && (
-              <button type="button" onClick={() => { setSearch(''); setCategory('all'); setWarehouseId('all'); }} className={`${BTN_SECONDARY} justify-center text-rose-700`}>
-                <X size={16} aria-hidden="true" /> Καθαρισμός
-              </button>
+              <Button variant="quiet" icon={X} onClick={() => { setSearch(''); setCategory('all'); setWarehouseId('all'); }}>Καθαρισμός</Button>
             )}
-            <button type="button" onClick={exportCsv} disabled={filtered.length === 0} className={`${BTN_SECONDARY} justify-center disabled:opacity-40`}>
-              <Download size={16} aria-hidden="true" /> CSV
-            </button>
+            <Button icon={Download} onClick={exportCsv} disabled={filtered.length === 0}>CSV</Button>
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-slate-100 pt-3 text-xs font-bold text-slate-500">
+        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums text-slate-500">
           <span>{formatInventoryInteger(filtered.length)} από {formatInventoryInteger(events.length)} κινήσεις</span>
-          <span className="text-emerald-700">Εισροές {signed(summary.inbound)}</span>
-          <span className="text-rose-700">Εκροές {signed(summary.outbound)}</span>
-          {fetching && !loading && <span className="inline-flex items-center gap-1 text-slate-400"><Loader2 size={12} className="animate-spin" /> Ενημέρωση…</span>}
+          <span>Εισροές <strong className="font-semibold text-emerald-700">{signed(summary.inbound)}</strong></span>
+          <span>Εκροές <strong className="font-semibold text-red-700">{signed(summary.outbound)}</strong></span>
+          {fetching && !loading && <span className="inline-flex items-center gap-1"><Spinner size={12} /> Ενημέρωση…</span>}
         </div>
       </section>
 
-      <section className={`${CARD} overflow-hidden`} aria-label="Ιστορικό Κινήσεων">
+      <section className="-mx-5 -mb-4 border-t border-slate-200" aria-label="Ιστορικό Κινήσεων">
         {loading ? (
-          <div className="flex items-center justify-center gap-2 p-10 text-slate-500"><Loader2 size={18} className="animate-spin" /> Φόρτωση ιστορικού κινήσεων...</div>
+          <div className="flex items-center justify-center gap-2 p-10 text-slate-500"><Spinner size={18} /> Φόρτωση ιστορικού κινήσεων...</div>
         ) : filtered.length === 0 ? (
-          <div className="p-10 text-center text-slate-500">
-            <History className="mx-auto mb-3 text-slate-300" />
-            <p className="font-bold">{events.length === 0 ? 'Δεν υπάρχουν καταχωρισμένες κινήσεις.' : 'Καμία κίνηση δεν ταιριάζει με τα φίλτρα.'}</p>
-          </div>
+          <EmptyState
+            icon={History}
+            variant="plain"
+            title={events.length === 0 ? 'Δεν υπάρχουν καταχωρισμένες κινήσεις.' : 'Καμία κίνηση δεν ταιριάζει με τα φίλτρα.'}
+          />
         ) : (
-          <div className="divide-y divide-slate-100">
-            {filtered.map((event) => {
-              const reversalState = getInventoryEventReversalState(event, events, isAdmin);
-              return (
-                <article key={event.id} className={`flex flex-col gap-3 p-4 sm:flex-row sm:items-center ${reversalState.isReversed ? 'bg-slate-50/80' : ''}`}>
-                  <MovementIcon event={event} reversed={reversalState.isReversed} reversal={reversalState.isReversal} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className={`font-black ${reversalState.isReversed ? 'text-slate-500 line-through decoration-slate-300' : 'text-slate-900'}`}>{getInventoryOperationLabel(event.operationType)}</p>
-                      <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">{event.productSku}{event.variantSuffix}</span>
-                      {event.sizeInfo && <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">Μέγεθος {event.sizeInfo}</span>}
-                      {reversalState.isReversed && <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-black uppercase text-slate-600">Ακυρωμένη</span>}
-                      {reversalState.isReversal && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-black uppercase text-blue-700">Αντιλογιστική</span>}
+          <>
+            <div aria-hidden="true" className={`${TABLE_HEAD} hidden px-5 py-2 ${COLUMNS}`}>
+              <span className="pl-12">Κίνηση</span>
+              <span>Αποθήκη</span>
+              <span>Πότε και ποιος</span>
+              <span className="text-right">Φυσικό</span>
+              <span className="text-right">Δεσμευμένο</span>
+              <span />
+            </div>
+            <div className="divide-y divide-slate-100">
+              {filtered.map((event) => {
+                const reversalState = getInventoryEventReversalState(event, events, isAdmin);
+                return (
+                  <article key={event.id} className={`flex flex-col gap-2 px-5 py-3 lg:items-center ${COLUMNS} ${reversalState.isReversed ? 'bg-slate-50' : ''}`}>
+                    <div className="flex min-w-0 items-start gap-3">
+                      <MovementIcon event={event} reversed={reversalState.isReversed} reversal={reversalState.isReversal} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="font-mono text-sm font-semibold text-slate-900">{event.productSku}{event.variantSuffix}</span>
+                          {event.sizeInfo && <span className="text-xs text-slate-500">Μέγεθος {event.sizeInfo}</span>}
+                          {reversalState.isReversed && <StatusPill>Ακυρωμένη</StatusPill>}
+                          {reversalState.isReversal && <StatusPill tone="info">Αντιλογιστική</StatusPill>}
+                        </div>
+                        <p className={`text-sm ${reversalState.isReversed ? 'text-slate-500 line-through decoration-slate-300' : 'font-medium text-slate-800'}`}>{getInventoryOperationLabel(event.operationType)}</p>
+                        <p className="wrap-break-word text-xs text-slate-500">{event.reason}</p>
+                        {event.referenceId && <p className="max-w-[18rem] truncate text-xs text-slate-500" title={event.referenceId}>Αναφορά {event.referenceId}</p>}
+                      </div>
                     </div>
-                    <p className="mt-1 wrap-break-word text-sm text-slate-600">{event.reason}</p>
-                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-                      <span className="tabular-nums">{formatInventoryDateTime(event.createdAt)}</span>
-                      <span className="inline-flex items-center gap-1"><MapPin size={12} aria-hidden="true" /> {warehouseNames.get(event.warehouseId) || 'Μη αναγνωρισμένη αποθήκη'}</span>
-                      <span className="inline-flex items-center gap-1"><UserRound size={12} aria-hidden="true" /> {event.actorName || 'Χρήστης συστήματος'}</span>
-                      {event.referenceId && <span className="max-w-[16rem] truncate">Αναφορά {event.referenceId}</span>}
+                    <p className="min-w-0 text-sm text-slate-700 max-lg:pl-12">{warehouseNames.get(event.warehouseId) || 'Μη αναγνωρισμένη αποθήκη'}</p>
+                    <div className="min-w-0 text-xs text-slate-500 max-lg:pl-12">
+                      <p className="tabular-nums text-slate-700">{formatInventoryDateTime(event.createdAt)}</p>
+                      <p className="truncate">{event.actorName || 'Χρήστης συστήματος'}</p>
                     </div>
-                  </div>
-                  <div className="flex items-center justify-between gap-4 sm:justify-end">
-                    <div className="grid grid-cols-2 gap-x-4 text-right">
-                      <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Φυσικό</span>
-                      <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Δεσμ.</span>
-                      <span className={`font-black tabular-nums ${deltaTone(event.onHandDelta)}`}>{signed(event.onHandDelta)}</span>
-                      <span className={`font-black tabular-nums ${event.reservedDelta === 0 ? 'text-slate-400' : 'text-indigo-700'}`}>{signed(event.reservedDelta)}</span>
-                      <span className="text-[11px] tabular-nums text-slate-400">→ {formatInventoryInteger(event.onHandAfter)}</span>
-                      <span className="text-[11px] tabular-nums text-slate-400">→ {formatInventoryInteger(event.reservedAfter)}</span>
+                    <div className="flex items-baseline gap-2 text-right max-lg:pl-12 lg:block">
+                      <span className="text-xs text-slate-500 lg:sr-only">Φυσικό</span>
+                      <span className={`text-sm font-semibold tabular-nums ${deltaTone(event.onHandDelta)}`}>{signed(event.onHandDelta)}</span>
+                      <span className="block text-xs tabular-nums text-slate-500">→ {formatInventoryInteger(event.onHandAfter)}</span>
                     </div>
-                    {reversalState.canReverse ? (
-                      <button
-                        type="button"
-                        onClick={() => onReverse(event)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-black text-rose-700 transition hover:bg-rose-50"
-                        aria-label={`Ακύρωση κίνησης ${event.productSku}${event.variantSuffix}`}
-                      >
-                        <RotateCcw size={14} aria-hidden="true" /> Ακύρωση
-                      </button>
-                    ) : !reversalState.isReversal && !reversalState.isReversed ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold text-slate-500" title={reversalState.explanation}>
-                        <LockKeyhole size={13} aria-hidden="true" /> {isAdmin ? 'Αναίρεση από το έγγραφο' : 'Μόνο προβολή'}
-                      </span>
-                    ) : null}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                    <div className="flex items-baseline gap-2 text-right max-lg:pl-12 lg:block">
+                      <span className="text-xs text-slate-500 lg:sr-only">Δεσμευμένο</span>
+                      <span className={`text-sm font-semibold tabular-nums ${event.reservedDelta === 0 ? 'text-slate-400' : 'text-slate-900'}`}>{signed(event.reservedDelta)}</span>
+                      <span className="block text-xs tabular-nums text-slate-500">→ {formatInventoryInteger(event.reservedAfter)}</span>
+                    </div>
+                    <div className="flex max-lg:pl-12 lg:justify-end">
+                      {reversalState.canReverse ? (
+                        <Button variant="danger-quiet" size="sm" icon={RotateCcw} onClick={() => onReverse(event)} aria-label={`Ακύρωση κίνησης ${event.productSku}${event.variantSuffix}`} className="max-sm:h-11">
+                          Ακύρωση
+                        </Button>
+                      ) : !reversalState.isReversal && !reversalState.isReversed ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs text-slate-500" title={reversalState.explanation}>
+                          <LockKeyhole size={13} className="shrink-0" aria-hidden="true" /> {isAdmin ? 'Αναίρεση από το έγγραφο' : 'Μόνο προβολή'}
+                        </span>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </>
         )}
         {!loading && canLoadMore && (
-          <div className="border-t border-slate-100 bg-slate-50/70 p-3 text-center">
-            <button type="button" onClick={onLoadMore} disabled={fetching} className={`${BTN_SECONDARY} mx-auto justify-center disabled:opacity-50`}>
-              {fetching ? <Loader2 size={16} className="animate-spin" /> : <History size={16} aria-hidden="true" />}
+          <div className="border-t border-slate-100 p-3 text-center">
+            <Button onClick={onLoadMore} disabled={fetching}>
+              {fetching ? <Spinner size={16} /> : <History size={16} aria-hidden="true" />}
               Φόρτωση παλαιότερων κινήσεων
-            </button>
+            </Button>
           </div>
         )}
       </section>

@@ -18,7 +18,8 @@ const loadMobileOrderBuilder = () => import('../mobile/MobileOrderBuilder');
 const MobileOrderBuilder = lazy(loadMobileOrderBuilder);
 const DesktopOrderBuilderPanel = lazy(() => import('../shell/DesktopOrderBuilderPanel'));
 const SellerCustomers = lazy(() => import('./SellerCustomers'));
-const CustomerServiceWorkspace = lazy(() => import('../CustomerServiceWorkspace'));
+const ConsignmentsPage = lazy(() => import('../consignments/ConsignmentsPage'));
+const RepairsPage = lazy(() => import('../repairs/RepairsPage'));
 
 const sellerLoadingDetails: Record<SellerPage, string> = {
   dashboard: 'Αρχική',
@@ -50,6 +51,8 @@ function SellerWorkspace({ connectivity }: { connectivity: ShellConnectivity }) 
   const [activePage, setActivePage] = useState<SellerPage>('dashboard');
   const [visited, setVisited] = useState<ReadonlySet<SellerPage>>(() => new Set<SellerPage>(['dashboard']));
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
+  // What a row on the home page asked for; the list opens on it.
+  const [target, setTarget] = useState<{ order?: string; customer?: string }>({});
   const { snapshot: sellerCatalog } = useSellerCatalog();
   const needsFullProducts = activePage === 'order-builder';
   const { data: products, isLoading: productsLoading } = useQuery({
@@ -59,6 +62,7 @@ function SellerWorkspace({ connectivity }: { connectivity: ShellConnectivity }) 
   });
 
   const navigate = useCallback((page: SellerPage) => {
+    setTarget({});
     setActivePage(page);
     setVisited((prev) => (prev.has(page) ? prev : new Set(prev).add(page)));
   }, []);
@@ -89,15 +93,23 @@ function SellerWorkspace({ connectivity }: { connectivity: ShellConnectivity }) 
     navigate('orders');
   }, [navigate]);
 
-  const loadingView = <IliosLoader variant="section" detail={sellerLoadingDetails[activePage]} className="h-full min-h-full bg-slate-50" />;
-  const scrollPage = (node: React.ReactNode) => <div className="h-full overflow-y-auto overscroll-contain p-3 custom-scrollbar sm:p-4 lg:p-0">{node}</div>;
+  const loadingView = <IliosLoader withHeader variant="section" detail={sellerLoadingDetails[activePage]} className="h-full min-h-full bg-slate-50" />;
+  const scrollPage = (node: React.ReactNode) => <div className="h-full overflow-y-auto overscroll-contain custom-scrollbar md:p-4 lg:p-0">{node}</div>;
 
   const renderPage = (page: SellerPage): React.ReactNode => {
     switch (page) {
       case 'dashboard':
-        return <SellerDashboard onNavigate={navigate} onCreateOrder={handleCreateOrder} />;
+        return (
+          <SellerDashboard
+            products={sellerCatalog?.products}
+            onNavigate={navigate}
+            onCreateOrder={handleCreateOrder}
+            onOpenOrder={(order) => { navigate('orders'); setTarget({ order }); }}
+            onOpenCustomer={(customer) => { navigate('customers'); setTarget({ customer }); }}
+          />
+        );
       case 'orders':
-        return <SellerOrders onCreate={handleCreateOrder} onEdit={handleEditOrder} />;
+        return <SellerOrders onCreate={handleCreateOrder} onEdit={handleEditOrder} openOrderId={target.order} />;
       case 'order-builder':
         if (productsLoading || !products) return loadingView;
         return isDesktop ? (
@@ -112,11 +124,11 @@ function SellerWorkspace({ connectivity }: { connectivity: ShellConnectivity }) 
       case 'collections':
         return !sellerCatalog ? loadingView : <SellerCollections products={sellerCatalog.products} collections={sellerCatalog.collections} />;
       case 'customers':
-        return <SellerCustomers />;
+        return <SellerCustomers openCustomerId={target.customer} />;
       case 'consignments':
-        return scrollPage(<CustomerServiceWorkspace mode="consignments" />);
+        return scrollPage(<ConsignmentsPage />);
       case 'repairs':
-        return scrollPage(<CustomerServiceWorkspace mode="repairs" />);
+        return scrollPage(<RepairsPage />);
     }
   };
 
@@ -129,11 +141,10 @@ function SellerWorkspace({ connectivity }: { connectivity: ShellConnectivity }) 
       onNavigate={navigate}
       sections={sellerNavSections}
       barItems={SELLER_BAR_ITEMS}
-      primaryAction={{ label: 'Νέα παραγγελία', onClick: handleCreateOrder, isActive: activePage === 'order-builder' }}
+      primaryAction={{ label: 'Νέα παραγγελία', shortLabel: 'Νέα', onClick: handleCreateOrder, isActive: activePage === 'order-builder' }}
       workspaceLabel="Χώρος πλασιέ"
       connectivity={connectivity}
       hideBottomBar={activePage === 'order-builder'}
-      storageKey="ilios-seller-sidebar-collapsed"
     >
       <div className="relative h-full">
         {keepAlive.map((page) => (

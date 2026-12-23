@@ -1,5 +1,6 @@
+import Spinner from '../ui/Spinner';
 import React, { useState } from 'react';
-import { Building2, CheckCircle, Loader2, LockKeyhole, PencilLine, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Building2, CheckCircle, ChevronRight, LockKeyhole, PencilLine, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Warehouse } from '../../types';
 import type { InventoryEvent, InventoryReconciliationIssue } from '../../features/inventory';
@@ -19,11 +20,10 @@ import { useInventoryEvents, useInventoryReconciliationIssues } from '../../hook
 import { warehouseKeys } from '../../hooks/api/useWarehouses';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import { useUI } from '../UIProvider';
-import { BTN_PRIMARY, BTN_SECONDARY } from '../ui/designTokens';
+import EmptyState from '../ui/EmptyState';
+import { Button, Field, IconButton, StatusPill } from '../ui/kit';
 import InventoryMovementsPanel from './InventoryMovementsPanel';
-import { InventorySheet } from './ui/StockControls';
-
-const INPUT = 'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-hidden focus:border-slate-900';
+import { InventorySheet, STOCK_INPUT as INPUT, StockChange } from './ui/StockControls';
 
 export function MovementReversalDialog({
   event,
@@ -64,28 +64,28 @@ export function MovementReversalDialog({
   return (
     <InventorySheet
       title="Ακύρωση κίνησης"
-      subtitle={<span className="font-mono font-bold">{event.productSku}{event.variantSuffix} · {formatSizeLabel(event.sizeInfo)}</span>}
+      subtitle={<span className="font-mono font-semibold text-slate-700">{event.productSku}{event.variantSuffix} · {formatSizeLabel(event.sizeInfo)}</span>}
       onClose={onClose}
       busy={saving}
       width="max-w-md"
       zIndex="z-520"
       footer={(
         <>
-          <button type="button" onClick={onClose} disabled={saving} className={`${BTN_SECONDARY} flex-1 justify-center`}>Πίσω</button>
-          <button type="button" onClick={submit} disabled={saving || !reason.trim()} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-rose-700 px-4 py-2.5 text-sm font-black text-white hover:bg-rose-800 disabled:opacity-50">
-            {saving ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />} Ακύρωση κίνησης
-          </button>
+          <Button onClick={onClose} disabled={saving}>Πίσω</Button>
+          <Button variant="danger" onClick={submit} disabled={saving || !reason.trim()} className="max-sm:flex-1">
+            {saving ? <Spinner size={16} /> : <RotateCcw size={16} aria-hidden="true" />} Ακύρωση κίνησης
+          </Button>
         </>
       )}
     >
       <div className="space-y-3 text-sm">
-        <div className="rounded-xl bg-slate-50 p-3">
-          <p className="font-black text-slate-800">{getInventoryOperationLabel(event.operationType)} · {event.onHandDelta > 0 ? '+' : ''}{formatInventoryInteger(event.onHandDelta)}</p>
+        <div className="rounded-xl bg-slate-50 px-4 py-3">
+          <p className="font-semibold tabular-nums text-slate-900">{getInventoryOperationLabel(event.operationType)} · {event.onHandDelta > 0 ? '+' : ''}{formatInventoryInteger(event.onHandDelta)}</p>
           <p className="mt-1 text-slate-600">{event.reason}</p>
-          <p className="mt-1 text-xs text-slate-400">{formatInventoryDateTime(event.createdAt)}</p>
+          <p className="mt-1 text-xs text-slate-500">{formatInventoryDateTime(event.createdAt)}</p>
         </div>
-        <p className="text-xs text-slate-500">{reversalState.explanation}</p>
-        <input autoFocus value={reason} onChange={(changeEvent) => setReason(changeEvent.target.value)} maxLength={480} placeholder="Γιατί ακυρώνεται;" className={INPUT} />
+        <p className="text-sm text-slate-500">{reversalState.explanation}</p>
+        <input autoFocus value={reason} onChange={(changeEvent) => setReason(changeEvent.target.value)} maxLength={480} placeholder="Γιατί ακυρώνεται;" aria-label="Αιτία ακύρωσης" className={INPUT} />
       </div>
     </InventorySheet>
   );
@@ -159,16 +159,14 @@ function ReconciliationIssueCard({ issue, warehouses, onResolved }: { issue: Inv
   };
 
   return (
-    <article className="rounded-xl border border-slate-200 p-4">
+    <article className="py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${issue.severity === 'blocking' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}`}>
-          {issue.severity === 'blocking' ? 'Μπλοκάρει κινήσεις' : 'Προειδοποίηση'}
-        </span>
-        <h3 className="text-sm font-black text-slate-900">{getReconciliationIssueLabel(issue.issueType)}</h3>
+        <h3 className="text-sm font-semibold text-slate-900">{getReconciliationIssueLabel(issue.issueType)}</h3>
+        <StatusPill tone={issue.severity === 'blocking' ? 'danger' : 'warning'}>{issue.severity === 'blocking' ? 'Μπλοκάρει κινήσεις' : 'Προειδοποίηση'}</StatusPill>
       </div>
-      <p className="mt-1 font-mono text-sm font-bold text-slate-700">{issue.productSku || '—'}{issue.variantSuffix} · {formatSizeLabel(issue.sizeInfo)}</p>
+      <p className="mt-1 font-mono text-sm font-medium text-slate-700">{issue.productSku || '—'}{issue.variantSuffix} · {formatSizeLabel(issue.sizeInfo)}</p>
       {(issue.expectedQuantity != null || issue.actualQuantity != null) && (
-        <p className="mt-1 text-xs text-slate-500">Αναμενόμενο {issue.expectedQuantity ?? '—'} · Καταγεγραμμένο {issue.actualQuantity ?? '—'}</p>
+        <p className="mt-1 text-sm tabular-nums text-slate-500">Αναμενόμενο <strong className="font-semibold text-slate-900">{issue.expectedQuantity ?? '—'}</strong> · Καταγεγραμμένο <strong className="font-semibold text-slate-900">{issue.actualQuantity ?? '—'}</strong></p>
       )}
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         {needsTarget && (
@@ -179,11 +177,14 @@ function ReconciliationIssueCard({ issue, warehouses, onResolved }: { issue: Inv
             {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
           </select>
         )}
-        <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} placeholder="Σημείωση επίλυσης" className={INPUT} />
-        <button type="button" onClick={resolve} disabled={saving || !note.trim()} className={`${BTN_PRIMARY} shrink-0 justify-center disabled:opacity-50`}>
-          {saving ? <Loader2 size={16} className="animate-spin" /> : 'Επίλυση'}
-        </button>
+        <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} placeholder="Σημείωση επίλυσης" aria-label="Σημείωση επίλυσης" className={INPUT} />
+        <Button variant="primary" onClick={resolve} disabled={saving || !note.trim()}>
+          {saving ? <Spinner size={16} /> : 'Επίλυση'}
+        </Button>
       </div>
+      {needsTarget && target !== '' && issue.actualQuantity != null && Number(target) !== issue.actualQuantity && (
+        <p className="mt-2 text-sm text-slate-600">Απόθεμα <StockChange before={issue.actualQuantity} after={Number(target)} className="ml-1" /></p>
+      )}
     </article>
   );
 }
@@ -194,11 +195,11 @@ export function ReconciliationDialog({ warehouses, onClose, onResolved }: { ware
   return (
     <InventorySheet title="Συμφωνία αποθέματος" subtitle="Εκκρεμότητες που χρειάζονται απόφαση διαχειριστή" onClose={onClose} width="max-w-3xl">
       {issuesQuery.isLoading ? (
-        <div className="flex items-center justify-center gap-2 p-10 text-slate-500"><Loader2 size={18} className="animate-spin" /> Φόρτωση…</div>
+        <div className="flex items-center justify-center gap-2 p-10 text-slate-500"><Spinner size={18} /> Φόρτωση…</div>
       ) : issues.length === 0 ? (
-        <div className="p-10 text-center text-emerald-700"><CheckCircle className="mx-auto mb-2" /><p className="font-black">Δεν υπάρχουν εκκρεμότητες.</p></div>
+        <EmptyState icon={CheckCircle} title="Δεν υπάρχουν εκκρεμότητες." variant="plain" />
       ) : (
-        <div className="space-y-3">
+        <div className="divide-y divide-slate-200">
           {issues.map((issue) => <ReconciliationIssueCard key={issue.id} issue={issue} warehouses={warehouses} onResolved={onResolved} />)}
         </div>
       )}
@@ -287,45 +288,46 @@ export function WarehousesDialog({
 
   return (
     <InventorySheet
-      title="Αποθήκες"
+      title={form ? (form.id ? 'Επεξεργασία αποθήκης' : 'Νέα αποθήκη') : 'Αποθήκες'}
       onClose={onClose}
       busy={saving}
       width="max-w-3xl"
-      footer={isAdmin && !form ? (
-        <button type="button" onClick={() => setForm(emptyWarehouseForm())} className={`${BTN_PRIMARY} ml-auto justify-center`}><Plus size={16} /> Νέα αποθήκη</button>
+      footer={form ? (
+        <>
+          <Button onClick={() => setForm(null)} disabled={saving}>Πίσω</Button>
+          <Button variant="primary" onClick={save} disabled={saving || !form.name.trim() || !form.category.trim()} className="max-sm:flex-1">
+            {saving ? <Spinner size={16} /> : null} Αποθήκευση
+          </Button>
+        </>
+      ) : isAdmin ? (
+        <Button variant="primary" icon={Plus} onClick={() => setForm(emptyWarehouseForm())} className="max-sm:flex-1">Νέα αποθήκη</Button>
       ) : undefined}
     >
       {form ? (
-        <div className="space-y-3">
-          <label className="block text-xs font-black text-slate-600">Όνομα
-            <input autoFocus value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} maxLength={120} placeholder="π.χ. Δειγματολόγιο Μαρίας" className={`mt-1 ${INPUT}`} />
-          </label>
-          <label className="block text-xs font-black text-slate-600">Κατηγορία / υπεύθυνος
-            <input value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} maxLength={80} className={`mt-1 ${INPUT}`} />
-          </label>
+        <div className="space-y-4">
+          <Field label="Όνομα">
+            <input autoFocus value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} maxLength={120} placeholder="π.χ. Δειγματολόγιο Μαρίας" className={INPUT} />
+          </Field>
+          <Field label="Κατηγορία / υπεύθυνος">
+            <input value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} maxLength={80} className={INPUT} />
+          </Field>
           {!form.isSystem && (
-            <label className="block text-xs font-black text-slate-600">Τύπος
+            <Field label="Τύπος">
               <select
                 value={form.type}
                 onChange={(event) => {
                   const type = event.target.value as Warehouse['type'];
                   setForm({ ...form, type, category: form.category === getDefaultWarehouseCategory(form.type) ? getDefaultWarehouseCategory(type) : form.category });
                 }}
-                className={`mt-1 ${INPUT} bg-white`}
+                className={INPUT}
               >
                 {warehouseTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
-            </label>
+            </Field>
           )}
-          <label className="block text-xs font-black text-slate-600">Τοποθεσία / σημείωση
-            <input value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} maxLength={250} className={`mt-1 ${INPUT}`} />
-          </label>
-          <div className="flex gap-2 pt-1">
-            <button type="button" onClick={() => setForm(null)} disabled={saving} className={`${BTN_SECONDARY} flex-1 justify-center`}>Πίσω</button>
-            <button type="button" onClick={save} disabled={saving || !form.name.trim() || !form.category.trim()} className={`${BTN_PRIMARY} flex-1 justify-center disabled:opacity-50`}>
-              {saving ? <Loader2 size={16} className="animate-spin" /> : null} Αποθήκευση
-            </button>
-          </div>
+          <Field label="Τοποθεσία / σημείωση">
+            <input value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} maxLength={250} className={INPUT} />
+          </Field>
         </div>
       ) : (
         <ul className="divide-y divide-slate-100">
@@ -334,31 +336,28 @@ export function WarehousesDialog({
             const locked = protectedIds.has(warehouse.id);
             return (
               <li key={warehouse.id} className="flex items-center gap-3 py-3">
-                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${warehouse.type === 'Central' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${warehouse.type === 'Central' ? 'bg-laurel-100 text-laurel-700' : 'bg-slate-100 text-slate-600'}`}>
                   {locked ? <LockKeyhole size={16} /> : <Building2 size={16} />}
                 </span>
-                <button type="button" onClick={() => onShowWarehouse(warehouse.id)} className="min-w-0 flex-1 text-left">
-                  <p className="truncate font-black text-slate-900">{warehouse.name}</p>
+                <button type="button" onClick={() => onShowWarehouse(warehouse.id)} className="group min-w-0 flex-1 text-left">
+                  <p className="flex items-center gap-1 text-sm font-semibold text-slate-900 group-hover:text-laurel-700"><span className="truncate">{warehouse.name}</span><ChevronRight size={14} className="shrink-0 text-slate-400" aria-hidden="true" /></p>
                   <p className="truncate text-xs text-slate-500">
                     {locked ? 'Ενημερώνεται μόνο από τις Παρακαταθήκες' : `${warehouse.category || getWarehouseTypeLabel(warehouse.type)}${warehouse.address ? ` · ${warehouse.address}` : ''}`}
                   </p>
                 </button>
-                <span className="text-right text-xs text-slate-500">
-                  <strong className="block text-base font-black tabular-nums text-slate-900">{formatInventoryInteger(stats?.onHand || 0)}</strong>
+                <span className="shrink-0 text-right text-xs tabular-nums text-slate-500">
+                  <strong className="block text-base font-semibold text-slate-900">{formatInventoryInteger(stats?.onHand || 0)}</strong>
                   {formatInventoryInteger(stats?.skus || 0)} κωδ.
                 </span>
                 {isAdmin && !locked && (
                   <span className="flex">
-                    <button
-                      type="button"
-                      aria-label={`Επεξεργασία ${warehouse.name}`}
+                    <IconButton
+                      icon={PencilLine}
+                      label={`Επεξεργασία ${warehouse.name}`}
                       onClick={() => setForm({ id: warehouse.id, name: warehouse.name, type: warehouse.type, category: warehouse.category || getDefaultWarehouseCategory(warehouse.type), address: warehouse.address || '', isSystem: Boolean(warehouse.is_system) })}
-                      className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
-                    >
-                      <PencilLine size={15} />
-                    </button>
+                    />
                     {!warehouse.is_system && (
-                      <button type="button" aria-label={`Διαγραφή ${warehouse.name}`} onClick={() => remove(warehouse)} className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"><Trash2 size={15} /></button>
+                      <IconButton icon={Trash2} label={`Διαγραφή ${warehouse.name}`} danger onClick={() => remove(warehouse)} />
                     )}
                   </span>
                 )}

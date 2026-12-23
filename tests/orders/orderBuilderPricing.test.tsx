@@ -36,8 +36,7 @@ const mount = (children: React.ReactNode) => {
 };
 const buttons = () => Array.from(document.body.querySelectorAll('button'));
 const priceSwitch = () => document.body.querySelector<HTMLInputElement>('[role="switch"]')!;
-// The first two controls in the mobile header are back and save.
-const save = () => act(async () => { fireEvent.click(buttons()[1]); });
+const save = () => act(async () => { fireEvent.click(buttons().find(b => b.textContent === 'Ενημέρωση')!); });
 beforeEach(() => {
     // Start every test without saved drafts.
     sessionStorage.clear();
@@ -99,7 +98,7 @@ describe('order builder pricing controls', () => {
         }
         expect(document.body.querySelector('[title="Μέγεθος 62"]')!.className).toContain('text-blue-600');
         fireEvent.keyDown(input(), { key: 'Enter' });
-        fireEvent.click(buttons().find(b => b.className.includes('bg-emerald-600'))!);
+        fireEvent.click(buttons().find(b => b.textContent?.startsWith('Προσθήκη'))!);
         await save();
         expect(api.updateOrder).toHaveBeenCalledWith(expect.objectContaining({
             items: [expect.objectContaining({ sku: 'RN001', variant_suffix: 'P', size_info: '62' })],

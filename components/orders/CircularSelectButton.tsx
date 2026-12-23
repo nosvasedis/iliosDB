@@ -1,8 +1,8 @@
 import React from 'react';
-import { Check } from 'lucide-react';
+import { Check, Minus } from 'lucide-react';
 
 export const ORDER_BULK_SELECTED_ROW_CLASS =
-    'ring-2 ring-blue-400 ring-offset-1 border-blue-300 bg-blue-50/20';
+    'border-laurel-500 bg-laurel-50 ring-1 ring-laurel-500';
 
 export function CircularSelectButton({
     selected,
@@ -17,7 +17,7 @@ export function CircularSelectButton({
     title?: string;
     className?: string;
 }) {
-    const filled = selected || someSelected;
+    const label = title ?? (selected ? 'Αποεπιλογή' : 'Επιλογή παραγγελίας');
     return (
         <button
             type="button"
@@ -25,17 +25,17 @@ export function CircularSelectButton({
                 event.stopPropagation();
                 onToggle();
             }}
-            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all shrink-0 ${
-                selected
-                    ? 'bg-blue-500 border-blue-500 shadow-xs shadow-blue-200'
-                    : someSelected
-                      ? 'bg-blue-300 border-blue-300'
-                      : 'bg-white border-slate-300 hover:border-blue-400 hover:shadow-xs'
+            // The invisible `after` area makes the small box easy to hit.
+            className={`relative grid h-5 w-5 shrink-0 place-items-center rounded-md border transition-colors after:absolute after:-inset-2.5 after:content-[''] ${
+                selected || someSelected
+                    ? 'border-laurel-300 bg-laurel-100 text-laurel-800'
+                    : 'border-slate-300 bg-white text-transparent hover:border-slate-500'
             } ${className}`}
-            title={title ?? (selected ? 'Αποεπιλογή' : 'Επιλογή παραγγελίας')}
-            aria-pressed={selected}
+            title={label}
+            aria-label={label}
+            aria-pressed={selected ? true : someSelected ? 'mixed' : false}
         >
-            {filled && <Check size={11} className="text-white" />}
+            {selected ? <Check size={13} strokeWidth={3} aria-hidden /> : someSelected ? <Minus size={13} strokeWidth={3} aria-hidden /> : null}
         </button>
     );
 }

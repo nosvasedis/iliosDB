@@ -1,36 +1,33 @@
 import StoneCodeText from '../StoneCodeText';
 import OrderCustomerName from './OrderCustomerName';
 import { formatNumber } from '../../utils/numberFormat';
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  Calendar,
   ChevronDown,
   Factory,
   Filter,
-  Gem,
   Hash,
   Image as ImageIcon,
-  Layers3,
   Package,
   PackageCheck,
-  Palette,
   RotateCcw,
   Search,
-  ShoppingCart,
-  Sparkles,
   StickyNote,
   Tag,
   Truck,
-  User,
-  X,
 } from 'lucide-react';
-import { Order, OrderItem, OrderShipment, OrderShipmentItem, Product, ProductionBatch, ProductionStage } from '../../types';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
+import EmptyState from '../ui/EmptyState';
+import { Button, DIALOG, DialogHeader, FilterChip, OVERLAY, SearchField, SHEET, StatusPill } from '../ui/kit';
+import { OrderStatusPill } from './OrderStatusPill';
+import { Order, OrderShipment, OrderShipmentItem, Product, ProductionBatch, ProductionStage } from '../../types';
 import SkuColorizedText from '../SkuColorizedText';
 import SpecialCreationNote from '../SpecialCreationNote';
 import { formatCurrency, splitSkuComponents } from '../../utils/pricingEngine';
 import { isSpecialCreationSku } from '../../utils/specialCreationSku';
 import { getSkuFinishTextColor, getSkuStoneTextColor } from '../../utils/skuColoring';
-import { getOrderStatusClasses, getOrderStatusIcon, getOrderStatusLabel } from '../../features/orders/statusPresentation';
+import { getOrderStatusLabel } from '../../features/orders/statusPresentation';
+import { ORDER_PRODUCTION_STAGE_BAR_CLASSNAMES, POLISHING_PENDING_PRODUCTION_STAGE_STYLES } from './orderProductionBarStyles';
 import {
   buildSkuOrderSearchFacets,
   buildSkuOrderSearchResults,
@@ -39,7 +36,6 @@ import {
   type SkuOrderSearchFacetItem,
   type SkuOrderSearchFilterSelection,
   type SkuOrderSearchMatchedItem,
-  type SkuOrderSearchProductionStageSummary,
 } from '../../features/orders/skuOrderSearch';
 
 interface SkuOrderSearchModalProps {
@@ -51,59 +47,6 @@ interface SkuOrderSearchModalProps {
   shipmentItems?: OrderShipmentItem[];
   /** If true, renders a mobile-optimised bottom-sheet layout */
   mobile?: boolean;
-}
-
-const FILTER_SCHEMES = {
-  customers: {
-    title: 'text-blue-600',
-    active: 'bg-blue-600 text-white ring-blue-600/20',
-    inactive: 'bg-blue-50 text-blue-800 border-blue-100 hover:bg-blue-100',
-  },
-  sellers: {
-    title: 'text-amber-700',
-    active: 'bg-amber-500 text-white ring-amber-500/20',
-    inactive: 'bg-amber-50 text-amber-900 border-amber-100 hover:bg-amber-100',
-  },
-  tags: {
-    title: 'text-violet-600',
-    active: 'bg-violet-600 text-white ring-violet-600/20',
-    inactive: 'bg-violet-50 text-violet-800 border-violet-100 hover:bg-violet-100',
-  },
-  statuses: {
-    title: 'text-emerald-700',
-    active: 'bg-emerald-600 text-white ring-emerald-600/20',
-    inactive: 'bg-emerald-50 text-emerald-800 border-emerald-100 hover:bg-emerald-100',
-  },
-  finishes: {
-    title: 'text-orange-600',
-    active: 'bg-orange-500 text-white ring-orange-500/20',
-    inactive: 'bg-orange-50 text-orange-800 border-orange-100 hover:bg-orange-100',
-  },
-  stones: {
-    title: 'text-cyan-700',
-    active: 'bg-cyan-600 text-white ring-cyan-600/20',
-    inactive: 'bg-cyan-50 text-cyan-900 border-cyan-100 hover:bg-cyan-100',
-  },
-} as const;
-
-function getStageBadgeClassName(stage: SkuOrderSearchProductionStageSummary): string {
-  if (stage.stage === ProductionStage.Polishing) {
-    return stage.pendingDispatch
-      ? 'bg-teal-50 text-teal-700 border-teal-200'
-      : 'bg-blue-50 text-blue-700 border-blue-200';
-  }
-
-  const stageClassMap: Partial<Record<ProductionStage, string>> = {
-    [ProductionStage.AwaitingDelivery]: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    [ProductionStage.Waxing]: 'bg-slate-50 text-slate-700 border-slate-200',
-    [ProductionStage.Casting]: 'bg-orange-50 text-orange-700 border-orange-200',
-    [ProductionStage.Setting]: 'bg-purple-50 text-purple-700 border-purple-200',
-    [ProductionStage.Assembly]: 'bg-pink-50 text-pink-700 border-pink-200',
-    [ProductionStage.Labeling]: 'bg-yellow-50 text-yellow-700 border-yellow-200',
-    [ProductionStage.Ready]: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  };
-
-  return stageClassMap[stage.stage] ?? 'bg-slate-50 text-slate-700 border-slate-200';
 }
 
 function cloneAndToggleFilter(
@@ -124,92 +67,57 @@ function getFilterSet(filters: SkuOrderSearchFilterSelection, group: keyof SkuOr
 
 function FilterFacetGroup({
   title,
-  icon,
   items,
   selected,
-  scheme,
   onToggle,
   formatLabel,
 }: {
   title: string;
-  icon: React.ReactNode;
   items: SkuOrderSearchFacetItem[];
   selected: Set<string>;
-  scheme: typeof FILTER_SCHEMES[keyof typeof FILTER_SCHEMES];
   onToggle: (key: string) => void;
   formatLabel?: (item: SkuOrderSearchFacetItem) => React.ReactNode;
 }) {
   if (items.length === 0) return null;
 
   return (
-    <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-2.5">
-      <div className="mb-2 flex items-center gap-1.5">
-        <span className={scheme.title}>{icon}</span>
-        <p className={`text-[10px] font-bold uppercase tracking-wide ${scheme.title}`}>{title}</p>
-      </div>
-      <div className="flex max-h-28 flex-wrap gap-2 overflow-y-auto">
-        {items.map((item) => {
-          const active = selected.has(item.key);
-          return (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => onToggle(item.key)}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-all ${
-                active ? `${scheme.active} border-transparent shadow-xs ring-1` : scheme.inactive
-              }`}
-            >
-              {formatLabel ? formatLabel(item) : item.label}
-              <span className={active ? 'text-white/70' : 'text-slate-400'}>{formatNumber(item.count)}</span>
-            </button>
-          );
-        })}
+    <div role="group" aria-label={title}>
+      <h3 className="mb-1.5 text-xs font-semibold text-slate-600">{title}</h3>
+      <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+        {items.map((item) => (
+          <FilterChip key={item.key} active={selected.has(item.key)} count={item.count} onClick={() => onToggle(item.key)} className="max-w-full">
+            {formatLabel ? formatLabel(item) : <span className="truncate">{item.label}</span>}
+          </FilterChip>
+        ))}
       </div>
     </div>
   );
 }
 
-function FinishLabel({ item }: { item: SkuOrderSearchFacetItem }) {
-  const code = item.key || 'L';
+/** The code keeps its plating or stone colour, on white so it also reads on a selected chip. */
+function CodeLabel({ code, colorClassName, label }: { code: string; colorClassName: string; label: string }) {
   return (
     <>
-      <span className={`font-black ${getSkuFinishTextColor(item.colorCode || item.key)}`}>{code}</span>
-      <span>{item.label}</span>
+      <span className={`rounded-sm bg-white px-1 font-mono font-bold ${colorClassName}`}>{code}</span>
+      <span className="truncate">{label}</span>
     </>
   );
 }
 
-function StoneLabel({ item }: { item: SkuOrderSearchFacetItem }) {
+function SuffixDetails({ match }: { match: SkuOrderSearchMatchedItem }) {
   return (
     <>
-      <span className={`font-black ${getSkuStoneTextColor(item.colorCode || item.key)}`}>{item.key}</span>
-      <span>{item.label}</span>
-    </>
-  );
-}
-
-function SuffixBadges({ match }: { match: SkuOrderSearchMatchedItem }) {
-  const finishCode = match.finishCode || 'L';
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="inline-flex items-center gap-1 rounded-lg border border-orange-100 bg-orange-50 px-2 py-0.5 text-[10px] font-black text-orange-800">
-        <Palette size={10} />
-        <span className={getSkuFinishTextColor(match.finishCode)}>{finishCode}</span>
-        <span className="font-bold">{match.finishName}</span>
+      <span>
+        <span className={`font-bold ${getSkuFinishTextColor(match.finishCode)}`}>{match.finishCode || 'L'}</span> {match.finishName}
       </span>
       {match.stoneCode ? (
-        <span className="inline-flex items-center gap-1 rounded-lg border border-cyan-100 bg-cyan-50 px-2 py-0.5 text-[10px] font-black text-cyan-900">
-          <Gem size={10} />
-          <span className={getSkuStoneTextColor(match.stoneCode)}><StoneCodeText code={match.stoneCode} /></span>
-          <span className="font-bold">{match.stoneName}</span>
+        <span>
+          <span className={`font-bold ${getSkuStoneTextColor(match.stoneCode)}`}><StoneCodeText code={match.stoneCode} /></span> {match.stoneName}
         </span>
       ) : (
-        <span className="inline-flex items-center gap-1 rounded-lg border border-slate-100 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-400">
-          <Gem size={10} />
-          χωρίς πέτρα
-        </span>
+        <span>χωρίς πέτρα</span>
       )}
-    </div>
+    </>
   );
 }
 
@@ -231,40 +139,36 @@ function FulfillmentBadge({ match }: { match: SkuOrderSearchMatchedItem }) {
 
   if (match.fulfillmentKind === 'fully_delivered') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-lg border border-slate-900 bg-slate-800 px-2 py-0.5 text-[10px] font-black text-white shadow-xs">
-        <Truck size={10} strokeWidth={2.5} />
+      <StatusPill tone="success" icon={Truck} className="h-auto! min-h-6 max-w-full whitespace-normal!">
         {shipmentLabel ? `Παράδοση ${shipmentLabel}` : 'Παραδόθηκε'}
-        <span className="text-white/70">{formatNumber(match.shippedQty)}/{formatNumber(match.totalQty)}</span>
-      </span>
+        <span className="font-medium tabular-nums">{formatNumber(match.shippedQty)}/{formatNumber(match.totalQty)}</span>
+      </StatusPill>
     );
   }
 
   if (match.fulfillmentKind === 'partially_delivered') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-black text-amber-900 shadow-xs">
-        <PackageCheck size={10} strokeWidth={2.5} />
-        {shipmentLabel ? `Μερική Παράδοση ${shipmentLabel}` : 'Μερική Παράδοση'}
-        <span className="text-amber-700">{formatNumber(match.shippedQty)}/{formatNumber(match.totalQty)}</span>
-      </span>
+      <StatusPill tone="warning" icon={PackageCheck} className="h-auto! min-h-6 max-w-full whitespace-normal!">
+        {shipmentLabel ? `Μερική παράδοση ${shipmentLabel}` : 'Μερική παράδοση'}
+        <span className="font-medium tabular-nums">{formatNumber(match.shippedQty)}/{formatNumber(match.totalQty)}</span>
+      </StatusPill>
     );
   }
 
   if (match.fulfillmentKind === 'in_production') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-black text-blue-800">
-        <Factory size={10} strokeWidth={2.5} />
+      <StatusPill tone="info" icon={Factory} className="h-auto! min-h-6 max-w-full whitespace-normal!">
         {productionStageLabel ? `Στην παραγωγή: ${productionStageLabel}` : 'Στην παραγωγή'}
-        <span className="text-blue-600">{formatNumber(match.inProductionQty)}/{formatNumber(match.totalQty)}</span>
-      </span>
+        <span className="font-medium tabular-nums">{formatNumber(match.inProductionQty)}/{formatNumber(match.totalQty)}</span>
+      </StatusPill>
     );
   }
 
   if (match.remainingQty > 0) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-black text-slate-500">
-        <Package size={10} strokeWidth={2.5} />
+      <StatusPill tone="neutral" icon={Package} className="h-auto! min-h-6 max-w-full whitespace-normal!">
         Υπόλοιπο προς παραγωγή {formatNumber(match.remainingQty)}
-      </span>
+      </StatusPill>
     );
   }
 
@@ -285,6 +189,7 @@ export default function SkuOrderSearchModal({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const query = useDeferredValue(rawQuery);
   const inputRef = useRef<HTMLInputElement>(null);
+  const titleId = useId();
 
   const productsMap = useMemo(() => new Map(products.map((p) => [p.sku, p])), [products]);
 
@@ -293,11 +198,7 @@ export default function SkuOrderSearchModal({
     return () => window.clearTimeout(t);
   }, []);
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [onClose]);
+  useEscapeToClose(onClose);
 
   const baseResults = useMemo(
     () => buildSkuOrderSearchResults(orders, products, query, createEmptySkuOrderSearchFilters(), { shipments, shipmentItems, batches }),
@@ -347,47 +248,51 @@ export default function SkuOrderSearchModal({
     setFilters((current) => cloneAndToggleFilter(current, group, key));
   };
 
-  const inputSection = (
-    <div className="space-y-2">
-      <div className="relative">
-        <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input
+  const clearFilters = () => setFilters(createEmptySkuOrderSearchFilters());
+  const gutter = mobile ? 'px-4' : 'px-5';
+
+  // Search, applied filters and totals stay in place; only the results scroll.
+  const toolbar = (
+    <div className={`shrink-0 space-y-3 border-b border-slate-200 py-4 ${gutter}`}>
+      <div className="flex items-center gap-2">
+        <SearchField
           ref={inputRef}
-          type="search"
+          size="lg"
+          label="Κωδικός SKU"
           autoCapitalize="characters"
           autoCorrect="off"
           autoComplete="off"
           spellCheck={false}
           value={rawQuery}
-          onChange={(e) => setRawQuery(e.target.value)}
+          onChange={(value) => { setRawQuery(value); if (!value) inputRef.current?.focus(); }}
           placeholder="π.χ. RN045, RN045D ή RN045DLE"
-          className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 pl-11 pr-11 text-base font-black tracking-wide text-slate-900 outline-hidden transition-all placeholder:text-sm placeholder:font-medium placeholder:tracking-normal placeholder:text-slate-400 focus:border-emerald-300 focus:bg-white focus:ring-4 focus:ring-emerald-500/10"
+          className="flex-1 font-semibold"
         />
-        {rawQuery && (
-          <button
-            type="button"
-            onClick={() => { setRawQuery(''); inputRef.current?.focus(); }}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 transition-colors hover:bg-slate-200 hover:text-slate-600"
-            aria-label="Καθαρισμός αναζήτησης"
-          >
-            <X size={15} />
-          </button>
+        {hasQuery && (
+          <Button size="lg" icon={Filter} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((v) => !v)} className="px-4! text-sm!">
+            Φίλτρα
+            {activeFilters > 0 && <span className="rounded-md bg-laurel-100 px-1.5 text-xs tabular-nums text-laurel-700">{formatNumber(activeFilters)}</span>}
+          </Button>
         )}
       </div>
 
       {previewMaster && (
-        <div className="flex flex-wrap items-center gap-2 px-1">
-          <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Αναζήτηση</span>
-          <SkuColorizedText
-            sku={previewMaster}
-            suffix={previewSuffix}
-            gender={productsMap.get(previewMaster)?.gender}
-            className="text-sm"
-            masterClassName="text-slate-800"
-          />
-          {previewSuffix === '' && hasQuery && (
-            <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-              όλες οι παραλλαγές
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
+          <span className="inline-flex items-center gap-2">
+            <SkuColorizedText
+              sku={previewMaster}
+              suffix={previewSuffix}
+              gender={productsMap.get(previewMaster)?.gender}
+              className="text-sm"
+              masterClassName="text-slate-900"
+            />
+            {previewSuffix === '' && hasQuery && <span className="text-xs text-slate-500">όλες οι παραλλαγές</span>}
+          </span>
+          {hasQuery && totalOrders > 0 && (
+            <span className="tabular-nums" role="status">
+              <strong className="font-semibold text-slate-900">{formatNumber(totalOrders)}</strong> {totalOrders === 1 ? 'παραγγελία' : 'παραγγελίες'}
+              {' · '}<strong className="font-semibold text-slate-900">{formatNumber(totalQty)}</strong> τεμάχια
+              {' · '}<strong className="font-semibold text-slate-900">{formatNumber(totalVariants)}</strong> {totalVariants === 1 ? 'παραλλαγή' : 'παραλλαγές'}
             </span>
           )}
         </div>
@@ -395,295 +300,121 @@ export default function SkuOrderSearchModal({
     </div>
   );
 
-  const filterPanel = hasQuery && (
-    <div className="border-b border-slate-100 bg-white">
-      <button
-        type="button"
-        onClick={() => setFiltersOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-2 px-5 py-2.5 text-left transition-colors hover:bg-slate-50 sm:px-6"
-      >
-        <span className="flex items-center gap-2 text-xs font-bold text-slate-700">
-          <Filter size={14} className="text-emerald-600" />
-          Φίλτρα αποτελεσμάτων
-          {activeFilters > 0 && (
-            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-700">
-              {formatNumber(activeFilters)}
-            </span>
-          )}
-        </span>
-        <ChevronDown size={16} className={`text-slate-400 transition-transform ${filtersOpen ? 'rotate-180' : ''}`} />
-      </button>
-
-      {filtersOpen && (
-        <div className="space-y-2.5 border-t border-slate-100 px-5 pb-3 pt-2 sm:px-6">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[10px] font-medium text-slate-400">
-              Περιορίστε τις παραγγελίες χωρίς να χάσετε την χρωματική ανάλυση SKU.
-            </p>
-            <button
-              type="button"
-              onClick={() => setFilters(createEmptySkuOrderSearchFilters())}
-              disabled={activeFilters === 0}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-40"
-            >
-              <RotateCcw size={11} />
-              Καθαρισμός
-            </button>
-          </div>
-
-          <div className="grid gap-2.5 lg:grid-cols-2">
-            <FilterFacetGroup
-              title="Πελάτες"
-              icon={<User size={12} />}
-              items={facets.customers}
-              selected={getFilterSet(filters, 'customers')}
-              scheme={FILTER_SCHEMES.customers}
-              onToggle={(key) => toggleFilter('customers', key)}
-            />
-            <FilterFacetGroup
-              title="Πλασιέ"
-              icon={<User size={12} />}
-              items={facets.sellers}
-              selected={getFilterSet(filters, 'sellers')}
-              scheme={FILTER_SCHEMES.sellers}
-              onToggle={(key) => toggleFilter('sellers', key)}
-            />
-            <FilterFacetGroup
-              title="Ετικέτες"
-              icon={<Tag size={12} />}
-              items={facets.tags}
-              selected={getFilterSet(filters, 'tags')}
-              scheme={FILTER_SCHEMES.tags}
-              onToggle={(key) => toggleFilter('tags', key)}
-            />
-            <FilterFacetGroup
-              title="Κατάσταση"
-              icon={<ShoppingCart size={12} />}
-              items={facets.statuses}
-              selected={getFilterSet(filters, 'statuses')}
-              scheme={FILTER_SCHEMES.statuses}
-              onToggle={(key) => toggleFilter('statuses', key)}
-              formatLabel={(item) => getOrderStatusLabel(item.key as Order['status'])}
-            />
-            <FilterFacetGroup
-              title="Μέταλλο / φινίρισμα"
-              icon={<Palette size={12} />}
-              items={facets.finishes}
-              selected={getFilterSet(filters, 'finishes')}
-              scheme={FILTER_SCHEMES.finishes}
-              onToggle={(key) => toggleFilter('finishes', key)}
-              formatLabel={(item) => <FinishLabel item={item} />}
-            />
-            <FilterFacetGroup
-              title="Πέτρες"
-              icon={<Gem size={12} />}
-              items={facets.stones}
-              selected={getFilterSet(filters, 'stones')}
-              scheme={FILTER_SCHEMES.stones}
-              onToggle={(key) => toggleFilter('stones', key)}
-              formatLabel={(item) => <StoneLabel item={item} />}
-            />
-          </div>
-        </div>
-      )}
-    </div>
-  );
-
-  const summaryBar = hasQuery && (
-    <div className="space-y-2.5 border-b border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
-      {totalOrders > 0 ? (
-        <>
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2">
-              <p className="text-[10px] font-bold uppercase text-emerald-600/80">Παραγγελίες</p>
-              <p className="text-base font-black text-emerald-900">{formatNumber(totalOrders)}</p>
-            </div>
-            <div className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2">
-              <p className="text-[10px] font-bold uppercase text-blue-600/80">Τεμάχια</p>
-              <p className="text-base font-black text-blue-900">{formatNumber(totalQty)}</p>
-            </div>
-            <div className="rounded-xl border border-cyan-100 bg-cyan-50 px-3 py-2">
-              <p className="text-[10px] font-bold uppercase text-cyan-700/80">Παραλλαγές</p>
-              <p className="text-base font-black text-cyan-950">{formatNumber(totalVariants)}</p>
-            </div>
-          </div>
-
-          {variantSummary.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {variantSummary.map(({ match, qty, orders: orderCount }) => (
-                <span key={match.analyticsKey} className="inline-flex max-w-full items-start gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 shadow-xs">
-                  <span className="min-w-0"><SkuColorizedText sku={match.item.sku} suffix={match.item.variant_suffix || ''} className="text-[11px]" /><SpecialCreationNote sku={match.item.sku} note={match.item.notes} compact className="mt-0.5" /></span>
-                  <span className="text-slate-300">·</span>
-                  <Package size={11} className="text-emerald-600" />
-                  {formatNumber(qty)}
-                  <span className="text-slate-300">/</span>
-                  <ShoppingCart size={11} className="text-blue-600" />
-                  {formatNumber(orderCount)}
-                </span>
-              ))}
-            </div>
-          )}
-        </>
-      ) : (
-        <span className="text-xs font-medium italic text-slate-400">
-          Δεν βρέθηκαν παραγγελίες με αυτό το SKU και τα ενεργά φίλτρα.
-        </span>
-      )}
+  const filterPanel = hasQuery && filtersOpen && (
+    <div className={`max-h-[40dvh] shrink-0 overflow-y-auto border-b border-slate-200 bg-slate-50 py-4 ${gutter}`}>
+      <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
+        <FilterFacetGroup title="Πελάτες" items={facets.customers} selected={getFilterSet(filters, 'customers')} onToggle={(key) => toggleFilter('customers', key)} />
+        <FilterFacetGroup title="Πλασιέ" items={facets.sellers} selected={getFilterSet(filters, 'sellers')} onToggle={(key) => toggleFilter('sellers', key)} />
+        <FilterFacetGroup title="Ετικέτες" items={facets.tags} selected={getFilterSet(filters, 'tags')} onToggle={(key) => toggleFilter('tags', key)} />
+        <FilterFacetGroup
+          title="Κατάσταση"
+          items={facets.statuses}
+          selected={getFilterSet(filters, 'statuses')}
+          onToggle={(key) => toggleFilter('statuses', key)}
+          formatLabel={(item) => getOrderStatusLabel(item.key as Order['status'])}
+        />
+        <FilterFacetGroup
+          title="Μέταλλο / φινίρισμα"
+          items={facets.finishes}
+          selected={getFilterSet(filters, 'finishes')}
+          onToggle={(key) => toggleFilter('finishes', key)}
+          formatLabel={(item) => <CodeLabel code={item.key || 'L'} colorClassName={getSkuFinishTextColor(item.colorCode || item.key)} label={item.label} />}
+        />
+        <FilterFacetGroup
+          title="Πέτρες"
+          items={facets.stones}
+          selected={getFilterSet(filters, 'stones')}
+          onToggle={(key) => toggleFilter('stones', key)}
+          formatLabel={(item) => <CodeLabel code={item.key} colorClassName={getSkuStoneTextColor(item.colorCode || item.key)} label={item.label} />}
+        />
+      </div>
+      <Button variant="quiet" size="sm" icon={RotateCcw} onClick={clearFilters} disabled={activeFilters === 0} className="-ml-2.5 mt-3">Καθαρισμός φίλτρων</Button>
     </div>
   );
 
   const resultsList = (
-    <div className={`min-h-0 flex-1 overflow-y-auto ${mobile ? 'px-4 pb-[max(1rem,env(safe-area-inset-bottom))]' : 'px-6 pb-6'}`}>
-      {hasQuery && results.length === 0 && (
-        <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100">
-            <Search size={22} className="text-slate-400" />
-          </div>
-          <p className="text-sm font-bold text-slate-500">Δεν βρέθηκαν παραγγελίες</p>
-          <p className="max-w-[260px] text-xs text-slate-400">
-            Δοκιμάστε master SKU για όλες τις παραλλαγές ή καθαρίστε τα φίλτρα μετάλλου/πέτρας.
-          </p>
-        </div>
-      )}
-
+    <div className={`min-h-0 flex-1 overflow-y-auto ${mobile ? 'pb-[max(1rem,env(safe-area-inset-bottom))]' : ''}`}>
       {!hasQuery && (
-        <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50">
-            <Hash size={22} className="text-emerald-500" />
-          </div>
-          <p className="text-sm font-bold text-slate-600">Αναζήτηση SKU σε Παραγγελίες</p>
-          <p className="max-w-[270px] text-xs text-slate-400">
-            Πληκτρολογήστε master SKU ή πλήρη παραλλαγή για να δείτε πελάτες, ποσότητες, στάδιο παραγωγής, μέταλλο και πέτρα.
-          </p>
-        </div>
+        <EmptyState
+          icon={Hash}
+          variant="plain"
+          title="Γράψτε έναν κωδικό"
+          hint="Master SKU ή πλήρης παραλλαγή: θα δείτε πελάτες, ποσότητες, στάδιο παραγωγής, μέταλλο και πέτρα."
+        />
       )}
 
-      {results.length > 0 && (
-        <div className="mt-3 space-y-3">
-          {results.map(({ order, matchedItems, totalMatchedQty, uniqueVariantCount }) => (
-            <OrderResultCard
-              key={order.id}
-              order={order}
-              matchedItems={matchedItems}
-              totalMatchedQty={totalMatchedQty}
-              uniqueVariantCount={uniqueVariantCount}
-              productsMap={productsMap}
-              allBatches={batches}
-              mobile={mobile}
-            />
-          ))}
-        </div>
+      {hasQuery && results.length === 0 && (
+        <EmptyState
+          icon={Search}
+          variant="plain"
+          title="Δεν βρέθηκαν παραγγελίες"
+          hint={activeFilters > 0 ? 'Κανένα αποτέλεσμα με αυτό το SKU και τα ενεργά φίλτρα.' : 'Δοκιμάστε master SKU για όλες τις παραλλαγές.'}
+          action={activeFilters > 0 ? <Button onClick={clearFilters}>Καθαρισμός φίλτρων</Button> : undefined}
+        />
       )}
+
+      {hasQuery && variantSummary.length > 0 && (
+        <section className={`border-b border-slate-200 py-3 ${gutter}`} aria-label="Παραλλαγές με τα περισσότερα τεμάχια">
+          <ul className="flex flex-wrap gap-x-6 gap-y-1.5">
+            {variantSummary.map(({ match, qty, orders: orderCount }) => (
+              <li key={match.analyticsKey} className="max-w-full text-xs tabular-nums text-slate-600">
+                <SkuColorizedText sku={match.item.sku} suffix={match.item.variant_suffix || ''} className="text-xs" />
+                <span className="ml-2">{formatNumber(qty)} τεμ. σε {formatNumber(orderCount)} παρ.</span>
+                <SpecialCreationNote sku={match.item.sku} note={match.item.notes} compact className="mt-0.5" />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {results.map(({ order, matchedItems, totalMatchedQty, uniqueVariantCount }) => (
+        <OrderResultSection
+          key={order.id}
+          order={order}
+          matchedItems={matchedItems}
+          totalMatchedQty={totalMatchedQty}
+          uniqueVariantCount={uniqueVariantCount}
+          productsMap={productsMap}
+          mobile={mobile}
+        />
+      ))}
     </div>
   );
 
-  if (!mobile) {
-    return (
-      <div
-        className="fixed inset-0 z-80 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs"
-        onClick={onClose}
-      >
-        <div
-          className="flex w-full max-w-5xl animate-in flex-col overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-2xl duration-200 zoom-in-95"
-          style={{ maxHeight: 'min(88vh, 860px)' }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="shrink-0 border-b border-slate-100 bg-white px-6 pb-4 pt-6">
-            <div className="mb-4 flex items-start justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20">
-                  <Sparkles size={19} strokeWidth={2.5} />
-                </div>
-                <div>
-                  <h2 className="text-lg font-black text-slate-900">Αναζήτηση SKU σε Παραγγελίες</h2>
-                  <p className="mt-0.5 text-xs font-medium text-slate-500">
-                    Master SKU, παραλλαγές, φινιρίσματα, πέτρες και παραγωγή σε μία εικόνα.
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={onClose}
-                className="shrink-0 rounded-full p-2 text-slate-500 transition-colors hover:bg-slate-100"
-                aria-label="Κλείσιμο"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            {inputSection}
-          </div>
-
-          {filterPanel}
-          {summaryBar}
-          {resultsList}
-        </div>
-      </div>
-    );
-  }
-
+  // The backdrop closes the window: nothing typed here is saved work.
   return (
     <div
-      className="fixed inset-0 z-80 flex flex-col justify-end bg-slate-900/60 backdrop-blur-xs"
+      className={`fixed inset-0 z-80 flex ${mobile ? 'flex-col justify-end' : 'items-center justify-center p-4'} ${OVERLAY}`}
       onClick={onClose}
     >
       <div
-        className="flex animate-in flex-col rounded-t-4xl bg-white duration-300 slide-in-from-bottom-full"
-        style={{ maxHeight: '92dvh' }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={mobile ? SHEET : `h-[min(88dvh,54rem)] w-full max-w-5xl ${DIALOG}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex shrink-0 justify-center pb-1 pt-3">
-          <div className="h-1 w-10 rounded-full bg-slate-200" />
-        </div>
-
-        <div className="shrink-0 border-b border-slate-100 px-4 pb-4 pt-1">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
-                <Sparkles size={16} strokeWidth={2.5} />
-              </div>
-              <div>
-                <h2 className="text-base font-black leading-tight text-slate-900">Αναζήτηση SKU</h2>
-                <p className="text-[11px] font-medium text-slate-500">σε παραγγελίες</p>
-              </div>
-            </div>
-            <button
-              onClick={onClose}
-              className="rounded-full bg-slate-100 p-2 text-slate-500 transition-transform active:scale-95"
-              aria-label="Κλείσιμο"
-            >
-              <X size={18} />
-            </button>
-          </div>
-          {inputSection}
-        </div>
-
+        <DialogHeader title="Αναζήτηση SKU σε παραγγελίες" icon={mobile ? undefined : Search} onClose={onClose} titleId={titleId} />
+        {toolbar}
         {filterPanel}
-        {summaryBar}
         {resultsList}
       </div>
     </div>
   );
 }
 
-interface OrderResultCardProps {
+interface OrderResultSectionProps {
   order: Order;
   matchedItems: SkuOrderSearchMatchedItem[];
   totalMatchedQty: number;
   uniqueVariantCount: number;
   productsMap: Map<string, Product>;
-  allBatches?: ProductionBatch[];
   mobile: boolean;
 }
 
-function OrderResultCard({
-  order,
-  matchedItems,
-  totalMatchedQty,
-  uniqueVariantCount,
-  productsMap,
-  allBatches,
-  mobile,
-}: OrderResultCardProps) {
+function OrderResultSection({ order, matchedItems, totalMatchedQty, uniqueVariantCount, productsMap, mobile }: OrderResultSectionProps) {
   const [expanded, setExpanded] = useState(true);
+  const gutter = mobile ? 'px-4' : 'px-5';
 
   const dateStr = new Date(order.created_at).toLocaleDateString('el-GR', {
     day: 'numeric',
@@ -692,142 +423,105 @@ function OrderResultCard({
   });
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+    <section className="border-b border-slate-200 last:border-b-0">
       <button
         type="button"
+        aria-expanded={expanded}
         onClick={() => setExpanded((v) => !v)}
-        className="w-full px-4 py-3 text-left transition-colors hover:bg-slate-50 active:bg-slate-100"
+        className={`flex w-full items-center gap-3 bg-slate-50 py-3 text-left transition-colors hover:bg-slate-100 ${gutter}`}
       >
-        <div className="flex items-start gap-3">
-          <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold ${getOrderStatusClasses(order.status)}`}>
-            {getOrderStatusIcon(order.status, 10)}
-            {getOrderStatusLabel(order.status)}
+        <ChevronDown size={16} className={`shrink-0 text-slate-400 transition-transform ${expanded ? '' : '-rotate-90'}`} aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="max-w-full truncate text-sm font-semibold text-slate-900"><OrderCustomerName order={order} /></span>
+            <OrderStatusPill status={order.status} />
           </span>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="truncate text-sm font-black text-slate-900"><OrderCustomerName order={order} /></span>
-              {order.seller_name && (
-                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                  <User size={9} />
-                  {order.seller_name}
-                </span>
-              )}
-            </div>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-medium text-slate-400">
-              <span className="font-mono">#{order.id.slice(-8)}</span>
-              <span className="inline-flex items-center gap-1">
-                <Calendar size={9} />
-                {dateStr}
-              </span>
-              {order.tags?.slice(0, mobile ? 1 : 3).map((tag) => (
-                <span key={tag} className="inline-flex items-center gap-1 rounded-md border border-violet-100 bg-violet-50 px-1.5 py-0.5 text-[10px] font-bold text-violet-700">
-                  <Tag size={8} />
-                  {tag}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid shrink-0 grid-cols-2 gap-1.5 text-right">
-            <span className="rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-black text-emerald-800">
-              {formatNumber(totalMatchedQty)} τεμ.
-            </span>
-            <span className="rounded-lg bg-cyan-50 px-2 py-1 text-[11px] font-black text-cyan-900">
-              {formatNumber(uniqueVariantCount)} SKU
-            </span>
-            <span className="col-span-2 text-[10px] font-bold text-slate-400">
-              {formatCurrency(order.total_price)}
-            </span>
-          </div>
-
-          <ChevronDown size={16} className={`mt-1 shrink-0 text-slate-400 transition-transform ${expanded ? 'rotate-180' : ''}`} />
-        </div>
+          <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-slate-500">
+            <span className="font-mono">#{order.id.slice(-8)}</span>
+            <span>{dateStr}</span>
+            {order.seller_name && <span>Πλασιέ: {order.seller_name}</span>}
+            {order.tags?.slice(0, mobile ? 1 : 3).map((tag) => (
+              <span key={tag} className="inline-flex min-w-0 items-center gap-1"><Tag size={12} className="shrink-0" aria-hidden /><span className="truncate">{tag}</span></span>
+            ))}
+          </span>
+        </span>
+        <span className="shrink-0 text-right tabular-nums">
+          <span className="block text-sm font-semibold text-slate-900">{formatNumber(totalMatchedQty)} τεμ.</span>
+          <span className="block text-xs text-slate-500">{formatNumber(uniqueVariantCount)} SKU</span>
+          <span className="block text-xs text-slate-500" title="Σύνολο παραγγελίας">{formatCurrency(order.total_price)}</span>
+        </span>
       </button>
 
       {expanded && (
-        <div className="divide-y divide-slate-100 border-t border-slate-100 bg-slate-50/60">
+        <div className="divide-y divide-slate-100">
           {matchedItems.map((match, idx) => (
             <MatchedItemRow
               key={`${match.item.sku}-${match.item.variant_suffix ?? ''}-${match.item.line_id ?? idx}`}
-              order={order}
               match={match}
               product={productsMap.get(match.item.sku)}
-              allBatches={allBatches}
+              gutter={gutter}
             />
           ))}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
-function MatchedItemRow({
-  order,
-  match,
-  product,
-}: {
-  order: Order;
-  match: SkuOrderSearchMatchedItem;
-  product?: Product;
-  allBatches?: ProductionBatch[];
-}) {
+function MatchedItemRow({ match, product, gutter }: { match: SkuOrderSearchMatchedItem; product?: Product; gutter: string }) {
   const item = match.item;
 
   return (
-    <div className="flex gap-3 px-4 py-3">
-      <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <div className={`flex gap-3 py-3 ${gutter}`}>
+      <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100">
         {product?.image_url ? (
-          <img src={product.image_url} alt={item.sku} className="h-full w-full object-cover" />
+          <img src={product.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
         ) : (
-          <ImageIcon size={18} className="text-slate-300" />
+          <ImageIcon size={18} className="text-slate-300" aria-hidden />
         )}
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-start justify-between gap-3">
           <SkuColorizedText
             sku={item.sku}
             suffix={item.variant_suffix ?? ''}
             gender={product?.gender}
-            className="text-sm font-black"
+            className="text-sm font-bold"
             masterClassName="text-slate-900"
           />
-          <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-black text-slate-600">
-            <Layers3 size={10} />
-            {formatNumber(match.totalQty)} τεμ.
-          </span>
-          <FulfillmentBadge match={match} />
-          {item.notes?.trim() && !isSpecialCreationSku(item.sku) && (
-            <span className="inline-flex max-w-full items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-              <StickyNote size={10} className="shrink-0" />
-              <span className="truncate">{item.notes}</span>
-            </span>
-          )}
-        </div>
-        <SpecialCreationNote sku={item.sku} note={item.notes} className="mt-1.5" />
-
-        <div className="mt-1.5">
-          <SuffixBadges match={match} />
+          <div className="shrink-0 text-right text-sm tabular-nums">
+            <span className="font-semibold text-slate-900">{formatNumber(match.totalQty)} τεμ.</span>
+            <span className="ml-2 text-xs text-slate-500">{formatCurrency(item.price_at_order)}/τεμ.</span>
+          </div>
         </div>
 
-        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-medium text-slate-400">
+        <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500">
+          <SuffixDetails match={match} />
           {product?.category && <span>{product.category}</span>}
           {item.size_info && <span>Μέγεθος: {item.size_info}</span>}
-          <span>{formatCurrency(item.price_at_order)}/τεμ.</span>
         </div>
 
-        {match.showProductionStageChips && match.productionStages.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-1">
-            {match.productionStages
-              .map((stage) => (
-                <span key={stage.key} className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-black ${getStageBadgeClassName(stage)}`}>
-                  <Factory size={8} />
-                  {stage.label} x{formatNumber(stage.qty)}
-                </span>
-              ))}
-          </div>
+        {item.notes?.trim() && !isSpecialCreationSku(item.sku) && (
+          <p className="mt-1 flex items-start gap-1.5 text-xs font-medium text-amber-800">
+            <StickyNote size={13} className="mt-0.5 shrink-0" aria-hidden />
+            <span className="min-w-0 wrap-anywhere">{item.notes}</span>
+          </p>
         )}
+        <SpecialCreationNote sku={item.sku} note={item.notes} className="mt-1.5" />
+
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
+          <FulfillmentBadge match={match} />
+          {match.showProductionStageChips && match.productionStages.map((stage) => (
+            <span key={stage.key} className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+              <span
+                className={`h-2 w-2 shrink-0 rounded-full ${stage.stage === ProductionStage.Polishing && stage.pendingDispatch ? POLISHING_PENDING_PRODUCTION_STAGE_STYLES.bar : ORDER_PRODUCTION_STAGE_BAR_CLASSNAMES[stage.stage]}`}
+                aria-hidden
+              />
+              {stage.label} <span className="font-semibold tabular-nums text-slate-900">×{formatNumber(stage.qty)}</span>
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   );

@@ -2,15 +2,20 @@ import { ThemeFilter } from '../catalog/ProductClassificationFilters';
 import { getProductTheme, getReligiousCollectionIds, productThemeLabel, type ProductTheme } from '../../features/products/productThemes';
 import UnassignedCollectionSelect from '../catalog/UnassignedCollectionSelect';
 import { getProductCollectionOptions, matchesProductCollection } from '../../utils/productCollectionScopes';
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 
 import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/supabase';
-import { Search, Printer, Share2, Plus, X, ListPlus, FolderKanban, Check, Trash2, ScrollText } from 'lucide-react';
+import { FolderKanban, ListPlus, Plus, Printer, ScrollText, SearchX, SlidersHorizontal, X } from 'lucide-react';
 import { formatCurrency } from '../../utils/pricingEngine';
 import { useUI } from '../UIProvider';
 import MobileScreenHeader from './MobileScreenHeader';
+import MobileSheet from './MobileSheet';
+import SkuColorizedText from '../SkuColorizedText';
+import EmptyState from '../ui/EmptyState';
+import IliosLoader from '../ui/IliosLoader';
+import { Button, FilterChip, SearchField, SegmentedControl } from '../ui/kit';
 import { PriceListPrintData } from '../PriceListPrintView';
 
 interface Props {
@@ -114,90 +119,132 @@ export default function MobilePriceList({ onPrint }: Props) {
         if (onPrint) onPrint({ title: `${title} - ${dateStr}`, subtitle: `${formatNumber(items.length)} Κωδικοί`, filtersInfo: mode === 'collections' ? collectionOptions.filter(option => selectedCollectionIds.includes(option.id)).map(option => option.name).concat(themeFilter === 'all' ? [] : [`Θέμα: ${productThemeLabel(themeFilter as ProductTheme)}`]).join(', ') : undefined, date: dateStr, items });
     };
 
+    const [showFilters, setShowFilters] = useState(false);
+    const unassignedId = selectedCollectionIds.find(id => id.startsWith('none')) || '';
+    const sheetFilterCount = (themeFilter !== 'all' ? 1 : 0) + (unassignedId ? 1 : 0);
+
     return (
-        <div className="flex h-full min-h-0 flex-col bg-slate-50 pb-24">
+        <div className="flex h-full min-h-0 flex-col bg-slate-50">
             <MobileScreenHeader
                 icon={ScrollText}
                 title="Τιμοκατάλογος"
-                subtitle="Εκτύπωση τιμών"
-                iconClassName="text-teal-600"
-                right={
-                    <button type="button" onClick={handlePrint} className="rounded-xl bg-slate-900 p-2 text-white shadow-md transition-transform active:scale-95">
-                        <Printer size={20} />
-                    </button>
-                }
+                right={<Button variant="primary" icon={Printer} className="h-11" onClick={handlePrint}>Εκτύπωση</Button>}
             />
 
-            <div className="flex min-h-0 flex-1 flex-col px-4 pt-3">
-            <div className="mb-4 flex shrink-0 rounded-xl bg-slate-100 p-1">
-                <button onClick={() => { setMode('collections'); setSearch(''); }} className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${mode === 'collections' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'}`}><FolderKanban size={14}/> Συλλογές</button>
-                <button onClick={() => { setMode('custom'); setSearch(''); }} className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${mode === 'custom' ? 'bg-white text-teal-600 shadow-xs' : 'text-slate-500'}`}><ListPlus size={14}/> Επιλογή ({formatNumber(customList.length)})</button>
+            <div className="shrink-0 space-y-3 border-b border-slate-200 bg-white px-4 py-3">
+                <SegmentedControl<'collections' | 'custom'>
+                    label="Τρόπος επιλογής"
+                    className="flex w-full [&>button]:h-9! [&>button]:flex-1"
+                    value={mode}
+                    options={[
+                        { value: 'collections', label: 'Συλλογές', icon: FolderKanban },
+                        { value: 'custom', label: 'Επιλογή', icon: ListPlus, count: customList.length },
+                    ]}
+                    onChange={(value) => { setMode(value); setSearch(''); }}
+                />
+                <div className="flex gap-2">
+                    <SearchField
+                        size="lg"
+                        className="flex-1"
+                        label={mode === 'custom' ? 'Αναζήτηση για προσθήκη' : 'Αναζήτηση στη λίστα'}
+                        placeholder={mode === 'custom' ? 'Αναζήτηση για προσθήκη…' : 'Κωδικός, κατηγορία…'}
+                        value={search}
+                        onChange={setSearch}
+                    />
+                    {mode === 'collections' && (
+                        <button
+                            type="button"
+                            onClick={() => setShowFilters(true)}
+                            aria-label={sheetFilterCount > 0 ? `Φίλτρα, ${formatCount(sheetFilterCount, 'ενεργό', 'ενεργά')}` : 'Φίλτρα'}
+                            className={`inline-flex h-12 min-w-12 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold ${sheetFilterCount > 0 ? 'border-laurel-500 bg-laurel-50 text-slate-900' : 'border-slate-200 bg-white text-slate-600'}`}
+                        >
+                            <SlidersHorizontal size={18} aria-hidden />
+                            {sheetFilterCount > 0 && <span className="tabular-nums">{formatNumber(sheetFilterCount)}</span>}
+                        </button>
+                    )}
+                </div>
             </div>
 
-            <div className="space-y-4 flex-1 flex flex-col min-h-0">
-                <div className="relative shrink-0">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18}/>
-                    <input type="text" placeholder={mode === 'custom' ? "Αναζήτηση για προσθήκη..." : "Αναζήτηση..."} value={search} onChange={e => setSearch(e.target.value)} className="w-full pl-10 p-3 bg-white border border-slate-200 rounded-xl outline-hidden font-bold text-sm focus:ring-2 focus:ring-teal-500/20"/>
-                    {mode === 'custom' && !search && customList.length > 0 && <button onClick={clearCustomList} className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 bg-slate-100 rounded-lg text-slate-400 hover:text-red-500"><Trash2 size={14}/></button>}
-                </div>
-
+            <div className="min-h-0 flex-1 overflow-y-auto">
                 {mode === 'collections' && (
-                    <div className="overflow-x-auto pb-2 -mx-4 px-4 scrollbar-hide shrink-0">
-                        <div className="flex gap-2">
-                            <button 
-                                onClick={clearCollections}
-                                className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap border transition-all ${selectedCollectionIds.length === 0 ? 'bg-teal-500 text-white border-teal-500' : 'bg-white text-slate-500 border-slate-200'}`}
-                            >
-                                Όλα
-                            </button>
-                            {collectionOptions.filter(option => !option.id.startsWith('none')).map(c => {
-                                const isSelected = selectedCollectionIds.includes(c.id);
-                                return (
-                                    <button 
-                                        key={c.id} 
-                                        onClick={() => toggleCollection(c.id)}
-                                        className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap border transition-all flex items-center gap-2 ${isSelected ? 'bg-teal-500 text-white border-teal-500 shadow-xs' : 'bg-white text-slate-500 border-slate-200'}`}
-                                    >
-                                        {c.name}
-                                        {isSelected && <Check size={12} />}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                        <ThemeFilter value={themeFilter} onChange={setThemeFilter} />
-                        <UnassignedCollectionSelect options={collectionOptions} value={selectedCollectionIds.find(id => id.startsWith('none')) || ''} onChange={value => setSelectedCollectionIds(previous => [...previous.filter(id => !id.startsWith('none')), ...(value.startsWith('none') ? [value] : [])])} />
+                    <div role="group" aria-label="Συλλογές" className="no-scrollbar flex gap-2 overflow-x-auto px-4 pt-3">
+                        <FilterChip className="h-11" active={selectedCollectionIds.length === 0} onClick={clearCollections}>Όλα</FilterChip>
+                        {collectionOptions.filter(option => !option.id.startsWith('none')).map(c => (
+                            <FilterChip key={c.id} className="h-11" active={selectedCollectionIds.includes(c.id)} onClick={() => toggleCollection(c.id)}>{c.name}</FilterChip>
+                        ))}
                     </div>
                 )}
 
-                <div className="flex-1 overflow-y-auto space-y-2 custom-scrollbar">
-                    <div className="bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden">
-                        {displayedItems.map((p, idx) => {
-                            const hasVariants = p.variants && p.variants.length > 0;
-                            let priceDisplay = '';
-                            if (hasVariants) {
-                                const prices = p.variants?.map(v => v.selling_price || 0).filter(p => p > 0);
-                                if (prices && prices.length > 0) {
-                                    const min = Math.min(...prices);
-                                    const max = Math.max(...prices);
-                                    priceDisplay = min === max ? formatCurrency(min) : `${formatCurrency(min)} - ${formatCurrency(max)}`;
-                                } else priceDisplay = '-';
-                            } else priceDisplay = p.selling_price > 0 ? formatCurrency(p.selling_price) : '-';
-                            const isSelected = customList.includes(p.sku);
-                            return (
-                                <div key={p.sku} className={`p-4 flex justify-between items-center ${idx < displayedItems.length - 1 ? 'border-b border-slate-50' : ''}`}>
-                                    <div><div className="font-bold text-slate-800">{p.sku}</div><div className="text-xs text-slate-500">{p.category}</div></div>
-                                    <div className="flex items-center gap-3">
-                                        <div className="font-mono font-black text-slate-900 text-sm">{priceDisplay}</div>
-                                        {mode === 'custom' && <button onClick={() => toggleCustomItem(p.sku)} className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${isSelected ? 'bg-red-50 text-red-500' : 'bg-teal-50 text-teal-600'}`}>{isSelected ? <X size={16}/> : <Plus size={16}/>}</button>}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                        {displayedItems.length === 0 && <div className="p-12 text-center text-slate-400 text-sm flex flex-col items-center"><ListPlus size={32} className="mb-2 opacity-30"/>{mode === 'custom' && !search ? 'Η λίστα είναι κενή.' : 'Κανένα αποτέλεσμα.'}</div>}
-                    </div>
-                </div>
+                {!products ? (
+                    <IliosLoader variant="section" detail="Τιμοκατάλογος" />
+                ) : displayedItems.length === 0 ? (
+                    <EmptyState
+                        icon={mode === 'custom' && !search ? ListPlus : SearchX}
+                        variant="plain"
+                        title={mode === 'custom' && !search ? 'Η λίστα είναι κενή.' : 'Κανένα αποτέλεσμα.'}
+                        hint={mode === 'custom' && !search ? 'Αναζητήστε κωδικούς για να τους προσθέσετε.' : undefined}
+                    />
+                ) : (
+                    <>
+                        <div className="flex min-h-11 items-center justify-between gap-2 px-4">
+                            <p className="text-xs tabular-nums text-slate-500">{formatCount(displayedItems.length, 'κωδικός', 'κωδικοί')}</p>
+                            {mode === 'custom' && !search && <Button variant="danger-quiet" className="-mr-3 h-11 px-3" onClick={clearCustomList}>Καθαρισμός λίστας</Button>}
+                        </div>
+                        <ul className="divide-y divide-slate-100 border-y border-slate-200 bg-white">
+                            {displayedItems.map((p) => {
+                                const hasVariants = p.variants && p.variants.length > 0;
+                                let priceDisplay = '';
+                                if (hasVariants) {
+                                    const prices = p.variants?.map(v => v.selling_price || 0).filter(p => p > 0);
+                                    if (prices && prices.length > 0) {
+                                        const min = Math.min(...prices);
+                                        const max = Math.max(...prices);
+                                        priceDisplay = min === max ? formatCurrency(min) : `${formatCurrency(min)} – ${formatCurrency(max)}`;
+                                    }
+                                } else if (p.selling_price > 0) priceDisplay = formatCurrency(p.selling_price);
+                                const isSelected = customList.includes(p.sku);
+                                return (
+                                    <li key={p.sku} className={`flex min-h-14 items-center gap-3 py-2 pl-4 [content-visibility:auto] [contain-intrinsic-size:auto_3.5rem] ${mode === 'custom' ? 'pr-2' : 'pr-4'}`}>
+                                        <div className="min-w-0 flex-1">
+                                            <SkuColorizedText sku={p.sku} suffix="" gender={p.gender} className="text-sm" />
+                                            <div className="truncate text-xs text-slate-500">{p.category}</div>
+                                        </div>
+                                        <span className={`shrink-0 text-sm font-semibold tabular-nums ${priceDisplay ? 'text-slate-900' : 'text-amber-700'}`}>{priceDisplay || 'Χωρίς τιμή'}</span>
+                                        {mode === 'custom' && (
+                                            <button
+                                                type="button"
+                                                aria-label={isSelected ? `Αφαίρεση ${p.sku}` : `Προσθήκη ${p.sku}`}
+                                                onClick={() => toggleCustomItem(p.sku)}
+                                                className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${isSelected ? 'text-red-700 active:bg-red-50' : 'text-slate-700 active:bg-slate-100'}`}
+                                            >
+                                                {isSelected ? <X size={18} aria-hidden /> : <Plus size={18} aria-hidden />}
+                                            </button>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </>
+                )}
             </div>
-            </div>
+
+            {showFilters && (
+                <MobileSheet
+                    icon={SlidersHorizontal}
+                    title="Φίλτρα"
+                    onClose={() => setShowFilters(false)}
+                    bodyClassName="space-y-5 p-5 [&_select]:h-12"
+                    footer={(
+                        <>
+                            <Button variant="quiet" size="lg" disabled={sheetFilterCount === 0} onClick={() => { setThemeFilter('all'); setSelectedCollectionIds(previous => previous.filter(id => !id.startsWith('none'))); }}>Καθαρισμός</Button>
+                            <Button variant="primary" size="lg" className="flex-1" onClick={() => setShowFilters(false)}>Εμφάνιση {formatCount(displayedItems.length, 'κωδικού', 'κωδικών')}</Button>
+                        </>
+                    )}
+                >
+                    <ThemeFilter value={themeFilter} onChange={setThemeFilter} />
+                    <UnassignedCollectionSelect options={collectionOptions} value={unassignedId} onChange={value => setSelectedCollectionIds(previous => [...previous.filter(id => !id.startsWith('none')), ...(value.startsWith('none') ? [value] : [])])} />
+                </MobileSheet>
+            )}
         </div>
     );
 }

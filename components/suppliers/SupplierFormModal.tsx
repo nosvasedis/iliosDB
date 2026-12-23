@@ -1,5 +1,6 @@
+import Spinner from '../ui/Spinner';
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, CalendarClock, Check, Globe, Hash, ImagePlus, Landmark, Loader2, Mail, MapPin, Phone, StickyNote, Store, UserRound, X } from 'lucide-react';
+import { AlertTriangle, Check, ImagePlus, Store } from 'lucide-react';
 import { useUI } from '../UIProvider';
 import { uploadSupplierLogo } from '../../features/suppliers/supplierLogo';
 import { PARTY_KIND_META } from '../finance/financeUi';
@@ -7,6 +8,7 @@ import type { FinancePartyKind } from '../../features/finance/types';
 import type { Supplier } from '../../types';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
+import { Button, DIALOG, DialogFooter, DialogHeader, Field, FilterChip, INPUT, OVERLAY, SegmentedControl } from '../ui/kit';
 import { SupplierAvatar } from './SupplierCard';
 import { isValidEmail } from './supplierUi';
 
@@ -17,20 +19,13 @@ interface Props {
     onSave: (supplier: Partial<Supplier>) => Promise<void>;
 }
 
-const inputClass =
-    'w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-3 text-sm font-semibold text-slate-800 outline-hidden transition-all placeholder:font-medium placeholder:text-slate-400 focus:border-emerald-300 focus:bg-white focus:ring-4 focus:ring-emerald-500/10';
-const labelClass = 'mb-1.5 block text-[11px] font-black uppercase tracking-wide text-slate-500';
-
-function Field({ label, icon: Icon, children, hint }: { label: string; icon: typeof Phone; children: React.ReactNode; hint?: React.ReactNode }) {
+/** A titled group of the form; groups are separated by a line, not by boxes. */
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
     return (
-        <label className="block">
-            <span className={labelClass}>{label}</span>
-            <span className="relative block">
-                <Icon size={16} className="pointer-events-none absolute left-3.5 top-[0.95rem] text-slate-400" />
-                {children}
-            </span>
-            {hint}
-        </label>
+        <section className="space-y-4 border-t border-slate-100 pt-5 first:border-t-0 first:pt-0">
+            <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+            {children}
+        </section>
     );
 }
 
@@ -94,154 +89,114 @@ export default function SupplierFormModal({ initial, existingSuppliers, onClose,
     };
 
     return (
-        <div className="fixed inset-0 z-150 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs animate-in fade-in" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) onClose(); }}>
-            <div
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="supplier-form-title"
-                onKeyDown={onKeyDown}
-                className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-4xl border border-slate-100 bg-white shadow-2xl animate-in zoom-in-95"
-            >
-                <div className="relative overflow-hidden border-b border-slate-100 bg-linear-to-br from-slate-50 to-white px-6 py-5">
-                    <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-emerald-200/30 blur-3xl" />
-                    <div className="relative flex items-center gap-4">
-                        <label className="group relative cursor-pointer" title="Λογότυπο: πατήστε για αλλαγή">
-                            {name || form.logo_url ? <SupplierAvatar name={name || '?'} logoUrl={form.logo_url} /> : (
-                                <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 text-slate-300"><Store size={22} /></div>
-                            )}
-                            <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-white shadow-sm ring-2 ring-white">
-                                {uploadingLogo ? <Loader2 size={11} className="animate-spin" /> : <ImagePlus size={11} />}
-                            </span>
-                            <input type="file" accept="image/*,.svg" className="hidden" onChange={(event) => { handleLogo(event.target.files?.[0]); event.target.value = ''; }} />
-                        </label>
-                        <div className="min-w-0 flex-1">
-                            <p className="text-[11px] font-black uppercase tracking-[0.16em] text-emerald-700">{isNew ? 'Νέος προμηθευτής' : 'Επεξεργασία'}</p>
-                            <h2 id="supplier-form-title" className="truncate text-xl font-black text-slate-900">{name || 'Χωρίς επωνυμία'}</h2>
-                        </div>
-                        <button type="button" onClick={onClose} disabled={isSaving} className="rounded-xl p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700" aria-label="Κλείσιμο">
-                            <X size={20} />
-                        </button>
-                    </div>
-                </div>
+        <div className={`fixed inset-0 z-150 flex items-center justify-center p-4 ${OVERLAY}`} onMouseDown={(event) => { if (event.target === event.currentTarget && !isSaving) onClose(); }}>
+            <div role="dialog" aria-modal="true" aria-labelledby="supplier-form-title" onKeyDown={onKeyDown} className={`${DIALOG} w-full max-w-2xl`}>
+                <DialogHeader
+                    titleId="supplier-form-title"
+                    icon={Store}
+                    title={isNew ? 'Νέος προμηθευτής' : 'Επεξεργασία προμηθευτή'}
+                    description={name || 'Χωρίς επωνυμία'}
+                    onClose={onClose}
+                    closeDisabled={isSaving}
+                />
 
-                <div className="flex-1 space-y-6 overflow-y-auto p-6 custom-scrollbar">
-                    <section className="space-y-4">
-                        <h3 className="text-xs font-black uppercase tracking-[0.14em] text-slate-400">Ταυτότητα</h3>
+                <div className="flex-1 space-y-5 overflow-y-auto p-5 custom-scrollbar">
+                    <Group title="Ταυτότητα">
                         <Field
                             label="Επωνυμία *"
-                            icon={Store}
-                            hint={triedSave && nameMissing ? (
-                                <span className="mt-1.5 block text-xs font-bold text-red-600">Η επωνυμία είναι υποχρεωτική.</span>
-                            ) : duplicate ? (
-                                <span className="mt-1.5 flex items-center gap-1 text-xs font-bold text-amber-700"><AlertTriangle size={12} /> Υπάρχει ήδη προμηθευτής με αυτή την επωνυμία.</span>
-                            ) : null}
+                            error={triedSave && nameMissing ? 'Η επωνυμία είναι υποχρεωτική.' : null}
+                            hint={duplicate ? <span className="flex items-center gap-1 font-medium text-amber-800"><AlertTriangle size={13} aria-hidden="true" /> Υπάρχει ήδη προμηθευτής με αυτή την επωνυμία.</span> : null}
                         >
-                            <input autoFocus value={form.name || ''} onChange={set('name')} placeholder="π.χ. Υλικά ΕΠΕ" className={`${inputClass} font-bold ${triedSave && nameMissing ? 'border-red-300 ring-4 ring-red-500/10' : ''}`} />
+                            <input autoFocus aria-invalid={triedSave && nameMissing} value={form.name || ''} onChange={set('name')} placeholder="π.χ. Υλικά ΕΠΕ" className={`${INPUT} font-semibold ${triedSave && nameMissing ? 'border-red-400!' : ''}`} />
                         </Field>
-                        <Field label="Υπεύθυνος επικοινωνίας" icon={UserRound}>
-                            <input value={form.contact_person || ''} onChange={set('contact_person')} placeholder="Ονοματεπώνυμο" className={inputClass} />
-                        </Field>
-                    </section>
-
-                    <section className="space-y-4">
-                        <h3 className="text-xs font-black uppercase tracking-[0.14em] text-slate-400">Επικοινωνία</h3>
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <Field label="Τηλέφωνο" icon={Phone}>
-                                <input type="tel" value={form.phone || ''} onChange={set('phone')} placeholder="+30 ..." className={inputClass} />
-                            </Field>
-                            <Field
-                                label="Ηλ. ταχυδρομείο"
-                                icon={Mail}
-                                hint={emailInvalid && (triedSave || email.length > 4) ? <span className="mt-1.5 block text-xs font-bold text-red-600">Μη έγκυρη διεύθυνση.</span> : null}
-                            >
-                                <input type="email" value={form.email || ''} onChange={set('email')} placeholder="info@..." className={`${inputClass} ${emailInvalid && triedSave ? 'border-red-300' : ''}`} />
-                            </Field>
-                        </div>
-                        <Field label="Διεύθυνση" icon={MapPin}>
-                            <input value={form.address || ''} onChange={set('address')} placeholder="Οδός, Πόλη, ΤΚ, Χώρα" className={inputClass} />
-                        </Field>
-                        <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
-                            <Field label="Ιστότοπος" icon={Globe}>
-                                <input type="url" value={form.website || ''} onChange={set('website')} placeholder="https://..." className={inputClass} />
-                            </Field>
-                            <div className="flex items-center gap-2 pb-0.5">
-                                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-black text-slate-700 hover:bg-slate-50">
-                                    {uploadingLogo ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />} {form.logo_url ? 'Αλλαγή λογότυπου' : 'Λογότυπο'}
-                                    <input type="file" accept="image/*,.svg" className="hidden" onChange={(event) => { handleLogo(event.target.files?.[0]); event.target.value = ''; }} />
-                                </label>
-                                {form.logo_url && (
-                                    <button type="button" onClick={() => setForm((previous) => ({ ...previous, logo_url: null }))} className="rounded-xl px-2 py-2.5 text-xs font-bold text-slate-400 hover:text-rose-600">Αφαίρεση</button>
-                                )}
-                            </div>
-                        </div>
-                    </section>
-
-                    <section className="space-y-4">
-                        <h3 className="text-xs font-black uppercase tracking-[0.14em] text-slate-400">Οικονομικά</h3>
                         <div>
-                            <span className={labelClass}>Τύπος</span>
-                            <div className="flex flex-wrap gap-1.5">
-                                {(Object.keys(PARTY_KIND_META) as FinancePartyKind[]).map((kind) => {
-                                    const meta = PARTY_KIND_META[kind];
-                                    const KindIcon = meta.icon;
-                                    const active = (form.kind || 'supplier') === kind;
-                                    return (
-                                        <button key={kind} type="button" onClick={() => setForm((previous) => ({ ...previous, kind }))} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black ring-1 transition ${active ? meta.tone + ' ring-2' : 'bg-white text-slate-500 ring-slate-200 hover:text-slate-800'}`}>
-                                            <KindIcon size={14} /> {meta.label}
-                                        </button>
-                                    );
-                                })}
+                            <span className="mb-1.5 block text-xs font-semibold text-slate-600">Τύπος</span>
+                            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Τύπος">
+                                {(Object.keys(PARTY_KIND_META) as FinancePartyKind[]).map((kind) => (
+                                    <FilterChip key={kind} icon={PARTY_KIND_META[kind].icon} active={(form.kind || 'supplier') === kind} onClick={() => setForm((previous) => ({ ...previous, kind }))}>
+                                        {PARTY_KIND_META[kind].label}
+                                    </FilterChip>
+                                ))}
                             </div>
                         </div>
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <Field label="ΑΦΜ" icon={Hash}>
-                                <input value={form.vat_number || ''} onChange={set('vat_number')} placeholder="123456789" className={inputClass} />
-                            </Field>
-                            <Field label="IBAN" icon={Landmark}>
-                                <input value={form.iban || ''} onChange={set('iban')} placeholder="GR.." className={inputClass} />
-                            </Field>
-                            <Field label="Ημέρες πίστωσης" icon={CalendarClock}>
-                                <input type="number" min={0} value={form.payment_terms_days ?? ''} onChange={(event) => setForm((previous) => ({ ...previous, payment_terms_days: event.target.value === '' ? null : Math.max(0, Number(event.target.value)) }))} placeholder="π.χ. 30" className={inputClass} />
-                            </Field>
-                            <label className="block">
-                                <span className={labelClass}>Συνήθως πληρώνεται</span>
-                                <span className="flex gap-1.5">
-                                    {([['', 'Αδιάφορο'], ['T', 'Τ · τιμολόγιο'], ['X', 'Χ · μετρητά']] as const).map(([value, label]) => (
-                                        <button key={value} type="button" onClick={() => setForm((previous) => ({ ...previous, default_billing: (value || null) as Supplier['default_billing'] }))} className={`flex-1 rounded-xl px-2 py-3 text-xs font-black ring-1 ${(form.default_billing || '') === value ? 'bg-slate-900 text-white ring-slate-900' : 'bg-slate-50 text-slate-600 ring-slate-200'}`}>
-                                            {label}
-                                        </button>
-                                    ))}
-                                </span>
+                        <div className="flex flex-wrap items-center justify-between gap-4">
+                            <div className="flex items-center gap-3">
+                                {name || form.logo_url ? <SupplierAvatar name={name || '?'} logoUrl={form.logo_url} /> : (
+                                    <div className="grid h-11 w-11 place-items-center rounded-xl border border-dashed border-slate-300 text-slate-400"><Store size={20} aria-hidden="true" /></div>
+                                )}
+                                <label className="relative inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition-colors focus-within:border-laurel-500 focus-within:ring-3 focus-within:ring-laurel-500/15 hover:border-slate-300 hover:bg-slate-50">
+                                    {uploadingLogo ? <Spinner size={16} /> : <ImagePlus size={16} aria-hidden="true" />} {form.logo_url ? 'Αλλαγή λογότυπου' : 'Λογότυπο'}
+                                    <input type="file" accept="image/*,.svg" className="sr-only" onChange={(event) => { handleLogo(event.target.files?.[0]); event.target.value = ''; }} />
+                                </label>
+                                {form.logo_url && <Button variant="danger-quiet" onClick={() => setForm((previous) => ({ ...previous, logo_url: null }))}>Αφαίρεση</Button>}
+                            </div>
+                            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+                                <input type="checkbox" checked={form.is_active !== false} onChange={(event) => setForm((previous) => ({ ...previous, is_active: event.target.checked }))} className="h-4 w-4 accent-ink" />
+                                Ενεργός συνεργάτης
                             </label>
                         </div>
-                        <label className="flex items-center gap-2 text-sm font-bold text-slate-600">
-                            <input type="checkbox" checked={form.is_active !== false} onChange={(event) => setForm((previous) => ({ ...previous, is_active: event.target.checked }))} className="h-4 w-4 accent-emerald-600" />
-                            Ενεργός συνεργάτης
-                        </label>
-                    </section>
+                    </Group>
 
-                    <section>
-                        <Field label="Σημειώσεις" icon={StickyNote}>
-                            <textarea value={form.notes || ''} onChange={set('notes')} rows={4} placeholder="Όροι πληρωμής, χρόνοι παράδοσης, ελάχιστες ποσότητες..." className={`${inputClass} resize-none leading-relaxed`} />
+                    <Group title="Επικοινωνία">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <Field label="Υπεύθυνος επικοινωνίας">
+                                <input value={form.contact_person || ''} onChange={set('contact_person')} placeholder="Ονοματεπώνυμο" className={INPUT} />
+                            </Field>
+                            <Field label="Τηλέφωνο">
+                                <input type="tel" value={form.phone || ''} onChange={set('phone')} placeholder="+30 ..." className={INPUT} />
+                            </Field>
+                            <Field label="Ηλ. ταχυδρομείο" error={emailInvalid && (triedSave || email.length > 4) ? 'Μη έγκυρη διεύθυνση.' : null}>
+                                <input type="email" aria-invalid={emailInvalid && triedSave} value={form.email || ''} onChange={set('email')} placeholder="info@..." className={`${INPUT} ${emailInvalid && triedSave ? 'border-red-400!' : ''}`} />
+                            </Field>
+                            <Field label="Ιστότοπος">
+                                <input type="url" value={form.website || ''} onChange={set('website')} placeholder="https://..." className={INPUT} />
+                            </Field>
+                        </div>
+                        <Field label="Διεύθυνση">
+                            <input value={form.address || ''} onChange={set('address')} placeholder="Οδός, Πόλη, ΤΚ, Χώρα" className={INPUT} />
                         </Field>
-                    </section>
+                    </Group>
+
+                    <Group title="Οικονομικά">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <Field label="ΑΦΜ">
+                                <input value={form.vat_number || ''} onChange={set('vat_number')} placeholder="123456789" className={`${INPUT} tabular-nums`} />
+                            </Field>
+                            <Field label="IBAN">
+                                <input value={form.iban || ''} onChange={set('iban')} placeholder="GR.." className={`${INPUT} tabular-nums`} />
+                            </Field>
+                            <Field label="Ημέρες πίστωσης">
+                                <input type="number" min={0} value={form.payment_terms_days ?? ''} onChange={(event) => setForm((previous) => ({ ...previous, payment_terms_days: event.target.value === '' ? null : Math.max(0, Number(event.target.value)) }))} placeholder="π.χ. 30" className={`${INPUT} tabular-nums`} />
+                            </Field>
+                            <div>
+                                <span className="mb-1.5 block text-xs font-semibold text-slate-600">Συνήθως πληρώνεται</span>
+                                <SegmentedControl<'' | 'T' | 'X'>
+                                    label="Συνήθως πληρώνεται"
+                                    value={(form.default_billing || '') as '' | 'T' | 'X'}
+                                    onChange={(value) => setForm((previous) => ({ ...previous, default_billing: (value || null) as Supplier['default_billing'] }))}
+                                    options={[
+                                        { value: '', label: 'Αδιάφορο' },
+                                        { value: 'T', label: 'Τ · τιμολόγιο' },
+                                        { value: 'X', label: 'Χ · μετρητά' },
+                                    ]}
+                                />
+                            </div>
+                        </div>
+                    </Group>
+
+                    <Group title="Σημειώσεις">
+                        <textarea aria-label="Σημειώσεις" value={form.notes || ''} onChange={set('notes')} rows={4} placeholder="Όροι πληρωμής, χρόνοι παράδοσης, ελάχιστες ποσότητες..." className={`${INPUT} resize-none leading-relaxed`} />
+                    </Group>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/80 px-6 py-4">
-                    <span className="hidden text-[11px] font-bold text-slate-400 sm:block">Ctrl + Enter για αποθήκευση</span>
-                    <div className="flex flex-1 justify-end gap-2 sm:flex-none">
-                        <button type="button" onClick={onClose} disabled={isSaving} className="rounded-xl px-5 py-2.5 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-200/70">Άκυρο</button>
-                        <button
-                            type="button"
-                            onClick={submit}
-                            disabled={isSaving}
-                            className="inline-flex items-center gap-2 rounded-xl bg-[#060b00] px-6 py-2.5 text-sm font-bold text-white shadow-lg transition-all hover:-translate-y-px hover:bg-black disabled:opacity-60"
-                        >
-                            {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
-                            {isNew ? 'Δημιουργία' : 'Αποθήκευση'}
-                        </button>
-                    </div>
-                </div>
+                <DialogFooter>
+                    <span className="mr-auto hidden text-xs text-slate-500 sm:block">Ctrl + Enter για αποθήκευση</span>
+                    <Button onClick={onClose} disabled={isSaving}>Άκυρο</Button>
+                    <Button variant="primary" onClick={submit} disabled={isSaving}>
+                        {isSaving ? <Spinner size={16} /> : <Check size={16} aria-hidden="true" />}
+                        {isNew ? 'Δημιουργία' : 'Αποθήκευση'}
+                    </Button>
+                </DialogFooter>
             </div>
         </div>
     );

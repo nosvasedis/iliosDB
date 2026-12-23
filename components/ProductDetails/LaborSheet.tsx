@@ -10,16 +10,16 @@ export const LABOR_GRID = 'grid grid-cols-[minmax(0,1fr)_5.25rem_0.75rem_5.25rem
 const round = (value: number, decimals: number) => (Number.isFinite(value) ? parseFloat(value.toFixed(decimals)) : 0);
 const parseNum = (raw: string) => parseFloat(raw.replace(',', '.')) || 0;
 
-const cellInput = 'h-8 w-full rounded-md border px-2 text-right font-mono text-[13px] tabular-nums outline-hidden transition-colors focus:border-sky-400 focus:ring-2 focus:ring-sky-500/10';
+const cellInput = 'h-9 w-full rounded-lg border px-2 text-right text-sm tabular-nums outline-hidden transition-colors focus:border-laurel-500 focus:ring-2 focus:ring-laurel-500/15';
 const inputTone = {
     auto: 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
-    manual: 'border-amber-300 bg-amber-50 font-bold text-amber-900',
+    manual: 'border-amber-300 bg-amber-50 font-semibold text-amber-900',
     locked: 'cursor-default border-transparent bg-slate-100/70 text-slate-500',
 };
 
 export function LaborSheetHeader() {
     return (
-        <div className={`${LABOR_GRID} border-b border-slate-200 bg-slate-50 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-500`}>
+        <div className={`${LABOR_GRID} border-b border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-500`}>
             <span>Εργασία</span>
             <span className="text-right">Συντ. €/g</span>
             <span />
@@ -72,16 +72,16 @@ export function LaborSheetRow({
         <div className={`px-3 py-2.5 transition-colors ${isOverridden && !readOnly ? 'bg-amber-50/40' : 'hover:bg-slate-50/70'}`}>
             <div className={LABOR_GRID}>
                 <div className="flex min-w-0 items-center gap-2.5">
-                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${isOverridden && !readOnly ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>
-                        <Icon size={15} />
+                    <span className={`shrink-0 ${isOverridden && !readOnly ? 'text-amber-700' : 'text-slate-400'}`}>
+                        <Icon size={17} aria-hidden />
                     </span>
                     <div className="min-w-0">
                         <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate text-[13px] font-semibold text-slate-800">{label}</span>
-                            {contextLabel && <span className="shrink-0 rounded-sm bg-slate-100 px-1.5 py-px text-[10px] font-semibold text-slate-500">{contextLabel}</span>}
-                            {isOverridden && !readOnly && <span className="shrink-0 rounded-sm bg-amber-100 px-1.5 py-px text-[10px] font-semibold text-amber-800">Χειροκίνητο</span>}
+                            <span className="truncate text-sm font-medium text-slate-900">{label}</span>
+                            {contextLabel && <span className="shrink-0 rounded-sm bg-slate-100 px-1.5 py-px text-[11px] font-semibold text-slate-500">{contextLabel}</span>}
+                            {isOverridden && !readOnly && <span className="shrink-0 rounded-sm bg-amber-100 px-1.5 py-px text-[11px] font-semibold text-amber-800">Χειροκίνητο</span>}
                         </div>
-                        {hint && <p className="truncate text-[11px] text-slate-400" title={hint}>{hint}</p>}
+                        {hint && <p className="truncate text-xs text-slate-500" title={hint}>{hint}</p>}
                     </div>
                 </div>
 
@@ -96,7 +96,7 @@ export function LaborSheetRow({
                             onChange={(e) => formula.onRateChange(parseNum(e.target.value))}
                             className={`${cellInput} ${tone}`}
                         />
-                        <span className="text-center text-xs font-bold text-slate-400">×</span>
+                        <span className="text-center text-xs font-semibold text-slate-400">×</span>
                         <input
                             type="number"
                             step="0.01"
@@ -108,10 +108,10 @@ export function LaborSheetRow({
                             onChange={weightLocked ? undefined : (e) => formula.onWeightChange?.(parseNum(e.target.value))}
                             className={`${cellInput} ${weightLocked ? inputTone.locked : inputTone.auto}`}
                         />
-                        <span className="text-center text-xs font-bold text-slate-400">=</span>
+                        <span className="text-center text-xs font-semibold text-slate-400">=</span>
                     </>
                 ) : (
-                    <span className="col-span-4 pr-1 text-right text-[11px] font-medium italic text-slate-400">Σταθερό ποσό</span>
+                    <span className="col-span-4 pr-1 text-right text-[11px] text-slate-500">Σταθερό ποσό</span>
                 )}
 
                 <input
@@ -121,7 +121,7 @@ export function LaborSheetRow({
                     value={round(total, 2)}
                     disabled={readOnly}
                     onChange={(e) => onTotalChange(parseNum(e.target.value))}
-                    className={`${cellInput} font-bold ${formula ? tone : readOnly ? inputTone.locked : inputTone.auto}`}
+                    className={`${cellInput} font-semibold ${formula ? tone : readOnly ? inputTone.locked : inputTone.auto}`}
                 />
 
                 {onToggleOverride && !readOnly ? (
@@ -129,11 +129,11 @@ export function LaborSheetRow({
                         icon={isOverridden ? Unlock : Lock}
                         label={isOverridden ? 'Επιστροφή σε αυτόματο υπολογισμό' : 'Κλείδωμα για χειροκίνητη τιμή'}
                         onClick={onToggleOverride}
-                        className={isOverridden ? 'bg-amber-100! text-amber-700! hover:bg-amber-200!' : 'text-slate-300'}
+                        className={isOverridden ? 'bg-amber-100! text-amber-700! hover:bg-amber-200!' : 'text-slate-400'}
                     />
                 ) : <span />}
             </div>
-            {footer ? <div className="mt-2 pl-10.5">{footer}</div> : null}
+            {footer ? <div className="mt-2 pl-7">{footer}</div> : null}
         </div>
     );
 }
@@ -157,7 +157,7 @@ export function TechnicianTierStrip({
 
     return (
         <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Κλιμάκωση</span>
+            <span className="text-xs text-slate-500">Κλιμάκωση</span>
             <div className="inline-flex overflow-hidden rounded-md border border-slate-200 bg-white">
                 {rates.map((rate, index) => {
                     const label = index === 3 ? `>${formatDecimal(limits[2], 1)}g` : `≤${formatDecimal(limits[index], 1)}g`;
@@ -167,11 +167,11 @@ export function TechnicianTierStrip({
                         <span
                             key={index}
                             title={isPrimary ? `Ισχύει για ${formatDecimal(primaryWeightG, 2)} g` : isSecondary ? `Δευτερεύον ${formatDecimal(secondaryWeightG, 2)} g` : undefined}
-                            className={`border-l border-slate-200 px-2 py-1 text-[10px] tabular-nums first:border-l-0 ${
+                            className={`border-l border-slate-200 px-2 py-1 text-[11px] tabular-nums first:border-l-0 ${
                                 isPrimary
-                                    ? 'bg-sky-600 font-bold text-white'
+                                    ? 'bg-laurel-600 font-semibold text-white'
                                     : isSecondary
-                                        ? 'bg-sky-100 font-bold text-sky-800'
+                                        ? 'bg-slate-200 font-semibold text-slate-800'
                                         : 'text-slate-500'
                             }`}
                         >

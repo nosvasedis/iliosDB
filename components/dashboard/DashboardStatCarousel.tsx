@@ -67,8 +67,8 @@ export default function DashboardStatCarousel({
 
   return (
     <div
-      className={`relative flex flex-col justify-between overflow-hidden shadow-xs transition-colors duration-300 ${
-        isDesktop ? 'h-42 rounded-3xl p-6 pb-8' : 'h-32 rounded-2xl p-5 pb-6'
+      className={`relative flex flex-col justify-between overflow-hidden transition-colors duration-300 ${
+        isDesktop ? 'h-42 rounded-2xl p-6 pb-8' : 'h-32 rounded-2xl p-5 pb-6'
       } ${slide.bg} ${className}`}
       tabIndex={isDesktop ? 0 : undefined}
       onKeyDown={isDesktop ? handleKeyDown : undefined}
@@ -76,26 +76,12 @@ export default function DashboardStatCarousel({
       aria-label="Στατιστικά πίνακα ελέγχου"
       aria-live="polite"
     >
-      <div
-        className={`pointer-events-none absolute right-0 top-0 origin-top-right scale-150 transform opacity-10 ${
-          isDesktop ? 'p-6' : 'p-4'
-        }`}
-      >
-        <Icon size={isDesktop ? 72 : 48} className={slide.text} />
-      </div>
-
       <div className="relative z-10 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
-          <div
-            className={`shrink-0 rounded-lg bg-white/20 backdrop-blur-xs ${
-              isDesktop ? 'p-2' : 'p-1.5'
-            }`}
-          >
-            <Icon size={isDesktop ? 18 : 16} className={slide.text} />
-          </div>
+          <Icon size={isDesktop ? 18 : 16} className={`shrink-0 opacity-80 ${slide.text}`} aria-hidden />
           <span
-            className={`truncate font-black uppercase tracking-wider opacity-80 ${slide.text} ${
-              isDesktop ? 'text-xs' : 'text-[10px]'
+            className={`truncate font-semibold opacity-90 ${slide.text} ${
+              isDesktop ? 'text-sm' : 'text-xs'
             }`}
           >
             {slide.title}
@@ -139,7 +125,7 @@ export default function DashboardStatCarousel({
           <>
             <div className="flex items-center gap-2">
               <div
-                className={`font-black tabular-nums ${slide.text} ${slide.blurValue ? 'blur-lg select-none' : ''} ${
+                className={`font-semibold tracking-tight tabular-nums ${slide.text} ${slide.blurValue ? 'blur-lg select-none' : ''} ${
                   isDesktop ? 'text-3xl lg:text-4xl' : 'text-2xl'
                 }`}
               >
@@ -164,9 +150,9 @@ export default function DashboardStatCarousel({
             </div>
             {slide.sub ? (
               <div
-                className={`font-medium opacity-70 ${slide.text} ${
+                className={`font-medium opacity-80 ${slide.text} ${
                   slide.blurValue ? 'blur-lg select-none' : ''
-                } ${isDesktop ? 'mt-1 text-sm' : 'text-[10px]'}`}
+                } ${isDesktop ? 'mt-1 text-sm' : 'text-xs'}`}
               >
                 {slide.sub}
               </div>

@@ -1,37 +1,9 @@
 import { formatDecimal, formatNumber } from '../../utils/numberFormat';
 import React from 'react';
-import { Coins, Layers, LucideIcon, MapPin, Percent, Puzzle, Receipt, ShoppingBag, TrendingUp, Weight } from 'lucide-react';
 import { formatCurrency } from '../../utils/pricingEngine';
-import { getMarginTone } from './detailsUi';
+import { CalcFigure, CalcSign, getMarginTone } from './detailsUi';
 
-function Kpi({
-    icon: Icon,
-    label,
-    value,
-    sub,
-    valueClass = 'text-slate-900',
-    children,
-}: {
-    icon: LucideIcon;
-    label: string;
-    value: React.ReactNode;
-    sub?: React.ReactNode;
-    valueClass?: string;
-    children?: React.ReactNode;
-}) {
-    return (
-        <div className="min-w-0 px-4 py-3">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                <Icon size={11} /> {label}
-            </div>
-            <div className={`mt-0.5 truncate text-lg font-bold tabular-nums leading-tight ${valueClass}`}>{value}</div>
-            {sub ? <div className="truncate text-[11px] font-medium text-slate-500">{sub}</div> : null}
-            {children}
-        </div>
-    );
-}
-
-/** At-a-glance commercial figures for the record (or the variant currently in view). */
+/** The price of the record (or the variant in view), readable as one sum: κόστος + κέρδος = χονδρική × πολλαπλασιαστής = λιανική. */
 export default function DetailsKpiStrip({
     isComponent,
     scopeLabel,
@@ -64,49 +36,60 @@ export default function DetailsKpiStrip({
     const tone = getMarginTone(margin);
     const hasPrice = price > 0;
 
+    const weight = (
+        <CalcFigure
+            label="Βάρος μετάλλου"
+            value={`${formatDecimal(metalWeight, 2)} g`}
+            hint={(
+                <>
+                    {weightBreakdown}
+                    {invoiceWeight !== undefined && (
+                        <span className={`block ${invoiceWeight === null ? 'font-semibold text-amber-700' : ''}`}>
+                            Σύνολο {invoiceWeight === null ? '— ελλιπές' : `${formatDecimal(invoiceWeight, 2)} g`}
+                        </span>
+                    )}
+                </>
+            )}
+        />
+    );
+
     return (
-        <div className={`grid shrink-0 grid-cols-2 divide-x divide-y divide-slate-100 border-b border-slate-200 bg-white lg:divide-y-0 ${isComponent ? 'sm:grid-cols-3 lg:grid-cols-5' : 'sm:grid-cols-4 lg:grid-cols-7'}`}>
-            <Kpi icon={Receipt} label="Κόστος" value={formatCurrency(cost)} sub={scopeLabel} />
+        <div className="flex shrink-0 flex-wrap items-start gap-x-10 gap-y-3 border-b border-slate-200 bg-slate-50 px-5 py-3 md:px-6">
             {isComponent ? (
                 <>
-                    <Kpi icon={Puzzle} label="Χρήση σε συνταγές" value={formatNumber(usageCount)} sub={usageCount === 1 ? 'κωδικός' : 'κωδικοί'} />
-                    <Kpi icon={Layers} label="Παραλλαγές" value={formatNumber(variantCount)} />
+                    <CalcFigure label="Κόστος" value={formatCurrency(cost)} hint={scopeLabel} strong />
+                    <CalcFigure label="Χρήση σε συνταγές" value={formatNumber(usageCount)} hint={usageCount === 1 ? 'κωδικός' : 'κωδικοί'} />
+                    <CalcFigure label="Παραλλαγές" value={formatNumber(variantCount)} />
                 </>
             ) : (
                 <>
-                    <Kpi icon={Coins} label="Χονδρική" value={hasPrice ? formatCurrency(price) : '—'} valueClass={hasPrice ? 'text-emerald-700' : 'text-slate-300'} sub={hasPrice ? 'ανά τεμάχιο' : 'Δεν έχει οριστεί'} />
-                    <Kpi icon={ShoppingBag} label="Λιανική" value={hasPrice ? formatCurrency(price * retailMultiplier) : '—'} valueClass={hasPrice ? 'text-violet-700' : 'text-slate-300'} sub={`×${formatDecimal(retailMultiplier, 2)} χονδρικής`} />
-                    <Kpi
-                        icon={TrendingUp}
-                        label="Μικτό κέρδος"
-                        value={hasPrice ? formatCurrency(profit) : '—'}
-                        valueClass={!hasPrice ? 'text-slate-300' : profit >= 0 ? 'text-slate-900' : 'text-rose-600'}
-                        sub={hasPrice ? `Markup ×${formatDecimal(cost > 0 ? price / cost : 0, 2)}` : undefined}
-                    />
-                    <Kpi icon={Percent} label="Περιθώριο" value={hasPrice ? `${formatDecimal(margin, 1)}%` : '—'} valueClass={hasPrice ? tone.text : 'text-slate-300'}>
-                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                            <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${hasPrice ? Math.max(0, Math.min(100, margin)) : 0}%` }} />
-                        </div>
-                    </Kpi>
+                    <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+                        <CalcFigure label="Κόστος" value={formatCurrency(cost)} hint={<span className="block max-w-36 truncate" title={scopeLabel}>{scopeLabel}</span>} />
+                        {hasPrice ? (
+                            <>
+                                <CalcSign>+</CalcSign>
+                                <CalcFigure
+                                    label="Μικτό κέρδος"
+                                    value={formatCurrency(profit)}
+                                    valueClass={profit >= 0 ? 'text-slate-900' : 'text-red-700'}
+                                    hint={`Markup ×${formatDecimal(cost > 0 ? price / cost : 0, 2)}`}
+                                />
+                                <CalcSign>=</CalcSign>
+                                <CalcFigure label="Χονδρική" value={formatCurrency(price)} strong hint="ανά τεμάχιο" />
+                                <CalcSign>×{formatDecimal(retailMultiplier, 2)} =</CalcSign>
+                                <CalcFigure label="Λιανική" value={formatCurrency(price * retailMultiplier)} />
+                            </>
+                        ) : (
+                            <CalcFigure label="Χονδρική" value="—" valueClass="text-amber-700" hint={<span className="font-semibold text-amber-700">Δεν έχει οριστεί</span>} />
+                        )}
+                    </div>
+                    {hasPrice && (
+                        <CalcFigure label="Περιθώριο" value={`${formatDecimal(margin, 1)}%`} valueClass={tone.text} strong hint="κέρδος ÷ χονδρική" />
+                    )}
                 </>
             )}
-            <Kpi
-                icon={Weight}
-                label="Βάρος"
-                value={`${formatDecimal(metalWeight, 2)} g`}
-                sub={weightBreakdown}
-            >
-                {invoiceWeight !== undefined && (
-                    <div className={`truncate text-[11px] font-semibold ${invoiceWeight === null ? 'text-amber-600' : 'text-slate-600'}`}>
-                        Σύνολο {invoiceWeight === null ? '— ελλιπές' : `${formatDecimal(invoiceWeight, 2)} g`}
-                    </div>
-                )}
-            </Kpi>
-            <Kpi
-                icon={isComponent ? MapPin : Layers}
-                label={isComponent ? 'Λάστιχα' : 'Παραλλαγές / Λάστιχα'}
-                value={isComponent ? formatNumber(moldCount) : `${formatNumber(variantCount)} / ${formatNumber(moldCount)}`}
-            />
+            {weight}
+            <CalcFigure label="Λάστιχα" value={formatNumber(moldCount)} />
         </div>
     );
 }

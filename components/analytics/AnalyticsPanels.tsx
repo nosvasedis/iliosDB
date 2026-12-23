@@ -5,8 +5,6 @@ import {
   Cell,
   ComposedChart,
   Line,
-  Pie,
-  PieChart,
   ReferenceLine,
   ResponsiveContainer,
   Scatter,
@@ -21,22 +19,11 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
-  BadgeEuro,
   ChevronRight,
-  Coins,
-  Crosshair,
   Download,
-  FileText,
-  Gem,
-  Lightbulb,
-  Receipt,
-  Search,
-  Sparkles,
+  Info,
   TrendingDown,
   TrendingUp,
-  UserCheck,
-  Users,
-  Waypoints,
 } from 'lucide-react';
 import type { FinanceAnalytics, FinanceSellerRanking } from '../../utils/financeAnalytics';
 import { formatDecimal, formatNumber } from '../../utils/numberFormat';
@@ -53,14 +40,23 @@ import {
   type ProfitabilityRow,
   type TrendPoint,
 } from '../../features/analytics/analyticsViewModels';
+import { Button, SearchField, StatusPill, TABLE_ROW } from '../ui/kit';
 import {
+  AXIS_TICK,
+  CHART,
+  ChartTooltipBox,
+  ChartTooltipLine as Row,
   DashboardPrivacyContext,
   DeltaBadge,
   EmptyNote,
+  GroupName,
+  MiniStat,
   Money,
   Panel,
+  PANEL_TD as TD,
+  PANEL_TH as TH,
+  PANEL_TOTAL,
   Segmented,
-  Sparkline,
 } from '../dashboard/DashboardKit';
 
 // ─── Shared bits ───────────────────────────────────────────────────────────────
@@ -78,31 +74,26 @@ function compactEuro(value: number): string {
   return `${formatNumber(Math.round(value))} €`;
 }
 
-export function marginTone(margin: number): string {
-  if (margin >= 55) return 'bg-emerald-50 text-emerald-700 ring-emerald-200/70';
-  if (margin >= 40) return 'bg-teal-50 text-teal-700 ring-teal-200/70';
-  if (margin >= 25) return 'bg-amber-50 text-amber-700 ring-amber-200/70';
-  return 'bg-rose-50 text-rose-700 ring-rose-200/70';
+function marginTone(margin: number): string {
+  if (margin >= 40) return 'text-emerald-700';
+  if (margin >= 25) return 'text-amber-700';
+  return 'text-red-700';
 }
 
-function MarginChip({ margin }: { margin: number }) {
-  return (
-    <span className={`inline-flex min-w-13 justify-center rounded-lg px-1.5 py-0.5 text-[11px] font-black tabular-nums ring-1 ${marginTone(margin)}`}>
-      {formatDecimal(margin, 1)}%
-    </span>
-  );
+function Margin({ margin }: { margin: number }) {
+  return <span className={`font-semibold tabular-nums ${marginTone(margin)}`} title="Περιθώριο">{formatDecimal(margin, 1)}%</span>;
 }
 
 const ABC_STYLE: Record<AbcClass, string> = {
-  A: 'bg-emerald-600 text-white',
-  B: 'bg-sky-100 text-sky-700',
+  A: 'bg-laurel-100 text-laurel-700',
+  B: 'bg-slate-200 text-slate-800',
   C: 'bg-slate-100 text-slate-500',
 };
 
 function AbcBadge({ value }: { value: AbcClass }) {
   return (
     <span
-      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-black ${ABC_STYLE[value]}`}
+      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold ${ABC_STYLE[value]}`}
       title={value === 'A' ? 'Κατηγορία A: φέρνει το πρώτο 80% των εσόδων' : value === 'B' ? 'Κατηγορία B: το επόμενο 15% των εσόδων' : 'Κατηγορία C: το τελευταίο 5% των εσόδων'}
     >
       {value}
@@ -110,106 +101,53 @@ function AbcBadge({ value }: { value: AbcClass }) {
   );
 }
 
+/** Change against the comparison period, or that there was nothing to compare with. */
+function RowDelta({ row, newLabel }: { row: ProfitabilityRow; newLabel: string }) {
+  if (row.delta === null && row.previousRevenue === 0) return <span className="text-xs font-semibold text-sky-700">{newLabel}</span>;
+  return <DeltaBadge delta={row.delta} />;
+}
+
 /** Margin change expressed in percentage points. */
 export function PointsDelta({ points }: { points: number | null }) {
-  if (points === null || !Number.isFinite(points)) return <DeltaBadge delta={null} />;
+  if (points === null || !Number.isFinite(points)) return null;
   const flat = Math.abs(points) < 0.1;
-  const classes = flat ? 'bg-slate-100 text-slate-500' : points > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700';
+  const classes = flat ? 'text-slate-500' : points > 0 ? 'text-emerald-700' : 'text-red-700';
   return (
-    <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums ${classes}`} title="Μεταβολή σε ποσοστιαίες μονάδες">
+    <span className={`inline-flex items-center whitespace-nowrap text-xs font-semibold tabular-nums ${classes}`} title="Μεταβολή σε ποσοστιαίες μονάδες">
       {points > 0 ? '+' : ''}
       {formatDecimal(points, 1)} μον.
     </span>
   );
 }
 
-// ─── Hero ──────────────────────────────────────────────────────────────────────
+// ─── Forecast ──────────────────────────────────────────────────────────────────
 
-export const RevenueHero = memo(function RevenueHero({
-  finance,
-  revenueDelta,
-  comparisonLabel,
-  forecast,
-  sparkline,
-}: {
-  finance: FinanceAnalytics;
-  revenueDelta: number | null;
-  comparisonLabel: string | null;
-  forecast: PeriodForecast | null;
-  sparkline: number[];
-}) {
+/** Last line of the key numbers: where the running period is heading. */
+export function ForecastRow({ forecast }: { forecast: PeriodForecast }) {
   const hidden = useHidden();
-  const { totals } = finance;
   return (
-    <section className="relative isolate flex min-w-0 flex-col overflow-hidden rounded-3xl bg-linear-to-br from-[#1c2812] via-[#0b1204] to-[#060b00] p-5 text-white shadow-lg shadow-[#060b00]/20 ring-1 ring-inset ring-white/10 sm:p-6">
-      <div className="pointer-events-none absolute -right-20 -top-24 -z-10 h-64 w-64 rounded-full bg-emerald-500/20 blur-3xl" aria-hidden />
-      <div className="pointer-events-none absolute -bottom-24 left-1/4 -z-10 h-56 w-56 rounded-full bg-amber-400/10 blur-3xl" aria-hidden />
-
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-200/70">Καθαρά έσοδα · {finance.period.label}</p>
-          <div className="mt-2 truncate text-4xl font-black tracking-tight sm:text-[2.6rem]">
-            <Money value={totals.realizedNet} />
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-white/60">
-            {comparisonLabel ? (
-              <>
-                <DeltaBadge delta={revenueDelta} title={comparisonLabel} />
-                <span>{comparisonLabel}</span>
-              </>
-            ) : (
-              <span>Από αποστολές, μετά την έκπτωση, χωρίς ΦΠΑ</span>
-            )}
-          </div>
-        </div>
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-inset ring-white/15">
-          <BadgeEuro size={20} />
-        </span>
-      </div>
-
-      <div className="mt-4 -mx-1">
-        <Sparkline values={sparkline} color="#34d399" height={52} />
-        <p className="mt-1 px-1 text-[10px] font-semibold uppercase tracking-wide text-white/35">Τελευταίοι 12 μήνες</p>
-      </div>
-
-      <div className="mt-4 grid grid-cols-3 gap-2 border-t border-white/10 pt-4">
-        {[
-          { label: 'Μικτό κέρδος', value: <Money value={totals.estimatedProfit} decimals={false} /> },
-          { label: 'Μέση παραγγελία', value: <Money value={totals.averageOrderValue} decimals={false} /> },
-          { label: 'Τεμάχια', value: formatNumber(totals.shippedPieces) },
-        ].map((item) => (
-          <div key={item.label} className="min-w-0">
-            <p className="truncate text-[10px] font-bold uppercase tracking-wide text-white/45">{item.label}</p>
-            <p className="mt-0.5 truncate text-base font-black tabular-nums">{item.value}</p>
-          </div>
-        ))}
-      </div>
-
-      {forecast ? (
-        <div className="mt-4 rounded-2xl bg-white/6 p-3 ring-1 ring-inset ring-white/10">
-          <div className="flex items-center justify-between gap-3 text-[11px] font-bold">
-            <span className="flex items-center gap-1.5 text-white/70"><Crosshair size={13} /> Πρόβλεψη τέλους περιόδου</span>
-            <span className="tabular-nums text-emerald-200">{hidden ? HIDDEN : compactEuro(forecast.projectedRevenue)}</span>
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
-            <div className="h-full rounded-full bg-linear-to-r from-emerald-400 to-teal-300" style={{ width: `${forecast.elapsedPct}%` }} />
-          </div>
-          <p className="mt-1.5 text-[10px] font-semibold text-white/45">
-            {formatDecimal(forecast.elapsedPct, 0)}% της περιόδου · απομένουν {formatNumber(forecast.daysLeft)} ημέρες
-          </p>
-        </div>
-      ) : null}
-    </section>
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 bg-white px-5 py-3 text-sm">
+      <span className="text-slate-600">
+        Πρόβλεψη τέλους περιόδου{' '}
+        <span className="font-semibold tabular-nums text-slate-900">{hidden ? HIDDEN : compactEuro(forecast.projectedRevenue)}</span>
+      </span>
+      <span className="h-1.5 min-w-32 flex-1 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+        <span className="block h-full rounded-full bg-slate-600" style={{ width: `${forecast.elapsedPct}%` }} />
+      </span>
+      <span className="text-xs tabular-nums text-slate-500">
+        {formatDecimal(forecast.elapsedPct, 0)}% της περιόδου · απομένουν {formatNumber(forecast.daysLeft)} ημέρες
+      </span>
+    </div>
   );
-});
+}
 
 // ─── Insights ──────────────────────────────────────────────────────────────────
 
-const INSIGHT_STYLE: Record<InsightTone, { card: string; icon: string; Icon: typeof Lightbulb }> = {
-  warning: { card: 'border-amber-200/80 bg-amber-50/60', icon: 'bg-amber-100 text-amber-700', Icon: AlertTriangle },
-  negative: { card: 'border-rose-200/80 bg-rose-50/50', icon: 'bg-rose-100 text-rose-700', Icon: TrendingDown },
-  positive: { card: 'border-emerald-200/80 bg-emerald-50/50', icon: 'bg-emerald-100 text-emerald-700', Icon: TrendingUp },
-  info: { card: 'border-slate-200/80 bg-white', icon: 'bg-sky-50 text-sky-600', Icon: Lightbulb },
+const INSIGHT_STYLE: Record<InsightTone, { tone: string; Icon: typeof Info }> = {
+  warning: { tone: 'text-amber-700', Icon: AlertTriangle },
+  negative: { tone: 'text-red-700', Icon: TrendingDown },
+  positive: { tone: 'text-emerald-700', Icon: TrendingUp },
+  info: { tone: 'text-slate-500', Icon: Info },
 };
 
 export const InsightsPanel = memo(function InsightsPanel({
@@ -226,50 +164,40 @@ export const InsightsPanel = memo(function InsightsPanel({
   return (
     <Panel
       title="Τι αξίζει να προσέξετε"
-      subtitle="Αυτόματες παρατηρήσεις από τα δεδομένα της περιόδου"
-      icon={Sparkles}
-      tone="amber"
       headerExtra={insights.length > 6 ? (
-        <button
-          type="button"
-          onClick={() => setExpanded((value) => !value)}
-          className="rounded-lg px-2 py-1 text-[11px] font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-        >
+        <Button variant="quiet" size="sm" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
           {expanded ? 'Λιγότερα' : `Όλες (${insights.length})`}
-        </button>
+        </Button>
       ) : undefined}
     >
       {insights.length === 0 ? (
-        <EmptyNote message="Όλα φαίνονται ομαλά — καμία ιδιαίτερη παρατήρηση για την περίοδο." icon={Sparkles} />
+        <EmptyNote message="Όλα φαίνονται ομαλά — καμία ιδιαίτερη παρατήρηση για την περίοδο." />
       ) : (
-        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 2xl:grid-cols-3">
+        <ul className="-mx-5 -mb-5 grid grid-cols-1 gap-px border-t border-slate-100 bg-slate-100 md:grid-cols-2">
           {visible.map((insight) => {
-            const style = INSIGHT_STYLE[insight.tone];
+            const { Icon, tone } = INSIGHT_STYLE[insight.tone];
             const Wrapper = insight.action ? 'button' : 'div';
             return (
-              <Wrapper
-                key={insight.id}
-                {...(insight.action ? { type: 'button' as const, onClick: () => onAction(insight.action!) } : {})}
-                className={`group flex min-w-0 items-start gap-3 rounded-2xl border p-3 text-left transition-all ${style.card} ${
-                  insight.action ? 'hover:-translate-y-px hover:shadow-xs' : ''
-                }`}
-              >
-                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${style.icon}`}>
-                  <style.Icon size={15} strokeWidth={2.25} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className={`block text-[13px] font-bold leading-snug text-slate-800 ${hidden && /€/.test(insight.title) ? 'blur-[5px]' : ''}`}>
-                    {insight.title}
+              <li key={insight.id} className="min-w-0 bg-white md:last:odd:col-span-2">
+                <Wrapper
+                  {...(insight.action ? { type: 'button' as const, onClick: () => onAction(insight.action!) } : {})}
+                  className={`group flex h-full w-full min-w-0 items-center gap-3 px-5 py-3 text-left ${insight.action ? 'transition-colors hover:bg-slate-50' : ''}`}
+                >
+                  <Icon size={18} className={`shrink-0 ${tone}`} aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className={`block text-sm font-medium leading-snug text-slate-900 ${hidden && /€/.test(insight.title) ? 'select-none blur-[5px]' : ''}`}>
+                      {insight.title}
+                    </span>
+                    <span className={`mt-0.5 block text-xs leading-relaxed text-slate-500 ${hidden && /€/.test(insight.detail) ? 'select-none blur-[5px]' : ''}`}>
+                      {insight.detail}
+                    </span>
                   </span>
-                  <span className={`mt-0.5 block text-xs font-medium leading-relaxed text-slate-500 ${hidden && /€/.test(insight.detail) ? 'blur-[5px]' : ''}`}>
-                    {insight.detail}
-                  </span>
-                </span>
-                {insight.action ? <ChevronRight size={15} className="mt-1 shrink-0 text-slate-300 transition-colors group-hover:text-slate-600" /> : null}
-              </Wrapper>
+                  {insight.action ? <ChevronRight size={16} className="shrink-0 text-slate-400 transition-colors group-hover:text-slate-700" aria-hidden /> : null}
+                </Wrapper>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
     </Panel>
   );
@@ -291,36 +219,23 @@ function TrendTooltip({ active, payload, metric, hidden }: { active?: boolean; p
   const money = (value: number) => (hidden ? HIDDEN : `${formatDecimal(value, 2)} €`);
   const yoy = point.lastYearRevenue > 0 ? ((point.revenue - point.lastYearRevenue) / point.lastYearRevenue) * 100 : null;
   return (
-    <div className="min-w-52 rounded-2xl border border-slate-200 bg-white/95 p-3 text-xs shadow-xl backdrop-blur-sm">
-      <p className="mb-2 text-[11px] font-black uppercase tracking-wide text-slate-400">{point.label}</p>
+    <ChartTooltipBox title={point.label}>
       {metric === 'money' ? (
-        <div className="space-y-1">
-          <Row dot="#10b981" label="Έσοδα" value={money(point.revenue)} />
-          <Row dot="#0f172a" label="Κέρδος" value={money(point.profit)} />
+        <>
+          <Row color={CHART.revenue} label="Έσοδα" value={money(point.revenue)} />
+          <Row color={CHART.profit} label="Κέρδος" value={money(point.profit)} />
           <Row label="Περιθώριο" value={`${formatDecimal(point.margin, 1)}%`} />
           <div className="my-1.5 border-t border-slate-100" />
-          <Row dot="#94a3b8" label="Ίδιος μήνας πέρσι" value={money(point.lastYearRevenue)} />
+          <Row color={CHART.previous} label="Ίδιος μήνας πέρσι" value={money(point.lastYearRevenue)} />
           {yoy !== null ? <Row label="Μεταβολή" value={<DeltaBadge delta={yoy} />} /> : null}
-        </div>
+        </>
       ) : (
-        <div className="space-y-1">
-          <Row dot="#10b981" label={metric === 'pieces' ? 'Τεμάχια' : 'Παραγγελίες'} value={formatNumber(metric === 'pieces' ? point.pieces : point.orders)} />
+        <>
+          <Row color={CHART.revenue} label={metric === 'pieces' ? 'Τεμάχια' : 'Παραγγελίες'} value={formatNumber(metric === 'pieces' ? point.pieces : point.orders)} />
           <Row label="Έσοδα" value={money(point.revenue)} />
-        </div>
+        </>
       )}
-    </div>
-  );
-}
-
-function Row({ dot, label, value }: { dot?: string; label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-4">
-      <span className="flex items-center gap-1.5 font-semibold text-slate-500">
-        {dot ? <span className="h-2 w-2 rounded-full" style={{ background: dot }} /> : null}
-        {label}
-      </span>
-      <span className="font-black tabular-nums text-slate-800">{value}</span>
-    </div>
+    </ChartTooltipBox>
   );
 }
 
@@ -359,22 +274,21 @@ export const TrendChartPanel = memo(function TrendChartPanel({
     <Panel
       title="Πορεία 12 μηνών"
       subtitle="Ανά μήνα αποστολής · τονισμένοι οι μήνες της επιλεγμένης περιόδου"
-      icon={TrendingUp}
-      tone="emerald"
       className={className}
       headerExtra={<Segmented<TrendMetric> value={metric} onChange={setMetric} options={TREND_OPTIONS} ariaLabel="Μέτρο γραφήματος" />}
     >
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] font-semibold text-slate-500">
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-xs bg-emerald-500" /> {metric === 'money' ? 'Έσοδα' : metric === 'pieces' ? 'Τεμάχια' : 'Παραγγελίες'}</span>
-        {metric === 'money' ? <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded-sm bg-slate-900" /> Κέρδος</span> : null}
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600">
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-xs" style={{ background: CHART.revenue }} aria-hidden /> {metric === 'money' ? 'Έσοδα' : metric === 'pieces' ? 'Τεμάχια' : 'Παραγγελίες'}</span>
+        {metric === 'money' ? <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded-sm" style={{ background: CHART.profit }} aria-hidden /> Κέρδος</span> : null}
         {metric === 'money' ? (
           <button
             type="button"
             onClick={() => setShowLastYear((value) => !value)}
             aria-pressed={showLastYear}
-            className={`flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 transition-colors ${showLastYear ? 'text-slate-600' : 'text-slate-300 line-through'}`}
+            title={showLastYear ? 'Απόκρυψη περσινών' : 'Εμφάνιση περσινών'}
+            className={`flex items-center gap-1.5 rounded-lg px-1.5 py-1 transition-colors hover:bg-slate-100 ${showLastYear ? '' : 'text-slate-400 line-through'}`}
           >
-            <span className="h-0 w-4 border-t-2 border-dashed border-slate-400" /> Πέρσι
+            <span className="h-0 w-4 border-t-2 border-dashed border-slate-400" aria-hidden /> Πέρσι
           </button>
         ) : null}
         {metric === 'money' && yoy !== null ? (
@@ -385,30 +299,30 @@ export const TrendChartPanel = memo(function TrendChartPanel({
         <div className="h-72 min-h-64 flex-1">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef2f7" />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fontWeight: 600, fill: '#94a3b8' }} axisLine={false} tickLine={false} interval={0} minTickGap={0} />
+              <CartesianGrid vertical={false} stroke={CHART.grid} />
+              <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} interval={0} minTickGap={0} />
               <YAxis
                 width={metric === 'money' ? 56 : 40}
-                tick={{ fontSize: 11, fill: '#94a3b8' }}
+                tick={AXIS_TICK}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(value: number) => (metric === 'money' ? (hidden ? '' : compactEuro(value)) : formatNumber(value))}
               />
-              <Tooltip cursor={{ fill: 'rgba(15,23,42,0.04)' }} content={<TrendTooltip metric={metric} hidden={hidden} />} />
-              <Bar dataKey={barKey} radius={[6, 6, 0, 0]} maxBarSize={36}>
+              <Tooltip cursor={{ fill: CHART.cursor }} content={<TrendTooltip metric={metric} hidden={hidden} />} />
+              <Bar dataKey={barKey} radius={[3, 3, 0, 0]} maxBarSize={32}>
                 {data.map((point) => (
-                  <Cell key={point.key} fill={point.inPeriod ? '#10b981' : '#a7f3d0'} />
+                  <Cell key={point.key} fill={point.inPeriod ? CHART.revenue : CHART.revenueMuted} />
                 ))}
               </Bar>
-              {metric === 'money' ? <Line type="monotone" dataKey="profit" stroke="#0f172a" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} /> : null}
+              {metric === 'money' ? <Line type="monotone" dataKey="profit" stroke={CHART.profit} strokeWidth={2} dot={false} activeDot={{ r: 4 }} /> : null}
               {metric === 'money' && showLastYear ? (
-                <Line type="monotone" dataKey="lastYearRevenue" stroke="#94a3b8" strokeWidth={2} strokeDasharray="5 4" dot={false} activeDot={{ r: 3 }} />
+                <Line type="monotone" dataKey="lastYearRevenue" stroke={CHART.previous} strokeWidth={1.5} strokeDasharray="5 4" dot={false} activeDot={{ r: 3 }} />
               ) : null}
             </ComposedChart>
           </ResponsiveContainer>
         </div>
       ) : (
-        <EmptyNote message="Δεν υπάρχουν αποστολές τους τελευταίους 12 μήνες." icon={TrendingUp} />
+        <EmptyNote message="Δεν υπάρχουν αποστολές τους τελευταίους 12 μήνες." />
       )}
     </Panel>
   );
@@ -436,30 +350,30 @@ export const ProfitBridgePanel = memo(function ProfitBridgePanel({ lines, classN
   const net = lines.find((line) => line.id === 'net')?.value ?? 0;
 
   return (
-    <Panel title="Από τα έσοδα στο κέρδος" subtitle="Γέφυρα αποτελεσμάτων περιόδου" icon={Waypoints} tone="slate" className={className}>
+    <Panel title="Από τα έσοδα στο κέρδος" className={className}>
       {net <= 0 ? (
-        <EmptyNote message="Δεν υπάρχουν έσοδα στην περίοδο." icon={Waypoints} />
+        <EmptyNote message="Δεν υπάρχουν έσοδα στην περίοδο." />
       ) : (
-        <ul className="space-y-2.5">
+        <ul className="space-y-2">
           {bars.map(({ line, left, width }) => {
             const strong = line.kind === 'subtotal' || line.kind === 'result';
-            const color = line.kind === 'minus' ? 'bg-rose-300' : line.kind === 'result' ? 'bg-slate-900' : line.kind === 'subtotal' ? 'bg-emerald-500' : 'bg-emerald-200';
+            const color = line.kind === 'minus' ? 'bg-gold-400' : line.kind === 'result' ? (line.value < 0 ? 'bg-red-600' : line.value > 0 ? 'bg-emerald-600' : 'bg-slate-400') : line.kind === 'subtotal' ? 'bg-slate-700' : 'bg-slate-300';
             const share = net > 0 && line.id !== 'list' ? (line.value / net) * 100 : null;
             return (
-              <li key={line.id} className={strong ? 'border-t border-dashed border-slate-200 pt-2.5' : ''}>
-                <div className="mb-1 flex items-baseline justify-between gap-3 text-xs">
-                  <span className={strong ? 'font-black text-slate-800' : 'font-semibold text-slate-500'}>
+              <li key={line.id} className={strong ? 'border-t border-slate-300 pt-2' : ''}>
+                <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
+                  <span className={strong ? 'font-semibold text-slate-900' : 'text-slate-600'}>
                     {line.kind === 'minus' ? '− ' : ''}
                     {line.label}
                   </span>
                   <span className="flex items-baseline gap-2">
                     {share !== null && line.id !== 'net' ? (
-                      <span className="text-[10px] font-bold tabular-nums text-slate-400">{formatDecimal(share, 1)}%</span>
+                      <span className="text-xs tabular-nums text-slate-500">{formatDecimal(share, 1)}%</span>
                     ) : null}
-                    <Money value={line.value} className={strong ? 'font-black text-slate-900' : 'font-bold text-slate-600'} />
+                    <Money value={line.value} className={line.kind === 'result' ? `font-semibold ${line.value < 0 ? 'text-red-700' : line.value > 0 ? 'text-emerald-700' : 'text-slate-900'}` : strong ? 'font-semibold text-slate-900' : 'text-slate-700'} />
                   </span>
                 </div>
-                <div className="relative h-2 rounded-full bg-slate-100">
+                <div className="relative h-1.5 rounded-full bg-slate-100">
                   <div className={`absolute inset-y-0 rounded-full ${color}`} style={{ left: `${left}%`, width: `${width}%` }} />
                 </div>
               </li>
@@ -476,8 +390,6 @@ export const ProfitBridgePanel = memo(function ProfitBridgePanel({ lines, classN
 export const RankedMixPanel = memo(function RankedMixPanel({
   title,
   subtitle,
-  icon,
-  tone,
   rows,
   limit = 7,
   showAbc = false,
@@ -486,8 +398,6 @@ export const RankedMixPanel = memo(function RankedMixPanel({
 }: {
   title: string;
   subtitle: string;
-  icon: typeof Gem;
-  tone: 'emerald' | 'violet' | 'sky' | 'amber';
   rows: ProfitabilityRow[];
   limit?: number;
   showAbc?: boolean;
@@ -496,32 +406,29 @@ export const RankedMixPanel = memo(function RankedMixPanel({
 }) {
   const top = rows.slice(0, limit);
   const max = Math.max(1, ...top.map((row) => row.revenue));
-  const barColor = { emerald: 'bg-emerald-500', violet: 'bg-violet-500', sky: 'bg-sky-500', amber: 'bg-amber-500' }[tone];
   return (
-    <Panel title={title} subtitle={subtitle} icon={icon} tone={tone} className={className} action={{ label: 'Ανάλυση', onClick: onOpenAll }}>
+    <Panel title={title} subtitle={subtitle} className={className} action={{ label: 'Ανάλυση', onClick: onOpenAll }}>
       {top.length === 0 ? (
-        <EmptyNote message="Δεν υπάρχουν πωλήσεις στην περίοδο." icon={icon} />
+        <EmptyNote message="Δεν υπάρχουν πωλήσεις στην περίοδο." />
       ) : (
-        <ul className="space-y-3">
+        <ul className="-mx-5 -mb-5 border-t border-slate-100">
           {top.map((row) => (
-            <li key={row.key} className="min-w-0">
-              <div className="flex items-center justify-between gap-3">
+            <li key={row.key} className="min-w-0 border-b border-slate-100 px-5 py-2.5 last:border-b-0">
+              <div className="flex items-center justify-between gap-3 text-sm">
                 <span className="flex min-w-0 items-center gap-2">
                   {showAbc ? <AbcBadge value={row.abc} /> : null}
-                  <span className="truncate text-xs font-bold text-slate-700" title={row.label}>{row.label}</span>
-                  {row.missingCost ? <AlertTriangle size={12} className="shrink-0 text-amber-500" aria-label="Ελλιπές κόστος" /> : null}
+                  <span className="min-w-0 font-medium text-slate-900"><GroupName name={row.label} /></span>
+                  {row.missingCost ? <AlertTriangle size={14} className="shrink-0 text-amber-600" aria-label="Ελλιπές κόστος" /> : null}
                 </span>
-                <span className="flex shrink-0 items-center gap-2">
-                  {row.delta !== null ? <DeltaBadge delta={row.delta} /> : null}
-                  <MarginChip margin={row.margin} />
-                  <Money value={row.revenue} decimals={false} className="w-20 text-right text-xs font-black text-slate-800" />
-                </span>
+                <Money value={row.revenue} decimals={false} className="shrink-0 font-semibold text-slate-900" />
               </div>
-              <div className="mt-1.5 flex items-center gap-2">
-                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-                  <div className={`h-full rounded-full ${barColor}`} style={{ width: `${Math.max(2, (row.revenue / max) * 100)}%` }} />
-                </div>
-                <span className="w-10 text-right text-[10px] font-bold tabular-nums text-slate-400">{formatDecimal(row.share, 1)}%</span>
+              <div className="mt-1 flex items-center gap-3 text-xs text-slate-500">
+                <span className="h-1 flex-1 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                  <span className="block h-full rounded-full bg-slate-500" style={{ width: `${Math.max(2, (row.revenue / max) * 100)}%` }} />
+                </span>
+                {row.delta !== null ? <DeltaBadge delta={row.delta} /> : null}
+                <Margin margin={row.margin} />
+                <span className="w-11 text-right tabular-nums" title="Μερίδιο εσόδων">{formatDecimal(row.share, 1)}%</span>
               </div>
             </li>
           ))}
@@ -536,10 +443,10 @@ export const RankedMixPanel = memo(function RankedMixPanel({
 type SortKey = 'label' | 'quantity' | 'orders' | 'revenue' | 'share' | 'profit' | 'margin' | 'delta';
 
 const QUADRANTS = [
-  { id: 'stars', label: 'Πυλώνες', hint: 'Μεγάλο μερίδιο, υψηλό περιθώριο — προστατέψτε τα.', color: '#059669' },
-  { id: 'opportunities', label: 'Ευκαιρίες', hint: 'Υψηλό περιθώριο, μικρό μερίδιο — αξίζει προώθηση.', color: '#0ea5e9' },
-  { id: 'volume', label: 'Όγκος χωρίς κέρδος', hint: 'Μεγάλο μερίδιο, χαμηλό περιθώριο — ελέγξτε τιμές/κόστη.', color: '#f59e0b' },
-  { id: 'review', label: 'Υπό εξέταση', hint: 'Μικρό μερίδιο, χαμηλό περιθώριο.', color: '#94a3b8' },
+  { id: 'stars', label: 'Πυλώνες', hint: 'Μεγάλο μερίδιο, υψηλό περιθώριο — προστατέψτε τα.', color: CHART.profit },
+  { id: 'opportunities', label: 'Ευκαιρίες', hint: 'Υψηλό περιθώριο, μικρό μερίδιο — αξίζει προώθηση.', color: CHART.revenue },
+  { id: 'volume', label: 'Όγκος χωρίς κέρδος', hint: 'Μεγάλο μερίδιο, χαμηλό περιθώριο — ελέγξτε τιμές/κόστη.', color: CHART.cost },
+  { id: 'review', label: 'Υπό εξέταση', hint: 'Μικρό μερίδιο, χαμηλό περιθώριο.', color: '#a9b09d' },
 ] as const;
 
 type QuadrantId = (typeof QUADRANTS)[number]['id'];
@@ -564,37 +471,37 @@ function ProfitMap({ rows, avgMargin }: { rows: ProfitabilityRow[]; avgMargin: n
     return { ...row, quadrant, x: row.share, y: row.margin, z: row.revenue };
   });
 
-  if (data.length < 2) return <EmptyNote message="Χρειάζονται τουλάχιστον δύο εγγραφές για τον χάρτη." icon={Crosshair} />;
+  if (data.length < 2) return <EmptyNote message="Χρειάζονται τουλάχιστον δύο εγγραφές για τον χάρτη." />;
 
   return (
     <div>
       <div className="h-72">
         <ResponsiveContainer width="100%" height="100%">
           <ScatterChart margin={{ top: 10, right: 16, bottom: 18, left: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" />
+            <CartesianGrid stroke={CHART.grid} />
             <XAxis
               type="number"
               dataKey="x"
               name="Μερίδιο"
-              tick={{ fontSize: 11, fill: '#94a3b8' }}
+              tick={AXIS_TICK}
               tickFormatter={(value: number) => `${formatDecimal(value, 0)}%`}
               axisLine={false}
               tickLine={false}
-              label={{ value: 'Μερίδιο εσόδων', position: 'insideBottom', offset: -10, fontSize: 11, fill: '#94a3b8' }}
+              label={{ value: 'Μερίδιο εσόδων', position: 'insideBottom', offset: -10, ...AXIS_TICK }}
             />
             <YAxis
               type="number"
               dataKey="y"
               name="Περιθώριο"
               width={44}
-              tick={{ fontSize: 11, fill: '#94a3b8' }}
+              tick={AXIS_TICK}
               tickFormatter={(value: number) => `${formatDecimal(value, 0)}%`}
               axisLine={false}
               tickLine={false}
             />
             <ZAxis type="number" dataKey="z" range={[40, 420]} />
-            <ReferenceLine y={avgMargin} stroke="#cbd5e1" strokeDasharray="4 4" />
-            <ReferenceLine x={avgShare} stroke="#cbd5e1" strokeDasharray="4 4" />
+            <ReferenceLine y={avgMargin} stroke={CHART.previous} strokeDasharray="4 4" />
+            <ReferenceLine x={avgShare} stroke={CHART.previous} strokeDasharray="4 4" />
             <Tooltip
               cursor={{ strokeDasharray: '3 3' }}
               content={({ active, payload }) => {
@@ -602,15 +509,12 @@ function ProfitMap({ rows, avgMargin }: { rows: ProfitabilityRow[]; avgMargin: n
                 const row = payload[0].payload as (typeof data)[number];
                 const quadrant = QUADRANTS.find((item) => item.id === row.quadrant)!;
                 return (
-                  <div className="min-w-48 rounded-2xl border border-slate-200 bg-white/95 p-3 text-xs shadow-xl">
-                    <p className="mb-1.5 truncate font-black text-slate-800">{row.label}</p>
-                    <div className="space-y-1">
-                      <Row label="Έσοδα" value={hidden ? HIDDEN : `${formatDecimal(row.revenue, 2)} €`} />
-                      <Row label="Μερίδιο" value={`${formatDecimal(row.share, 1)}%`} />
-                      <Row label="Περιθώριο" value={`${formatDecimal(row.margin, 1)}%`} />
-                    </div>
-                    <p className="mt-2 text-[10px] font-bold" style={{ color: quadrant.color }}>{quadrant.label}</p>
-                  </div>
+                  <ChartTooltipBox title={row.label}>
+                    <Row label="Έσοδα" value={hidden ? HIDDEN : `${formatDecimal(row.revenue, 2)} €`} />
+                    <Row label="Μερίδιο" value={`${formatDecimal(row.share, 1)}%`} />
+                    <Row label="Περιθώριο" value={`${formatDecimal(row.margin, 1)}%`} />
+                    <Row color={quadrant.color} label={quadrant.label} value={null} />
+                  </ChartTooltipBox>
                 );
               }}
             />
@@ -622,18 +526,18 @@ function ProfitMap({ rows, avgMargin }: { rows: ProfitabilityRow[]; avgMargin: n
           </ScatterChart>
         </ResponsiveContainer>
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+      <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-slate-100 pt-4 lg:grid-cols-4">
         {QUADRANTS.map((quadrant) => (
-          <div key={quadrant.id} className="rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2">
-            <p className="flex items-center gap-1.5 text-[11px] font-black text-slate-700">
-              <span className="h-2 w-2 rounded-full" style={{ background: quadrant.color }} />
+          <div key={quadrant.id}>
+            <dt className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: quadrant.color }} aria-hidden />
               {quadrant.label}
-              <span className="ml-auto tabular-nums text-slate-400">{formatNumber(counts.get(quadrant.id) ?? 0)}</span>
-            </p>
-            <p className="mt-0.5 text-[10px] font-medium leading-snug text-slate-500">{quadrant.hint}</p>
+              <span className="font-medium tabular-nums text-slate-500">{formatNumber(counts.get(quadrant.id) ?? 0)}</span>
+            </dt>
+            <dd className="mt-0.5 text-xs leading-snug text-slate-500">{quadrant.hint}</dd>
           </div>
         ))}
-      </div>
+      </dl>
     </div>
   );
 }
@@ -641,24 +545,24 @@ function ProfitMap({ rows, avgMargin }: { rows: ProfitabilityRow[]; avgMargin: n
 function ParetoStrip({ summary, dimensionLabel }: { summary: ParetoSummary; dimensionLabel: string }) {
   if (summary.count === 0) return null;
   const segments: Array<{ cls: AbcClass; count: number; color: string; text: string }> = [
-    { cls: 'A', count: summary.aCount, color: 'bg-emerald-600', text: '80% εσόδων' },
-    { cls: 'B', count: summary.bCount, color: 'bg-sky-300', text: '15% εσόδων' },
+    { cls: 'A', count: summary.aCount, color: 'bg-laurel-600', text: '80% εσόδων' },
+    { cls: 'B', count: summary.bCount, color: 'bg-slate-400', text: '15% εσόδων' },
     { cls: 'C', count: summary.cCount, color: 'bg-slate-200', text: '5% εσόδων' },
   ];
   return (
-    <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-3">
-      <p className="text-xs font-semibold text-slate-600">
-        <span className="font-black text-slate-900">{formatNumber(summary.aCount)}</span> από {formatNumber(summary.count)} {dimensionLabel.toLowerCase()} (
+    <div className="mb-5">
+      <p className="text-sm text-slate-600">
+        <span className="font-semibold text-slate-900">{formatNumber(summary.aCount)}</span> από {formatNumber(summary.count)} {dimensionLabel.toLowerCase()} (
         {formatDecimal(summary.aShareOfRows, 0)}%) φέρνουν το 80% των εσόδων.
       </p>
-      <div className="mt-2 flex h-2.5 overflow-hidden rounded-full">
+      <div className="mt-2 flex h-1.5 gap-px overflow-hidden rounded-full" aria-hidden>
         {segments.map((segment) => (
           <div key={segment.cls} className={segment.color} style={{ width: `${(segment.count / summary.count) * 100}%` }} />
         ))}
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px] font-bold text-slate-500">
+      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">
         {segments.map((segment) => (
-          <span key={segment.cls} className="flex items-center gap-1.5">
+          <span key={segment.cls} className="flex items-center gap-1.5 tabular-nums">
             <AbcBadge value={segment.cls} /> {formatNumber(segment.count)} · {segment.text}
           </span>
         ))}
@@ -742,10 +646,13 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
   };
 
   const header = (key: SortKey, label: string, align: 'left' | 'right' = 'right') => (
-    <th className={`whitespace-nowrap px-3 py-2.5 text-[10px] font-black uppercase tracking-wide text-slate-400 ${align === 'right' ? 'text-right' : 'text-left'}`}>
-      <button type="button" onClick={() => toggleSort(key)} className={`inline-flex items-center gap-1 hover:text-slate-700 ${sortKey === key ? 'text-slate-800' : ''}`}>
+    <th
+      className={`whitespace-nowrap ${TH} ${align === 'right' ? 'text-right' : 'text-left'}`}
+      aria-sort={sortKey === key ? (sortDesc ? 'descending' : 'ascending') : undefined}
+    >
+      <button type="button" onClick={() => toggleSort(key)} className={`inline-flex items-center gap-1 transition-colors hover:text-slate-900 ${sortKey === key ? 'text-slate-900' : ''}`}>
         {label}
-        {sortKey === key ? (sortDesc ? <ArrowDown size={11} /> : <ArrowUp size={11} />) : null}
+        {sortKey === key ? (sortDesc ? <ArrowDown size={13} aria-hidden /> : <ArrowUp size={13} aria-hidden />) : null}
       </button>
     </th>
   );
@@ -753,59 +660,45 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
   const visible = filtered.slice(0, limit);
 
   return (
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+    <div className="space-y-5">
       <Panel
         title="Πίνακας κερδοφορίας"
         subtitle={`${dimensionMeta.label} · ${periodLabel}${hasComparison ? ' · με σύγκριση περιόδου' : ''}`}
-        icon={Receipt}
-        tone="emerald"
-        className="xl:col-span-12"
         headerExtra={<Segmented value={dimension} onChange={onDimensionChange} options={PROFIT_DIMENSIONS.map(({ value, label }) => ({ value, label }))} ariaLabel="Διάσταση ανάλυσης" />}
       >
-        <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-center">
-          <label className="relative flex min-w-0 flex-1 items-center">
-            <Search size={14} className="pointer-events-none absolute left-3 text-slate-400" />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={`Αναζήτηση ${dimensionMeta.label.toLowerCase()}…`}
-              className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm font-medium text-slate-800 outline-hidden transition-shadow placeholder:text-slate-400 focus:border-emerald-300 focus:ring-2 focus:ring-emerald-100"
-            />
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <Segmented<AbcClass | 'all'>
-              value={abcFilter}
-              onChange={setAbcFilter}
-              options={[
-                { value: 'all', label: 'Όλα' },
-                { value: 'A', label: 'A' },
-                { value: 'B', label: 'B' },
-                { value: 'C', label: 'C' },
-              ]}
-              ariaLabel="Φίλτρο ABC"
-            />
-            <button
-              type="button"
-              onClick={exportCsv}
-              disabled={filtered.length === 0}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 shadow-xs transition-colors hover:text-slate-900 disabled:opacity-40"
-            >
-              <Download size={14} /> CSV
-            </button>
-          </div>
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            label={`Αναζήτηση: ${dimensionMeta.label}`}
+            placeholder={`Αναζήτηση ${dimensionMeta.label.toLowerCase()}…`}
+            className="min-w-56 flex-1"
+          />
+          <Segmented<AbcClass | 'all'>
+            value={abcFilter}
+            onChange={setAbcFilter}
+            options={[
+              { value: 'all', label: 'Όλα' },
+              { value: 'A', label: 'A' },
+              { value: 'B', label: 'B' },
+              { value: 'C', label: 'C' },
+            ]}
+            ariaLabel="Φίλτρο ABC"
+          />
+          <Button icon={Download} onClick={exportCsv} disabled={filtered.length === 0}>CSV</Button>
         </div>
 
         {dimension === 'collection' && <p className="mb-3 text-xs leading-relaxed text-slate-500">Οι ονομασμένες συλλογές εμφανίζονται χωριστά. Τα είδη χωρίς συλλογή αναλύονται ανά φύλο και κατηγορία, χωρίς να δημιουργούνται νέες συλλογές.</p>}
         <ParetoStrip summary={pareto} dimensionLabel={dimension === 'collection' ? 'ομάδες συλλογών / ειδών' : dimensionMeta.label} />
 
         {filtered.length === 0 ? (
-          <div className="mt-3"><EmptyNote message="Δεν βρέθηκαν εγγραφές." icon={Search} /></div>
+          <EmptyNote message="Δεν βρέθηκαν εγγραφές." />
         ) : (
-          <div className="mt-3 overflow-x-auto rounded-2xl border border-slate-100">
-            <table className="w-full min-w-[860px] border-collapse text-xs">
-              <thead className="sticky top-0 bg-slate-50/95 backdrop-blur-sm">
-                <tr className="border-b border-slate-100">
-                  <th className="w-10 px-3 py-2.5 text-left text-[10px] font-black uppercase text-slate-400">#</th>
+          <div className={`-mx-5 overflow-x-auto ${filtered.length > limit ? '' : '-mb-5'}`}>
+            <table className="w-full min-w-[860px] border-collapse text-sm">
+              <thead>
+                <tr>
+                  <th className={`${TH} text-left`}>#</th>
                   {header('label', dimensionMeta.singular, 'left')}
                   {header('quantity', 'Τεμ.')}
                   {header('orders', 'Παραγγ.')}
@@ -820,90 +713,73 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
                 {visible.map((row, index) => {
                   const clickable = dimension === 'product' && !row.isSpecial && row.sku && onOpenSku;
                   return (
-                    <tr key={row.key} className="group border-b border-slate-50 transition-colors last:border-0 hover:bg-emerald-50/30">
-                      <td className="px-3 py-2.5 font-bold tabular-nums text-slate-400">{index + 1}</td>
-                      <td className="max-w-[18rem] px-3 py-2.5">
+                    <tr key={row.key} className={`group ${TABLE_ROW}`}>
+                      <td className={`${TD} tabular-nums text-slate-500`}>{index + 1}</td>
+                      <td className={`max-w-72 ${TD}`}>
                         <span className="flex min-w-0 items-center gap-2">
                           <AbcBadge value={row.abc} />
                           {clickable ? (
                             <button
                               type="button"
                               onClick={() => onOpenSku!(row.sku!)}
-                              className="inline-flex min-w-0 items-center gap-1 truncate font-bold text-slate-800 hover:text-emerald-700"
+                              className="inline-flex min-w-0 items-center gap-1 truncate font-medium text-slate-900 underline-offset-2 hover:underline"
                               title="Άνοιγμα στο Μητρώο"
                             >
                               <span className="truncate">{row.label}</span>
-                              <ArrowUpRight size={12} className="shrink-0 text-slate-300 group-hover:text-emerald-600" />
+                              <ArrowUpRight size={14} className="shrink-0 text-slate-400 group-hover:text-slate-700" aria-hidden />
                             </button>
                           ) : (
-                            <span className="whitespace-normal wrap-break-word font-bold text-slate-800" title={row.label}>{row.label}</span>
+                            <span className="whitespace-normal wrap-break-word font-medium text-slate-900" title={row.label}>{row.label}</span>
                           )}
-                          {row.missingCost ? <AlertTriangle size={12} className="shrink-0 text-amber-500" aria-label="Ελλιπές κόστος" /> : null}
+                          {row.missingCost ? <AlertTriangle size={14} className="shrink-0 text-amber-600" aria-label="Ελλιπές κόστος" /> : null}
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-slate-600">{formatNumber(row.quantity)}</td>
-                      <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-slate-600">{formatNumber(row.orders)}</td>
-                      <td className="px-3 py-2.5 text-right"><Money value={row.revenue} className="font-black text-slate-900" /></td>
-                      <td className="px-3 py-2.5">
-                        <div className="ml-auto flex w-28 items-center gap-2">
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-                            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.min(100, Math.max(2, row.share))}%` }} />
-                          </div>
-                          <span className="w-10 text-right text-[11px] font-bold tabular-nums text-slate-500">{formatDecimal(row.share, 1)}%</span>
-                        </div>
+                      <td className={`${TD} text-right tabular-nums text-slate-600`}>{formatNumber(row.quantity)}</td>
+                      <td className={`${TD} text-right tabular-nums text-slate-600`}>{formatNumber(row.orders)}</td>
+                      <td className={`${TD} whitespace-nowrap text-right`}><Money value={row.revenue} className="font-semibold text-slate-900" /></td>
+                      <td className={TD}>
+                        <span className="ml-auto flex w-28 items-center gap-2">
+                          <span className="h-1 flex-1 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                            <span className="block h-full rounded-full bg-slate-500" style={{ width: `${Math.min(100, Math.max(2, row.share))}%` }} />
+                          </span>
+                          <span className="w-12 text-right tabular-nums text-slate-600">{formatDecimal(row.share, 1)}%</span>
+                        </span>
                       </td>
-                      <td className="px-3 py-2.5 text-right"><Money value={row.profit} className={`font-bold ${row.profit < 0 ? 'text-rose-600' : 'text-slate-700'}`} /></td>
-                      <td className="px-3 py-2.5 text-right"><MarginChip margin={row.margin} /></td>
-                      {hasComparison ? (
-                        <td className="px-3 py-2.5 text-right">
-                          {row.delta !== null ? (
-                            <DeltaBadge delta={row.delta} />
-                          ) : row.previousRevenue === 0 ? (
-                            <span className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[10px] font-black text-violet-600">Νέο</span>
-                          ) : (
-                            <DeltaBadge delta={null} />
-                          )}
-                        </td>
-                      ) : null}
+                      <td className={`${TD} whitespace-nowrap text-right`}><Money value={row.profit} className={row.profit < 0 ? 'font-semibold text-red-700' : 'text-slate-700'} /></td>
+                      <td className={`${TD} text-right`}><Margin margin={row.margin} /></td>
+                      {hasComparison ? <td className={`${TD} text-right`}><RowDelta row={row} newLabel="Νέο" /></td> : null}
                     </tr>
                   );
                 })}
               </tbody>
               <tfoot>
-                <tr className="border-t-2 border-slate-200 bg-slate-50/80">
-                  <td />
-                  <td className="px-3 py-2.5 text-[11px] font-black uppercase text-slate-500">
+                <tr className={PANEL_TOTAL}>
+                  <td className={TD} />
+                  <td className={TD}>
                     Σύνολο {filtered.length !== rows.length ? `(${formatNumber(filtered.length)} φιλτραρισμένα)` : ''}
                   </td>
-                  <td className="px-3 py-2.5 text-right font-black tabular-nums text-slate-700">{formatNumber(totals.quantity)}</td>
-                  <td />
-                  <td className="px-3 py-2.5 text-right"><Money value={totals.revenue} className="font-black text-slate-900" /></td>
-                  <td />
-                  <td className="px-3 py-2.5 text-right"><Money value={totals.profit} className="font-black text-slate-900" /></td>
-                  <td className="px-3 py-2.5 text-right"><MarginChip margin={totals.revenue > 0 ? (totals.profit / totals.revenue) * 100 : 0} /></td>
-                  {hasComparison ? <td /> : null}
+                  <td className={`${TD} text-right tabular-nums`}>{formatNumber(totals.quantity)}</td>
+                  <td className={TD} />
+                  <td className={`${TD} whitespace-nowrap text-right`}><Money value={totals.revenue} /></td>
+                  <td className={TD} />
+                  <td className={`${TD} whitespace-nowrap text-right`}><Money value={totals.profit} className={totals.profit < 0 ? 'text-red-700' : ''} /></td>
+                  <td className={`${TD} text-right`}><Margin margin={totals.revenue > 0 ? (totals.profit / totals.revenue) * 100 : 0} /></td>
+                  {hasComparison ? <td className={TD} /> : null}
                 </tr>
               </tfoot>
             </table>
           </div>
         )}
         {filtered.length > limit ? (
-          <button
-            type="button"
-            onClick={() => setLimit((value) => value + 50)}
-            className="mt-3 w-full rounded-xl border border-dashed border-slate-200 py-2 text-xs font-bold text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-800"
-          >
+          <Button className="mt-4 self-center" onClick={() => setLimit((value) => value + 50)}>
             Εμφάνιση περισσότερων ({formatNumber(filtered.length - limit)} ακόμη)
-          </button>
+          </Button>
         ) : null}
       </Panel>
 
       <Panel
         title="Χάρτης κερδοφορίας"
         subtitle={`Μερίδιο εσόδων × περιθώριο · γραμμές στον μέσο όρο (${formatDecimal(avgMargin, 1)}%)`}
-        icon={Crosshair}
-        tone="sky"
-        className="xl:col-span-12"
       >
         <ProfitMap rows={rows} avgMargin={avgMargin} />
       </Panel>
@@ -913,7 +789,7 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
 
 // ─── Customers & sellers ───────────────────────────────────────────────────────
 
-const CONCENTRATION_COLORS = ['#059669', '#10b981', '#34d399', '#6ee7b7', '#a7f3d0'];
+const CONCENTRATION_COLORS = ['#353b2e', '#757d6d', '#b1842c', '#d3b374', '#c8cec0'];
 
 export const CustomersPanel = memo(function CustomersPanel({
   rows,
@@ -929,67 +805,61 @@ export const CustomersPanel = memo(function CustomersPanel({
   const totalRevenue = rows.reduce((sum, row) => sum + row.revenue, 0);
   const avgPerCustomer = rows.length > 0 ? totalRevenue / rows.length : 0;
   const risk = (rows[0]?.share ?? 0) >= 25 || top5Share >= 70 ? 'Υψηλή' : top5Share >= 50 ? 'Μέτρια' : 'Χαμηλή';
-  const riskClass = risk === 'Υψηλή' ? 'bg-rose-50 text-rose-700' : risk === 'Μέτρια' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700';
+  const riskClass = risk === 'Υψηλή' ? 'text-red-700' : risk === 'Μέτρια' ? 'text-amber-700' : 'text-emerald-700';
 
   return (
-    <Panel title="Πελάτες" subtitle="Έσοδα, συχνότητα και κερδοφορία ανά πελάτη" icon={Users} tone="sky" action={{ label: 'Πλήρης πίνακας', onClick: onOpenAll }}>
+    <Panel title="Πελάτες" subtitle="Έσοδα, συχνότητα και κερδοφορία ανά πελάτη" action={{ label: 'Πλήρης πίνακας', onClick: onOpenAll }}>
       {rows.length === 0 ? (
-        <EmptyNote message="Δεν υπάρχουν πωλήσεις σε πελάτες στην περίοδο." icon={Users} />
+        <EmptyNote message="Δεν υπάρχουν πωλήσεις σε πελάτες στην περίοδο." />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <div className="rounded-2xl bg-slate-50 px-3 py-2.5">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Ενεργοί πελάτες</p>
-              <p className="mt-0.5 text-lg font-black tabular-nums text-slate-900">{formatNumber(rows.length)}</p>
-            </div>
-            <div className="rounded-2xl bg-slate-50 px-3 py-2.5">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Μ.Ο. ανά πελάτη</p>
-              <p className="mt-0.5 text-lg font-black text-slate-900"><Money value={avgPerCustomer} decimals={false} /></p>
-            </div>
-            <div className="rounded-2xl bg-slate-50 px-3 py-2.5">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Top 5 μερίδιο</p>
-              <p className="mt-0.5 text-lg font-black tabular-nums text-slate-900">{formatDecimal(top5Share, 0)}%</p>
-            </div>
-            <div className="rounded-2xl bg-slate-50 px-3 py-2.5">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Εξάρτηση</p>
-              <p className={`mt-1 inline-flex rounded-lg px-2 py-0.5 text-sm font-black ${riskClass}`}>{risk}</p>
-            </div>
+          <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
+            <MiniStat label="Ενεργοί πελάτες" value={formatNumber(rows.length)} />
+            <MiniStat label="Μ.Ο. ανά πελάτη" value={<Money value={avgPerCustomer} decimals={false} />} />
+            <MiniStat label="Μερίδιο πρώτων 5" value={`${formatDecimal(top5Share, 0)}%`} />
+            <MiniStat label="Εξάρτηση" value={risk} valueClassName={riskClass} />
           </div>
 
-          <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-slate-100" aria-label="Συγκέντρωση εσόδων">
+          <div className="mb-5 mt-4 flex h-2 gap-px overflow-hidden rounded-full bg-slate-100" role="img" aria-label="Συγκέντρωση εσόδων στους πέντε πρώτους πελάτες">
             {top5.map((row, index) => (
               <div key={row.key} style={{ width: `${row.share}%`, background: CONCENTRATION_COLORS[index] }} title={`${row.label}: ${formatDecimal(row.share, 1)}%`} />
             ))}
           </div>
 
-          <ul className="mt-3 divide-y divide-slate-100">
-            {rows.slice(0, 10).map((row, index) => (
-              <li key={row.key} className="flex items-center gap-3 py-2.5">
-                <span
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-black tabular-nums ${
-                    index < 5 ? 'text-white' : 'bg-slate-100 text-slate-400'
-                  }`}
-                  style={index < 5 ? { background: CONCENTRATION_COLORS[index] } : undefined}
-                >
-                  {index + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-bold text-slate-800">{row.label}</p>
-                  <p className="text-[11px] font-medium text-slate-400">
-                    {formatNumber(row.orders)} {row.orders === 1 ? 'παραγγελία' : 'παραγγελίες'} · μ.ο. <Money value={row.orders > 0 ? row.revenue / row.orders : 0} decimals={false} />
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {hasComparison ? (row.delta !== null ? <DeltaBadge delta={row.delta} /> : row.previousRevenue === 0 ? <span className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[10px] font-black text-violet-600">Νέος</span> : null) : null}
-                  <MarginChip margin={row.margin} />
-                  <div className="w-24 text-right">
-                    <Money value={row.revenue} decimals={false} className="block text-xs font-black text-slate-900" />
-                    <span className="text-[10px] font-bold tabular-nums text-slate-400">{formatDecimal(row.share, 1)}%</span>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <div className="-mx-5 -mb-5 overflow-x-auto">
+            <table className="w-full min-w-md text-sm">
+              <thead>
+                <tr>
+                  <th className={`${TH} text-left`}>Πελάτης</th>
+                  {hasComparison ? <th className={`${TH} text-right`}>Μεταβολή</th> : null}
+                  <th className={`${TH} text-right`}>Περιθώριο</th>
+                  <th className={`${TH} text-right`}>Μερίδιο</th>
+                  <th className={`${TH} text-right`}>Έσοδα</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.slice(0, 10).map((row, index) => (
+                  <tr key={row.key} className={TABLE_ROW}>
+                    <td className={`w-full max-w-0 ${TD}`}>
+                      <span className="flex items-center gap-2.5">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-xs" style={{ background: CONCENTRATION_COLORS[index] ?? 'transparent' }} aria-hidden />
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium text-slate-900" title={row.label}>{row.label}</span>
+                          <span className="block truncate text-xs text-slate-500">
+                            {formatNumber(row.orders)} {row.orders === 1 ? 'παραγγελία' : 'παραγγελίες'} · μ.ο. <Money value={row.orders > 0 ? row.revenue / row.orders : 0} decimals={false} />
+                          </span>
+                        </span>
+                      </span>
+                    </td>
+                    {hasComparison ? <td className={`${TD} text-right`}><RowDelta row={row} newLabel="Νέος" /></td> : null}
+                    <td className={`${TD} text-right`}><Margin margin={row.margin} /></td>
+                    <td className={`${TD} text-right tabular-nums text-slate-600`}>{formatDecimal(row.share, 1)}%</td>
+                    <td className={`${TD} whitespace-nowrap text-right`}><Money value={row.revenue} decimals={false} className="font-semibold text-slate-900" /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
     </Panel>
@@ -1001,41 +871,35 @@ export const SellersPanel = memo(function SellersPanel({ sellers }: { sellers: F
   const pending = sellers.reduce((sum, seller) => sum + seller.pendingCommission, 0);
   const max = Math.max(1, ...sellers.map((seller) => seller.revenue + seller.pendingRevenue));
   return (
-    <Panel title="Πλασιέ & προμήθειες" subtitle="Πραγματοποιημένα και εκκρεμή" icon={UserCheck} tone="violet">
+    <Panel title="Πλασιέ & προμήθειες">
       {sellers.length === 0 ? (
-        <EmptyNote message="Δεν υπάρχουν πωλήσεις από πλασιέ στην περίοδο." icon={UserCheck} />
+        <EmptyNote message="Δεν υπάρχουν πωλήσεις από πλασιέ στην περίοδο." />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-2xl bg-violet-50 px-3 py-2.5">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-violet-500">Κερδισμένες προμήθειες</p>
-              <p className="mt-0.5 text-lg font-black text-slate-900"><Money value={earned} /></p>
-            </div>
-            <div className="rounded-2xl bg-slate-50 px-3 py-2.5">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Εκκρεμείς προμήθειες</p>
-              <p className="mt-0.5 text-lg font-black text-slate-900"><Money value={pending} /></p>
-            </div>
+          <div className="grid grid-cols-2 gap-x-6">
+            <MiniStat label="Κερδισμένες προμήθειες" value={<Money value={earned} />} />
+            <MiniStat label="Εκκρεμείς προμήθειες" value={<Money value={pending} />} />
           </div>
-          <ul className="mt-3 space-y-3">
+          <ul className="-mx-5 mt-4 border-t border-slate-100">
             {sellers.slice(0, 8).map((seller) => (
-              <li key={seller.id}>
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="truncate text-xs font-bold text-slate-800">{seller.name}</span>
-                  <Money value={seller.revenue} decimals={false} className="text-xs font-black text-slate-900" />
+              <li key={seller.id} className="border-b border-slate-100 px-5 py-2.5">
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="truncate font-medium text-slate-900">{seller.name}</span>
+                  <Money value={seller.revenue} decimals={false} className="font-semibold text-slate-900" />
                 </div>
-                <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-slate-100">
-                  <div className="bg-violet-500" style={{ width: `${(seller.revenue / max) * 100}%` }} />
-                  <div className="bg-violet-200" style={{ width: `${(seller.pendingRevenue / max) * 100}%` }} />
+                <div className="mt-1.5 flex h-1.5 gap-px overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                  <div className="bg-slate-700" style={{ width: `${(seller.revenue / max) * 100}%` }} />
+                  <div className="bg-slate-300" style={{ width: `${(seller.pendingRevenue / max) * 100}%` }} />
                 </div>
-                <p className="mt-1 text-[11px] font-medium text-slate-400">
+                <p className="mt-1.5 text-xs text-slate-500">
                   {formatNumber(seller.orders)} παραγγ. · προμήθεια <Money value={seller.earnedCommission} /> · εκκρεμεί <Money value={seller.pendingCommission} />
                 </p>
               </li>
             ))}
           </ul>
-          <div className="mt-3 flex gap-4 text-[10px] font-bold text-slate-400">
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-violet-500" /> Πραγματοποιημένα</span>
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-violet-200" /> Σε ανοιχτές παραγγελίες</span>
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-slate-700" aria-hidden /> Πραγματοποιημένα</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-slate-300" aria-hidden /> Σε ανοιχτές παραγγελίες</span>
           </div>
         </>
       )}
@@ -1046,10 +910,10 @@ export const SellersPanel = memo(function SellersPanel({ sellers }: { sellers: F
 // ─── Cost structure ────────────────────────────────────────────────────────────
 
 const COST_SLICES = [
-  { key: 'silver', label: 'Ασήμι', color: '#64748b' },
-  { key: 'labor', label: 'Εργατικά', color: '#3b82f6' },
-  { key: 'materials', label: 'Πέτρες & υλικά', color: '#8b5cf6' },
-  { key: 'other', label: 'Εκτιμήσεις (SP) / λοιπά', color: '#f59e0b' },
+  { key: 'silver', label: 'Ασήμι', color: CHART.revenue },
+  { key: 'labor', label: 'Εργατικά', color: CHART.cost },
+  { key: 'materials', label: 'Πέτρες & υλικά', color: CHART.profit },
+  { key: 'other', label: 'Εκτιμήσεις (SP) / λοιπά', color: '#a9b09d' },
 ] as const;
 
 export const CostStructurePanel = memo(function CostStructurePanel({
@@ -1071,65 +935,62 @@ export const CostStructurePanel = memo(function CostStructurePanel({
   const revenuePerPiece = totals.shippedPieces > 0 ? totals.realizedNet / totals.shippedPieces : 0;
 
   return (
-    <Panel title="Δομή κόστους" subtitle="Εκτιμώμενο κόστος παραγωγής πωληθέντων" icon={Coins} tone="slate">
+    <Panel title="Δομή κόστους" subtitle="Εκτιμώμενο κόστος παραγωγής πωληθέντων">
       {totals.estimatedCost <= 0 ? (
-        <EmptyNote message="Δεν υπάρχει κόστος για την περίοδο." icon={Coins} />
+        <EmptyNote message="Δεν υπάρχει κόστος για την περίοδο." />
       ) : (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-          <div className="relative mx-auto h-44 w-44 shrink-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={slices} dataKey="value" nameKey="label" innerRadius="66%" outerRadius="100%" paddingAngle={2} stroke="none" isAnimationActive={false}>
-                  {slices.map((slice) => <Cell key={slice.key} fill={slice.color} />)}
-                </Pie>
-              </PieChart>
-            </ResponsiveContainer>
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Κόστος / έσοδα</span>
-              <span className="text-2xl font-black tabular-nums text-slate-900">{formatDecimal(cogs, 0)}%</span>
-            </div>
-          </div>
-          <div className="min-w-0 flex-1 space-y-2">
+        <>
+          <div className="flex h-2 gap-px overflow-hidden rounded-full bg-slate-100" aria-hidden>
             {slices.map((slice) => (
-              <div key={slice.key} className="flex items-center justify-between gap-3 text-xs">
-                <span className="flex min-w-0 items-center gap-2 font-semibold text-slate-600">
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-xs" style={{ background: slice.color }} />
-                  <span className="truncate">{slice.label}</span>
-                </span>
-                <span className="flex items-baseline gap-2">
-                  <span className="text-[10px] font-bold tabular-nums text-slate-400">{formatDecimal((slice.value / totals.estimatedCost) * 100, 0)}%</span>
-                  <Money value={slice.value} className="font-black text-slate-800" />
-                </span>
-              </div>
+              <div key={slice.key} style={{ width: `${(slice.value / totals.estimatedCost) * 100}%`, background: slice.color }} />
             ))}
-            <div className="mt-2 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
-              <div>
-                <p className="text-[10px] font-bold uppercase text-slate-400">Ασήμι</p>
-                <p className="text-sm font-black tabular-nums text-slate-800">{formatDecimal(totals.silverWeightKg, 2)} kg</p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase text-slate-400">Κόστος/τεμ.</p>
-                <p className="text-sm font-black text-slate-800">{hidden ? HIDDEN : `${formatDecimal(costPerPiece, 2)} €`}</p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase text-slate-400">Τιμή/τεμ.</p>
-                <p className="text-sm font-black text-slate-800">{hidden ? HIDDEN : `${formatDecimal(revenuePerPiece, 2)} €`}</p>
-              </div>
-            </div>
           </div>
-        </div>
+          <table className="-mx-5 mt-4 w-[calc(100%+2.5rem)] text-sm">
+            <thead>
+              <tr>
+                <th className={`${TH} text-left`}>Κόστος</th>
+                <th className={`${TH} text-right`}>Μερίδιο</th>
+                <th className={`${TH} text-right`}>Ποσό</th>
+              </tr>
+            </thead>
+            <tbody>
+              {slices.map((slice) => (
+                <tr key={slice.key} className="border-b border-slate-100 last:border-b-0">
+                  <td className={`${TD} text-slate-700`}>
+                    <span className="mr-2 inline-block h-2.5 w-2.5 rounded-xs" style={{ background: slice.color }} aria-hidden />
+                    {slice.label}
+                  </td>
+                  <td className={`${TD} text-right tabular-nums text-slate-500`}>{formatDecimal((slice.value / totals.estimatedCost) * 100, 0)}%</td>
+                  <td className={`${TD} whitespace-nowrap text-right`}><Money value={slice.value} className="text-slate-900" /></td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className={PANEL_TOTAL}>
+                <td className={TD} colSpan={2}>Σύνολο κόστους</td>
+                <td className={`${TD} whitespace-nowrap text-right`}><Money value={totals.estimatedCost} /></td>
+              </tr>
+            </tfoot>
+          </table>
+          <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
+            <MiniStat label="Κόστος / έσοδα" value={`${formatDecimal(cogs, 0)}%`} />
+            <MiniStat label="Ασήμι" value={`${formatDecimal(totals.silverWeightKg, 2)} kg`} />
+            <MiniStat label="Κόστος/τεμ." value={hidden ? HIDDEN : `${formatDecimal(costPerPiece, 2)} €`} />
+            <MiniStat label="Τιμή/τεμ." value={hidden ? HIDDEN : `${formatDecimal(revenuePerPiece, 2)} €`} />
+          </div>
+        </>
       )}
       {missingCostCount > 0 ? (
         <button
           type="button"
           onClick={onOpenMissingCosts}
-          className="mt-4 flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-left transition-colors hover:bg-amber-100/70"
+          className="mt-4 flex w-full items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-left text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100"
         >
-          <AlertTriangle size={16} className="shrink-0 text-amber-600" />
-          <span className="min-w-0 flex-1 text-xs font-semibold text-amber-900">
+          <AlertTriangle size={16} className="shrink-0 text-amber-700" aria-hidden />
+          <span className="min-w-0 flex-1">
             <b>{formatNumber(missingCostCount)}</b> {missingCostCount === 1 ? 'κωδικός δεν έχει' : 'κωδικοί δεν έχουν'} κόστος — το κέρδος υπερεκτιμάται.
           </span>
-          <ChevronRight size={15} className="shrink-0 text-amber-500" />
+          <ChevronRight size={16} className="shrink-0" aria-hidden />
         </button>
       ) : null}
     </Panel>
@@ -1145,41 +1006,24 @@ export const RevenueQualityPanel = memo(function RevenueQualityPanel({ finance }
   const specialShare = totals.realizedNet > 0 ? (totals.specialNet / totals.realizedNet) * 100 : 0;
   const specialMargin = totals.specialNet > 0 ? (totals.specialProfit / totals.specialNet) * 100 : 0;
   return (
-    <Panel title="Ποιότητα εσόδων" subtitle="Εκπτώσεις, ΦΠΑ και ειδικές κατασκευές" icon={Gem} tone="violet">
-      <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-2xl bg-slate-50 px-3 py-2.5">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Εκπτώσεις</p>
-          <p className="mt-0.5 text-base font-black text-slate-900"><Money value={totals.discount} /></p>
-          <p className="text-[11px] font-semibold text-slate-500">{formatDecimal(discountRate, 1)}% της αξίας τιμοκαταλόγου</p>
-        </div>
-        <div className="rounded-2xl bg-slate-50 px-3 py-2.5">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">ΦΠΑ αποστολών</p>
-          <p className="mt-0.5 text-base font-black text-slate-900"><Money value={totals.vat} /></p>
-          <p className="text-[11px] font-semibold text-slate-500">Μικτά <Money value={totals.realizedGross} decimals={false} /></p>
-        </div>
+    <Panel title="Ποιότητα εσόδων" subtitle="Εκπτώσεις, ΦΠΑ και ειδικές κατασκευές">
+      <div className="grid grid-cols-2 gap-x-6">
+        <MiniStat label="Εκπτώσεις" value={<Money value={totals.discount} />} sub={`${formatDecimal(discountRate, 1)}% της αξίας τιμοκαταλόγου`} />
+        <MiniStat label="ΦΠΑ αποστολών" value={<Money value={totals.vat} />} sub={<>Μικτά <Money value={totals.realizedGross} decimals={false} /></>} />
       </div>
-      <div className="mt-3 rounded-2xl border border-violet-100 bg-violet-50/50 p-3">
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-xs font-black text-violet-900">Ειδικές κατασκευές (SP)</p>
-          <span className="text-[10px] font-bold tabular-nums text-violet-500">{formatDecimal(specialShare, 1)}% των εσόδων</span>
+      <div className="mt-5 border-t border-slate-100 pt-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 className="text-sm font-semibold text-slate-900">Ειδικές κατασκευές (SP)</h3>
+          <span className="text-xs tabular-nums text-slate-500">{formatDecimal(specialShare, 1)}% των εσόδων</span>
         </div>
         {totals.specialPieces > 0 ? (
-          <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
-            <div>
-              <p className="text-[10px] font-bold uppercase text-violet-400">Έσοδα</p>
-              <Money value={totals.specialNet} decimals={false} className="font-black text-slate-900" />
-            </div>
-            <div>
-              <p className="text-[10px] font-bold uppercase text-violet-400">Κομμάτια</p>
-              <p className="font-black tabular-nums text-slate-900">{formatNumber(totals.specialCreations)} · {formatNumber(totals.specialPieces)} τεμ.</p>
-            </div>
-            <div>
-              <p className="text-[10px] font-bold uppercase text-violet-400">Εκτ. περιθώριο</p>
-              <p className="font-black tabular-nums text-slate-900">{formatDecimal(specialMargin, 0)}%</p>
-            </div>
+          <div className="mt-3 grid grid-cols-3 gap-x-6">
+            <MiniStat label="Έσοδα" value={<Money value={totals.specialNet} decimals={false} />} />
+            <MiniStat label="Κομμάτια" value={`${formatNumber(totals.specialCreations)} · ${formatNumber(totals.specialPieces)} τεμ.`} />
+            <MiniStat label="Εκτ. περιθώριο" value={`${formatDecimal(specialMargin, 0)}%`} />
           </div>
         ) : (
-          <p className="mt-1 text-[11px] font-medium text-violet-700/70">Καμία ειδική κατασκευή στην περίοδο.</p>
+          <p className="mt-1 text-sm text-slate-500">Καμία ειδική κατασκευή στην περίοδο.</p>
         )}
       </div>
     </Panel>
@@ -1194,56 +1038,45 @@ export const LegalReconciliationPanel = memo(function LegalReconciliationPanel({
   onOpenLegal?: () => void;
 }) {
   const { legal, totals } = finance;
-  const max = Math.max(1, totals.realizedNet, legal.issuedNet);
   const matched = Math.abs(legal.netGap) < 1;
   const coverage = totals.realizedNet > 0 ? (legal.issuedNet / totals.realizedNet) * 100 : 0;
   return (
     <Panel
       title="Συμφωνία με παραστατικά"
       subtitle="Αποστολές έναντι εκδοθέντων παραστατικών (χωρίς δελτία αποστολής)"
-      icon={FileText}
-      tone="indigo"
       action={onOpenLegal ? { label: 'Παραστατικά', onClick: onOpenLegal } : undefined}
     >
       {legal.issuedCount === 0 ? (
-        <EmptyNote message="Δεν έχουν εκδοθεί παραστατικά στην περίοδο." icon={FileText} />
+        <EmptyNote message="Δεν έχουν εκδοθεί παραστατικά στην περίοδο." />
       ) : (
         <>
-          <div className={`flex items-center justify-between gap-3 rounded-2xl px-3 py-2.5 ${matched ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>
-            <span className="text-xs font-bold">{matched ? 'Τα ποσά συμφωνούν' : legal.netGap > 0 ? 'Ατιμολόγητες αποστολές' : 'Τιμολογήθηκαν περισσότερα'}</span>
-            <span className="text-sm font-black">
-              Διαφορά <Money value={legal.netGap} />
-            </span>
-          </div>
-          <div className="mt-4 space-y-3">
-            {[
-              { label: 'Πραγματοποιημένα (αποστολές)', value: totals.realizedNet, color: 'bg-emerald-500' },
-              { label: `Καθαρή αξία παραστατικών (${formatNumber(legal.issuedCount)})`, value: legal.issuedNet, color: 'bg-indigo-500' },
-            ].map((item) => (
-              <div key={item.label}>
-                <div className="mb-1 flex items-baseline justify-between gap-3 text-xs">
-                  <span className="font-semibold text-slate-500">{item.label}</span>
-                  <Money value={item.value} className="font-black text-slate-800" />
-                </div>
-                <div className="h-2 rounded-full bg-slate-100">
-                  <div className={`h-full rounded-full ${item.color}`} style={{ width: `${Math.max(1, (Math.max(0, item.value) / max) * 100)}%` }} />
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-xs">
-            <div>
-              <p className="text-[10px] font-bold uppercase text-slate-400">Κάλυψη</p>
-              <p className="font-black tabular-nums text-slate-800">{formatDecimal(coverage, 0)}%</p>
-            </div>
-            <div>
-              <p className="text-[10px] font-bold uppercase text-slate-400">ΦΠΑ</p>
-              <Money value={legal.issuedVat} decimals={false} className="font-black text-slate-800" />
-            </div>
-            <div>
-              <p className="text-[10px] font-bold uppercase text-slate-400">Μικτά</p>
-              <Money value={legal.issuedGross} decimals={false} className="font-black text-slate-800" />
-            </div>
+          <table className="-mx-5 w-[calc(100%+2.5rem)] text-sm">
+            <tbody className="border-t border-slate-100">
+              <tr className="border-b border-slate-100">
+                <td className={`${TD} text-slate-700`}>Πραγματοποιημένα (αποστολές)</td>
+                <td className={`${TD} whitespace-nowrap text-right`}><Money value={totals.realizedNet} className="text-slate-900" /></td>
+              </tr>
+              <tr>
+                <td className={`${TD} text-slate-700`}>Καθαρή αξία παραστατικών ({formatNumber(legal.issuedCount)})</td>
+                <td className={`${TD} whitespace-nowrap text-right`}><Money value={legal.issuedNet} className="text-slate-900" /></td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr className={PANEL_TOTAL}>
+                <td className={TD}>
+                  <span className="mr-3">Διαφορά</span>
+                  <StatusPill tone={matched ? 'success' : 'warning'} icon={matched ? undefined : AlertTriangle}>
+                    {matched ? 'Τα ποσά συμφωνούν' : legal.netGap > 0 ? 'Ατιμολόγητες αποστολές' : 'Τιμολογήθηκαν περισσότερα'}
+                  </StatusPill>
+                </td>
+                <td className={`${TD} whitespace-nowrap text-right`}><Money value={legal.netGap} className={matched ? 'text-emerald-700' : 'text-amber-700'} /></td>
+              </tr>
+            </tfoot>
+          </table>
+          <div className="mt-4 grid grid-cols-3 gap-x-6">
+            <MiniStat label="Κάλυψη" value={`${formatDecimal(coverage, 0)}%`} />
+            <MiniStat label="ΦΠΑ" value={<Money value={legal.issuedVat} decimals={false} />} />
+            <MiniStat label="Μικτά" value={<Money value={legal.issuedGross} decimals={false} />} />
           </div>
         </>
       )}

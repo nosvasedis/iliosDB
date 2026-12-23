@@ -3,11 +3,16 @@ import { formatCount, formatNumber } from '../../utils/numberFormat';
 
 import React, { useMemo, useState } from 'react';
 import { Material, Product, Supplier, SupplierOrder } from '../../types';
-import { ChevronLeft, Phone, Mail, MapPin, Plus, Trash2, Printer, Pencil, FileText, X, Search, ImageIcon, Box } from 'lucide-react';
+import { Box, ChevronRight, Gem, ImageIcon, Mail, MapPin, PackageCheck, Pencil, Phone, Plus, Printer, SearchX, ShoppingCart, Trash2, Unlink } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, supabase } from '../../lib/supabase';
 import MobilePurchaseOrderBuilder from './MobilePurchaseOrderBuilder';
-import { getSupplierOrderStatusClasses, getSupplierOrderStatusIcon, getSupplierOrderStatusLabel } from '../../features/suppliers/statusPresentation';
+import MobileSheet from './MobileSheet';
+import EmptyState from '../ui/EmptyState';
+import IliosLoader from '../ui/IliosLoader';
+import { Button, IconButton, PageTabs, SearchField, StatusPill, type Tone } from '../ui/kit';
+import SkuColorizedText from '../SkuColorizedText';
+import { getSupplierOrderStatusLabel } from '../../features/suppliers/statusPresentation';
 import { invalidateProductsAndCatalog } from '../../lib/queryInvalidation';
 import { useUI } from '../UIProvider';
 import SupplierReceiptModal from '../suppliers/SupplierReceiptModal';
@@ -20,6 +25,22 @@ const MATERIAL_TYPE_LABELS: Record<string, string> = {
     Enamel: 'Σμάλτο',
     Leather: 'Δέρμα',
 };
+
+const ORDER_TONE: Record<SupplierOrder['status'], Tone> = { Pending: 'warning', Received: 'success', Cancelled: 'danger' };
+
+type DetailTab = 'info' | 'orders' | 'products' | 'materials';
+
+const Thumb = ({ url, material = false }: { url?: string | null; material?: boolean }) => (
+    <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-slate-400">
+        {url ? <img src={url} alt="" loading="lazy" className="h-full w-full object-cover" /> : material ? <Box size={18} aria-hidden /> : <ImageIcon size={18} aria-hidden />}
+    </span>
+);
+
+const ContactLink = ({ href, icon: Icon, children }: { href: string; icon: typeof Phone; children: React.ReactNode }) => (
+    <a href={href} className="flex min-h-12 items-center gap-3 py-2 text-base font-medium text-slate-900 active:bg-slate-50">
+        <Icon size={18} className="shrink-0 text-slate-400" aria-hidden /> <span className="min-w-0 wrap-anywhere">{children}</span>
+    </a>
+);
 
 interface Props {
     supplier: Supplier;
@@ -37,7 +58,7 @@ export default function MobileSupplierDetails({ supplier, onClose, onEditSupplie
 
     const [isCreatingOrder, setIsCreatingOrder] = useState(false);
     const [editingOrder, setEditingOrder] = useState<SupplierOrder | null>(null);
-    const [viewTab, setViewTab] = useState<'info' | 'orders' | 'products' | 'materials'>('orders');
+    const [viewTab, setViewTab] = useState<DetailTab>('orders');
     const [viewOrderId, setViewOrderId] = useState<string | null>(null);
     const [productSearchTerm, setProductSearchTerm] = useState('');
     const [receiptOrder, setReceiptOrder] = useState<SupplierOrder | null>(null);
@@ -153,370 +174,193 @@ export default function MobileSupplierDetails({ supplier, onClose, onEditSupplie
         );
     }
 
-    const tabClass = (tab: typeof viewTab) =>
-        `shrink-0 px-3 py-2 font-bold text-xs rounded-lg transition-colors whitespace-nowrap ${
-            viewTab === tab ? 'bg-slate-100 text-slate-900' : 'text-slate-500'
-        }`;
-
     return (
-        <div className="fixed inset-0 z-100 bg-slate-50 flex flex-col animate-in slide-in-from-right duration-300">
-            <div className="bg-white p-4 border-b border-slate-100 flex justify-between items-center shadow-xs z-10 gap-2">
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <button type="button" onClick={onClose} className="p-2 -ml-2 text-slate-500 hover:text-slate-800 shrink-0">
-                        <ChevronLeft size={24} />
-                    </button>
-                    <div className="min-w-0">
-                        <h2 className="text-lg font-black text-slate-800 leading-tight truncate">{supplier.name}</h2>
+        <>
+            <MobileSheet
+                tall
+                title={supplier.name}
+                description={(
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <SupplierKindBadge kind={supplier.kind} />
-                        {supplier.contact_person && <p className="text-xs text-slate-500 truncate">{supplier.contact_person}</p>}
-                    </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                    {onEditSupplier && (
-                        <button
-                            type="button"
-                            onClick={onEditSupplier}
-                            className="bg-slate-100 text-slate-800 p-2 rounded-xl shadow-xs active:scale-95"
-                            title="Επεξεργασία προμηθευτή"
-                        >
-                            <Pencil size={20} />
-                        </button>
-                    )}
-                    <button
-                        type="button"
-                        onClick={() => setIsCreatingOrder(true)}
-                        className="bg-slate-900 text-white p-2 rounded-xl shadow-md active:scale-95"
-                        title="Νέα εντολή"
-                    >
-                        <Plus size={20} />
-                    </button>
-                </div>
-            </div>
-
-            <div className="flex p-2 bg-white border-b border-slate-100 overflow-x-auto gap-1 custom-scrollbar">
-                <button type="button" onClick={() => setViewTab('orders')} className={tabClass('orders')}>
-                    Παραγγελίες
-                </button>
-                <button type="button" onClick={() => setViewTab('info')} className={tabClass('info')}>
-                    Πληροφορίες
-                </button>
-                <button type="button" onClick={() => setViewTab('products')} className={tabClass('products')}>
-                    Προϊόντα
-                </button>
-                <button type="button" onClick={() => setViewTab('materials')} className={tabClass('materials')}>
-                    Υλικά
-                </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 pb-20 custom-scrollbar">
+                        {supplier.contact_person && <span className="truncate">{supplier.contact_person}</span>}
+                    </span>
+                )}
+                actions={onEditSupplier ? <IconButton icon={Pencil} label="Επεξεργασία προμηθευτή" onClick={onEditSupplier} /> : undefined}
+                onClose={onClose}
+                bodyClassName=""
+                toolbar={(
+                    <PageTabs<DetailTab>
+                        label="Καρτέλες προμηθευτή"
+                        className="shrink-0 gap-5! px-4 [&>button]:h-12"
+                        value={viewTab}
+                        onChange={setViewTab}
+                        options={[
+                            { value: 'orders', label: 'Εντολές', count: supplierOrders.length },
+                            { value: 'info', label: 'Στοιχεία' },
+                            { value: 'products', label: 'Προϊόντα', count: assignedProducts.length },
+                            { value: 'materials', label: 'Υλικά', count: assignedMaterials.length },
+                        ]}
+                    />
+                )}
+                footer={<Button variant="primary" size="lg" icon={Plus} className="w-full" onClick={() => setIsCreatingOrder(true)}>Νέα Εντολή Αγοράς</Button>}
+            >
                 {viewTab === 'info' && (
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
-                        <div className="space-y-3">
-                            <div className="text-[10px] text-slate-400 font-bold uppercase">Υπεύθυνος</div>
-                            <div className="font-bold text-slate-700 text-sm">{supplier.contact_person || '—'}</div>
-                            {supplier.phone && (
-                                <a href={`tel:${supplier.phone}`} className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
-                                    <div className="w-8 h-8 bg-white rounded-full flex items-center justify-center text-slate-400">
-                                        <Phone size={16} />
-                                    </div>
-                                    <span className="font-bold text-slate-700">{supplier.phone}</span>
-                                </a>
-                            )}
-                            {supplier.email && (
-                                <a href={`mailto:${supplier.email}`} className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
-                                    <div className="w-8 h-8 bg-white rounded-full flex items-center justify-center text-slate-400">
-                                        <Mail size={16} />
-                                    </div>
-                                    <span className="font-bold text-slate-700 truncate">{supplier.email}</span>
-                                </a>
-                            )}
-                            <div className="flex items-start gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
-                                <div className="w-8 h-8 bg-white rounded-full flex items-center justify-center text-slate-400 shrink-0">
-                                    <MapPin size={16} />
+                    <div className="space-y-6 p-5">
+                        <section>
+                            <h3 className="mb-1 text-sm font-semibold text-slate-900">Επικοινωνία</h3>
+                            <div className="divide-y divide-slate-100">
+                                <div className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm">
+                                    <span className="text-slate-500">Υπεύθυνος</span>
+                                    <span className="text-right font-medium text-slate-900">{supplier.contact_person || '—'}</span>
                                 </div>
-                                <span className="font-bold text-slate-700 text-sm">{supplier.address || '—'}</span>
+                                {supplier.phone && <ContactLink href={`tel:${supplier.phone}`} icon={Phone}>{supplier.phone}</ContactLink>}
+                                {supplier.email && <ContactLink href={`mailto:${supplier.email}`} icon={Mail}>{supplier.email}</ContactLink>}
+                                <div className="flex min-h-12 items-center gap-3 py-2 text-base text-slate-900">
+                                    <MapPin size={18} className="shrink-0 text-slate-400" aria-label="Διεύθυνση" /> {supplier.address || '—'}
+                                </div>
                             </div>
-                        </div>
-                        <div>
-                            <div className="text-[10px] text-slate-400 font-bold uppercase mb-2">Σημειώσεις</div>
-                            <p className="text-sm text-slate-600 whitespace-pre-wrap leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100 min-h-[80px]">
-                                {supplier.notes || 'Καμία σημείωση.'}
-                            </p>
-                        </div>
+                        </section>
+                        <section className="border-t border-slate-200 pt-5">
+                            <h3 className="mb-1 text-sm font-semibold text-slate-900">Σημειώσεις</h3>
+                            <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-600">{supplier.notes || 'Καμία σημείωση.'}</p>
+                        </section>
                     </div>
                 )}
 
                 {viewTab === 'orders' && (
-                    <div className="space-y-3">
-                        <button
-                            type="button"
-                            onClick={() => setIsCreatingOrder(true)}
-                            className="w-full py-3 border-2 border-dashed border-slate-300 rounded-2xl text-slate-500 font-bold text-sm hover:border-slate-400 hover:bg-white transition-all flex items-center justify-center gap-2"
-                        >
-                            <Plus size={18} /> Νέα Εντολή Αγοράς
-                        </button>
-                        {supplierOrders.map(order => {
-                            const lineCount = order.items?.length ?? 0;
-                            return (
-                                <div key={order.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-                                    <div className="flex justify-between items-start mb-2 gap-2">
-                                        <div className="min-w-0">
-                                            <div className="text-[10px] font-mono text-slate-400 mb-0.5">#{order.id.slice(0, 6).toUpperCase()}</div>
-                                            <div className="text-sm font-bold text-slate-600">
-                                                {formatNumber(lineCount)} {lineCount === 1 ? 'γραμμή' : 'γραμμές'}
-                                            </div>
-                                        </div>
-                                        <span
-                                            className={`shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 ${getSupplierOrderStatusClasses(order.status)}`}
-                                        >
-                                            {getSupplierOrderStatusIcon(order.status, 16)} {getSupplierOrderStatusLabel(order.status)}
+                    !orders ? <IliosLoader variant="section" detail="Εντολές" /> : supplierOrders.length === 0 ? (
+                        <EmptyState icon={ShoppingCart} variant="plain" title="Δεν υπάρχουν εντολές ακόμη." />
+                    ) : (
+                        <ul className="divide-y divide-slate-100">
+                            {supplierOrders.map(order => (
+                                <li key={order.id} className="flex items-center gap-2 pr-3">
+                                    <button type="button" onClick={() => setViewOrderId(order.id)} className="flex min-h-18 min-w-0 flex-1 items-center gap-2 py-3 pl-4 text-left active:bg-slate-50">
+                                        <span className="min-w-0 flex-1">
+                                            <span className="flex flex-wrap items-center gap-2">
+                                                <span className="font-mono text-sm font-semibold text-slate-900">#{order.id.slice(0, 6).toUpperCase()}</span>
+                                                <StatusPill tone={ORDER_TONE[order.status] ?? 'neutral'}>{getSupplierOrderStatusLabel(order.status)}</StatusPill>
+                                            </span>
+                                            <span className="mt-1 block text-xs tabular-nums text-slate-500">
+                                                {new Date(order.created_at).toLocaleDateString('el-GR')} · {formatCount(order.items?.length ?? 0, 'είδος', 'είδη')}
+                                            </span>
                                         </span>
-                                    </div>
-                                    <div className="text-xs text-slate-500 font-medium mb-3">
-                                        {new Date(order.created_at).toLocaleDateString('el-GR')} • {formatCount(lineCount, 'είδος', 'είδη')}
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        {onPrintSupplierOrder && (
-                                            <button
-                                                type="button"
-                                                onClick={() => onPrintSupplierOrder(order)}
-                                                className="p-2 text-slate-500 bg-slate-50 rounded-lg active:scale-95"
-                                                title="Εκτύπωση"
-                                            >
-                                                <Printer size={16} />
-                                            </button>
-                                        )}
-                                        <button
-                                            type="button"
-                                            onClick={() => setViewOrderId(viewOrderId === order.id ? null : order.id)}
-                                            className="px-3 py-2 bg-slate-100 rounded-lg text-xs font-bold text-slate-700 active:scale-95"
-                                        >
-                                            Λεπτομέρειες
-                                        </button>
-                                        {order.status === 'Pending' && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setEditingOrder(order)}
-                                                className="py-2 px-3 bg-indigo-50 text-indigo-800 rounded-lg font-bold text-xs border border-indigo-100 active:scale-95 transition-transform flex items-center gap-1"
-                                            >
-                                                <Pencil size={14} /> Επεξεργασία
-                                            </button>
-                                        )}
-                                        {order.status === 'Pending' && (
-                                            <button
-                                                type="button"
-                                                onClick={() => handleReceiveOrder(order)}
-                                                className="flex-1 min-w-[100px] py-2 bg-emerald-600 text-white rounded-lg font-bold text-xs shadow-xs active:scale-95 transition-transform"
-                                            >
-                                                Παραλαβή
-                                            </button>
-                                        )}
-                                        <button
-                                            type="button"
-                                            onClick={() => handleDeleteOrder(order.id)}
-                                            className="p-2 bg-red-50 text-red-600 rounded-lg active:scale-95 transition-transform"
-                                            title="Διαγραφή"
-                                        >
-                                            <Trash2 size={16} />
-                                        </button>
-                                    </div>
-                                </div>
-                            );
-                        })}
-                        {supplierOrders.length === 0 && <div className="text-center py-10 text-slate-400 italic">Δεν υπάρχουν παραγγελίες.</div>}
-                    </div>
+                                        {order.status !== 'Pending' && <ChevronRight size={18} className="shrink-0 text-slate-400" aria-hidden />}
+                                    </button>
+                                    {order.status === 'Pending' && <Button icon={PackageCheck} className="h-11" onClick={() => handleReceiveOrder(order)}>Παραλαβή</Button>}
+                                </li>
+                            ))}
+                        </ul>
+                    )
                 )}
 
                 {viewTab === 'products' && (
-                    <div className="space-y-4">
-                        <div className="bg-white p-2 pl-3 rounded-xl border border-slate-200 shadow-xs flex items-center gap-2">
-                            <Search className="text-slate-400 shrink-0" size={18} />
-                            <input
-                                className="flex-1 outline-hidden text-sm font-bold bg-transparent min-w-0"
-                                placeholder="Αναζήτηση SKU για σύνδεση..."
-                                value={productSearchTerm}
-                                onChange={e => setProductSearchTerm(e.target.value)}
-                            />
+                    <>
+                        <div className="sticky top-0 z-10 border-b border-slate-200 bg-white px-4 py-3">
+                            <SearchField size="lg" label="Αναζήτηση SKU για σύνδεση" placeholder="Αναζήτηση SKU για σύνδεση…" value={productSearchTerm} onChange={setProductSearchTerm} />
                         </div>
-                        {productSearchTerm.trim() && availableProductsForLink.length > 0 && (
-                            <div className="bg-white rounded-2xl border border-purple-100 shadow-xs p-2 space-y-1">
-                                <h4 className="text-[10px] font-bold text-slate-500 px-2 py-1 uppercase">Αποτελέσματα</h4>
-                                {availableProductsForLink.map((p: Product) => (
-                                    <div key={p.sku} className="flex justify-between items-center px-2 py-2 rounded-xl hover:bg-slate-50 gap-2">
-                                        <span className="font-bold text-slate-800 text-sm truncate">{p.sku}</span>
-                                        <button
-                                            type="button"
-                                            onClick={() => handleLinkProduct(p.sku)}
-                                            className="text-xs bg-purple-50 text-purple-700 px-3 py-1.5 rounded-lg font-bold shrink-0"
-                                        >
-                                            Σύνδεση
-                                        </button>
-                                    </div>
+                        {productSearchTerm.trim() ? (
+                            availableProductsForLink.length === 0 ? (
+                                <EmptyState icon={SearchX} variant="plain" size="compact" title="Δεν βρέθηκε κωδικός για σύνδεση" />
+                            ) : (
+                                <ul className="divide-y divide-slate-100">
+                                    {availableProductsForLink.map((p: Product) => (
+                                        <li key={p.sku} className="flex items-center gap-3 px-4 py-2">
+                                            <Thumb url={p.image_url} />
+                                            <SkuColorizedText sku={p.sku} suffix="" gender={p.gender} className="min-w-0 flex-1 truncate text-sm" />
+                                            <Button className="h-11" onClick={() => handleLinkProduct(p.sku)}>Σύνδεση</Button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )
+                        ) : assignedProducts.length === 0 ? (
+                            <EmptyState icon={Gem} variant="plain" title="Δεν υπάρχουν συνδεδεμένα προϊόντα." />
+                        ) : (
+                            <ul className="divide-y divide-slate-100">
+                                {assignedProducts.map(p => (
+                                    <li key={p.sku} className="flex items-center gap-3 py-2 pl-4 pr-2">
+                                        <Thumb url={p.image_url} />
+                                        <div className="min-w-0 flex-1">
+                                            <SkuColorizedText sku={p.sku} suffix="" gender={p.gender} className="text-sm" />
+                                            {!!p.category?.trim() && <div className="truncate text-xs text-slate-500">{p.category}</div>}
+                                        </div>
+                                        <IconButton danger size="lg" icon={Unlink} label={`Αφαίρεση σύνδεσης ${p.sku}`} onClick={() => handleUnlinkProduct(p.sku)} />
+                                    </li>
                                 ))}
-                            </div>
+                            </ul>
                         )}
-                        <div className="space-y-2">
-                            {assignedProducts.map(p => (
-                                <div
-                                    key={p.sku}
-                                    className="bg-white p-3 rounded-xl border border-slate-100 shadow-xs flex gap-3 items-center"
-                                >
-                                    <div className="w-12 h-12 bg-slate-50 rounded-lg overflow-hidden border border-slate-200 shrink-0 flex items-center justify-center">
-                                        {p.image_url ? (
-                                            <img src={p.image_url} alt="" className="w-full h-full object-cover" />
-                                        ) : (
-                                            <ImageIcon size={18} className="text-slate-300" />
-                                        )}
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                        <div className="font-black text-slate-800 text-sm">{p.sku}</div>
-                                        {!!p.category?.trim() && (
-                                            <div className="text-[11px] font-medium text-slate-400 mt-0.5 truncate">{p.category}</div>
-                                        )}
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleUnlinkProduct(p.sku)}
-                                        className="p-2 text-slate-400 hover:text-red-600 rounded-lg shrink-0"
-                                        title="Αφαίρεση σύνδεσης"
-                                    >
-                                        <X size={18} />
-                                    </button>
-                                </div>
-                            ))}
-                            {assignedProducts.length === 0 && (
-                                <div className="text-center py-10 text-slate-400 text-sm">Δεν υπάρχουν συνδεδεμένα προϊόντα.</div>
-                            )}
-                        </div>
-                    </div>
+                    </>
                 )}
 
                 {viewTab === 'materials' && (
-                    <div className="space-y-2">
-                        {assignedMaterials.map(m => (
-                            <div
-                                key={m.id}
-                                className="bg-white p-4 rounded-xl border border-slate-100 shadow-xs flex flex-col gap-2"
-                            >
-                                <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center shrink-0">
-                                        <Box size={20} />
-                                    </div>
+                    assignedMaterials.length === 0 ? (
+                        <EmptyState icon={Box} variant="plain" title="Κανένα συνδεδεμένο υλικό." hint="Ορίστε τον προμηθευτή από τη σελίδα Υλικών." />
+                    ) : (
+                        <ul className="divide-y divide-slate-100">
+                            {assignedMaterials.map(m => (
+                                <li key={m.id} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2.5">
                                     <div className="min-w-0">
-                                        <div className="font-bold text-slate-800">{m.name}</div>
-                                        <div className="text-xs font-bold text-slate-500">{MATERIAL_TYPE_LABELS[m.type] || m.type}</div>
+                                        <div className="text-sm font-semibold text-slate-900">{m.name}</div>
+                                        <div className="text-xs text-slate-500">{MATERIAL_TYPE_LABELS[m.type] || m.type}</div>
                                     </div>
-                                </div>
-                                <div className="text-xs font-bold text-slate-500 pt-2 border-t border-slate-50 uppercase tracking-wide">
-                                    Μον. μέτρησης: {m.unit}
-                                </div>
-                            </div>
-                        ))}
-                        {assignedMaterials.length === 0 && (
-                            <div className="text-center py-10 text-slate-400 text-sm">
-                                Κανένα συνδεδεμένο υλικό. (Ορίστε τον προμηθευτή από τη σελίδα Υλικών)
-                            </div>
-                        )}
-                    </div>
+                                    <span className="shrink-0 text-sm text-slate-600"><span className="sr-only">Μονάδα μέτρησης: </span>{m.unit}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    )
                 )}
-            </div>
+            </MobileSheet>
 
             {viewOrder && (
-                <div
-                    role="presentation"
-                    className="fixed inset-0 z-160 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
-                    onClick={() => setViewOrderId(null)}
+                <MobileSheet
+                    layer="z-160"
+                    title={<>Εντολή <span className="font-mono">#{viewOrder.id.slice(0, 6).toUpperCase()}</span></>}
+                    description={`${getSupplierOrderStatusLabel(viewOrder.status)} · ${new Date(viewOrder.created_at).toLocaleDateString('el-GR')} · ${formatCount(viewOrder.items?.length ?? 0, 'είδος', 'είδη')}`}
+                    onClose={() => setViewOrderId(null)}
+                    bodyClassName=""
+                    footer={(
+                        <>
+                            <IconButton danger size="lg" icon={Trash2} label="Διαγραφή" onClick={() => handleDeleteOrder(viewOrder.id)} />
+                            {onPrintSupplierOrder && <IconButton size="lg" icon={Printer} label="Εκτύπωση" onClick={() => onPrintSupplierOrder(viewOrder)} />}
+                            <span className="flex-1" />
+                            {viewOrder.status === 'Pending' && (
+                                <>
+                                    <Button className="h-11 px-3" onClick={() => { setViewOrderId(null); setEditingOrder(viewOrder); }}>Επεξεργασία</Button>
+                                    <Button variant="primary" icon={PackageCheck} className="h-11 px-3" onClick={() => handleReceiveOrder(viewOrder)}>Παραλαβή</Button>
+                                </>
+                            )}
+                        </>
+                    )}
                 >
-                    <div
-                        role="dialog"
-                        aria-modal="true"
-                        className="bg-white w-full sm:max-w-lg sm:rounded-3xl rounded-t-3xl max-h-[85vh] flex flex-col shadow-2xl animate-in slide-in-from-bottom duration-200"
-                        onClick={e => e.stopPropagation()}
-                    >
-                        <div className="p-4 border-b border-slate-100 flex justify-between items-center shrink-0">
-                            <h3 className="text-lg font-black text-slate-800 flex items-center gap-2">
-                                <FileText size={22} className="text-purple-600" /> Γραμμές εντολής
-                            </h3>
-                            <button
-                                type="button"
-                                onClick={() => setViewOrderId(null)}
-                                className="p-2 bg-slate-100 rounded-full text-slate-500"
-                            >
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="flex-1 overflow-y-auto p-4 pt-2 custom-scrollbar space-y-3">
+                    {viewOrder.notes && <p className="whitespace-pre-wrap border-b border-slate-100 bg-slate-50 px-4 py-3 text-sm text-slate-700">{viewOrder.notes}</p>}
+                    {(viewOrder.items || []).length === 0 ? (
+                        <p className="py-8 text-center text-sm text-slate-500">Δεν υπάρχουν γραμμές σε αυτή την εντολή.</p>
+                    ) : (
+                        <ul className="divide-y divide-slate-100">
                             {(viewOrder.items || []).map((item, i) => {
                                 const isProduct = item.item_type === 'Product';
                                 const prod = isProduct ? productBySku.get(item.item_id) : undefined;
                                 const mat = !isProduct ? materialById.get(item.item_id) : undefined;
-                                const thumbUrl = prod?.image_url || null;
                                 return (
-                                    <div
-                                        key={item.id || `${item.item_id}-${i}`}
-                                        className="flex gap-3 rounded-2xl border border-slate-100 bg-linear-to-b from-white to-slate-50/80 p-3 shadow-xs"
-                                    >
-                                        <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-100 shadow-inner">
-                                            {thumbUrl ? (
-                                                <img src={thumbUrl} alt="" className="h-full w-full object-cover" />
-                                            ) : isProduct ? (
-                                                <div className="flex h-full w-full items-center justify-center text-slate-300">
-                                                    <ImageIcon size={28} strokeWidth={1.5} />
-                                                </div>
-                                            ) : (
-                                                <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 bg-amber-50 text-amber-700">
-                                                    <Box size={22} strokeWidth={2} />
-                                                    <span className="text-[8px] font-black uppercase tracking-wider">Υλικό</span>
-                                                </div>
-                                            )}
+                                    <li key={item.id || `${item.item_id}-${i}`} className="flex gap-3 px-4 py-3">
+                                        <Thumb url={prod?.image_url} material={!isProduct} />
+                                        <div className="min-w-0 flex-1">
+                                            <p className={`text-sm font-semibold leading-snug text-slate-900 ${isProduct ? 'font-mono' : ''}`}>{item.item_name}</p>
+                                            <p className="text-xs text-slate-500">
+                                                {isProduct ? 'Προϊόν' : 'Υλικό'}
+                                                {isProduct && prod?.sku && prod.sku !== item.item_name && <> · <span className="font-mono">{prod.sku}</span></>}
+                                                {!isProduct && mat && <> · {MATERIAL_TYPE_LABELS[mat.type] || mat.type}</>}
+                                                {item.size_info?.trim() && <> · Μέγεθος: {item.size_info}</>}
+                                            </p>
+                                            {item.customer_reference?.trim() && <p className="mt-0.5 text-xs text-slate-700"><span className="text-slate-500">Πελάτης:</span> {item.customer_reference}</p>}
+                                            {item.notes?.trim() && <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{item.notes}</p>}
                                         </div>
-                                        <div className="min-w-0 flex-1 flex flex-col justify-center gap-1">
-                                            <div className="flex flex-wrap items-center gap-1.5">
-                                                <span
-                                                    className={`rounded-md px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide ${
-                                                        isProduct
-                                                            ? 'bg-violet-100 text-violet-800'
-                                                            : 'bg-amber-100 text-amber-900'
-                                                    }`}
-                                                >
-                                                    {isProduct ? 'Προϊόν' : 'Υλικό'}
-                                                </span>
-                                                {isProduct && prod?.sku && (
-                                                    <span className="font-mono text-[10px] font-bold text-slate-400">{prod.sku}</span>
-                                                )}
-                                                {!isProduct && mat && (
-                                                    <span className="text-[10px] font-bold text-slate-400">
-                                                        {MATERIAL_TYPE_LABELS[mat.type] || mat.type}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <p className="text-sm font-bold leading-snug text-slate-900">{item.item_name}</p>
-                                            {item.size_info?.trim() && (
-                                                <p className="text-xs font-semibold text-slate-500">Μέγεθος: {item.size_info}</p>
-                                            )}
-                                            {item.notes?.trim() && (
-                                                <p className="text-[11px] leading-relaxed text-slate-500 italic">{item.notes}</p>
-                                            )}
-                                            {item.customer_reference?.trim() && (
-                                                <p className="text-[11px] font-medium text-emerald-800/90">
-                                                    <span className="text-slate-400 font-bold uppercase tracking-wide">Πελάτης </span>
-                                                    {item.customer_reference}
-                                                </p>
-                                            )}
-                                        </div>
-                                        <div className="flex shrink-0 flex-col items-end justify-center border-l border-slate-100 pl-3">
-                                            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Ποσ.</span>
-                                            <span className="text-xl font-black tabular-nums text-slate-900">{formatNumber(item.quantity)}</span>
-                                        </div>
-                                    </div>
+                                        <span className="shrink-0 text-base font-semibold tabular-nums text-slate-900"><span className="sr-only">Ποσότητα: </span>{formatNumber(item.quantity)}</span>
+                                    </li>
                                 );
                             })}
-                            {(viewOrder.items || []).length === 0 && (
-                                <p className="py-8 text-center text-sm text-slate-400">Δεν υπάρχουν γραμμές σε αυτή την εντολή.</p>
-                            )}
-                        </div>
-                    </div>
-                </div>
+                        </ul>
+                    )}
+                </MobileSheet>
             )}
             {receiptOrder && (
                 <SupplierReceiptModal
@@ -525,6 +369,6 @@ export default function MobileSupplierDetails({ supplier, onClose, onEditSupplie
                     onConfirm={confirmSupplierReceipt}
                 />
             )}
-        </div>
+        </>
     );
 }

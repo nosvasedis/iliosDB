@@ -1,3 +1,4 @@
+import Spinner from '../ui/Spinner';
 import { formatNumber } from '../../utils/numberFormat';
 import React from 'react';
 import {
@@ -9,8 +10,6 @@ import {
     Edit,
     Factory,
     Globe,
-    ImageIcon,
-    Loader2,
     Puzzle,
     Trash2,
     X,
@@ -20,36 +19,28 @@ import { FINISH_CODES } from '../../constants';
 import { SKIP_CASTING_LABEL, canConvertToImported } from '../../features/products/productCardPresentation';
 import { getVariantComponents } from '../../utils/pricingEngine';
 import SkuColorizedText from '../SkuColorizedText';
+import { StatusPill } from '../ui/kit';
 import { DetailsButton, DetailsIconButton } from './detailsUi';
 
 export const FINISH_DOTS: Record<string, string> = {
-    '': 'bg-linear-to-br from-slate-300 to-slate-500',
-    P: 'bg-linear-to-br from-stone-400 to-stone-600',
-    X: 'bg-linear-to-br from-amber-400 to-yellow-600',
-    D: 'bg-linear-to-br from-orange-400 to-rose-500',
-    H: 'bg-linear-to-br from-cyan-300 to-sky-500',
+    '': 'bg-slate-400',
+    P: 'bg-stone-600',
+    X: 'bg-amber-500',
+    D: 'bg-orange-500',
+    H: 'bg-cyan-500',
 };
 
 const GENDER_LABELS: Record<Gender, string> = {
     [Gender.Women]: 'Γυναικείο',
     [Gender.Men]: 'Ανδρικό',
-    [Gender.Unisex]: 'Ουδέτερο',
+    [Gender.Unisex]: 'Unisex',
 };
-
-function Chip({ className, children }: { className: string; children: React.ReactNode }) {
-    return (
-        <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ring-1 ring-inset ${className}`}>
-            {children}
-        </span>
-    );
-}
 
 export default function DetailsHeader({
     displayedSku,
     displayedLabel,
     gender,
     category,
-    imageUrl,
     productionType,
     isComponent,
     skipCasting,
@@ -82,7 +73,6 @@ export default function DetailsHeader({
     displayedLabel: string;
     gender: Gender;
     category: string;
-    imageUrl?: string | null;
     productionType: ProductionType;
     isComponent: boolean;
     skipCasting: boolean;
@@ -121,13 +111,14 @@ export default function DetailsHeader({
     const hasRecordActions = showConvertToImported || isImported || !!onDuplicate || viewMode === 'registry';
 
     const variantPicker = showPager ? (
-        <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+        <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-0.5">
             {canStep && (
                 <button
                     type="button"
                     onClick={onPrevView}
-                    className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white hover:text-slate-700"
+                    className="grid h-9 w-8 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
                     title="Προηγούμενη παραλλαγή"
+                    aria-label="Προηγούμενη παραλλαγή"
                 >
                     <ChevronLeft size={16} />
                 </button>
@@ -139,15 +130,12 @@ export default function DetailsHeader({
                     onClick={onToggleVariantPicker}
                     title={finishName}
                     aria-expanded={isVariantPickerOpen}
-                    className="flex max-w-68 items-center gap-2 rounded-lg bg-white px-3 py-1.5 text-left shadow-xs ring-1 ring-slate-200/70 transition-colors hover:bg-slate-50"
+                    className="flex h-9 max-w-68 items-center gap-2 rounded-lg px-2.5 text-left transition-colors hover:bg-slate-100"
                 >
                     <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${finishDot}`} />
-                    <span className="min-w-0">
-                        <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">Παραλλαγή</span>
-                        <span className="block truncate text-[12px] font-bold leading-tight text-slate-800">{displayedLabel}</span>
-                    </span>
+                    <span className="min-w-0 truncate text-sm font-semibold text-slate-900"><span className="sr-only">Παραλλαγή: </span>{displayedLabel}</span>
                     {canStep && (
-                        <span className="shrink-0 rounded-sm bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-500">
+                        <span className="shrink-0 text-xs tabular-nums text-slate-500">
                             {formatNumber(normalizedViewIndex + 1)}/{formatNumber(maxViews)}
                         </span>
                     )}
@@ -156,7 +144,7 @@ export default function DetailsHeader({
 
                 {isVariantPickerOpen && (
                     <div className="absolute right-0 top-full z-140 mt-2 w-72 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-                        <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        <div className="border-b border-slate-100 px-4 py-2.5 text-xs font-semibold text-slate-500">
                             {formatNumber(sortedVariants.length)} παραλλαγές
                         </div>
                         <div className="max-h-80 overflow-y-auto p-2">
@@ -170,7 +158,7 @@ export default function DetailsHeader({
                                         key={variant.suffix || `variant-${index}`}
                                         type="button"
                                         onClick={() => onSelectVariant(index)}
-                                        className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${isActive ? 'bg-emerald-50 text-emerald-900' : 'hover:bg-slate-50'}`}
+                                        className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${isActive ? 'bg-laurel-50' : 'hover:bg-slate-50'}`}
                                     >
                                         <div className="flex min-w-0 items-start gap-2">
                                             <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${variantDot}`} />
@@ -179,14 +167,14 @@ export default function DetailsHeader({
                                                     sku={variantSku}
                                                     gender={gender}
                                                     className="block truncate text-[13px]"
-                                                    masterClassName={isActive ? 'text-emerald-900' : 'text-slate-900'}
+                                                    masterClassName="text-slate-900"
                                                 />
-                                                <div className={`truncate text-[11px] font-semibold ${isActive ? 'text-emerald-700' : 'text-slate-500'}`}>
+                                                <div className={`truncate text-xs text-slate-500`}>
                                                     {variant.description || variant.suffix || 'Βασικό'}
                                                 </div>
                                             </div>
                                         </div>
-                                        {isActive ? <Check size={14} className="shrink-0 text-emerald-600" /> : null}
+                                        {isActive ? <Check size={14} className="shrink-0 text-laurel-600" /> : null}
                                     </button>
                                 );
                             })}
@@ -199,8 +187,9 @@ export default function DetailsHeader({
                 <button
                     type="button"
                     onClick={onNextView}
-                    className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white hover:text-slate-700"
+                    className="grid h-9 w-8 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
                     title="Επόμενη παραλλαγή"
+                    aria-label="Επόμενη παραλλαγή"
                 >
                     <ChevronRight size={16} />
                 </button>
@@ -211,42 +200,35 @@ export default function DetailsHeader({
     return (
         <header className="z-10 shrink-0 border-b border-slate-200 bg-white px-5 py-3.5 md:px-6">
             <div className="flex flex-wrap items-center gap-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                    {imageUrl ? <img src={imageUrl} alt="" className="h-full w-full object-contain" /> : <ImageIcon size={20} className="text-slate-300" />}
-                </div>
-
                 <div className="min-w-0 flex-1">
-                    <div className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        <span>{viewMode === 'registry' ? 'Μητρώο Κωδικών' : 'Αποθήκη'}</span>
-                        <ChevronRight size={10} />
-                        <span className="text-slate-500">Καρτέλα SKU</span>
-                    </div>
                     <div className="flex flex-wrap items-center gap-2">
                         {isEditingSku ? (
                             <div className="flex items-center gap-2">
                                 <input
                                     value={tempSku}
                                     onChange={(e) => onTempSkuChange(e.target.value.toUpperCase())}
-                                    className="w-48 border-b-2 border-emerald-500 text-2xl font-black uppercase tracking-tight text-slate-900 outline-hidden"
+                                    aria-label="Νέος κωδικός SKU"
+                                    className="h-10 w-48 rounded-xl border border-laurel-500 px-3 text-xl font-semibold text-slate-900 outline-hidden ring-3 ring-laurel-500/15"
                                     autoFocus
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter') onRenameSku();
                                         if (e.key === 'Escape') onCancelRename();
                                     }}
                                 />
-                                <DetailsButton variant="success" icon={isRenaming ? Loader2 : Check} onClick={onRenameSku} disabled={isRenaming} className={isRenaming ? '[&>svg]:animate-spin' : ''}>
+                                <DetailsButton variant="success" icon={isRenaming ? Spinner : Check} onClick={onRenameSku} disabled={isRenaming} className={isRenaming ? '[&>svg]:animate-spin' : ''}>
                                     Μετονομασία
                                 </DetailsButton>
                                 <DetailsButton variant="ghost" onClick={onCancelRename}>Ακύρωση</DetailsButton>
                             </div>
                         ) : (
-                            <h2 className="group flex items-center gap-1.5 text-2xl font-black leading-tight tracking-tight">
+                            <h2 className="group flex items-center gap-1.5 text-2xl font-semibold leading-tight tracking-tight">
                                 <SkuColorizedText sku={displayedSku} gender={gender} masterClassName="text-slate-900" />
                                 {viewMode === 'registry' && (
                                     <button
                                         type="button"
                                         onClick={onStartRename}
-                                        className="rounded-sm p-1 text-slate-300 opacity-0 transition-opacity hover:bg-emerald-50 hover:text-emerald-600 group-hover:opacity-100 focus-visible:opacity-100"
+                                        aria-label="Μετονομασία SKU"
+                                        className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900"
                                         title="Μετονομασία SKU"
                                     >
                                         <Edit size={15} />
@@ -255,24 +237,19 @@ export default function DetailsHeader({
                             </h2>
                         )}
 
-                        <Chip className={isImported ? 'bg-violet-50 text-violet-700 ring-violet-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200'}>
-                            {isImported ? <Globe size={10} /> : <Factory size={10} />}
+                        <StatusPill tone={isImported ? 'external' : 'neutral'} icon={isImported ? Globe : Factory}>
                             {isImported ? 'Εισαγόμενο' : 'Ιδιοπαραγωγή'}
-                        </Chip>
-                        {isComponent && (
-                            <Chip className="bg-blue-50 text-blue-700 ring-blue-200"><Puzzle size={10} /> Εξάρτημα</Chip>
-                        )}
-                        {skipCasting && (
-                            <Chip className="bg-purple-50 text-purple-700 ring-purple-200">{SKIP_CASTING_LABEL}</Chip>
-                        )}
+                        </StatusPill>
+                        {isComponent && <StatusPill icon={Puzzle}>Εξάρτημα</StatusPill>}
+                        {skipCasting && <StatusPill>{SKIP_CASTING_LABEL}</StatusPill>}
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs font-medium text-slate-500">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-slate-500">
                         <span>{category || 'Χωρίς κατηγορία'}</span>
-                        <span className="text-slate-300">•</span>
+                        <span aria-hidden>·</span>
                         <span>{GENDER_LABELS[gender] || gender}</span>
                         {showPager && (
                             <>
-                                <span className="text-slate-300">•</span>
+                                <span aria-hidden>·</span>
                                 <span>{formatNumber(sortedVariants.length)} παραλλαγές</span>
                             </>
                         )}
@@ -283,7 +260,7 @@ export default function DetailsHeader({
 
                 <div className="flex shrink-0 items-center gap-1.5">
                     {hasRecordActions && (
-                        <div className="flex items-center gap-0.5 rounded-xl border border-slate-200 bg-slate-50/70 p-1">
+                        <div className="flex items-center gap-0.5">
                             {showConvertToImported && (
                                 <DetailsButton variant="ghost" icon={Globe} onClick={onConvert} title="Μετατροπή σε εισαγωγή" aria-label="Μετατροπή σε εισαγωγή">
                                     <span className="hidden xl:inline">Σε εισαγωγή</span>
@@ -302,14 +279,14 @@ export default function DetailsHeader({
                             {viewMode === 'registry' && (
                                 <>
                                     {(showConvertToImported || isImported || onDuplicate) && <span className="mx-0.5 h-5 w-px bg-slate-200" aria-hidden="true" />}
-                                    <DetailsButton variant="danger" icon={isDeleting ? Loader2 : Trash2} onClick={onDelete} disabled={isDeleting} title="Διαγραφή" aria-label="Διαγραφή" className={isDeleting ? '[&>svg]:animate-spin' : ''}>
+                                    <DetailsButton variant="danger" icon={isDeleting ? Spinner : Trash2} onClick={onDelete} disabled={isDeleting} title="Διαγραφή" aria-label="Διαγραφή" className={isDeleting ? '[&>svg]:animate-spin' : ''}>
                                         <span className="hidden xl:inline">Διαγραφή</span>
                                     </DetailsButton>
                                 </>
                             )}
                         </div>
                     )}
-                    <DetailsIconButton icon={X} label="Κλείσιμο" size="md" variant="ghost" onClick={onClose} className="text-slate-400" />
+                    <DetailsIconButton icon={X} label="Κλείσιμο" size="md" variant="ghost" onClick={onClose} />
                 </div>
             </div>
         </header>

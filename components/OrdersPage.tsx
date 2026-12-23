@@ -1,3 +1,5 @@
+import Spinner from './ui/Spinner';
+import { useOpenRequest } from '../features/navigation/openRequest';
 import OrderCustomerName from './orders/OrderCustomerName';
 import { getOrderCustomerName, getRetailClientProfile, isRetailCustomerOrder } from '../utils/orderCustomer';
 import { formatDecimal, formatNumber } from '../utils/numberFormat';
@@ -5,7 +7,7 @@ import { formatDecimal, formatNumber } from '../utils/numberFormat';
 import React, { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Order, OrderStatus, Product, ProductVariant, ProductionBatch, Material, MaterialType, VatRegime, OrderShipment, OrderShipmentItem, Customer } from '../types';
-import { ShoppingCart, Plus, Search, Calendar, CheckCircle, Package, ArrowRight, X, Printer, Tag, Settings, Edit, Trash2, Ban, BarChart3, Globe, Flame, Gem, Hammer, BookOpen, FileText, ChevronDown, ChevronUp, Clock, Truck, XCircle, AlertCircle, Factory, Send, RotateCcw, Archive, ArchiveRestore, Layers, CheckSquare, PackageCheck, FileCheck, Loader2, History, UserCheck, ArrowRightLeft, HelpCircle } from 'lucide-react';
+import { ShoppingCart, Plus, Search, Calendar, Package, X, Printer, Tag, Settings, Edit, Trash2, Ban, BarChart3, Hammer, BookOpen, FileText, ChevronDown, Truck, Factory, RotateCcw, Archive, ArchiveRestore, PackageCheck, FileCheck, History, UserCheck, ArrowRightLeft, HelpCircle, SlidersHorizontal, ScanSearch } from 'lucide-react';
 import * as ReactQuery from '@tanstack/react-query';
 import { RETAIL_CUSTOMER_ID } from '../lib/supabase';
 import { useSellers } from '../hooks/api/useSellers';
@@ -17,22 +19,22 @@ import DesktopOrderBuilder from './DesktopOrderBuilder';
 import CustomerDetailsModal from './CustomerDetailsModal';
 import ProductionSendModal from './ProductionSendModal';
 import { groupBatchesByShipment, getShipmentReadiness, getOrderReadinessPercent, isOrderReady, isOrderReadyForShipment } from '../utils/orderReadiness';
-import { OrderListProgressBar } from './orders/OrderListProgressBar';
+import { OrderListProgressBar, OrderStageBreakdown } from './orders/OrderListProgressBar';
 import { HoverTooltip } from './ui/HoverTooltip';
 import ShipmentCreationModal, { ShipmentCreationVariant } from './deliveries/ShipmentCreationModal';
 import ShipmentUndoConfirmationModal from './deliveries/ShipmentUndoConfirmationModal';
 import { invalidateAndRefetchAfterShipmentChange, invalidateOrdersAndBatches } from '../lib/queryInvalidation';
-import { buildPartialOrderFromBatches, buildOrderLabelPrintItems, buildSyntheticAggregatedBatches, getShipmentPrintDecision, getShipmentStageBreakdown, getShipmentSummary, getShipmentValue, buildOrderRevisions, orderMatchesSearch, estimateOrderListRowHeight, canOfferRemainingTransfer, orderKeys } from '../features/orders';
+import { buildPartialOrderFromBatches, buildOrderLabelPrintItems, buildSyntheticAggregatedBatches, getShipmentPrintDecision, getShipmentStageBreakdown, getShipmentSummary, getShipmentValue, buildOrderRevisions, orderMatchesSearch, canOfferRemainingTransfer, orderKeys } from '../features/orders';
 import DebouncedSearchInput from './orders/DebouncedSearchInput';
-import { CircularSelectButton, ORDER_BULK_SELECTED_ROW_CLASS } from './orders/CircularSelectButton';
+import { CircularSelectButton } from './orders/CircularSelectButton';
 import { OrderBulkActionBar } from './orders/OrderBulkActionBar';
 import { OrderBulkTagModal } from './orders/OrderBulkTagModal';
 import { OrderBulkSellerModal } from './orders/OrderBulkSellerModal';
 import { getSelectAllState, pruneSelectedIds, selectedOrdersFromIds, selectVisibleIds, toggleSelectedId } from '../features/orders/bulkSelection';
 import { useOrderBulkActions } from '../hooks/useOrderBulkActions';
-import { canAccessOrderProductionManagement, getOrderStatusClasses, getOrderStatusLabel, getOrderStatusIcon } from '../features/orders/statusPresentation';
+import { canAccessOrderProductionManagement, getOrderStatusLabel } from '../features/orders/statusPresentation';
 import { getTagColor } from '../features/orders/tagColors';
-import { OrdersFilterPanel, OrderFilters, DEFAULT_FILTERS, countActiveFilters } from './orders/OrdersFilterPanel';
+import { OrdersFilterPanel, OrderFilters, DATE_PRESETS, DEFAULT_FILTERS, countActiveFilters, withDatePreset } from './orders/OrdersFilterPanel';
 import { useTagColorOverrides } from '../hooks/api/useTagColorOverrides';
 import { getSpecialCreationProductStub, isSpecialCreationSku } from '../utils/specialCreationSku';
 import SkuOrderSearchModal from './orders/SkuOrderSearchModal';
@@ -52,9 +54,13 @@ import { dispatchLiveActivity } from '../hooks/useLiveActivity';
 import { usePrint } from './PrintContext';
 import { getOrderTransferIndicators } from '../utils/transferIndicators';
 import SpecialCreationNote from './SpecialCreationNote';
-import ConsignmentBadge from './customerService/ConsignmentBadge';
+import ConsignmentBadge from './consignments/ConsignmentBadge';
 import PageErrorState from './ui/PageErrorState';
 import EmptyState from './ui/EmptyState';
+import IliosLoader from './ui/IliosLoader';
+import { Button, IconButton, INPUT, ProgressBar, SegmentedControl, StatusPill, TABLE_HEAD, TABLE_NUMBER } from './ui/kit';
+import { OrderStatusPill } from './orders/OrderStatusPill';
+import { OrderWindow, WindowAction, WindowActionGroup } from './orders/OrderWindow';
 
 interface Props {
     products: Product[];
@@ -83,19 +89,75 @@ type OrderSortMode =
     | 'amount_high'
     | 'amount_low';
 
-const ORDER_SORT_OPTIONS: Array<{ id: OrderSortMode; label: string; helper: string; icon: React.ElementType }> = [
-    { id: 'date_newest', label: 'Νεότερες', helper: 'Ημερομηνία', icon: Calendar },
-    { id: 'date_oldest', label: 'Παλιότερες', helper: 'Ημερομηνία', icon: Calendar },
-    { id: 'tag_az', label: 'Ετικέτα A-Z', helper: 'Πρώτη ετικέτα', icon: Tag },
-    { id: 'tag_za', label: 'Ετικέτα Z-A', helper: 'Πρώτη ετικέτα', icon: Tag },
-    { id: 'readiness_most', label: 'Πιο έτοιμες', helper: 'Ποσοστό ετοιμότητας', icon: CheckCircle },
-    { id: 'readiness_less', label: 'Λιγότερο έτοιμες', helper: 'Ποσοστό ετοιμότητας', icon: Clock },
-    { id: 'customer_az', label: 'Πελάτης A-Z', helper: 'Όνομα πελάτη', icon: UserCheck },
-    { id: 'amount_high', label: 'Μεγαλύτερο ποσό', helper: 'Καθαρή αξία', icon: BarChart3 },
-    { id: 'amount_low', label: 'Μικρότερο ποσό', helper: 'Καθαρή αξία', icon: BarChart3 },
+const ORDER_SORT_OPTIONS: Array<{ id: OrderSortMode; label: string }> = [
+    { id: 'date_newest', label: 'Νεότερες' },
+    { id: 'date_oldest', label: 'Παλιότερες' },
+    { id: 'tag_az', label: 'Ετικέτα A-Z' },
+    { id: 'tag_za', label: 'Ετικέτα Z-A' },
+    { id: 'readiness_most', label: 'Πιο έτοιμες' },
+    { id: 'readiness_less', label: 'Λιγότερο έτοιμες' },
+    { id: 'customer_az', label: 'Πελάτης A-Z' },
+    { id: 'amount_high', label: 'Μεγαλύτερο ποσό' },
+    { id: 'amount_low', label: 'Μικρότερο ποσό' },
 ];
 
-const ORDER_STATUS_BADGE_CLASS = 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border shadow-xs transition-all';
+const ORDER_TABS = [
+    { value: 'active' as const, label: 'Ενεργές' },
+    { value: 'archived' as const, label: 'Αρχείο' },
+];
+
+const ORDER_DATE_OPTIONS = DATE_PRESETS.map(preset => (preset.id === 'all' ? { id: preset.id, label: 'Κάθε ημερομηνία' } : preset));
+
+/** Columns shared by the header row and every order. Date and pieces move under the code when space is short; state and progress split on a wide screen. */
+const ORDER_GRID = 'grid gap-x-3 px-3 grid-cols-[1.25rem_8.5rem_minmax(8rem,1fr)_6rem_10.75rem_8.5rem] @min-[58rem]:grid-cols-[1.25rem_8rem_minmax(9rem,1fr)_5.5rem_3.5rem_6rem_10.75rem_8.5rem] @min-[76rem]:grid-cols-[1.25rem_9rem_minmax(12rem,1fr)_6rem_4rem_7rem_10.75rem_10rem_8.5rem]';
+const ORDER_CELL_MEDIUM = 'hidden @min-[58rem]:block';
+
+/** First guess for the virtual list; every row is measured once it is drawn. */
+function estimateLedgerRowHeight(order: Order): number {
+    const hasBadges = (order.tags?.length ?? 0) > 0 || getOrderTransferIndicators(order.notes).length > 0;
+    return hasBadges ? 74 : 69;
+}
+
+function formatFilterDate(value: string | null): string {
+    return value ? new Date(`${value}T00:00:00`).toLocaleDateString('el-GR') : '…';
+}
+
+function ToolbarSelect<T extends string>({ label, value, onChange, options }: {
+    label: string;
+    value: T;
+    onChange: (value: T) => void;
+    options: ReadonlyArray<{ id: T; label: string }>;
+}) {
+    return (
+        <div className="relative w-40 shrink-0">
+            <select aria-label={label} title={label} value={value} onChange={event => onChange(event.target.value as T)} className={`h-10 appearance-none pr-6! font-medium ${INPUT}`}>
+                {options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" size={15} aria-hidden />
+        </div>
+    );
+}
+
+/** A filter in effect, with its own way out. */
+function AppliedFilter({ label, dot, onRemove }: { label: string; dot?: string; onRemove: () => void }) {
+    return (
+        <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-laurel-200 bg-laurel-50 pl-3 pr-1 text-xs font-semibold text-laurel-700">
+            {dot ? <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden /> : null}
+            {label}
+            <button type="button" onClick={onRemove} aria-label={`Αφαίρεση φίλτρου ${label}`} title="Αφαίρεση φίλτρου" className="grid h-6 w-6 place-items-center rounded-full transition-colors hover:bg-laurel-200">
+                <X size={13} aria-hidden />
+            </button>
+        </span>
+    );
+}
+
+function TransferTag({ label, detail }: { label: string; detail: string }) {
+    return (
+        <span title={detail} className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-1.5 py-0.5 text-[11px] font-medium leading-tight text-violet-800">
+            <ArrowRightLeft size={11} aria-hidden /> {label}
+        </span>
+    );
+}
 
 function getOrderPrimaryTag(order: Order): string {
     return (order.tags || []).map(t => t.trim()).filter(Boolean).sort((a, b) => a.localeCompare(b, 'el'))[0] || '';
@@ -144,34 +206,32 @@ function SellerAssignmentModal({ order, onClose, onSaved }: {
     };
 
     return (
-        <div className="fixed inset-0 z-60 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-100 animate-in zoom-in-95">
-                <div className="p-6 border-b border-slate-100 bg-sky-50/70 flex items-center justify-between">
-                    <div>
-                        <h3 className="text-xl font-bold text-slate-800 flex items-center gap-2"><UserCheck size={18} /> Ανάθεση Πλασιέ</h3>
-                        <p className="text-xs text-slate-500 font-mono mt-1">#{order.id}</p>
-                    </div>
-                    <button onClick={onClose} className="p-2 hover:bg-white rounded-full text-slate-500"><X size={20} /></button>
-                </div>
-                <div className="p-6 space-y-4">
-                    <SellerPicker
-                        selectedSellerId={sellerId}
-                        selectedSellerName={sellerName}
-                        commissionPercent={commission}
-                        onSellerChange={(id, name) => { setSellerId(id); setSellerName(name); }}
-                        onCommissionChange={setCommission}
-                    />
-                    <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
-                        <button onClick={onClose} disabled={isSaving} className="px-5 py-2.5 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-100">
-                            Ακύρωση
-                        </button>
-                        <button onClick={handleSave} disabled={isSaving} className="px-6 py-2.5 bg-sky-600 text-white rounded-xl font-bold text-sm hover:bg-sky-700 disabled:opacity-50">
-                            {isSaving ? 'Αποθήκευση...' : 'Αποθήκευση'}
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
+        <OrderWindow
+            title="Ανάθεση πλασιέ"
+            description={<span className="font-mono">#{order.id}</span>}
+            icon={UserCheck}
+            onClose={onClose}
+            closeDisabled={isSaving}
+            width="max-w-md"
+            // Room for the seller list, which opens under the field.
+            bodyClassName="min-h-88 p-5"
+            footer={(
+                <>
+                    <Button variant="quiet" onClick={onClose} disabled={isSaving}>Ακύρωση</Button>
+                    <Button variant="primary" onClick={handleSave} disabled={isSaving}>
+                        {isSaving ? 'Αποθήκευση…' : 'Αποθήκευση'}
+                    </Button>
+                </>
+            )}
+        >
+            <SellerPicker
+                selectedSellerId={sellerId}
+                selectedSellerName={sellerName}
+                commissionPercent={commission}
+                onSellerChange={(id, name) => { setSellerId(id); setSellerName(name); }}
+                onCommissionChange={setCommission}
+            />
+        </OrderWindow>
     );
 }
 
@@ -217,133 +277,86 @@ const OrderPartSelectorModal = ({
     const selectedValue = getShipmentValue(order, selectedBatches);
     const allValue = order.total_price;
 
+    const allSelected = selectedShipments.size === shipments.length;
+
     return (
-        <div className="fixed inset-0 z-160 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 max-h-[90vh] flex flex-col">
-                {/* Header */}
-                <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 shrink-0">
-                    <div>
-                        <h2 className="text-xl font-bold text-slate-800">Επιλογή Τμημάτων για Εκτύπωση</h2>
-                        <p className="text-sm text-slate-500 font-mono font-bold">Παραγγελία #{order.id.slice(-8)} • <OrderCustomerName order={order} />{order.seller_name ? ` · ${order.seller_name}` : ''}</p>
-                    </div>
-                    <button onClick={onClose} className="p-2 hover:bg-slate-200 rounded-full text-slate-500"><X size={20} /></button>
-                </div>
-
-                {/* Info Banner */}
-                <div className="px-6 py-3 bg-blue-50 border-b border-blue-100 shrink-0">
-                    <p className="text-xs text-blue-700 font-medium">
-                        Η παραγγελία έχει σταλεί στην παραγωγή σε <span className="font-bold">{formatNumber(shipments.length)} διαφορετικά τμήματα</span>. Επιλέξτε ποια θέλετε να εκτυπώσετε.
+        <OrderWindow
+            title="Επιλογή τμημάτων για εκτύπωση"
+            description={<><span className="font-mono">#{order.id.slice(-8)}</span> · <OrderCustomerName order={order} />{order.seller_name ? ` · ${order.seller_name}` : ''}</>}
+            icon={Printer}
+            onClose={onClose}
+            layer="z-160"
+            width="max-w-2xl"
+            bodyClassName="p-0"
+            subheader={(
+                <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-5 py-2.5">
+                    <p className="text-sm text-slate-600">
+                        Η παραγγελία έχει σταλεί στην παραγωγή σε <span className="font-semibold text-slate-900">{formatNumber(shipments.length)} διαφορετικά τμήματα</span>.
                     </p>
-                </div>
-
-                {/* Shipment List */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                    {shipments.map(([dateKey, shipmentBatches]) => {
-                        const summary = getShipmentSummary(shipmentBatches);
-                        const value = getShipmentValue(order, shipmentBatches);
-                        const isSelected = selectedShipments.has(dateKey);
-                        const prettyDate = new Date(dateKey).toLocaleDateString('el-GR', {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit'
-                        });
-
-                        // Get stage breakdown
-                        const stageBreakdown = getShipmentStageBreakdown(shipmentBatches);
-
-                        return (
-                            <button
-                                key={dateKey}
-                                onClick={() => toggleShipment(dateKey)}
-                                className={`w-full text-left p-4 rounded-2xl border-2 transition-all ${isSelected
-                                        ? 'border-blue-500 bg-blue-50 shadow-xs'
-                                        : 'border-slate-200 bg-white hover:border-slate-300'
-                                    }`}
-                            >
-                                <div className="flex items-start justify-between gap-3">
-                                    <div className="flex items-start gap-3">
-                                        <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${isSelected ? 'bg-blue-500 text-white' : 'bg-slate-100 text-slate-400'
-                                            }`}>
-                                            {isSelected ? <CheckCircle size={14} /> : <Package size={14} />}
-                                        </div>
-                                        <div>
-                                            <div className="font-bold text-slate-800 text-sm">{prettyDate}</div>
-                                            <div className="text-xs text-slate-500 mt-0.5">
-                                                {formatNumber(summary.totalItems)} τεμ. • {formatNumber(summary.uniqueSkus)} SKU
-                                            </div>
-                                            {/* Stage Pills */}
-                                            <div className="flex flex-wrap gap-1 mt-2">
-                                                {Object.entries(stageBreakdown).map(([stage, qty]) => (
-                                                    <span key={stage} className="text-[9px] px-1.5 py-0.5 rounded-sm bg-slate-100 text-slate-600 font-medium">
-                                                        {stage}: {formatNumber(qty)}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div className="text-right shrink-0">
-                                        <div className="font-bold text-slate-800">{formatCurrency(value)}</div>
-                                        <div className="text-[10px] text-slate-400">με ΦΠΑ</div>
-                                    </div>
-                                </div>
-                            </button>
-                        );
-                    })}
-                </div>
-
-                {/* Actions Footer */}
-                <div className="p-4 border-t border-slate-100 bg-slate-50/50 shrink-0 space-y-3">
-                    {/* Selection Controls */}
-                    <div className="flex gap-2">
-                        <button
-                            onClick={selectAll}
-                            className="flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors"
-                        >
-                            Επιλογή Όλων
-                        </button>
-                        <button
-                            onClick={deselectAll}
-                            className="flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors"
-                        >
-                            Αποεπιλογή Όλων
-                        </button>
+                    <div className="flex shrink-0 gap-1">
+                        <Button variant="quiet" size="sm" onClick={selectAll} disabled={allSelected}>Επιλογή όλων</Button>
+                        <Button variant="quiet" size="sm" onClick={deselectAll} disabled={selectedShipments.size === 0}>Αποεπιλογή όλων</Button>
                     </div>
-
-                    {/* Summary */}
-                    <div className="flex justify-between items-center py-2 px-3 bg-white rounded-xl border border-slate-200">
+                </div>
+            )}
+            footer={(
+                <>
+                    <div className="mr-auto min-w-0 text-xs text-slate-500">
                         <div>
-                            <div className="text-xs text-slate-500">Επιλεγμένα: {formatNumber(selectedBatches.length)} batches</div>
-                            <div className="font-bold text-slate-800">{formatCurrency(selectedValue)}</div>
+                            {formatNumber(selectedBatches.length)} παρτίδες ·{' '}
+                            <span className="text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(selectedValue)}</span>
                         </div>
-                        <div className="text-right">
-                            <div className="text-xs text-slate-500">Σύνολο Παραγγελίας:</div>
-                            <div className="font-bold text-slate-600">{formatCurrency(allValue)}</div>
-                        </div>
+                        <div className="tabular-nums">Σύνολο παραγγελίας: {formatCurrency(allValue)}</div>
                     </div>
+                    <Button icon={FileCheck} onClick={onPrintAll}>Ολόκληρη παραγγελία</Button>
+                    <Button variant="primary" icon={Printer} onClick={() => onPrintSelected(selectedBatches)} disabled={selectedBatches.length === 0}>
+                        Εκτύπωση επιλεγμένων ({formatNumber(selectedBatches.reduce((s, b) => s + b.quantity, 0))} τεμ.)
+                    </Button>
+                </>
+            )}
+        >
+            <div className="divide-y divide-slate-100">
+                {shipments.map(([dateKey, shipmentBatches]) => {
+                    const summary = getShipmentSummary(shipmentBatches);
+                    const value = getShipmentValue(order, shipmentBatches);
+                    const isSelected = selectedShipments.has(dateKey);
+                    const prettyDate = new Date(dateKey).toLocaleDateString('el-GR', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
 
-                    {/* Print Buttons */}
-                    <div className="flex gap-2">
-                        <button
-                            onClick={() => onPrintSelected(selectedBatches)}
-                            disabled={selectedBatches.length === 0}
-                            className="flex-1 py-3 px-4 rounded-xl font-bold text-sm bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-lg shadow-blue-100 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                    // Get stage breakdown
+                    const stageBreakdown = getShipmentStageBreakdown(shipmentBatches);
+
+                    return (
+                        <label
+                            key={dateKey}
+                            className={`flex w-full cursor-pointer items-start gap-3 px-5 py-3.5 transition-colors ${isSelected ? 'bg-laurel-50' : 'hover:bg-slate-50'}`}
                         >
-                            <Printer size={16} />
-                            Εκτύπωση Επιλεγμένων ({formatNumber(selectedBatches.reduce((s, b) => s + b.quantity, 0))} τεμ.)
-                        </button>
-                        <button
-                            onClick={onPrintAll}
-                            className="py-3 px-4 rounded-xl font-bold text-sm bg-slate-800 text-white hover:bg-slate-900 transition-colors shadow-lg flex items-center justify-center gap-2"
-                        >
-                            <FileCheck size={16} />
-                            Ολόκληρη Παραγγελία
-                        </button>
-                    </div>
-                </div>
+                            <input type="checkbox" checked={isSelected} onChange={() => toggleShipment(dateKey)} className="mt-0.5 h-4 w-4 shrink-0 accent-ink" />
+                            <span className="min-w-0 flex-1">
+                                <span className="block text-sm font-semibold text-slate-900">{prettyDate}</span>
+                                <span className="mt-0.5 block text-xs text-slate-500">
+                                    {formatNumber(summary.totalItems)} τεμ. · {formatNumber(summary.uniqueSkus)} SKU
+                                </span>
+                                <span className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-600">
+                                    {Object.entries(stageBreakdown).map(([stage, qty]) => (
+                                        <span key={stage}>{stage}: <span className="font-semibold tabular-nums">{formatNumber(qty)}</span></span>
+                                    ))}
+                                </span>
+                            </span>
+                            <span className="shrink-0 text-right">
+                                <span className="block text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(value)}</span>
+                                <span className="block text-xs text-slate-500">με ΦΠΑ</span>
+                            </span>
+                        </label>
+                    );
+                })}
             </div>
-        </div>
+        </OrderWindow>
     );
 };
 
@@ -518,192 +531,108 @@ const PrintOptionsModal = ({ order, onClose, onPrintOrder, onPrintRemainingOrder
 
     const productionSheetsDisabled = orderBatches.length === 0;
 
-    const options = [
-        {
-            label: "Εκτύπωση Παραγγελίας",
-            icon: <Printer size={20} />,
-            color: "slate",
-            action: handlePrintOrder,
-            disabled: !onPrintOrder,
-            badge: hasMultipleShipments ? `${formatNumber(shipments.length)} μέρη` : orderRevisions.length > 0 ? `${formatNumber(orderRevisions.length)} εκδόσεις` : undefined,
-        },
-        {
-            label: "Εκτύπωση Ετικετών",
-            icon: <Tag size={20} />,
-            color: "emerald",
-            action: handlePrintLabelsAction,
-            disabled: !onPrintLabels,
-        },
-        {
-            label: "Οικονομική Ανάλυση",
-            icon: <BarChart3 size={20} />,
-            color: "teal",
-            action: () => { onPrintAnalytics && onPrintAnalytics(order); onClose(); },
-            disabled: !onPrintAnalytics,
-        },
-        {
-            label: "Συγκεντρωτική Παραγωγής",
-            icon: <FileText size={20} />,
-            color: "blue",
-            action: () => {
-                if (orderBatches.length === 0) {
-                    const syntheticBatches = buildSyntheticAggregatedBatches(order);
-                    if (syntheticBatches.length === 0) {
-                        showToast("Η παραγγελία δεν έχει είδη για εκτύπωση.", "info");
-                        return;
-                    }
-                    onPrintAggregated(syntheticBatches, { orderId: order.id, customerName: getOrderCustomerName(order) });
-                    onClose();
-                } else {
-                    handlePrintProductionSheet(onPrintAggregated);
-                }
-            },
-            disabled: !onPrintAggregated,
-        },
-        {
-            label: "Φύλλο Προετοιμασίας",
-            icon: <BookOpen size={20} />,
-            color: "purple",
-            action: () => handlePrintProductionSheet(onPrintPreparation),
-            disabled: productionSheetsDisabled,
-        },
-        {
-            label: "Φύλλо Τεχνίτη",
-            icon: <Hammer size={20} />,
-            color: "orange",
-            action: () => handlePrintProductionSheet(onPrintTechnician),
-            disabled: productionSheetsDisabled,
-        },
-    ];
-
-    const colors = {
-        slate: { bg: 'bg-slate-100', text: 'text-slate-700', hover: 'hover:bg-slate-200', border: 'border-slate-200' },
-        emerald: { bg: 'bg-emerald-50', text: 'text-emerald-700', hover: 'hover:bg-emerald-100', border: 'border-emerald-200' },
-        teal: { bg: 'bg-teal-50', text: 'text-teal-700', hover: 'hover:bg-teal-100', border: 'border-teal-200' },
-        blue: { bg: 'bg-blue-50', text: 'text-blue-700', hover: 'hover:bg-blue-100', border: 'border-blue-200' },
-        purple: { bg: 'bg-purple-50', text: 'text-purple-700', hover: 'hover:bg-purple-100', border: 'border-purple-200' },
-        orange: { bg: 'bg-orange-50', text: 'text-orange-700', hover: 'hover:bg-orange-100', border: 'border-orange-200' },
+    const printAggregatedSheet = () => {
+        if (orderBatches.length === 0) {
+            const syntheticBatches = buildSyntheticAggregatedBatches(order);
+            if (syntheticBatches.length === 0) {
+                showToast("Η παραγγελία δεν έχει είδη για εκτύπωση.", "info");
+                return;
+            }
+            onPrintAggregated(syntheticBatches, { orderId: order.id, customerName: getOrderCustomerName(order) });
+            onClose();
+        } else {
+            handlePrintProductionSheet(onPrintAggregated);
+        }
     };
+
+    const orderBadge = hasMultipleShipments
+        ? `${formatNumber(shipments.length)} μέρη`
+        : orderRevisions.length > 0 ? `${formatNumber(orderRevisions.length)} εκδόσεις` : undefined;
+    const notInProductionHint = productionSheetsDisabled ? 'Διαθέσιμο αφού σταλεί στην παραγωγή' : undefined;
+    const closeLabel = 'Κλείσιμο';
 
     return (
         <>
-        <div className="fixed inset-0 z-150 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95">
-                <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-                    <div>
-                        <h2 className="text-xl font-bold text-slate-800">Επιλογές Εκτύπωσης</h2>
-                        <p className="text-sm text-slate-500 font-mono font-bold">Παραγγελία #{order.id}{order.seller_name ? ` · ${order.seller_name}` : ''}</p>
-                    </div>
-                    <button onClick={onClose} className="p-2 hover:bg-slate-200 rounded-full text-slate-500"><X size={20} /></button>
-                </div>
-                <div className="p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                    {options.map(opt => {
-                        const colorClass = colors[opt.color as keyof typeof colors];
-                        return (
-                            <button
-                                key={opt.label}
-                                onClick={opt.action}
-                                disabled={opt.disabled}
-                                className={`
-                                    p-6 rounded-2xl flex flex-col items-center justify-center gap-3 text-center font-bold border-2 transition-all relative
-                                    ${opt.disabled
-                                        ? 'bg-slate-50 border-slate-100 text-slate-400 cursor-not-allowed'
-                                        : `${colorClass.bg} ${colorClass.text} ${colorClass.border} ${colorClass.hover} transform hover:-translate-y-1`
-                                    }
-                                `}
-                            >
-                                {opt.badge && (
-                                    <span className="absolute top-2 right-2 bg-blue-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">
-                                        {opt.badge}
-                                    </span>
-                                )}
-                                <div className="p-3 bg-white rounded-xl shadow-xs">{opt.icon}</div>
-                                <span className="text-xs uppercase tracking-wider">{opt.label}</span>
-                            </button>
-                        );
-                    })}
-                </div>
-            </div>
-        </div>
+        <OrderWindow
+            title="Επιλογές εκτύπωσης"
+            description={<><span className="font-mono">#{order.id}</span>{order.seller_name ? ` · ${order.seller_name}` : ''}</>}
+            icon={Printer}
+            onClose={onClose}
+            layer="z-150"
+            width="max-w-md"
+            bodyClassName="space-y-4 p-5"
+        >
+            <WindowActionGroup title="Παραγγελία">
+                <WindowAction icon={Printer} label="Εκτύπωση παραγγελίας" onClick={handlePrintOrder} disabled={!onPrintOrder} badge={orderBadge ? <StatusPill>{orderBadge}</StatusPill> : undefined} />
+                <WindowAction icon={Tag} label="Εκτύπωση ετικετών" onClick={handlePrintLabelsAction} disabled={!onPrintLabels} />
+                <WindowAction icon={BarChart3} label="Οικονομική ανάλυση" onClick={() => { onPrintAnalytics && onPrintAnalytics(order); onClose(); }} disabled={!onPrintAnalytics} />
+            </WindowActionGroup>
+            <WindowActionGroup title="Παραγωγή">
+                <WindowAction icon={FileText} label="Συγκεντρωτική παραγωγής" onClick={printAggregatedSheet} disabled={!onPrintAggregated} />
+                <WindowAction icon={BookOpen} label="Φύλλο προετοιμασίας" hint={notInProductionHint} onClick={() => handlePrintProductionSheet(onPrintPreparation)} disabled={productionSheetsDisabled} />
+                <WindowAction icon={Hammer} label="Φύλλο τεχνίτη" hint={notInProductionHint} onClick={() => handlePrintProductionSheet(onPrintTechnician)} disabled={productionSheetsDisabled} />
+            </WindowActionGroup>
+        </OrderWindow>
         {showShipmentPrompt && shouldShowShipmentPrompt && (
-            <div className="fixed inset-0 z-170 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-                <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95">
-                    <div className="p-6 border-b border-slate-100 bg-amber-50">
-                        <h3 className="text-xl font-bold text-slate-900">{'\u03A5\u03C0\u03AC\u03C1\u03C7\u03B5\u03B9 \u039C\u03B5\u03C1\u03B9\u03BA\u03AE \u0391\u03C0\u03BF\u03C3\u03C4\u03BF\u03BB\u03AE'}</h3>
-                        <p className="text-sm text-slate-600 mt-1">
-                            {hasMultipleOrderShipments
-                                ? `\u0397 \u03C0\u03B1\u03C1\u03B1\u03B3\u03B3\u03B5\u03BB\u03AF\u03B1 \u03AD\u03C7\u03B5\u03B9 ${formatNumber(shipmentPrintPayloads.length)} \u03BA\u03B1\u03C4\u03B1\u03C7\u03C9\u03C1\u03B7\u03BC\u03AD\u03BD\u03B5\u03C2 \u03B1\u03C0\u03BF\u03C3\u03C4\u03BF\u03BB\u03AD\u03C2. \u0395\u03C0\u03B9\u03BB\u03AD\u03BE\u03C4\u03B5 \u03C0\u03BF\u03B9\u03B1 \u03C0\u03B1\u03C1\u03B1\u03C3\u03C4\u03B1\u03C4\u03B9\u03BA\u03AC \u03B8\u03AD\u03BB\u03B5\u03C4\u03B5 \u03BD\u03B1 \u03B5\u03BA\u03C4\u03C5\u03C0\u03C9\u03B8\u03BF\u03CD\u03BD.`
-                                : `\u0397 \u03C0\u03B1\u03C1\u03B1\u03B3\u03B3\u03B5\u03BB\u03AF\u03B1 \u03AD\u03C7\u03B5\u03B9 \u03BA\u03B1\u03C4\u03B1\u03C7\u03C9\u03C1\u03B7\u03BC\u03AD\u03BD\u03B7 \u03B1\u03C0\u03BF\u03C3\u03C4\u03BF\u03BB\u03AE #${formatNumber(shipmentPrintPayloads[0].shipment.shipment_number)}. \u03A4\u03B9 \u03B8\u03AD\u03BB\u03B5\u03C4\u03B5 \u03BD\u03B1 \u03B5\u03BA\u03C4\u03C5\u03C0\u03CE\u03C3\u03B5\u03C4\u03B5;`}
-                        </p>
-                    </div>
-                    <div className="p-6 space-y-3">
-                        <button
-                            onClick={() => {
-                                if (hasMultipleOrderShipments) {
-                                    setShowShipmentPrompt(false);
-                                    setShowShipmentSelector(true);
-                                    return;
-                                }
-                                onPrintShipment?.(shipmentPrintPayloads[0]);
+            <OrderWindow
+                title="Υπάρχει μερική αποστολή"
+                description={hasMultipleOrderShipments
+                    ? `Η παραγγελία έχει ${formatNumber(shipmentPrintPayloads.length)} καταχωρημένες αποστολές. Επιλέξτε ποια παραστατικά θέλετε να εκτυπωθούν.`
+                    : `Η παραγγελία έχει καταχωρημένη αποστολή #${formatNumber(shipmentPrintPayloads[0].shipment.shipment_number)}. Τι θέλετε να εκτυπώσετε;`}
+                icon={Truck}
+                onClose={() => setShowShipmentPrompt(false)}
+                layer="z-170"
+                footer={<Button onClick={() => setShowShipmentPrompt(false)}>{closeLabel}</Button>}
+            >
+                <WindowActionGroup>
+                    <WindowAction
+                        icon={Truck}
+                        label={hasMultipleOrderShipments ? 'Επιλογή μερικής αποστολής' : 'Εκτύπωση μερικής αποστολής'}
+                        hint={hasMultipleOrderShipments
+                            ? 'Επιλέξτε μία, όλες ή καμία αποστολή από τη λίστα.'
+                            : `Μόνο τα προϊόντα που στάλθηκαν στη μερική αποστολή #${formatNumber(shipmentPrintPayloads[0].shipment.shipment_number)}.`}
+                        opensMore={hasMultipleOrderShipments}
+                        onClick={() => {
+                            if (hasMultipleOrderShipments) {
                                 setShowShipmentPrompt(false);
-                                onClose();
-                            }}
-                            className="w-full p-4 rounded-2xl border-2 border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 transition-colors text-left"
-                        >
-                            <div className="font-bold">
-                                {hasMultipleOrderShipments
-                                    ? 'Επιλογή Μερικής Αποστολής'
-                                    : '\u0395\u03BA\u03C4\u03CD\u03C0\u03C9\u03C3\u03B7 \u039C\u03B5\u03C1\u03B9\u03BA\u03AE\u03C2 \u0391\u03C0\u03BF\u03C3\u03C4\u03BF\u03BB\u03AE\u03C2'}
-                            </div>
-                            <div className="text-xs mt-1 opacity-80">
-                                {hasMultipleOrderShipments
-                                    ? 'Επιλέξτε μία, όλες ή καμία αποστολή από τη λίστα.'
-                                    : `\u039C\u03CC\u03BD\u03BF \u03C4\u03B1 \u03C0\u03C1\u03BF\u03CA\u03CC\u03BD\u03C4\u03B1 \u03C0\u03BF\u03C5 \u03C3\u03C4\u03AC\u03BB\u03B8\u03B7\u03BA\u03B1\u03BD \u03C3\u03C4\u03B7 \u03BC\u03B5\u03C1\u03B9\u03BA\u03AE \u03B1\u03C0\u03BF\u03C3\u03C4\u03BF\u03BB\u03AE #${formatNumber(shipmentPrintPayloads[0].shipment.shipment_number)}.`}
-                            </div>
-                        </button>
-                        {latestShipmentData && (
-                        <button
+                                setShowShipmentSelector(true);
+                                return;
+                            }
+                            onPrintShipment?.(shipmentPrintPayloads[0]);
+                            setShowShipmentPrompt(false);
+                            onClose();
+                        }}
+                    />
+                    {latestShipmentData && (
+                        <WindowAction
+                            icon={Package}
+                            label="Εκτύπωση υπολοίπων ειδών"
+                            hint="Μόνο τα υπόλοιπα είδη που δεν έχουν σταλεί ακόμα."
                             onClick={() => {
                                 onPrintRemainingOrder?.(latestShipmentData.remainingOrder);
                                 setShowShipmentPrompt(false);
                                 onClose();
                             }}
-                            className="w-full p-4 rounded-2xl border-2 border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100 transition-colors text-left"
-                        >
-                            <div className="font-bold">{'\u0395\u03BA\u03C4\u03CD\u03C0\u03C9\u03C3\u03B7 \u03A5\u03C0\u03BF\u03BB\u03BF\u03AF\u03C0\u03C9\u03BD \u0395\u03B9\u03B4\u03CE\u03BD'}</div>
-                            <div className="text-xs mt-1 opacity-80">
-                                {'\u039C\u03CC\u03BD\u03BF \u03C4\u03B1 \u03C5\u03C0\u03CC\u03BB\u03BF\u03B9\u03C0\u03B1 \u03B5\u03AF\u03B4\u03B7 \u03C0\u03BF\u03C5 \u03B4\u03B5\u03BD \u03AD\u03C7\u03BF\u03C5\u03BD \u03C3\u03C4\u03B1\u03BB\u03B5\u03AF \u03B1\u03BA\u03CC\u03BC\u03B1.'}
-                            </div>
-                        </button>
-                        )}
-                        <button
-                            onClick={() => {
-                                setShowShipmentPrompt(false);
-                                if (hasMultipleShipments && onShowPartSelector) {
-                                    onShowPartSelector();
-                                } else if (orderRevisions.length > 0) {
-                                    setShowVersionSelector(true);
-                                } else {
-                                    onPrintOrder?.(order);
-                                    onClose();
-                                }
-                            }}
-                            className="w-full p-4 rounded-2xl border-2 border-slate-200 bg-white text-slate-800 hover:bg-slate-50 transition-colors text-left"
-                        >
-                            <div className="font-bold">{'\u0395\u03BA\u03C4\u03CD\u03C0\u03C9\u03C3\u03B7 \u03A0\u03B1\u03C1\u03B1\u03C3\u03C4\u03B1\u03C4\u03B9\u03BA\u03BF\u03CD \u03A0\u03B1\u03C1\u03B1\u03B3\u03B3\u03B5\u03BB\u03AF\u03B1\u03C2'}</div>
-                            <div className="text-xs mt-1 opacity-80">
-                                {'\u0395\u03BA\u03C4\u03C5\u03C0\u03CE\u03BD\u03B5\u03B9 \u03C4\u03BF \u03BA\u03B1\u03BD\u03BF\u03BD\u03B9\u03BA\u03CC \u03C0\u03B1\u03C1\u03B1\u03C3\u03C4\u03B1\u03C4\u03B9\u03BA\u03CC \u03C4\u03B7\u03C2 \u03C0\u03B1\u03C1\u03B1\u03B3\u03B3\u03B5\u03BB\u03AF\u03B1\u03C2.'}
-                            </div>
-                        </button>
-                        <button
-                            onClick={() => setShowShipmentPrompt(false)}
-                            className="w-full py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold hover:bg-slate-200 transition-colors"
-                        >
-                            {'\u039A\u03BB\u03B5\u03AF\u03C3\u03B9\u03BC\u03BF'}
-                        </button>
-                    </div>
-                </div>
-            </div>
+                        />
+                    )}
+                    <WindowAction
+                        icon={FileText}
+                        label="Εκτύπωση παραστατικού παραγγελίας"
+                        hint="Εκτυπώνει το κανονικό παραστατικό της παραγγελίας."
+                        onClick={() => {
+                            setShowShipmentPrompt(false);
+                            if (hasMultipleShipments && onShowPartSelector) {
+                                onShowPartSelector();
+                            } else if (orderRevisions.length > 0) {
+                                setShowVersionSelector(true);
+                            } else {
+                                onPrintOrder?.(order);
+                                onClose();
+                            }
+                        }}
+                    />
+                </WindowActionGroup>
+            </OrderWindow>
         )}
         {showShipmentSelector && shipmentsQuery.data?.shipments && shipmentsQuery.data.shipments.length > 0 && (
             <ShipmentSelectorModal
@@ -726,24 +655,22 @@ const PrintOptionsModal = ({ order, onClose, onPrintOrder, onPrintRemainingOrder
             />
         )}
         {showVersionSelector && orderRevisions.length > 0 && (
-            <div className="fixed inset-0 z-170 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-                <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95">
-                    <div className="p-6 border-b border-slate-100 bg-indigo-50">
-                        <div className="flex items-center gap-2 mb-1">
-                            <History size={18} className="text-indigo-600" />
-                            <h3 className="text-xl font-bold text-slate-900">{'\u0395\u03BA\u03B4\u03CC\u03C3\u03B5\u03B9\u03C2 \u03A0\u03B1\u03C1\u03B1\u03C3\u03C4\u03B1\u03C4\u03B9\u03BA\u03BF\u03CD'}</h3>
-                        </div>
-                        <p className="text-sm text-slate-600">
-                            {'\u0397 \u03C0\u03B1\u03C1\u03B1\u03B3\u03B3\u03B5\u03BB\u03AF\u03B1 \u03AD\u03C7\u03B5\u03B9 '}{formatNumber(orderRevisions.length)}{' \u03B5\u03BA\u03B4\u03CC\u03C3\u03B5\u03B9\u03C2 \u03BB\u03CC\u03B3\u03C9 \u03B1\u03BB\u03BB\u03B1\u03B3\u03CE\u03BD \u03C4\u03B9\u03BC\u03CE\u03BD. \u0395\u03C0\u03B9\u03BB\u03AD\u03BE\u03C4\u03B5 \u03AD\u03BA\u03B4\u03BF\u03C3\u03B7 \u03B3\u03B9\u03B1 \u03B5\u03BA\u03C4\u03CD\u03C0\u03C9\u03C3\u03B7.'}
-                        </p>
-                    </div>
-                    <div className="p-6 space-y-2 max-h-80 overflow-y-auto custom-scrollbar">
-                        {orderRevisions.map((rev) => {
-                            const isCurrent = rev.revisionNumber === orderRevisions.length;
-                            const revisionSuffix = rev.revisionNumber === 1 ? '' : `/${rev.revisionNumber}`;
-                            return (
+            <OrderWindow
+                title="Εκδόσεις παραστατικού"
+                description={`Η παραγγελία έχει ${formatNumber(orderRevisions.length)} εκδόσεις λόγω αλλαγών τιμών. Επιλέξτε έκδοση για εκτύπωση.`}
+                icon={History}
+                onClose={() => setShowVersionSelector(false)}
+                layer="z-170"
+                footer={<Button onClick={() => setShowVersionSelector(false)}>{closeLabel}</Button>}
+            >
+                <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200">
+                    {orderRevisions.map((rev) => {
+                        const isCurrent = rev.revisionNumber === orderRevisions.length;
+                        const revisionSuffix = rev.revisionNumber === 1 ? '' : `/${rev.revisionNumber}`;
+                        return (
+                            <div key={rev.revisionNumber} className={`flex items-center gap-1 pr-2 ${isCurrent ? 'bg-laurel-50' : ''}`}>
                                 <button
-                                    key={rev.revisionNumber}
+                                    type="button"
                                     onClick={() => {
                                         const printOrder = {
                                             ...rev.order,
@@ -753,211 +680,134 @@ const PrintOptionsModal = ({ order, onClose, onPrintOrder, onPrintRemainingOrder
                                         setShowVersionSelector(false);
                                         onClose();
                                     }}
-                                    className={`w-full p-4 rounded-2xl border-2 text-left transition-all hover:-translate-y-0.5 ${
-                                        isCurrent
-                                            ? 'border-indigo-300 bg-indigo-50 hover:bg-indigo-100'
-                                            : 'border-slate-200 bg-white hover:bg-slate-50'
-                                    }`}
+                                    className={`flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors ${isCurrent ? 'hover:bg-laurel-100' : 'hover:bg-slate-50'}`}
                                 >
-                                    <div className="flex items-center justify-between mb-1">
-                                        <div className="flex items-center gap-2">
-                                            <span className={`font-bold ${isCurrent ? 'text-indigo-800' : 'text-slate-800'}`}>
-                                                {rev.label}
-                                            </span>
-                                            {isCurrent && (
-                                                <span className="text-[9px] font-black bg-indigo-600 text-white px-1.5 py-0.5 rounded-full uppercase">{'\u03C4\u03C1\u03AD\u03C7\u03BF\u03C5\u03C3\u03B1'}</span>
-                                            )}
-                                            {isCurrent && currentRevisionDiff && (
-                                                <button
-                                                    type="button"
-                                                    onClick={(event) => {
-                                                        event.stopPropagation();
-                                                        setShowCurrentRevisionDiff(true);
-                                                    }}
-                                                    className="p-1 rounded-full text-indigo-600 hover:bg-indigo-200/60 transition-colors"
-                                                    title="Τι άλλαξε στην τρέχουσα έκδοση"
-                                                >
-                                                    <HelpCircle size={14} />
-                                                </button>
-                                            )}
-                                        </div>
-                                        {revisionSuffix && (
-                                            <span className="font-mono text-xs font-bold text-slate-500">#{order.id}{revisionSuffix}</span>
-                                        )}
-                                    </div>
-                                    <div className="flex items-center gap-3 text-xs text-slate-500">
-                                        <span>
+                                    <span className="min-w-0 flex-1">
+                                        <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
+                                            {rev.label}
+                                            {isCurrent && <StatusPill tone="brand">Τρέχουσα</StatusPill>}
+                                        </span>
+                                        <span className="mt-0.5 block text-xs text-slate-500">
                                             {rev.timestamp ? new Date(rev.timestamp).toLocaleDateString('el-GR', {
                                                 day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
                                             }) : ''}
+                                            {revisionSuffix && <span className="font-mono"> #{order.id}{revisionSuffix}</span>}
                                         </span>
-                                        <span className="font-mono font-bold text-slate-700">{formatDecimal(rev.order.total_price, 2)}€</span>
+                                    </span>
+                                    <span className="shrink-0 text-right text-sm tabular-nums">
+                                        <span className="block font-semibold text-slate-900">{formatDecimal(rev.order.total_price, 2)}€</span>
                                         {rev.totalDiff !== null && rev.totalDiff !== 0 && (
-                                            <span className={`font-bold ${rev.totalDiff > 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
-                                                ({rev.totalDiff > 0 ? '+' : ''}{formatDecimal(rev.totalDiff, 2)}€)
+                                            <span className={`block text-xs font-medium ${rev.totalDiff > 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+                                                {rev.totalDiff > 0 ? '+' : ''}{formatDecimal(rev.totalDiff, 2)}€
                                             </span>
                                         )}
-                                    </div>
+                                    </span>
                                 </button>
-                            );
-                        })}
-                    </div>
-                    <div className="p-4 border-t border-slate-100">
-                        <button
-                            onClick={() => setShowVersionSelector(false)}
-                            className="w-full py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold hover:bg-slate-200 transition-colors"
-                        >
-                            {'\u039A\u03BB\u03B5\u03AF\u03C3\u03B9\u03BC\u03BF'}
-                        </button>
-                    </div>
-                </div>
-                {showCurrentRevisionDiff && currentRevisionDiff && (
-                    <div className="fixed inset-0 z-180 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-                        <div className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-in zoom-in-95">
-                            <div className="p-6 border-b border-slate-100 bg-linear-to-r from-sky-50 to-indigo-50 flex items-start justify-between gap-4">
-                                <div>
-                                    <h4 className="text-lg font-black text-slate-900 flex items-center gap-2">
-                                        <HelpCircle size={18} className="text-indigo-600" />
-                                        Τι άλλαξε στην Τρέχουσα Έκδοση
-                                    </h4>
-                                    <p className="text-sm text-slate-600 mt-1">
-                                        Αναλυτική σύγκριση μεταξύ {currentRevisionDiff.previous.label} και {currentRevisionDiff.current.label}.
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowCurrentRevisionDiff(false)}
-                                    className="p-2 rounded-full text-slate-500 hover:bg-white"
-                                    aria-label="Κλείσιμο"
-                                >
-                                    <X size={18} />
-                                </button>
-                            </div>
-
-                            <div className="p-5 border-b border-slate-100 bg-slate-50/80">
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                    <div className="p-3 rounded-xl border border-slate-200 bg-white">
-                                        <div className="text-[11px] uppercase font-bold text-slate-500 tracking-wide">Σύνολο Πριν</div>
-                                        <div className="text-lg font-black text-slate-800 mt-1">
-                                            {formatDecimal(currentRevisionDiff.totalBefore, 2)}€
-                                        </div>
-                                    </div>
-                                    <div className="p-3 rounded-xl border border-slate-200 bg-white">
-                                        <div className="text-[11px] uppercase font-bold text-slate-500 tracking-wide">Σύνολο Μετά</div>
-                                        <div className="text-lg font-black text-slate-800 mt-1">
-                                            {formatDecimal(currentRevisionDiff.totalAfter, 2)}€
-                                        </div>
-                                    </div>
-                                    <div className="p-3 rounded-xl border border-slate-200 bg-white">
-                                        <div className="text-[11px] uppercase font-bold text-slate-500 tracking-wide">Διαφορά</div>
-                                        <div className={`text-lg font-black mt-1 ${currentRevisionDiff.totalAfter - currentRevisionDiff.totalBefore >= 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                                            {currentRevisionDiff.totalAfter - currentRevisionDiff.totalBefore >= 0 ? '+' : ''}
-                                            {formatDecimal((currentRevisionDiff.totalAfter - currentRevisionDiff.totalBefore), 2)}€
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="p-5 max-h-[55vh] overflow-y-auto space-y-3 custom-scrollbar">
-                                {currentRevisionDiff.changedItems.length === 0 && (
-                                    <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 text-sm">
-                                        Δεν βρέθηκαν αλλαγές σε SKU/τιμές/ποσότητες μεταξύ των δύο εκδόσεων.
-                                    </div>
+                                {isCurrent && currentRevisionDiff && (
+                                    <IconButton icon={HelpCircle} label="Τι άλλαξε στην τρέχουσα έκδοση" onClick={() => setShowCurrentRevisionDiff(true)} />
                                 )}
-
-                                {currentRevisionDiff.changedItems.map((item) => {
-                                    const priceDelta = item.oldPrice !== null && item.newPrice !== null ? item.newPrice - item.oldPrice : null;
-                                    const quantityDelta = item.oldQuantity !== null && item.newQuantity !== null ? item.newQuantity - item.oldQuantity : null;
-                                    const cardTone = item.isRemoved
-                                        ? 'border-rose-200 bg-rose-50'
-                                        : item.isAdded
-                                            ? 'border-emerald-200 bg-emerald-50'
-                                            : 'border-indigo-200 bg-indigo-50';
-
-                                    return (
-                                        <div key={item.key} className={`p-4 rounded-2xl border ${cardTone}`}>
-                                            <div className="flex items-start gap-3">
-                                                <div className="w-14 h-14 rounded-xl overflow-hidden bg-white border border-slate-200 flex items-center justify-center shrink-0">
-                                                    {item.imageUrl ? (
-                                                        <img src={item.imageUrl} alt={item.sku} className="w-full h-full object-cover" />
-                                                    ) : (
-                                                        <Package size={18} className="text-slate-400" />
-                                                    )}
-                                                </div>
-
-                                                <div className="flex-1 min-w-0">
-                                                    <div className="flex items-center flex-wrap gap-2">
-                                                        <span className="font-black text-slate-900">{item.sku}</span>
-                                                        {item.variantSuffix && (
-                                                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white border border-slate-300 text-slate-700">{item.variantSuffix}</span>
-                                                        )}
-                                                        {item.isAdded && (
-                                                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white">Νέο SKU</span>
-                                                        )}
-                                                        {item.isRemoved && (
-                                                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white">Αφαιρέθηκε</span>
-                                                        )}
-                                                    </div>
-                                                    <div className="text-sm text-slate-700 mt-0.5 truncate">{item.productLabel}</div>
-                                                    {item.oldNote !== item.newNote ? (
-                                                        <div className="mt-1 space-y-1">
-                                                            <div><span className="text-[10px] font-bold text-slate-500">Πριν:</span><SpecialCreationNote sku={item.sku} note={item.oldNote} compact className="mt-0.5" /></div>
-                                                            <div><span className="text-[10px] font-bold text-slate-500">Μετά:</span><SpecialCreationNote sku={item.sku} note={item.newNote} compact className="mt-0.5" /></div>
-                                                        </div>
-                                                    ) : (
-                                                        <SpecialCreationNote sku={item.sku} note={item.newNote ?? item.oldNote} compact className="mt-1" />
-                                                    )}
-                                                    {item.sizeInfo && <div className="text-xs text-slate-500 mt-0.5">Μέγεθος: {item.sizeInfo}</div>}
-
-                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-xs">
-                                                        <div className="p-2 rounded-lg bg-white/90 border border-slate-200">
-                                                            <div className="font-bold text-slate-500">Τιμή</div>
-                                                            <div className="mt-1 text-slate-700">
-                                                                <span className="font-bold">{item.oldPrice !== null ? `${formatDecimal(item.oldPrice, 2)}€` : '-'}</span>
-                                                                <span className="mx-1">→</span>
-                                                                <span className="font-black">{item.newPrice !== null ? `${formatDecimal(item.newPrice, 2)}€` : '-'}</span>
-                                                            </div>
-                                                            {priceDelta !== null && priceDelta !== 0 && (
-                                                                <div className={`font-bold mt-1 ${priceDelta > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                                                                    {priceDelta > 0 ? '+' : ''}{formatDecimal(priceDelta, 2)}€
-                                                                </div>
-                                                            )}
-                                                        </div>
-
-                                                        <div className="p-2 rounded-lg bg-white/90 border border-slate-200">
-                                                            <div className="font-bold text-slate-500">Ποσότητα</div>
-                                                            <div className="mt-1 text-slate-700">
-                                                                <span className="font-bold">{item.oldQuantity !== null ? formatNumber(item.oldQuantity) : '-'}</span>
-                                                                <span className="mx-1">→</span>
-                                                                <span className="font-black">{item.newQuantity !== null ? formatNumber(item.newQuantity) : '-'}</span>
-                                                            </div>
-                                                            {quantityDelta !== null && quantityDelta !== 0 && (
-                                                                <div className={`font-bold mt-1 ${quantityDelta > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                                                                    {quantityDelta > 0 ? '+' : ''}{formatNumber(quantityDelta)}
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
                             </div>
-
-                            <div className="p-4 border-t border-slate-100 bg-white">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowCurrentRevisionDiff(false)}
-                                    className="w-full py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold hover:bg-slate-200 transition-colors"
-                                >
-                                    Κλείσιμο
-                                </button>
-                            </div>
+                        );
+                    })}
+                </div>
+            </OrderWindow>
+        )}
+        {showVersionSelector && showCurrentRevisionDiff && currentRevisionDiff && (
+            <OrderWindow
+                title="Τι άλλαξε στην τρέχουσα έκδοση"
+                description={`Σύγκριση μεταξύ ${currentRevisionDiff.previous.label} και ${currentRevisionDiff.current.label}.`}
+                icon={HelpCircle}
+                onClose={() => setShowCurrentRevisionDiff(false)}
+                layer="z-180"
+                width="max-w-3xl"
+                bodyClassName="p-0"
+                subheader={(
+                    <dl className="grid shrink-0 grid-cols-3 gap-4 border-b border-slate-200 px-5 py-3">
+                        <div>
+                            <dt className="text-xs text-slate-500">Σύνολο πριν</dt>
+                            <dd className="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">{formatDecimal(currentRevisionDiff.totalBefore, 2)}€</dd>
                         </div>
-                    </div>
+                        <div>
+                            <dt className="text-xs text-slate-500">Σύνολο μετά</dt>
+                            <dd className="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">{formatDecimal(currentRevisionDiff.totalAfter, 2)}€</dd>
+                        </div>
+                        <div>
+                            <dt className="text-xs text-slate-500">Διαφορά</dt>
+                            <dd className={`mt-0.5 text-lg font-semibold tabular-nums ${currentRevisionDiff.totalAfter - currentRevisionDiff.totalBefore >= 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                                {currentRevisionDiff.totalAfter - currentRevisionDiff.totalBefore >= 0 ? '+' : ''}
+                                {formatDecimal((currentRevisionDiff.totalAfter - currentRevisionDiff.totalBefore), 2)}€
+                            </dd>
+                        </div>
+                    </dl>
                 )}
-            </div>
+                footer={<Button onClick={() => setShowCurrentRevisionDiff(false)}>{closeLabel}</Button>}
+            >
+                {currentRevisionDiff.changedItems.length === 0 && (
+                    <p className="p-5 text-sm text-slate-600">
+                        Δεν βρέθηκαν αλλαγές σε SKU/τιμές/ποσότητες μεταξύ των δύο εκδόσεων.
+                    </p>
+                )}
+                <div className="divide-y divide-slate-100">
+                    {currentRevisionDiff.changedItems.map((item) => {
+                        const priceDelta = item.oldPrice !== null && item.newPrice !== null ? item.newPrice - item.oldPrice : null;
+                        const quantityDelta = item.oldQuantity !== null && item.newQuantity !== null ? item.newQuantity - item.oldQuantity : null;
+
+                        return (
+                            <div key={item.key} className="flex items-start gap-3 px-5 py-3.5">
+                                <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100">
+                                    {item.imageUrl ? (
+                                        <img src={item.imageUrl} alt={item.sku} className="h-full w-full object-cover" />
+                                    ) : (
+                                        <Package size={18} className="text-slate-400" />
+                                    )}
+                                </div>
+
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="font-mono text-sm font-semibold text-slate-900">{item.sku}{item.variantSuffix}</span>
+                                        {item.isAdded && <StatusPill tone="success">Νέο SKU</StatusPill>}
+                                        {item.isRemoved && <StatusPill tone="danger">Αφαιρέθηκε</StatusPill>}
+                                    </div>
+                                    <div className="mt-0.5 truncate text-sm text-slate-500">
+                                        {item.productLabel}{item.sizeInfo ? ` · Μέγεθος: ${item.sizeInfo}` : ''}
+                                    </div>
+                                    {item.oldNote !== item.newNote ? (
+                                        <div className="mt-1 space-y-1 text-xs text-slate-500">
+                                            <div>Πριν:<SpecialCreationNote sku={item.sku} note={item.oldNote} compact className="mt-0.5" /></div>
+                                            <div>Μετά:<SpecialCreationNote sku={item.sku} note={item.newNote} compact className="mt-0.5" /></div>
+                                        </div>
+                                    ) : (
+                                        <SpecialCreationNote sku={item.sku} note={item.newNote ?? item.oldNote} compact className="mt-1" />
+                                    )}
+                                </div>
+
+                                <div className="w-36 shrink-0 text-right text-sm tabular-nums">
+                                    <div className="text-xs text-slate-500">Τιμή</div>
+                                    <div className="text-slate-600">
+                                        {item.oldPrice !== null ? `${formatDecimal(item.oldPrice, 2)}€` : '-'} → <span className="font-semibold text-slate-900">{item.newPrice !== null ? `${formatDecimal(item.newPrice, 2)}€` : '-'}</span>
+                                    </div>
+                                    {priceDelta !== null && priceDelta !== 0 && (
+                                        <div className={`text-xs font-medium ${priceDelta > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                                            {priceDelta > 0 ? '+' : ''}{formatDecimal(priceDelta, 2)}€
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="w-24 shrink-0 text-right text-sm tabular-nums">
+                                    <div className="text-xs text-slate-500">Ποσότητα</div>
+                                    <div className="text-slate-600">
+                                        {item.oldQuantity !== null ? formatNumber(item.oldQuantity) : '-'} → <span className="font-semibold text-slate-900">{item.newQuantity !== null ? formatNumber(item.newQuantity) : '-'}</span>
+                                    </div>
+                                    {quantityDelta !== null && quantityDelta !== 0 && (
+                                        <div className={`text-xs font-medium ${quantityDelta > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                                            {quantityDelta > 0 ? '+' : ''}{formatNumber(quantityDelta)}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            </OrderWindow>
         )}
         </>
     );
@@ -999,6 +849,9 @@ export default function OrdersPage({ products, onPrintOrder, onPrintRemainingOrd
     const [multiSelectIds, setMultiSelectIds] = useState<Set<string>>(new Set());
     const [searchFilter, setSearchFilter] = useState('');
     const [filters, setFilters] = useState<OrderFilters>(DEFAULT_FILTERS);
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    /** Orders whose stage breakdown is open under their row. */
+    const [expandedOrderIds, setExpandedOrderIds] = useState<Set<string>>(new Set());
     const [sortMode, setSortMode] = useState<OrderSortMode>('date_newest');
     const handleSearchFilterChange = useCallback((value: string) => setSearchFilter(value), []);
 
@@ -1017,8 +870,6 @@ export default function OrdersPage({ products, onPrintOrder, onPrintRemainingOrd
     const [shipmentUndoRequest, setShipmentUndoRequest] = useState<{ order: Order; shipment: OrderShipment; shipmentItems: OrderShipmentItem[] } | null>(null);
     const [isUndoingShipment, setIsUndoingShipment] = useState(false);
     const [showTagsManager, setShowTagsManager] = useState(false);
-    const [showWorkflowActions, setShowWorkflowActions] = useState(false);
-    const [showStatusActions, setShowStatusActions] = useState(false);
     const [showSellerAssignment, setShowSellerAssignment] = useState(false);
     const [showTransferModal, setShowTransferModal] = useState(false);
     const [quickSendingOrders, setQuickSendingOrders] = useState<Set<string>>(new Set());
@@ -1042,8 +893,6 @@ export default function OrdersPage({ products, onPrintOrder, onPrintRemainingOrd
     useEffect(() => {
         if (managingOrder) return;
         setShowTagsManager(false);
-        setShowWorkflowActions(false);
-        setShowStatusActions(false);
         setShowSellerAssignment(false);
         setShowTransferModal(false);
         setTagInput('');
@@ -1369,8 +1218,7 @@ export default function OrdersPage({ products, onPrintOrder, onPrintRemainingOrd
         getScrollElement: () => ordersScrollRef.current,
         estimateSize: (index) => {
             const order = filteredOrders[index];
-            if (!order) return 136;
-            return estimateOrderListRowHeight(order, { isReady: orderMetaById.get(order.id)?.isReady });
+            return order ? estimateLedgerRowHeight(order) : 69;
         },
         measureElement: (element) => element.getBoundingClientRect().height,
         overscan: 6,
@@ -1387,6 +1235,22 @@ export default function OrdersPage({ products, onPrintOrder, onPrintRemainingOrd
         setEditingOrder(order);
         setIsCreating(true);
     };
+
+    // From the search window. An order being written is never replaced by another one.
+    const builderBusy = () => {
+        if (!isCreating) return false;
+        showToast('Ολοκληρώστε ή κλείστε πρώτα την παραγγελία που έχετε ανοιχτή.', 'info');
+        return true;
+    };
+    useOpenRequest('order', !!orders, ({ id }) => {
+        const order = orders?.find(o => o.id === id);
+        if (order && !builderBusy()) setManagingOrder(order);
+    });
+    useOpenRequest('new-order', true, () => {
+        if (builderBusy()) return;
+        setEditingOrder(null);
+        setIsCreating(true);
+    });
 
     const handleSendToProduction = async (orderId: string) => {
         const order = orders?.find(o => o.id === orderId);
@@ -1578,7 +1442,6 @@ export default function OrdersPage({ products, onPrintOrder, onPrintRemainingOrd
             await auditRepository.logAction(profile?.full_name || 'Σύστημα', 'Επαναφορά Παραγγελίας σε Έτοιμα', { order_id: order.id, customer: order.customer_name });
             await invalidateOrdersAndBatches(queryClient);
             setManagingOrder(prev => prev?.id === order.id ? { ...prev, status: OrderStatus.Ready } : prev);
-            setShowStatusActions(false);
             showToast('Η παραγγελία επανήλθε σε Έτοιμα.', 'success');
         } catch (e: any) {
             showToast(e?.message || 'Σφάλμα επαναφοράς σε Έτοιμα.', 'error');
@@ -1685,7 +1548,7 @@ export default function OrdersPage({ products, onPrintOrder, onPrintRemainingOrd
 
     if (isCreating) {
         return (
-            <div className="bg-white rounded-3xl shadow-lg border border-slate-100 flex flex-col overflow-hidden animate-in slide-in-from-right duration-300 min-h-[calc(100dvh-8rem)] lg:min-h-0 lg:h-[calc(100dvh-4rem)]">
+            <div className="flex min-h-[calc(100dvh-8rem)] flex-col animate-in fade-in duration-200 lg:h-[calc(100dvh-3rem)] lg:min-h-0">
                 <DesktopOrderBuilder
                     onBack={() => { setIsCreating(false); setEditingOrder(null); }}
                     initialOrder={editingOrder}
@@ -1710,165 +1573,150 @@ export default function OrdersPage({ products, onPrintOrder, onPrintRemainingOrd
         );
     }
 
-    const activeSortOption = ORDER_SORT_OPTIONS.find(option => option.id === sortMode) || ORDER_SORT_OPTIONS[0];
-    const ActiveSortIcon = activeSortOption.icon;
+    const activeFilterCount = countActiveFilters(filters);
+    const clearFilters = () => setFilters(DEFAULT_FILTERS);
+    const managingMeta = managingOrder ? orderMetaById.get(managingOrder.id) : undefined;
+    const managingTransferIndicators = managingOrder ? getOrderTransferIndicators(managingOrder.notes) : [];
 
     return (
-        <div className="space-y-6 flex flex-col">
+        // The page fills the window, so the list scrolls under its own header row.
+        <div className="flex h-[calc(100dvh-3rem)] min-h-128 flex-col gap-4">
             <DesktopPageHeader
                 icon={ShoppingCart}
-                title="Παραγγελίες Πελατών"
-                subtitle="Διαχείριση λιανικής και χονδρικής."
+                title="Παραγγελίες"
+                subtitle={loadingOrders ? undefined : `${formatNumber(filteredOrders.length)} ${filteredOrders.length === 1 ? 'παραγγελία' : 'παραγγελίες'}`}
                 tail={(
-                    <div className="flex flex-wrap gap-3">
-                        <div className="inline-flex items-center rounded-xl bg-slate-100 p-0.5 border border-slate-200/50 shadow-xs">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setActiveTab('active');
-                                    setMultiSelectIds(new Set());
-                                }}
-                                className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold transition-all duration-200 ${activeTab === 'active' ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-100' : 'text-slate-500 hover:text-slate-700'}`}
-                            >
-                                <ShoppingCart size={16} /> Ενεργές
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setActiveTab('archived');
-                                    setMultiSelectIds(new Set());
-                                }}
-                                className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold transition-all duration-200 ${activeTab === 'archived' ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-100' : 'text-slate-500 hover:text-slate-700'}`}
-                            >
-                                <Archive size={16} /> Αρχείο
-                            </button>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setSkuSearchOpen(true)}
-                            className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 shadow-xs transition-all hover:bg-slate-50 hover:border-slate-300"
-                        >
-                            <Search size={16} className="text-emerald-600" /> Αναζήτηση SKU
-                        </button>
+                    <>
+                        <SegmentedControl
+                            label="Ενεργές ή αρχειοθετημένες παραγγελίες"
+                            value={activeTab}
+                            options={ORDER_TABS}
+                            onChange={(tab) => {
+                                setActiveTab(tab);
+                                setMultiSelectIds(new Set());
+                            }}
+                        />
                         <HeaderPrimaryButton icon={Plus} onClick={() => { setEditingOrder(null); setIsCreating(true); }}>
-                            Νέα Παραγγελία
+                            Νέα παραγγελία
                         </HeaderPrimaryButton>
-                    </div>
+                    </>
                 )}
                 below={(
-              <div className="space-y-4">
-                {/* SEARCH / FILTERS / SORT */}
-                <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-3 shadow-xs">
-                  <div className="grid gap-3 lg:grid-cols-[minmax(18rem,1fr)_minmax(16rem,22rem)] lg:items-center">
-                    <DebouncedSearchInput
-                      value={searchFilter}
-                      onDebouncedChange={handleSearchFilterChange}
-                      placeholder="Αναζήτηση παραγγελίας, πελάτη ή ετικέτας..."
-                      inputClassName="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm font-medium text-slate-700 outline-hidden transition-[border-color,background-color,box-shadow] hover:border-slate-300 focus:border-emerald-300 focus:bg-white focus:ring-4 focus:ring-emerald-500/10"
-                    />
-                    <div className="flex items-center gap-2">
-                      <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 sm:flex">
-                        <ActiveSortIcon size={16} />
-                      </span>
-                      <div className="relative min-w-0 flex-1">
-                        <select
-                          value={sortMode}
-                          onChange={event => setSortMode(event.target.value as OrderSortMode)}
-                          className="w-full appearance-none rounded-xl border border-slate-200 bg-white px-4 py-2.5 pr-10 text-sm font-bold text-slate-700 outline-hidden transition-all hover:border-slate-300 focus:border-emerald-300 focus:bg-white focus:ring-4 focus:ring-emerald-500/10"
-                          aria-label="Ταξινόμηση παραγγελιών"
-                        >
-                          {ORDER_SORT_OPTIONS.map(option => (
-                            <option key={option.id} value={option.id}>
-                              {option.label} · {option.helper}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-                      </div>
+                    <div className="space-y-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <DebouncedSearchInput
+                                value={searchFilter}
+                                onDebouncedChange={handleSearchFilterChange}
+                                placeholder="Παραγγελία, πελάτης ή ετικέτα..."
+                                className="relative min-w-56 max-w-2xl flex-1"
+                            />
+                            <div className="ml-auto flex shrink-0 items-center gap-2">
+                                <ToolbarSelect
+                                    label="Ημερομηνία παραγγελίας"
+                                    value={filters.datePreset}
+                                    onChange={(preset) => {
+                                        setFilters(f => withDatePreset(f, preset));
+                                        // The from/to dates live in the filter panel.
+                                        if (preset === 'custom') setFiltersOpen(true);
+                                    }}
+                                    options={ORDER_DATE_OPTIONS}
+                                />
+                                <ToolbarSelect
+                                    label="Ταξινόμηση παραγγελιών"
+                                    value={sortMode}
+                                    onChange={(mode) => setSortMode(mode)}
+                                    options={ORDER_SORT_OPTIONS}
+                                />
+                                <Button
+                                    icon={SlidersHorizontal}
+                                    onClick={() => setFiltersOpen(open => !open)}
+                                    aria-expanded={filtersOpen}
+                                    className={filtersOpen ? 'bg-slate-100!' : ''}
+                                >
+                                    Φίλτρα
+                                    {activeFilterCount > 0 && (
+                                        <span className="grid h-5 min-w-5 place-items-center rounded-full bg-laurel-100 px-1.5 text-xs font-semibold tabular-nums text-laurel-700">{formatNumber(activeFilterCount)}</span>
+                                    )}
+                                    <ChevronDown size={15} className={`text-slate-400 transition-transform ${filtersOpen ? 'rotate-180' : ''}`} aria-hidden />
+                                </Button>
+                                <Button icon={ScanSearch} onClick={() => setSkuSearchOpen(true)} aria-label="Αναζήτηση SKU" title="Αναζήτηση SKU σε παραγγελίες" className="px-3!">SKU</Button>
+                            </div>
+                        </div>
+
+                        {filtersOpen && (
+                            <OrdersFilterPanel
+                                allTags={allTags}
+                                allSellers={allSellers}
+                                filters={filters}
+                                onChange={setFilters}
+                                tagColorOverrides={tagColorOverrides}
+                                onChangeTagColor={handleChangeTagColor}
+                                hideDatePresets
+                            />
+                        )}
+
+                        {activeFilterCount > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Ενεργά φίλτρα">
+                                {Array.from(filters.statuses).map(s => (
+                                    <AppliedFilter key={s} label={getOrderStatusLabel(s)} onRemove={() => { const next = new Set(filters.statuses); next.delete(s); setFilters(f => ({ ...f, statuses: next })); }} />
+                                ))}
+                                {filters.datePreset !== 'all' && (
+                                    <AppliedFilter
+                                        label={filters.datePreset === 'custom'
+                                            ? `${formatFilterDate(filters.dateFrom)} έως ${formatFilterDate(filters.dateTo)}`
+                                            : DATE_PRESETS.find(preset => preset.id === filters.datePreset)?.label ?? ''}
+                                        onRemove={() => setFilters(f => withDatePreset(f, 'all'))}
+                                    />
+                                )}
+                                {Array.from(filters.sellers).map(seller => (
+                                    <AppliedFilter key={seller} label={seller} onRemove={() => { const next = new Set(filters.sellers); next.delete(seller); setFilters(f => ({ ...f, sellers: next })); }} />
+                                ))}
+                                {Array.from(filters.tags).map(tag => (
+                                    <AppliedFilter
+                                        key={tag}
+                                        label={tag}
+                                        dot={getTagColor(tag, tagColorOverrides).activeBg}
+                                        onRemove={() => { const next = new Set(filters.tags); next.delete(tag); setFilters(f => ({ ...f, tags: next })); }}
+                                    />
+                                ))}
+                                <Button variant="quiet" size="sm" onClick={clearFilters}>Καθαρισμός όλων</Button>
+                            </div>
+                        )}
                     </div>
-                  </div>
-
-                  <div className="mt-3">
-                    <OrdersFilterPanel
-                      allTags={allTags}
-                      allSellers={allSellers}
-                      filters={filters}
-                      onChange={setFilters}
-                      tagColorOverrides={tagColorOverrides}
-                      onChangeTagColor={handleChangeTagColor}
-                    />
-                  </div>
-                </div>
-
-                {/* ACTIVE FILTERS SUMMARY BAR */}
-                {countActiveFilters(filters) > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 px-1">
-                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Ενεργά:</span>
-                    {Array.from(filters.statuses).map(s => (
-                      <span key={s} className={`inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full border font-bold ${getOrderStatusClasses(s)}`}>
-                        {getOrderStatusIcon(s, 10)}
-                        {getOrderStatusLabel(s)}
-                        <button onClick={() => { const next = new Set(filters.statuses); next.delete(s); setFilters(f => ({ ...f, statuses: next })); }} className="ml-0.5 hover:opacity-70 transition-opacity"><X size={9} /></button>
-                      </span>
-                    ))}
-                    {filters.datePreset !== 'all' && (
-                      <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full border font-bold bg-violet-100 text-violet-700 border-violet-200">
-                        {filters.datePreset === 'today' && 'Σήμερα'}
-                        {filters.datePreset === 'week' && 'Εβδομάδα'}
-                        {filters.datePreset === 'month' && 'Μήνας'}
-                        {filters.datePreset === 'custom' && `${filters.dateFrom ?? '…'} — ${filters.dateTo ?? '…'}`}
-                        <button onClick={() => setFilters(f => ({ ...f, datePreset: 'all', dateFrom: null, dateTo: null }))} className="ml-0.5 hover:opacity-70 transition-opacity"><X size={9} /></button>
-                      </span>
-                    )}
-                    {Array.from(filters.sellers).map(seller => (
-                      <span key={seller} className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full border font-bold bg-sky-100 text-sky-700 border-sky-200">
-                        {seller}
-                        <button onClick={() => { const next = new Set(filters.sellers); next.delete(seller); setFilters(f => ({ ...f, sellers: next })); }} className="ml-0.5 hover:opacity-70 transition-opacity"><X size={9} /></button>
-                      </span>
-                    ))}
-                    {Array.from(filters.tags).map(tag => {
-                      const c = getTagColor(tag, tagColorOverrides);
-                      return (
-                        <span key={tag} className={`inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full border font-bold ${c.activeBg} ${c.activeText} ${c.activeBorder}`}>
-                          {tag}
-                          <button onClick={() => { const next = new Set(filters.tags); next.delete(tag); setFilters(f => ({ ...f, tags: next })); }} className="ml-0.5 hover:opacity-70 transition-opacity"><X size={9} /></button>
-                        </span>
-                      );
-                    })}
-                    <button
-                      onClick={() => setFilters(DEFAULT_FILTERS)}
-                      className="text-[10px] font-black text-slate-400 hover:text-rose-500 flex items-center gap-0.5 ml-1 transition-colors"
-                    >
-                      <X size={10} /> Καθαρισμός όλων
-                    </button>
-                  </div>
                 )}
-              </div>
-            )}
-          />
+            />
 
-          <div ref={ordersScrollRef} className={`flex-1 overflow-auto min-h-0 ${multiSelectIds.size > 0 ? 'pb-28' : ''}`}>
-                <div className="rounded-3xl border border-slate-100 bg-slate-50/70 p-2 shadow-xs">
-                    <div className="sticky top-0 z-10 mb-2 rounded-2xl border border-slate-100 bg-white/95 px-3 py-2 shadow-xs backdrop-blur-sm">
-                        <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2">
+            <div ref={ordersScrollRef} className="@container min-h-0 flex-1 overflow-auto rounded-2xl border border-slate-200 bg-white">
+                {loadingOrders ? (
+                    <div className="grid h-full place-items-center"><IliosLoader /></div>
+                ) : filteredOrders.length === 0 ? (
+                    <EmptyState
+                        icon={ShoppingCart}
+                        title="Δεν βρέθηκαν παραγγελίες."
+                        variant="plain"
+                        action={activeFilterCount > 0 ? <Button onClick={clearFilters}>Καθαρισμός φίλτρων</Button> : undefined}
+                    />
+                ) : (
+                    <div className={`min-w-176 ${multiSelectIds.size > 0 ? 'pb-24' : ''}`} role="table" aria-label="Παραγγελίες" aria-rowcount={filteredOrders.length + 1}>
+                        <div role="row" className={`sticky top-0 z-10 h-10 items-center ${TABLE_HEAD} ${ORDER_GRID}`}>
+                            <div role="columnheader" aria-label="Επιλογή">
                                 <CircularSelectButton
                                     selected={selectAllState === 'all'}
                                     someSelected={selectAllState === 'some'}
                                     onToggle={() => setMultiSelectIds((prev) => selectVisibleIds(prev, filteredOrders))}
                                     title={selectAllState === 'all' ? 'Αποεπιλογή όλων' : 'Επιλογή όλων'}
                                 />
-                                <div className="text-xs font-black uppercase tracking-widest text-slate-400">Λίστα Παραγγελιών</div>
                             </div>
-                            <div className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-black text-slate-600">
-                                {formatNumber(filteredOrders.length)} {filteredOrders.length === 1 ? 'παραγγελία' : 'παραγγελίες'}
-                            </div>
+                            <div role="columnheader">Κωδικός</div>
+                            <div role="columnheader">Πελάτης</div>
+                            <div role="columnheader" className={ORDER_CELL_MEDIUM}>Ημερομηνία</div>
+                            <div role="columnheader" className={`text-right ${ORDER_CELL_MEDIUM}`}>Τεμάχια</div>
+                            <div role="columnheader" className="text-right">Καθαρή αξία</div>
+                            <div role="columnheader">Κατάσταση</div>
+                            <div role="columnheader" className="hidden @min-[76rem]:block">Πρόοδος</div>
+                            <div role="columnheader" className="text-right">Ενέργειες</div>
                         </div>
-                    </div>
-                    {filteredOrders.length === 0 ? (
-                        <EmptyState icon={ShoppingCart} title="Δεν βρέθηκαν παραγγελίες." variant="plain" size="compact" />
-                    ) : (
-                        <div style={{ height: `${ordersRowVirtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }}>
+                        <div role="rowgroup" style={{ height: `${ordersRowVirtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }}>
                             {ordersRowVirtualizer.getVirtualItems().map((virtualRow) => {
                                 const order = filteredOrders[virtualRow.index];
                                 const activeVat = order.vat_rate !== undefined ? order.vat_rate : 0.24;
@@ -1877,491 +1725,312 @@ export default function OrdersPage({ products, onPrintOrder, onPrintRemainingOrd
                                 const ready = orderMeta?.isReady || false;
                                 const transferIndicators = getOrderTransferIndicators(order.notes);
                                 const isSelected = multiSelectIds.has(order.id);
+                                const isExpanded = expandedOrderIds.has(order.id);
+                                const customerId = isRetailCustomerOrder(order) ? RETAIL_CUSTOMER_ID : order.customer_id;
+                                const customer = customerId ? customers?.find(c => c.id === customerId) : undefined;
+                                const isConsignment = (order.items || []).some(item => item.fulfillment_mode === 'consignment');
+                                const createdLabel = new Date(order.created_at).toLocaleDateString('el-GR');
+                                const quantityLabel = formatNumber(getOrderTotalQuantity(order));
+                                const showsBreakdown = !ready && order.status !== OrderStatus.Delivered && order.status !== OrderStatus.Cancelled;
                                 return (
                                     <div
                                         key={order.id}
                                         ref={ordersRowVirtualizer.measureElement}
                                         data-index={virtualRow.index}
-                                        className="absolute left-0 top-0 w-full pb-2"
+                                        className="absolute left-0 top-0 w-full"
                                         style={{ transform: `translateY(${virtualRow.start}px)` }}
                                     >
-                                        <div className={`group grid w-full grid-cols-[2.25rem_minmax(9rem,1fr)_minmax(14rem,2fr)_minmax(8rem,0.8fr)_minmax(7rem,0.8fr)_minmax(6.5rem,0.6fr)_minmax(8rem,0.7fr)] gap-0 rounded-2xl border text-sm shadow-xs transition-[border-color,box-shadow,ring-color] ${
-                                            isSelected
-                                                ? ORDER_BULK_SELECTED_ROW_CLASS
-                                                : 'border-slate-200/80 bg-white ring-1 ring-transparent hover:border-emerald-200 hover:shadow-md hover:ring-emerald-100'
-                                        }`}>
-                                        <div className="flex items-start justify-center p-4">
-                                            <CircularSelectButton
-                                                selected={isSelected}
-                                                onToggle={() => setMultiSelectIds((prev) => toggleSelectedId(prev, order.id))}
-                                            />
-                                        </div>
-                                        <div className="p-4 pl-2">
-                                            <div className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-black text-slate-800 ring-1 ring-slate-200">
-                                                #{order.id}
+                                        <div
+                                            role="row"
+                                            aria-rowindex={virtualRow.index + 2}
+                                            className={`items-center border-b border-slate-100 py-2.5 text-sm transition-colors ${ORDER_GRID} ${isSelected ? 'bg-laurel-50' : 'hover:bg-slate-50'}`}
+                                        >
+                                            <div role="cell">
+                                                <CircularSelectButton
+                                                    selected={isSelected}
+                                                    onToggle={() => setMultiSelectIds((prev) => toggleSelectedId(prev, order.id))}
+                                                />
                                             </div>
-                                            <div className="mt-2 flex items-center gap-1.5 text-[11px] font-bold text-slate-400">
-                                                <Package size={12} /> {formatNumber(getOrderTotalQuantity(order))} τεμ.
-                                            </div>
-                                            {order.seller_name && (() => {
-                                                const sellerColors = [
-                                                    { bg: 'bg-sky-50', text: 'text-sky-700', border: 'border-sky-200' },
-                                                    { bg: 'bg-violet-50', text: 'text-violet-700', border: 'border-violet-200' },
-                                                    { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200' },
-                                                    { bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200' },
-                                                    { bg: 'bg-teal-50', text: 'text-teal-700', border: 'border-teal-200' },
-                                                    { bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200' },
-                                                    { bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200' },
-                                                    { bg: 'bg-pink-50', text: 'text-pink-700', border: 'border-pink-200' },
-                                                ];
-                                                const hash = Array.from(order.seller_name!).reduce((acc, c) => acc + c.charCodeAt(0), 0);
-                                                const sc = sellerColors[hash % sellerColors.length];
-                                                return (
-                                                    <div className="mt-2">
-                                                        <span className={`inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[9px] font-bold leading-none ${sc.bg} ${sc.text} ${sc.border}`}>
-                                                            {order.seller_name}
-                                                            {order.seller_commission_percent != null && (
-                                                                <span className="opacity-60">{formatNumber(order.seller_commission_percent)}%</span>
-                                                            )}
-                                                        </span>
+                                            <div role="cell" className="min-w-0">
+                                                <div className="truncate font-mono text-[13px] font-semibold text-slate-900" title={order.id}>{order.id}</div>
+                                                <div className="text-xs tabular-nums text-slate-500 @min-[58rem]:hidden">{createdLabel} · {quantityLabel} τεμ.</div>
+                                                {order.seller_name && (
+                                                    <div className="truncate text-xs text-slate-500" title={`Πλασιέ: ${order.seller_name}`}>
+                                                        {order.seller_name}
+                                                        {order.seller_commission_percent != null && ` · ${formatNumber(order.seller_commission_percent)}%`}
                                                     </div>
-                                                );
-                                            })()}
-                                        </div>
-                                        <div className="p-4">
-                                            <div className="text-base font-black leading-tight text-slate-900">
-                                                {(() => {
-                                                    const customerId = isRetailCustomerOrder(order) ? RETAIL_CUSTOMER_ID : order.customer_id;
-                                                    const cust = customerId ? customers?.find(c => c.id === customerId) : undefined;
-                                                    return cust ? (
+                                                )}
+                                            </div>
+                                            <div role="cell" className="min-w-0">
+                                                <div className="font-semibold leading-snug text-slate-900 wrap-anywhere">
+                                                    {customer ? (
                                                         <button
                                                             type="button"
-                                                            onClick={(e) => { e.stopPropagation(); openOrderCustomer(order, cust); }}
-                                                            className="text-left font-black text-slate-900 transition-colors hover:text-blue-600 hover:underline"
+                                                            onClick={(e) => { e.stopPropagation(); openOrderCustomer(order, customer); }}
+                                                            className="text-left underline-offset-2 hover:underline"
                                                         >
                                                             <OrderCustomerName order={order} />
                                                         </button>
-                                                    ) : <OrderCustomerName order={order} />;
-                                                })()}
-
+                                                    ) : <OrderCustomerName order={order} />}
+                                                </div>
+                                                {(transferIndicators.length > 0 || isConsignment || (order.tags?.length ?? 0) > 0) && (
+                                                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                                                        {transferIndicators.map((indicator) => <TransferTag key={indicator.detail} {...indicator} />)}
+                                                        {isConsignment && <ConsignmentBadge compact />}
+                                                        {order.tags?.map(t => {
+                                                            const c = getTagColor(t, tagColorOverrides);
+                                                            return <span key={t} className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium leading-tight ${c.bg} ${c.text}`}>{t}</span>;
+                                                        })}
+                                                    </div>
+                                                )}
                                             </div>
-                                            {transferIndicators.length > 0 && (
-                                                <div className="mt-2 flex flex-wrap gap-1.5">
-                                                    {transferIndicators.map((indicator) => (
-                                                        <span key={indicator.detail} title={indicator.detail} className="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-violet-700 shadow-xs">
-                                                            <ArrowRightLeft size={11} /> {indicator.label}
-                                                        </span>
-                                                    ))}
+                                            <div role="cell" className={`tabular-nums text-slate-600 ${ORDER_CELL_MEDIUM}`}>{createdLabel}</div>
+                                            <div role="cell" className={`text-slate-600 ${TABLE_NUMBER} ${ORDER_CELL_MEDIUM}`}>{quantityLabel}</div>
+                                            <div role="cell" className={`font-semibold text-slate-900 ${TABLE_NUMBER}`}>{formatCurrency(netValue)}</div>
+                                            {/* One stacked cell while space is short, two columns on a wide screen. */}
+                                            <div className="flex min-w-0 flex-col gap-1 @min-[76rem]:contents">
+                                                <div role="cell">
+                                                    <HoverTooltip
+                                                        label={getOrderStatusLabel(order.status)}
+                                                        hint={canAccessOrderProductionManagement(order.status) ? 'Κλικ: Διαχείριση Παραγωγής' : undefined}
+                                                    >
+                                                        {canAccessOrderProductionManagement(order.status) ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => { e.stopPropagation(); handleSendToProduction(order.id); }}
+                                                                aria-label={`${getOrderStatusLabel(order.status)} — Διαχείριση Παραγωγής`}
+                                                                className="flex rounded-md transition-shadow hover:ring-2 hover:ring-slate-300"
+                                                            >
+                                                                <OrderStatusPill status={order.status} />
+                                                            </button>
+                                                        ) : <OrderStatusPill status={order.status} />}
+                                                    </HoverTooltip>
                                                 </div>
-                                            )}
-                                            {((order.items || []).some(item => item.fulfillment_mode === 'consignment')) && (
-                                                <div className="mt-2">
-                                                    <ConsignmentBadge compact />
+                                                <div role="cell" className="min-w-0 empty:hidden @min-[76rem]:empty:block">
+                                                    {ready && order.status !== OrderStatus.Delivered ? (
+                                                        <div className="flex h-5 items-center gap-2" title="Όλα τα τεμάχια είναι έτοιμα">
+                                                            <ProgressBar value={100} label="Πρόοδος παραγγελίας" className="min-w-14 flex-1" />
+                                                            <span className="min-w-9 text-right text-xs font-medium tabular-nums text-emerald-700">100%</span>
+                                                        </div>
+                                                    ) : showsBreakdown ? (
+                                                        <OrderListProgressBar
+                                                            order={order}
+                                                            batches={batches}
+                                                            ready={ready}
+                                                            density="desktop"
+                                                            shippedQty={shippedQtyByOrderId.get(order.id)}
+                                                            percent={Math.max(0, orderMeta?.readinessPercent ?? 0)}
+                                                            expanded={isExpanded}
+                                                            onToggleExpanded={() => setExpandedOrderIds((prev) => toggleSelectedId(prev, order.id))}
+                                                        />
+                                                    ) : null}
                                                 </div>
-                                            )}
-                                            {order.tags && order.tags.length > 0 && (
-                                                <div className="flex gap-1.5 mt-2 flex-wrap">
-                                                    {order.tags.map(t => {
-                                                        const c = getTagColor(t, tagColorOverrides);
-                                                        return (
-                                                            <span key={t} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wide shadow-xs ${c.bg} ${c.text} ${c.border}`}>
-                                                                <span className="h-1.5 w-1.5 rounded-full bg-current opacity-55" />
-                                                                {t}
-                                                            </span>
-                                                        );
-                                                    })}
-                                                </div>
-                                            )}
-                                        </div>
-                                        <div className="p-4 text-slate-600">
-                                            <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">Ημερομηνία</div>
-                                            <div className="mt-1 font-bold text-slate-800">{new Date(order.created_at).toLocaleDateString('el-GR')}</div>
-                                        </div>
-                                        <div className="p-4 text-right">
-                                            <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">Καθαρή αξία</div>
-                                            <div className="mt-1 text-base font-black text-slate-900">{formatCurrency(netValue)}</div>
-                                        </div>
-                                        <div className="p-4 min-w-0">
-                                            <div className="mb-2 text-[10px] font-black uppercase tracking-widest text-slate-400">Κατάσταση</div>
-                                            <div className="flex items-center gap-1.5">
-                                                <HoverTooltip
-                                                    label={getOrderStatusLabel(order.status)}
-                                                    hint={canAccessOrderProductionManagement(order.status) ? 'Κλικ: Διαχείριση Παραγωγής' : undefined}
-                                                >
-                                                    {canAccessOrderProductionManagement(order.status) ? (
-                                                        <button
-                                                            onClick={(e) => { e.stopPropagation(); handleSendToProduction(order.id); }}
-                                                            aria-label={`${getOrderStatusLabel(order.status)} — Διαχείριση Παραγωγής`}
-                                                            className={`${ORDER_STATUS_BADGE_CLASS} ${getOrderStatusClasses(order.status)} hover:-translate-y-px hover:shadow-md`}
-                                                        >
-                                                            {getOrderStatusIcon(order.status, 15)}
-                                                        </button>
-                                                    ) : (
-                                                        <span aria-label={getOrderStatusLabel(order.status)} className={`${ORDER_STATUS_BADGE_CLASS} ${getOrderStatusClasses(order.status)}`}>
-                                                            {getOrderStatusIcon(order.status, 15)}
-                                                        </span>
-                                                    )}
-                                                </HoverTooltip>
+                                            </div>
+                                            <div role="cell" className="flex flex-wrap items-center justify-end gap-0.5">
                                                 {ready && order.status !== OrderStatus.Delivered && (
                                                     <HoverTooltip label="Έτοιμη 100% · Αποστολή" hint="Κλικ: δημιουργία αποστολής">
                                                         <button
+                                                            type="button"
                                                             onClick={(e) => { e.stopPropagation(); void openShipmentModal(order, 'full'); }}
                                                             aria-label="Αποστολή παραγγελίας"
-                                                            className={`${ORDER_STATUS_BADGE_CLASS} border-emerald-600 bg-emerald-600 text-white ring-2 ring-emerald-100 hover:-translate-y-px hover:bg-emerald-700 hover:shadow-md`}
+                                                            className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-700 text-white transition-colors hover:bg-emerald-800"
                                                         >
-                                                            <Truck size={15} />
+                                                            <Truck size={16} aria-hidden />
                                                         </button>
                                                     </HoverTooltip>
                                                 )}
                                                 {!ready && orderMeta?.fullyShipped && order.status === OrderStatus.PartiallyDelivered && (
                                                     <HoverTooltip label="Όλα τα τεμάχια απεστάλησαν" hint="Κλικ: ολοκλήρωση παραγγελίας">
                                                         <button
+                                                            type="button"
                                                             onClick={(e) => { e.stopPropagation(); void handleMarkOrderDelivered(order); }}
                                                             aria-label="Ολοκλήρωση παραγγελίας"
-                                                            className={`${ORDER_STATUS_BADGE_CLASS} border-slate-700 bg-slate-700 text-white ring-2 ring-slate-100 hover:-translate-y-px hover:bg-slate-800 hover:shadow-md`}
+                                                            className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-700 text-white transition-colors hover:bg-emerald-800"
                                                         >
-                                                            <PackageCheck size={15} />
+                                                            <PackageCheck size={16} aria-hidden />
                                                         </button>
                                                     </HoverTooltip>
                                                 )}
-                                            </div>
-                                        </div>
-                                        <div className="p-4 text-right">
-                                            <div className="flex gap-1 justify-end opacity-70 transition-opacity group-hover:opacity-100">
-                                                <button onClick={() => setManagingOrder(order)} title="Διαχείριση" className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg"><Settings size={16} /></button>
                                                 {order.status === OrderStatus.Pending && (
-                                                    <button
-                                                        onClick={(e) => { e.stopPropagation(); handleQuickSendToProduction(order); }}
-                                                        disabled={quickSendingOrders.has(order.id)}
-                                                        title="Άμεση Αποστολή στην Παραγωγή"
-                                                        className="p-2 text-blue-400 hover:text-blue-700 hover:bg-blue-50 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
-                                                    >
-                                                        {quickSendingOrders.has(order.id)
-                                                            ? <Loader2 size={16} className="animate-spin" />
-                                                            : <Factory size={16} />}
-                                                    </button>
-                                                )}
-                                                <button onClick={() => setPrintModalOrder(order)} title="Εκτύπωση Εντολών" className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg"><Printer size={16} /></button>
-                                                {activeTab === 'active' && (
-                                                    <button onClick={() => handleArchiveOrder(order, true)} title="Αρχειοθέτηση" className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg"><Archive size={16} /></button>
-                                                )}
-                                            </div>
-                                        </div>
-                                        {ready && order.status !== OrderStatus.Delivered ? (
-                                            <div className="col-span-full -mt-1 flex items-center gap-1 px-4 pb-3" title="Όλα τα τεμάχια είναι έτοιμα">
-                                                <span className="w-5 shrink-0" />
-                                                <div className="h-2 flex-1 rounded-full border border-emerald-500 bg-emerald-500" />
-                                                <span className="ml-0.5 min-w-9 shrink-0 text-right text-[10px] font-black tabular-nums text-emerald-600">100%</span>
-                                            </div>
-                                        ) : !ready && order.status !== OrderStatus.Delivered && order.status !== OrderStatus.Cancelled ? (
-                                            <div className="col-span-full -mt-1 px-4 pb-3 empty:hidden">
-                                                <OrderListProgressBar
-                                                    order={order}
-                                                    batches={batches}
-                                                    ready={ready}
-                                                    density="desktop"
-                                                    shippedQty={shippedQtyByOrderId.get(order.id)}
-                                                    showPercentLabel={false}
-                                                    fullWidth
-                                                    trailing={
-                                                        <span className="min-w-9 shrink-0 text-right text-[10px] font-black tabular-nums text-slate-500">
-                                                            {formatNumber(Math.max(0, orderMeta?.readinessPercent ?? 0))}%
+                                                    quickSendingOrders.has(order.id) ? (
+                                                        <span className="grid h-8 w-8 place-items-center text-slate-500" role="status" aria-label="Αποστολή στην παραγωγή…">
+                                                            <Spinner size={16} aria-hidden />
                                                         </span>
-                                                    }
-                                                />
+                                                    ) : (
+                                                        <IconButton size="sm" icon={Factory} label="Άμεση αποστολή στην παραγωγή" onClick={(e) => { e.stopPropagation(); handleQuickSendToProduction(order); }} />
+                                                    )
+                                                )}
+                                                <IconButton size="sm" icon={Printer} label="Εκτύπωση εντολών" onClick={() => setPrintModalOrder(order)} />
+                                                {activeTab === 'active' && (
+                                                    <IconButton size="sm" icon={Archive} label="Αρχειοθέτηση" onClick={() => handleArchiveOrder(order, true)} />
+                                                )}
+                                                <IconButton size="sm" icon={Settings} label="Διαχείριση" onClick={() => setManagingOrder(order)} />
                                             </div>
-                                        ) : null}
+                                            {showsBreakdown && isExpanded && (
+                                                <div className="col-span-full border-t border-slate-100 pl-8 pt-3 empty:hidden">
+                                                    <OrderStageBreakdown order={order} batches={batches} shippedQty={shippedQtyByOrderId.get(order.id)} />
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
                                 );
                             })}
                         </div>
-                    )}
-                </div>
+                    </div>
+                )}
             </div>
 
             {managingOrder && (
-                <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white w-full max-w-md rounded-2xl shadow-xl animate-in zoom-in-95 border border-slate-200 flex flex-col max-h-[90vh]">
-                        <div className="px-5 py-4 border-b border-slate-100 flex justify-between items-center shrink-0">
-                            <div>
-                                <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-widest mb-0.5">Διαχείριση Παραγγελίας</p>
-                                <h3 className="text-base font-bold text-slate-800 leading-tight">
-                                    #{managingOrder.id} &mdash; <OrderCustomerName order={managingOrder} />
-
-                                </h3>
-                                {getOrderTransferIndicators(managingOrder.notes).map((indicator) => (
-                                    <div key={indicator.detail} title={indicator.detail} className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-violet-50 border border-violet-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-violet-700">
-                                        <ArrowRightLeft size={12} /> {indicator.label}
-                                    </div>
-                                ))}
-                            </div>
-                            <button onClick={() => setManagingOrder(null)} className="p-1.5 hover:bg-slate-100 rounded-full text-slate-400 hover:text-slate-600 transition-colors"><X size={18} /></button>
-                        </div>
-                        <div className="p-4 overflow-y-auto">
-                            <div className="grid grid-cols-2 gap-2.5">
-                                <button
-                                    onClick={() => { handleEditOrder(managingOrder); setManagingOrder(null); }}
-                                    className="p-4 rounded-xl flex flex-col items-center justify-center gap-2.5 text-center border border-amber-200 bg-amber-50 hover:bg-amber-100 hover:border-amber-300 transition-all"
-                                >
-                                    <div className="p-2.5 bg-white rounded-lg shadow-xs border border-amber-100"><Edit size={17} className="text-amber-600" /></div>
-                                    <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-700">Επεξεργασία</span>
-                                </button>
-
-                                <button
-                                    onClick={() => setShowTagsManager(true)}
-                                    className="p-4 rounded-xl flex flex-col items-center justify-center gap-2.5 text-center border border-violet-200 bg-violet-50 hover:bg-violet-100 hover:border-violet-300 transition-all relative"
-                                >
-                                    {(managingOrder.tags?.length || 0) > 0 && (
-                                        <span className="absolute top-2 right-2 bg-violet-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">
-                                            {formatNumber(managingOrder.tags?.length)}
-                                        </span>
-                                    )}
-                                    <div className="p-2.5 bg-white rounded-lg shadow-xs border border-violet-100"><Layers size={17} className="text-violet-600" /></div>
-                                    <span className="text-[11px] font-semibold uppercase tracking-wider text-violet-700">Ετικέτες</span>
-                                </button>
-
-                                <button
-                                    onClick={() => setShowWorkflowActions(true)}
-                                    className="p-4 rounded-xl flex flex-col items-center justify-center gap-2.5 text-center border border-blue-200 bg-blue-50 hover:bg-blue-100 hover:border-blue-300 transition-all"
-                                >
-                                    <div className="p-2.5 bg-white rounded-lg shadow-xs border border-blue-100"><Factory size={17} className="text-blue-600" /></div>
-                                    <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-700">Παράδοση & Παραγωγή</span>
-                                </button>
-
-                                <button
-                                    onClick={() => setShowStatusActions(true)}
-                                    className="p-4 rounded-xl flex flex-col items-center justify-center gap-2.5 text-center border border-rose-200 bg-rose-50 hover:bg-rose-100 hover:border-rose-300 transition-all"
-                                >
-                                    <div className="p-2.5 bg-white rounded-lg shadow-xs border border-rose-100"><Archive size={17} className="text-rose-600" /></div>
-                                    <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-700">Κατάσταση & Αρχείο</span>
-                                </button>
-
-                                <button
-                                    onClick={() => setShowSellerAssignment(true)}
-                                    className="col-span-2 p-4 rounded-xl flex items-center gap-4 border border-teal-200 bg-teal-50 hover:bg-teal-100 hover:border-teal-300 transition-all"
-                                >
-                                    <div className="p-2.5 bg-white rounded-lg shadow-xs border border-teal-100 shrink-0"><UserCheck size={17} className="text-teal-600" /></div>
-                                    <div className="flex-1 text-left">
-                                        <span className="text-[11px] font-semibold uppercase tracking-wider text-teal-700 block">Ανάθεση Πλασιέ</span>
-                                        {managingOrder.seller_name
-                                            ? <span className="text-xs text-teal-600 font-medium">{managingOrder.seller_name}</span>
-                                            : <span className="text-xs text-teal-400 italic">Χωρίς ανάθεση</span>
-                                        }
-                                    </div>
-                                </button>
-                            </div>
-                        </div>
+                <OrderWindow
+                    title={<OrderCustomerName order={managingOrder} />}
+                    description={(
+                        <span className="mt-1 flex flex-wrap items-center gap-2">
+                            <span className="font-mono">#{managingOrder.id}</span>
+                            <OrderStatusPill status={managingOrder.status} />
+                            {managingTransferIndicators.map((indicator) => <TransferTag key={indicator.detail} {...indicator} />)}
+                        </span>
+                    )}
+                    icon={Settings}
+                    onClose={() => setManagingOrder(null)}
+                    layer="z-50"
+                    width="max-w-3xl"
+                    bodyClassName="grid items-start gap-5 p-5 md:grid-cols-2"
+                >
+                    <div className="space-y-5">
+                        <WindowActionGroup title="Παραγγελία">
+                            <WindowAction icon={Edit} label="Επεξεργασία" onClick={() => { handleEditOrder(managingOrder); setManagingOrder(null); }} />
+                            <WindowAction
+                                icon={Tag}
+                                label="Ετικέτες"
+                                hint={managingOrder.tags?.length ? managingOrder.tags.join(', ') : 'Καμία ετικέτα'}
+                                opensMore
+                                onClick={() => setShowTagsManager(true)}
+                            />
+                            <WindowAction
+                                icon={UserCheck}
+                                label="Ανάθεση πλασιέ"
+                                hint={managingOrder.seller_name || 'Χωρίς ανάθεση'}
+                                opensMore
+                                onClick={() => setShowSellerAssignment(true)}
+                            />
+                        </WindowActionGroup>
+                        <WindowActionGroup title="Κατάσταση και αρχείο">
+                            <WindowAction
+                                icon={managingOrder.is_archived ? ArchiveRestore : Archive}
+                                label={managingOrder.is_archived ? 'Ανάκτηση από αρχείο' : 'Αρχειοθέτηση'}
+                                onClick={() => handleArchiveOrder(managingOrder, !managingOrder.is_archived)}
+                            />
+                            {managingOrder.status === OrderStatus.Delivered && (
+                                <WindowAction icon={RotateCcw} label="Επαναφορά σε Έτοιμα" onClick={() => handleReopenCompletedOrderToReady(managingOrder)} />
+                            )}
+                            {managingOrder.status !== OrderStatus.Cancelled && managingOrder.status !== OrderStatus.Delivered && (
+                                <WindowAction icon={Ban} tone="danger" label="Ακύρωση παραγγελίας" onClick={() => handleCancelOrder(managingOrder.id)} />
+                            )}
+                            <WindowAction icon={Trash2} tone="danger" label="Οριστική διαγραφή" onClick={() => handleDeleteOrder(managingOrder.id)} />
+                        </WindowActionGroup>
                     </div>
-                </div>
+                    <WindowActionGroup title="Παράδοση και παραγωγή">
+                        {managingMeta?.isReady && managingOrder.status !== OrderStatus.Delivered && (
+                            <WindowAction
+                                icon={Truck}
+                                tone="success"
+                                label="Αποστολή"
+                                hint={`${formatNumber(managingShipmentReadiness?.ready_qty ?? 0)} τεμ. έτοιμα`}
+                                onClick={() => { void openShipmentModal(managingOrder, 'full'); }}
+                            />
+                        )}
+                        {managingShipmentReadiness?.is_partially_ready && managingOrder.status !== OrderStatus.Delivered && managingOrder.status !== OrderStatus.Cancelled && (
+                            <WindowAction
+                                icon={Truck}
+                                tone="warning"
+                                label="Μερική αποστολή"
+                                hint={`${formatNumber(managingShipmentReadiness.ready_qty)}/${formatNumber(managingShipmentReadiness.total_qty)} τεμ. έτοιμα`}
+                                onClick={() => { void openShipmentModal(managingOrder, 'partial'); }}
+                            />
+                        )}
+                        {!managingMeta?.isReady && managingMeta?.fullyShipped && managingOrder.status === OrderStatus.PartiallyDelivered && (
+                            <WindowAction
+                                icon={PackageCheck}
+                                tone="success"
+                                label="Σήμανση «Παραδόθηκε»"
+                                hint="Όλα τα τεμάχια έχουν ήδη αποσταλεί"
+                                onClick={() => { void handleMarkOrderDelivered(managingOrder); }}
+                            />
+                        )}
+                        <WindowAction icon={Calendar} label="Προγραμματισμός παράδοσης" onClick={() => { onOpenDeliveries?.(managingOrder); setManagingOrder(null); }} />
+                        {canOpenManagingOrderProduction && (
+                            <WindowAction icon={Factory} label="Διαχείριση παραγωγής" onClick={() => handleSendToProduction(managingOrder.id)} />
+                        )}
+                        {canTransferManagingOrder && (
+                            <WindowAction icon={ArrowRightLeft} label="Μεταφορά υπολοίπου σε άλλη παραγγελία" opensMore onClick={() => setShowTransferModal(true)} />
+                        )}
+                        {managingOrderLatestShipment && managingOrder.status !== OrderStatus.Cancelled && (
+                            <WindowAction icon={RotateCcw} tone="danger" label={`Αναίρεση αποστολής #${formatNumber(managingOrderLatestShipment.shipment_number)}`} onClick={openShipmentUndoFromOrders} />
+                        )}
+                        {managingOrder.status === OrderStatus.InProduction && (
+                            <WindowAction icon={RotateCcw} tone="danger" label="Επαναφορά από παραγωγή" hint="Διαγράφει τις παρτίδες παραγωγής" onClick={() => handleRevertFromProduction(managingOrder.id)} />
+                        )}
+                    </WindowActionGroup>
+                </OrderWindow>
             )}
 
             {managingOrder && showTagsManager && (
-                <div className="fixed inset-0 z-60 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-100 animate-in zoom-in-95">
-                        <div className="p-6 border-b border-violet-100 bg-violet-50/60 flex items-center justify-between">
-                            <div>
-                                <h3 className="text-xl font-bold text-slate-800 flex items-center gap-2"><Layers size={18} className="text-violet-500" /> Ετικέτες / Ομαδοποίηση</h3>
-                                <p className="text-xs text-slate-500 font-mono mt-1">#{managingOrder.id}</p>
-                            </div>
-                            <button onClick={() => setShowTagsManager(false)} className="p-2 hover:bg-violet-100 rounded-full text-slate-400"><X size={20} /></button>
-                        </div>
-                        <div className="p-6 space-y-4">
-                            <div className="flex flex-wrap gap-2 min-h-9">
-                                {managingOrder.tags && managingOrder.tags.map(t => {
-                                    const c = getTagColor(t, tagColorOverrides);
-                                    return (
-                                        <span key={t} className={`${c.bg} ${c.border} ${c.text} border px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1.5`}>
-                                            {t}
-                                            <button onClick={() => handleRemoveTag(t)} className="opacity-60 hover:opacity-100 hover:text-red-600 transition-opacity">
-                                                <X size={11} />
-                                            </button>
-                                        </span>
-                                    );
-                                })}
-                                {(!managingOrder.tags || managingOrder.tags.length === 0) && <span className="text-xs text-slate-400 italic">Καμία ετικέτα.</span>}
-                            </div>
-                            <div className="relative">
-                                <div className="flex gap-2">
-                                    <input
-                                        value={tagInput}
-                                        onChange={e => setTagInput(e.target.value)}
-                                        onKeyDown={e => e.key === 'Enter' && handleAddTag()}
-                                        onFocus={() => setTagInputFocused(true)}
-                                        onBlur={() => setTimeout(() => setTagInputFocused(false), 150)}
-                                        placeholder="Προσθήκη ετικέτας (π.χ. 'Έκθεση A')..."
-                                        className="flex-1 p-2.5 border border-slate-200 rounded-xl text-sm outline-hidden focus:ring-2 focus:ring-slate-400/20 bg-white"
-                                    />
-                                    <button
-                                        onClick={handleAddTag}
-                                        disabled={!tagInput.trim()}
-                                        className="bg-slate-800 text-white px-4 py-2.5 rounded-xl font-bold text-xs hover:bg-black transition-colors disabled:opacity-40"
-                                    >
-                                        Προσθήκη
+                <OrderWindow
+                    title="Ετικέτες"
+                    description={<span className="font-mono">#{managingOrder.id}</span>}
+                    icon={Tag}
+                    onClose={() => setShowTagsManager(false)}
+                    width="max-w-xl"
+                    bodyClassName="min-h-80 space-y-4 p-5"
+                >
+                    <div className="flex min-h-7 flex-wrap items-center gap-1.5">
+                        {managingOrder.tags?.map(t => {
+                            const c = getTagColor(t, tagColorOverrides);
+                            return (
+                                <span key={t} className={`inline-flex h-7 items-center gap-1 rounded-full pl-3 pr-1 text-xs font-semibold ${c.bg} ${c.text}`}>
+                                    {t}
+                                    <button type="button" onClick={() => handleRemoveTag(t)} aria-label={`Αφαίρεση ετικέτας ${t}`} title="Αφαίρεση" className="grid h-5 w-5 place-items-center rounded-full transition-colors hover:bg-red-100 hover:text-red-700">
+                                        <X size={12} aria-hidden />
                                     </button>
+                                </span>
+                            );
+                        })}
+                        {!managingOrder.tags?.length && <span className="text-sm text-slate-500">Καμία ετικέτα.</span>}
+                    </div>
+                    <div>
+                        <div className="flex gap-2">
+                            <input
+                                value={tagInput}
+                                onChange={e => setTagInput(e.target.value)}
+                                onKeyDown={e => e.key === 'Enter' && handleAddTag()}
+                                onFocus={() => setTagInputFocused(true)}
+                                onBlur={() => setTimeout(() => setTagInputFocused(false), 150)}
+                                aria-label="Νέα ετικέτα"
+                                placeholder="Προσθήκη ετικέτας (π.χ. 'Έκθεση A')..."
+                                className={`h-10 ${INPUT}`}
+                            />
+                            <Button variant="primary" onClick={handleAddTag} disabled={!tagInput.trim()}>Προσθήκη</Button>
+                        </div>
+                        {tagInputFocused && tagSuggestions.length > 0 && (
+                            <div className="mt-2 overflow-hidden rounded-xl border border-slate-200">
+                                <div className="px-3 pb-1 pt-2 text-xs font-semibold text-slate-500">Υπάρχουσες ετικέτες</div>
+                                <div className="max-h-44 overflow-y-auto">
+                                    {tagSuggestions.map(s => (
+                                        <button
+                                            key={s}
+                                            type="button"
+                                            onMouseDown={() => { setTagInput(s); }}
+                                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-900 transition-colors hover:bg-slate-50"
+                                        >
+                                            <span className={`h-2 w-2 rounded-full ${getTagColor(s, tagColorOverrides).activeBg}`} aria-hidden />
+                                            {s}
+                                        </button>
+                                    ))}
                                 </div>
-                                {tagInputFocused && (() => {
-                                    if (tagSuggestions.length === 0) return null;
-                                    return (
-                                        <div className="mt-2 bg-white border border-slate-200 rounded-xl shadow-lg z-20 overflow-hidden">
-                                            <div className="text-[10px] font-bold text-slate-400 uppercase px-3 pt-2 pb-1">Υπάρχουσες ετικέτες</div>
-                                            <div className="max-h-44 overflow-y-auto">
-                                                {tagSuggestions.map(s => {
-                                                    const c = getTagColor(s, tagColorOverrides);
-                                                    return (
-                                                        <button
-                                                            key={s}
-                                                            onMouseDown={() => { setTagInput(s); }}
-                                                            className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2 transition-colors"
-                                                        >
-                                                            <span className={`w-2.5 h-2.5 rounded-full ${c.bg} ${c.border} border-2`} />
-                                                            <span className={`font-medium ${c.text}`}>{s}</span>
-                                                        </button>
-                                                    );
-                                                })}
-                                            </div>
-                                        </div>
-                                    );
-                                })()}
                             </div>
-                        </div>
+                        )}
                     </div>
-                </div>
-            )}
-
-            {managingOrder && showWorkflowActions && (
-                <div className="fixed inset-0 z-60 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-in zoom-in-95">
-                        <div className="p-6 border-b border-blue-100 bg-blue-50/60 flex items-center justify-between">
-                            <div>
-                                <h3 className="text-xl font-bold text-slate-800 flex items-center gap-2"><Factory size={18} className="text-blue-500" /> Παράδοση & Παραγωγή</h3>
-                                <p className="text-xs text-slate-500 font-mono mt-1">#{managingOrder.id}</p>
-                            </div>
-                            <button onClick={() => setShowWorkflowActions(false)} className="p-2 hover:bg-blue-100 rounded-full text-slate-400"><X size={20} /></button>
-                        </div>
-                        <div className="p-6 space-y-3">
-                            <button
-                                onClick={() => { onOpenDeliveries?.(managingOrder); setManagingOrder(null); }}
-                                className="w-full text-left p-4 rounded-2xl flex items-center gap-3 font-bold border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 transition-colors"
-                            >
-                                <Calendar size={18} /> Προγραμματισμός παράδοσης
-                            </button>
-
-                            {(orderMetaById.get(managingOrder.id)?.isReady || false) && managingOrder.status !== OrderStatus.Delivered && (
-                                <button
-                                    onClick={() => { void openShipmentModal(managingOrder, 'full'); setShowWorkflowActions(false); }}
-                                    className="w-full text-left p-4 rounded-2xl flex items-center gap-3 font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors shadow-lg shadow-emerald-100"
-                                >
-                                    <Truck size={18} /> Αποστολή ({formatNumber(managingShipmentReadiness?.ready_qty ?? 0)} τεμ. έτοιμα)
-                                </button>
-                            )}
-
-                            {managingShipmentReadiness?.is_partially_ready && managingOrder.status !== OrderStatus.Delivered && managingOrder.status !== OrderStatus.Cancelled && (
-                                <button
-                                    onClick={() => { void openShipmentModal(managingOrder, 'partial'); setShowWorkflowActions(false); }}
-                                    className="w-full text-left p-4 rounded-2xl flex items-center gap-3 font-bold bg-amber-50 border border-amber-200 text-amber-700 hover:bg-amber-100 transition-colors"
-                                >
-                                    <Truck size={18} /> Μερική Αποστολή ({formatNumber(managingShipmentReadiness.ready_qty)}/{formatNumber(managingShipmentReadiness.total_qty)} τεμ. έτοιμα)
-                                </button>
-                            )}
-
-                            {!orderMetaById.get(managingOrder.id)?.isReady
-                                && orderMetaById.get(managingOrder.id)?.fullyShipped
-                                && managingOrder.status === OrderStatus.PartiallyDelivered && (
-                                <button
-                                    onClick={() => { void handleMarkOrderDelivered(managingOrder); setShowWorkflowActions(false); }}
-                                    className="w-full text-left p-4 rounded-2xl flex items-center gap-3 font-bold bg-slate-100 border border-slate-200 text-slate-700 hover:bg-slate-200 transition-colors"
-                                >
-                                    <PackageCheck size={18} /> Ολοκληρώθηκε αποστολή — σήμανση «Παραδόθηκε»
-                                </button>
-                            )}
-
-                            {managingOrderLatestShipment && managingOrder.status !== OrderStatus.Cancelled && (
-                                <button
-                                    onClick={openShipmentUndoFromOrders}
-                                    className="w-full text-left p-4 rounded-2xl flex items-center gap-3 font-bold bg-red-50 border border-red-200 text-red-700 hover:bg-red-100 transition-colors"
-                                >
-                                    <RotateCcw size={18} /> Αναίρεση Αποστολής #{formatNumber(managingOrderLatestShipment.shipment_number)}
-                                </button>
-                            )}
-
-                            {canTransferManagingOrder && (
-                                <button
-                                    onClick={() => { setShowWorkflowActions(false); setShowTransferModal(true); }}
-                                    className="w-full text-left p-4 rounded-2xl flex items-center gap-3 font-bold bg-violet-50 border border-violet-200 text-violet-700 hover:bg-violet-100 transition-colors"
-                                >
-                                    <ArrowRightLeft size={18} /> Μεταφορά Υπολοίπου σε Άλλη Παραγγελία
-                                </button>
-                            )}
-
-                            {canOpenManagingOrderProduction && (
-                                <button
-                                    onClick={() => handleSendToProduction(managingOrder.id)}
-                                    className="w-full text-left p-4 rounded-2xl flex items-center gap-3 font-bold bg-blue-50 border border-blue-200 text-blue-700 hover:bg-blue-100 transition-colors"
-                                >
-                                    <Factory size={18} /> Διαχείριση Παραγωγής
-                                </button>
-                            )}
-
-                            {managingOrder.status === OrderStatus.InProduction && (
-                                <button
-                                    onClick={() => handleRevertFromProduction(managingOrder.id)}
-                                    className="w-full text-left p-4 rounded-2xl flex items-center gap-3 font-bold bg-orange-50 border border-orange-200 text-orange-700 hover:bg-orange-100 transition-colors"
-                                >
-                                    <RotateCcw size={18} /> Επαναφορά από Παραγωγή
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {managingOrder && showStatusActions && (
-                <div className="fixed inset-0 z-60 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-in zoom-in-95">
-                        <div className="p-6 border-b border-rose-100 bg-rose-50/60 flex items-center justify-between">
-                            <div>
-                                <h3 className="text-xl font-bold text-slate-800 flex items-center gap-2"><Archive size={18} className="text-rose-500" /> Κατάσταση & Αρχείο</h3>
-                                <p className="text-xs text-slate-500 font-mono mt-1">#{managingOrder.id}</p>
-                            </div>
-                            <button onClick={() => setShowStatusActions(false)} className="p-2 hover:bg-rose-100 rounded-full text-slate-400"><X size={20} /></button>
-                        </div>
-                        <div className="p-6 space-y-3">
-                            <button
-                                onClick={() => handleArchiveOrder(managingOrder, !managingOrder.is_archived)}
-                                className="w-full text-left p-4 rounded-2xl flex items-center gap-3 font-bold bg-purple-50 border border-purple-200 text-purple-700 hover:bg-purple-100 transition-colors"
-                            >
-                                {managingOrder.is_archived ? <ArchiveRestore size={18} /> : <Archive size={18} />}
-                                {managingOrder.is_archived ? 'Ανάκτηση από Αρχείο' : 'Αρχειοθέτηση'}
-                            </button>
-
-                            {managingOrder.status === OrderStatus.Delivered && (
-                                <button
-                                    onClick={() => handleReopenCompletedOrderToReady(managingOrder)}
-                                    className="w-full text-left p-4 rounded-2xl flex items-center gap-3 font-bold bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 transition-colors"
-                                >
-                                    <RotateCcw size={18} /> Επαναφορά σε Έτοιμα
-                                </button>
-                            )}
-
-                            {managingOrder.status !== OrderStatus.Cancelled && managingOrder.status !== OrderStatus.Delivered && (
-                                <button
-                                    onClick={() => handleCancelOrder(managingOrder.id)}
-                                    className="w-full text-left p-4 rounded-2xl flex items-center gap-3 font-bold bg-orange-50 border border-orange-200 text-orange-700 hover:bg-orange-100 transition-colors"
-                                >
-                                    <Ban size={18} /> Ακύρωση
-                                </button>
-                            )}
-
-                            <button
-                                onClick={() => handleDeleteOrder(managingOrder.id)}
-                                className="w-full text-left p-4 rounded-2xl flex items-center gap-3 font-bold bg-red-50 border border-red-200 text-red-700 hover:bg-red-100 transition-colors"
-                            >
-                                <Trash2 size={18} /> Οριστική Διαγραφή
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                </OrderWindow>
             )}
 
             {managingOrder && showSellerAssignment && (

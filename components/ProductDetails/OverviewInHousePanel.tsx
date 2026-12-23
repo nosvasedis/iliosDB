@@ -1,7 +1,7 @@
 import { ComponentFamilyBadge } from '../catalog/ProductClassificationFilters';
 import { formatNumber } from '../../utils/numberFormat';
 import React from 'react';
-import { Edit3, Info, Palette, Scale, Tag, Users, Weight } from 'lucide-react';
+import { Info, Scale, Weight } from 'lucide-react';
 import { Gender, Mold, PlatingType, Product, ProductVariant } from '../../types';
 import { applySkipCasting } from '../../features/products';
 import { InvoiceTotalWeightResult } from '../../utils/invoiceTotalWeight';
@@ -67,25 +67,25 @@ export default function OverviewInHousePanel({
     };
 
     return (
-        <div className="space-y-5 animate-in fade-in">
-            <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-                <DetailsSection tone="identity" icon={Info} title="Ταυτότητα" subtitle="Ταξινόμηση & βασικά χαρακτηριστικά">
+        <div className="space-y-8 animate-in fade-in">
+            <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
+                <DetailsSection icon={Info} title="Ταυτότητα">
                     <div className="grid grid-cols-2 gap-x-4 gap-y-4">
-                        <DetailsField label="Κατηγορία" icon={Tag}>
+                        <DetailsField label="Κατηγορία">
                             <input className={detailsInputClass} value={product.category} onChange={e => setProduct(prev => ({ ...prev, category: e.target.value }))} />
                         </DetailsField>
                         <DetailsField label="Προέλευση">
                             <ProductionTypeBadge productionType={product.production_type} />
                         </DetailsField>
-                        <DetailsField label="Φύλο" icon={Users}>
+                        <DetailsField label="Φύλο">
                             <select className={detailsInputClass} value={product.gender} onChange={e => setProduct(prev => ({ ...prev, gender: e.target.value as Gender }))}>
                                 <option value={Gender.Women}>Γυναικείο</option>
                                 <option value={Gender.Men}>Ανδρικό</option>
-                                <option value={Gender.Unisex}>Ουδέτερο</option>
+                                <option value={Gender.Unisex}>Unisex</option>
                             </select>
                         </DetailsField>
                         {!hasVariants && (
-                            <DetailsField label="Βασική Επιμετάλλωση" icon={Palette}>
+                            <DetailsField label="Βασική επιμετάλλωση">
                                 <select className={detailsInputClass} value={product.plating_type} onChange={e => setProduct(prev => ({ ...prev, plating_type: e.target.value as PlatingType }))}>
                                     <option value={PlatingType.None}>Λουστρέ</option>
                                     <option value={PlatingType.GoldPlated}>Επίχρυσο</option>
@@ -95,7 +95,7 @@ export default function OverviewInHousePanel({
                             </DetailsField>
                         )}
                         {product.is_component && (
-                            <DetailsField label="Περιγραφή STX" icon={Edit3} className="col-span-2">
+                            <DetailsField label="Περιγραφή STX" className="col-span-2">
                                 <input className={detailsInputClass} value={product.description || ''} onChange={e => setProduct(prev => ({ ...prev, description: e.target.value }))} placeholder="π.χ. Μικρή Πεταλούδα" />
                                 <div className="mt-2"><ComponentFamilyBadge product={product} /></div>
                             </DetailsField>
@@ -104,8 +104,7 @@ export default function OverviewInHousePanel({
                 </DetailsSection>
 
                 <DetailsSection
-                    tone="weight"
-                    icon={Weight}
+                                        icon={Weight}
                     title="Βάρη"
                     subtitle="Βάση κοστολόγησης ασημιού & εργατικών"
                     actions={<SkipCastingToggle product={product} setProduct={setProduct} />}
@@ -114,11 +113,10 @@ export default function OverviewInHousePanel({
                     <div className="grid grid-cols-2 gap-x-4 gap-y-4">
                         <DetailsField
                             label={`Κύριο βάρος (g)${skipCasting ? ' — 0' : ''}`}
-                            icon={Weight}
                             action={product.molds.length > 0 && !skipCasting ? (
                                 <button
                                     onClick={applyWeightFromMolds}
-                                    className="-my-1 inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold normal-case tracking-normal text-sky-700 transition-colors hover:bg-sky-50 hover:text-sky-800"
+                                    className="-my-1 inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
                                     title="Υπολογισμός βάρους από τα λάστιχα"
                                     type="button"
                                 >
@@ -128,7 +126,7 @@ export default function OverviewInHousePanel({
                         >
                             <input type="number" step="0.01" disabled={skipCasting} className={detailsMonoInputClass} value={product.weight_g} onChange={e => setProduct(prev => ({ ...prev, weight_g: parseFloat(e.target.value) || 0 }))} />
                         </DetailsField>
-                        <DetailsField label={secondaryWeightLabel} icon={Scale}>
+                        <DetailsField label={secondaryWeightLabel}>
                             <input type="number" step="0.01" disabled={skipCasting} className={detailsMonoInputClass} value={product.secondary_weight_g} onChange={e => setProduct(prev => ({ ...prev, secondary_weight_g: parseFloat(e.target.value) || 0 }))} />
                         </DetailsField>
                         <div className="col-span-2">

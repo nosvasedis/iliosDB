@@ -49,10 +49,11 @@ export const useProductionBoardOrders = () => {
   });
 };
 
-export const useCustomers = () => {
+export const useCustomers = (options: { enabled?: boolean } = {}) => {
   return useQuery({
     queryKey: inspectionQueryKey(orderKeys.customers()),
     queryFn: ordersRepository.getCustomers,
+    enabled: options.enabled ?? true,
     staleTime: THIRTY_MINUTES_MS,
   });
 };

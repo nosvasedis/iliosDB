@@ -9,6 +9,7 @@ import {
   getSmartAddVariantSellingPrice,
   sortFinishCodes,
 } from '../../features/products/variantSmartAdd';
+import { DetailsSection } from './detailsUi';
 import SmartVariantBuilder, { SmartVariantPlanEntry } from '../variants/SmartVariantBuilder';
 
 interface Props {
@@ -111,17 +112,7 @@ export default function SmartVariantAddPanel({
   };
 
   return (
-    <section data-tone="molds" className="sku-section rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
-      <div className="sku-section-heading mb-5 flex items-center gap-2.5 border-b border-slate-100 pb-3">
-        <span className="shrink-0 rounded-lg bg-amber-50 p-1.5 ring-1 ring-amber-100">
-          <Wand2 size={15} className="text-amber-700" />
-        </span>
-        <div className="min-w-0">
-          <h4 className="text-[13px] font-bold uppercase tracking-wide">Έξυπνη προσθήκη</h4>
-          <p className="truncate text-[11px] font-medium normal-case text-slate-500">Κάντε κλικ για επιλογή — πολλαπλές πέτρες μαζί, μόνο οι συνδυασμοί που λείπουν</p>
-        </div>
-      </div>
-
+    <DetailsSection icon={Wand2} title="Έξυπνη προσθήκη" subtitle="Κάντε κλικ για επιλογή — πολλαπλές πέτρες μαζί, μόνο οι συνδυασμοί που λείπουν">
       <SmartVariantBuilder
         masterSku={product.sku}
         gender={product.gender}
@@ -131,6 +122,6 @@ export default function SmartVariantAddPanel({
         estimateCost={estimateCost}
         draft={{ label: 'Νέα παραλλαγή SKU', identity: product.sku }}
       />
-    </section>
+    </DetailsSection>
   );
 }

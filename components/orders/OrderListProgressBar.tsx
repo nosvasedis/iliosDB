@@ -1,6 +1,6 @@
 import { formatNumber } from '../../utils/numberFormat';
-import React, { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { Order, OrderStatus, ProductionBatch, ProductionStage } from '../../types';
 import {
   buildInProductionCollapsedProgressSegments,
@@ -21,16 +21,15 @@ type Props = {
   order: Order;
   batches: ProductionBatch[] | undefined | null;
   ready: boolean;
-  /** desktop: h-2; mobile: h-1.5 */
+  /** `mobile` drops the button that opens the stage breakdown. */
   density?: 'desktop' | 'mobile';
   /** Real shipped quantity from DB; used to correctly show unbatched stripe on PartiallyDelivered orders */
   shippedQty?: number;
-  /** Hide the compact numeric label when the parent renders a custom readiness badge. */
-  showPercentLabel?: boolean;
-  /** Desktop only: stretch across the parent instead of capping the width. */
-  fullWidth?: boolean;
-  /** Desktop only: rendered after the bar on the same line (e.g. a custom percentage). */
-  trailing?: React.ReactNode;
+  /** Replaces the percentage computed from the segments (the list's own readiness figure). */
+  percent?: number;
+  /** The parent owns the open state and renders `OrderStageBreakdown` where it has room. */
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
 };
 
 type DesktopExpandedBreakdown =
@@ -115,7 +114,7 @@ function useDesktopExpandedBreakdown(
   }, [density, order, batches, shippedQty]);
 }
 
-function StageStripAndPills(props: {
+interface StageStripProps {
   segments: Array<{
     kind: 'stage' | 'unbatched';
     stage?: ProductionStage;
@@ -125,55 +124,9 @@ function StageStripAndPills(props: {
   }>;
   unbatchedPillLabel: string;
   unbatchedSegmentTitle: string;
-}) {
-  const { segments, unbatchedPillLabel, unbatchedSegmentTitle } = props;
-  return (
-    <>
-      <div className="mt-1.5 flex h-2.5 w-full overflow-hidden rounded-full border border-slate-200/80 bg-white/80">
-        {segments.map((segment, index) => (
-          <div
-            key={`${segment.kind}-${segment.kind === 'stage' ? segment.stage : 'unassigned'}-${index}`}
-            className={`${
-              segment.kind === 'stage' && segment.stage !== undefined
-                ? getStageSegmentBarClass(segment)
-                : UNBATCHED_PRODUCTION_STAGE_STYLES.bar
-            } min-w-px border-r border-white/60 last:border-r-0 transition-[width] duration-300`}
-            style={{
-              width: `${segment.pct}%`,
-              ...(segment.kind === 'unbatched' ? UNBATCHED_PRODUCTION_STAGE_STYLES.barStyle : undefined),
-            }}
-            title={
-              segment.kind === 'stage' && segment.stage !== undefined
-                ? `${getProductionStageLabel(segment.stage)}: ${formatNumber(segment.quantity)} τεμ.`
-                : unbatchedSegmentTitle
-            }
-          />
-        ))}
-      </div>
-      <div className="mt-2 flex flex-wrap gap-1">
-        {segments.map((segment, index) => (
-          <span
-            key={`pill-${segment.kind}-${index}`}
-            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold shadow-xs ${getStagePillClass(segment)}`}
-          >
-            <span
-              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                segment.kind === 'stage' && segment.stage !== undefined
-                  ? getStageSegmentBarClass(segment)
-                  : UNBATCHED_PRODUCTION_STAGE_STYLES.bar
-              }`}
-              style={segment.kind === 'unbatched' ? UNBATCHED_PRODUCTION_STAGE_STYLES.barStyle : undefined}
-            />
-            <span className="shrink-0 text-[9px] tabular-nums">{formatNumber(segment.quantity)}</span>
-            <span className="min-w-0 truncate text-[9px]">{getSegmentPillName(segment, unbatchedPillLabel)}</span>
-          </span>
-        ))}
-      </div>
-    </>
-  );
 }
 
-function StageStripAndPillsWithPolishingSplit(props: Parameters<typeof StageStripAndPills>[0]) {
+function StageStripWithPolishingSplit(props: StageStripProps) {
   const { segments, unbatchedPillLabel, unbatchedSegmentTitle } = props;
   const polishingPendingSegment = segments.find(
     (segment) => segment.kind === 'stage' && segment.stage === ProductionStage.Polishing && segment.pendingDispatch === true
@@ -189,7 +142,7 @@ function StageStripAndPillsWithPolishingSplit(props: Parameters<typeof StageStri
   );
   return (
     <>
-      <div className="mt-1.5 flex h-2.5 w-full overflow-hidden rounded-full border border-slate-200/80 bg-white/80">
+      <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-100">
         {segments.map((segment, index) => {
           const isUnbatched = segment.kind === 'unbatched';
           const label = segment.kind === 'stage' && segment.stage !== undefined
@@ -198,7 +151,7 @@ function StageStripAndPillsWithPolishingSplit(props: Parameters<typeof StageStri
           return (
             <div
               key={`${segment.kind}-${segment.kind === 'stage' ? segment.stage : 'unassigned'}-${segment.kind === 'stage' ? segment.pendingDispatch : ''}-${index}`}
-              className={`${getStageSegmentBarClass(segment)} min-w-px border-r border-white/60 last:border-r-0 transition-[width] duration-300`}
+              className={`${getStageSegmentBarClass(segment)} min-w-px border-r border-white last:border-r-0 transition-[width] duration-300`}
               style={{
                 width: `${segment.pct}%`,
                 ...(isUnbatched ? UNBATCHED_PRODUCTION_STAGE_STYLES.barStyle : undefined),
@@ -208,21 +161,21 @@ function StageStripAndPillsWithPolishingSplit(props: Parameters<typeof StageStri
           );
         })}
       </div>
-      <div className="mt-2 flex flex-wrap gap-1">
+      <div className="mt-2.5 flex flex-wrap gap-1.5">
         {hasJoinedPolishingPill && (
           <span
-            className="inline-flex max-w-full overflow-hidden rounded-full border border-slate-200 bg-white shadow-xs"
+            className="inline-flex max-w-full overflow-hidden rounded-md border border-slate-200 bg-white"
             style={{ order: polishingPillOrder }}
             title={`Τεχνίτης • Αναμονή: ${formatNumber(polishingPendingQty)} τεμ. · Τεχνίτης • Στον Τεχνίτη: ${formatNumber(polishingDispatchedQty)} τεμ.`}
           >
-            <span className="inline-flex min-w-0 items-center gap-1 border-r border-teal-100 bg-teal-50 px-1.5 py-0.5 text-[9px] font-bold text-teal-700">
+            <span className="inline-flex min-w-0 items-center gap-1 border-r border-teal-100 bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-700">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal-500" />
-              <span className="shrink-0 tabular-nums">{formatNumber(polishingPendingQty)}</span>
+              <span className="shrink-0 font-semibold tabular-nums">{formatNumber(polishingPendingQty)}</span>
               <span className="min-w-0 truncate">Αναμονή</span>
             </span>
-            <span className="inline-flex min-w-0 items-center gap-1 bg-blue-50 px-1.5 py-0.5 text-[9px] font-bold text-blue-700">
+            <span className="inline-flex min-w-0 items-center gap-1 bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" />
-              <span className="shrink-0 tabular-nums">{formatNumber(polishingDispatchedQty)}</span>
+              <span className="shrink-0 font-semibold tabular-nums">{formatNumber(polishingDispatchedQty)}</span>
               <span className="min-w-0 truncate">Στον Τεχν.</span>
             </span>
           </span>
@@ -230,15 +183,15 @@ function StageStripAndPillsWithPolishingSplit(props: Parameters<typeof StageStri
         {segments.filter((segment) => !(hasJoinedPolishingPill && segment.kind === 'stage' && segment.stage === ProductionStage.Polishing)).map((segment, index) => (
           <span
             key={`pill-${segment.kind}-${segment.kind === 'stage' ? segment.stage : 'unbatched'}-${segment.kind === 'stage' ? segment.pendingDispatch : ''}-${index}`}
-            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold shadow-xs ${getStagePillClass(segment)}`}
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium ${getStagePillClass(segment)}`}
             style={{ order: index }}
           >
             <span
               className={`h-1.5 w-1.5 shrink-0 rounded-full ${getStageSegmentBarClass(segment)}`}
               style={segment.kind === 'unbatched' ? UNBATCHED_PRODUCTION_STAGE_STYLES.barStyle : undefined}
             />
-            <span className="shrink-0 text-[9px] tabular-nums">{formatNumber(segment.quantity)}</span>
-            <span className="min-w-0 truncate text-[9px]">{getSegmentPillName(segment, unbatchedPillLabel)}</span>
+            <span className="shrink-0 font-semibold tabular-nums">{formatNumber(segment.quantity)}</span>
+            <span className="min-w-0 truncate">{getSegmentPillName(segment, unbatchedPillLabel)}</span>
           </span>
         ))}
       </div>
@@ -246,17 +199,15 @@ function StageStripAndPillsWithPolishingSplit(props: Parameters<typeof StageStri
   );
 }
 
-/**
- * Παραγγελίες list: progress next to status.
- * Σε Παραγωγή / Μερική Παράδοση: συμπαγής μπάρα — σε desktop με ανάπτυγμα (ανά στάδιο, με σωστή σημασιολογία για μερική παράδοση).
- */
-export function OrderListProgressBar({ order, batches, ready, density = 'desktop', shippedQty, showPercentLabel = true, fullWidth = false, trailing }: Props) {
-  const [stagesExpanded, setStagesExpanded] = useState(false);
-  const expandedBreakdown = useDesktopExpandedBreakdown(order, batches, density, shippedQty);
+type CollapsedSegment = { qty: number; pct: number; className: string; label: string; style?: React.CSSProperties };
 
-  if (!orderStatusShowsProductionProgress(order.status) || ready) return null;
+/** Only shipped and ready pieces are progress. Everything else leaves the neutral track bare, so 0% looks empty. */
+function trackSegmentClass(segment: CollapsedSegment): { className: string; style?: React.CSSProperties } {
+  if (segment.className.includes('amber') || segment.className.includes('slate-300')) return { className: 'bg-transparent' };
+  return { className: segment.className, style: segment.style };
+}
 
-  const h = density === 'desktop' ? 'h-2' : 'h-1.5';
+function useCollapsedProgress(order: Order, batches: ProductionBatch[] | undefined | null, shippedQty?: number) {
   const partial = orderUsesPartialDeliveryProgress(order, shippedQty)
     ? buildPartialDeliveryProgressSegments(order, batches, shippedQty)
     : null;
@@ -264,184 +215,142 @@ export function OrderListProgressBar({ order, batches, ready, density = 'desktop
     !partial && (order.status === OrderStatus.InProduction || order.status === OrderStatus.Pending)
       ? buildInProductionCollapsedProgressSegments(order, batches)
       : null;
+  return { partial, inProd };
+}
 
-  const outerMobile = 'flex items-center gap-2 w-full max-w-full min-w-0';
-  const outerDesktop = `flex min-w-0 w-full flex-col gap-1.5 ${fullWidth ? '' : 'max-w-[min(100%,22rem)]'}`;
+/**
+ * Παραγγελίες list: progress next to status.
+ * Σε Παραγωγή / Μερική Παράδοση: συμπαγής μπάρα. Σε desktop το βέλος ανοίγει την ανάλυση (`OrderStageBreakdown`).
+ */
+export function OrderListProgressBar({ order, batches, ready, density = 'desktop', shippedQty, percent, expanded = false, onToggleExpanded }: Props) {
+  const { partial, inProd } = useCollapsedProgress(order, batches, shippedQty);
+  if (!orderStatusShowsProductionProgress(order.status) || ready) return null;
 
-  const chevronButton = (
-    <button
-      type="button"
-      className="shrink-0 rounded-md p-0.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-      aria-expanded={stagesExpanded}
-      aria-label={stagesExpanded ? 'Σύμπτυξη ανάλυσης σταδίων' : 'Ανάπτυξη ανάλυσης σταδίων'}
-      title={stagesExpanded ? 'Σύμπτυξη ανάλυσης σταδίων παραγωγής' : 'Ανάπτυξη ανάλυσης σταδίων παραγωγής'}
-      onClick={(e) => {
-        e.stopPropagation();
-        setStagesExpanded((v) => !v);
-      }}
-    >
-      {stagesExpanded ? <ChevronUp size={16} strokeWidth={2.5} /> : <ChevronDown size={16} strokeWidth={2.5} />}
-    </button>
-  );
+  const progress = partial && partial.segments.length > 0
+    ? {
+        segments: partial.segments,
+        percent: partial.overallCompletePercent,
+        title: `${partial.summaryTitle} · Σύνολο παραγγελίας: ${formatNumber(partial.itemsTotal)} τεμ. · Ποσοστό ολοκλήρωσης: ${formatNumber(partial.overallCompletePercent)}% (παραδοθέντα + έτοιμα) · Σκούρο γκρι: παραδόθηκαν, πράσινο: έτοιμα προς αποστολή, ανοιχτό γκρι: σε παραγωγή ή χωρίς ενεργή παραγωγή`,
+      }
+    : inProd && inProd.segments.length > 0
+      ? {
+          segments: inProd.segments,
+          percent: inProd.readyPercentVsOrder,
+          title: `${inProd.summaryTitle} · Σύνολο παραγγελίας: ${formatNumber(inProd.itemsTotal)} τεμ. · Έτοιμα: ${formatNumber(inProd.readyPercentVsOrder)}% όλης της παραγγελίας · Πράσινο: έτοιμα, ανοιχτό γκρι: σε παραγωγή ή εκτός παρτίδας`,
+        }
+      : null;
+  if (!progress) return null;
 
-  if (partial && partial.segments.length > 0) {
-    const mainTitle = `${partial.summaryTitle} · Σύνολο παραγγελίας: ${formatNumber(partial.itemsTotal)} τεμ. · Ποσοστό ολοκλήρωσης: ${formatNumber(partial.overallCompletePercent)}% (παραδοθέντα + έτοιμα) · Γκρι σκούρο=παραδόθηκαν, πράσινο=έτοιμα (προς αποστολή), κεχριμπάρι=σε παραγωγή, γκρι ανοιχτό=χωρίς ενεργή παραγωγή`;
+  const shownPercent = percent ?? progress.percent;
+  const mobile = density === 'mobile';
 
-    const bar = (
-      <div className={`flex flex-1 min-w-[56px] ${h} rounded-full overflow-hidden border border-slate-200 bg-slate-100`}>
-        {partial.segments.map((s, idx) => (
-          <div
-            key={idx}
-            className={`${s.className} min-w-px border-r border-white/50 last:border-r-0 shrink-0 transition-[width] duration-300`}
-            style={{ width: `${s.pct}%`, ...s.style }}
-            title={s.label}
-          />
-        ))}
-      </div>
-    );
-
-    const pctLabel = (
-      <span
-        className={`font-black text-slate-500 tabular-nums shrink-0 min-w-9 text-right leading-none ${density === 'mobile' ? 'text-[9px]' : 'text-[10px]'}`}
+  return (
+    <div className="flex w-full min-w-0 max-w-full items-center gap-2" title={progress.title}>
+      <div
+        role="progressbar"
+        aria-label="Πρόοδος παραγγελίας"
+        aria-valuenow={Math.round(shownPercent)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="flex h-1.5 min-w-14 flex-1 overflow-hidden rounded-full bg-slate-200"
       >
-        {formatNumber(partial.overallCompletePercent)}%
-      </span>
-    );
-
-    if (density === 'mobile') {
-      return (
-        <div className={outerMobile} title={mainTitle}>
-          {bar}
-          {pctLabel}
-        </div>
-      );
-    }
-
-    return (
-      <div className={outerDesktop} title={mainTitle}>
-        <div className="flex min-w-0 items-center gap-1">
-          {chevronButton}
-          <div className={`flex min-w-0 flex-1 items-center gap-1.5 ${stagesExpanded ? 'max-w-none' : ''}`}>
-            {bar}
-            {showPercentLabel && pctLabel}
-            {trailing}
-          </div>
-        </div>
-
-        {stagesExpanded && (
-          <div className="animate-in slide-in-from-top-1 fade-in rounded-lg border border-amber-100 bg-linear-to-br from-slate-50 to-amber-50/35 px-2.5 py-2 shadow-xs duration-200">
-            <div className="text-[9px] font-black uppercase tracking-[0.12em] text-amber-800/90">Μερική παράδοση · ανάλυση σταδίων</div>
-            <p className="mt-1 text-[9px] font-medium leading-snug text-slate-600">
-              Η μπάρα ανά στάδιο αφορά μόνο τα <span className="font-bold text-slate-800">{formatNumber(partial.batchTotal)}</span> τεμ. που
-              βρίσκονται ακόμη σε παρτίδες παραγωγής. Τα παραδοθέντα και το ανοιχτό γκρι της κύριας μπάρας δεν εμφανίζονται
-              εδώ ως «στάδιο».
-            </p>
-
-            {expandedBreakdown?.mode === 'partialPipeline' ? (
-              <StageStripAndPillsWithPolishingSplit
-                segments={expandedBreakdown.pipeline.segments}
-                unbatchedPillLabel="Λοιπά"
-                unbatchedSegmentTitle="Λοιπά"
-              />
-            ) : (
-              <p className="mt-2 text-[9px] font-medium text-slate-500">
-                Δεν υπάρχουν ενεργές παρτίδες για ανάλυση σταδίου (όλα τα υπόλοιπα τεμάχια έχουν ήδη φύγει από την
-                παραγωγή).
-              </p>
-            )}
-
-            <div className="mt-2 flex flex-wrap gap-1 border-t border-amber-100/80 pt-2">
-              {partial.shippedQty > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-700/95 px-2 py-0.5 text-[9px] font-bold text-white shadow-xs">
-                  Παραδόθηκαν · {formatNumber(partial.shippedQty)}
-                </span>
-              )}
-              {partial.remainderQty > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-300/90 px-2 py-0.5 text-[9px] font-bold text-slate-800 shadow-xs">
-                  Χωρίς ενεργή παραγωγή · {formatNumber(partial.remainderQty)}
-                </span>
-              )}
-              {partial.readyQty > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[9px] font-bold text-emerald-800">
-                  Έτοιμα (σύνολο) · {formatNumber(partial.readyQty)}
-                </span>
-              )}
-              {partial.wipQty > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-900">
-                  Σε παραγωγή (σύνολο) · {formatNumber(partial.wipQty)}
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  if (inProd && inProd.segments.length > 0) {
-    const title = `${inProd.summaryTitle} · Σύνολο παραγγελίας: ${formatNumber(inProd.itemsTotal)} τεμ. · Ποσοστό: ${formatNumber(inProd.readyPercentVsOrder)}% έτοιμα ως προς όλη την παραγγελία · Πράσινο=έτοιμα, κεχριμπάρι=σε παραγωγή (όλα τα στάδια πλην έτοιμων), γκρι ανοιχτό=δεν έχουν μπει ακόμη σε παρτίδα παραγωγής`;
-
-    const bar = (
-      <div className={`flex flex-1 min-w-[56px] ${h} rounded-full overflow-hidden border border-slate-200 bg-slate-100`}>
-        {inProd.segments.map((s, idx) => (
-          <div
-            key={idx}
-            className={`${s.className} min-w-px border-r border-white/50 last:border-r-0 shrink-0 transition-[width] duration-300`}
-            style={{ width: `${s.pct}%`, ...s.style }}
-            title={s.label}
-          />
-        ))}
-      </div>
-    );
-
-    const pctLabel = (
-      <span
-        className={`font-black text-slate-500 tabular-nums shrink-0 min-w-9 text-right leading-none ${density === 'mobile' ? 'text-[9px]' : 'text-[10px]'}`}
-      >
-        {formatNumber(inProd.readyPercentVsOrder)}%
-      </span>
-    );
-
-    if (density === 'mobile') {
-      return (
-        <div className={outerMobile} title={title}>
-          {bar}
-          {pctLabel}
-        </div>
-      );
-    }
-
-    const stageBreakdown = expandedBreakdown?.mode === 'inProduction' ? expandedBreakdown.stageBreakdown : null;
-
-    return (
-      <div className={outerDesktop} title={title}>
-        <div className="flex min-w-0 items-center gap-1">
-          {chevronButton}
-          <div className={`flex min-w-0 flex-1 items-center gap-1.5 ${stagesExpanded ? 'max-w-none' : ''}`}>
-            {bar}
-            {showPercentLabel && pctLabel}
-            {trailing}
-          </div>
-        </div>
-
-        {stagesExpanded && stageBreakdown && stageBreakdown.segments.length > 0 && (
-          <div className="animate-in slide-in-from-top-1 fade-in rounded-lg border border-indigo-100 bg-linear-to-br from-slate-50 to-indigo-50/40 px-2.5 py-2 shadow-xs duration-200">
-            <div className="text-[9px] font-black uppercase tracking-[0.12em] text-indigo-500/90">Ανάλυση ανά στάδιο</div>
-            <StageStripAndPillsWithPolishingSplit
-              segments={stageBreakdown.segments}
-              unbatchedPillLabel="Χωρίς παρτίδα"
-              unbatchedSegmentTitle={`Δεν έχουν μπει ακόμη σε παρτίδα παραγωγής: ${formatNumber(stageBreakdown.segments.find((s) => s.kind === 'unbatched')?.quantity ?? 0)} τεμ.`}
+        {progress.segments.map((segment, idx) => {
+          const look = trackSegmentClass(segment);
+          return (
+            <div
+              key={idx}
+              className={`${look.className} min-w-px shrink-0 transition-[width] duration-300`}
+              style={{ width: `${segment.pct}%`, ...look.style }}
+              title={segment.label}
             />
-            {stageBreakdown.assignedQty < stageBreakdown.totalQty && (
-              <p className="mt-1.5 text-[9px] font-medium leading-snug text-slate-500">
-                Το γκρι τμήμα είναι ποσότητα που δεν έχει ακόμη μπει σε παρτίδα παραγωγής.
-              </p>
-            )}
+          );
+        })}
+      </div>
+      <span className={`shrink-0 text-right font-medium tabular-nums text-slate-600 ${mobile ? 'min-w-8 text-[11px]' : 'min-w-9 text-xs'}`}>
+        {formatNumber(shownPercent)}%
+      </span>
+      {!mobile && onToggleExpanded ? (
+        <button
+          type="button"
+          className="-mx-1 grid h-6 w-6 shrink-0 place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-200/60 hover:text-slate-900"
+          aria-expanded={expanded}
+          aria-label={expanded ? 'Σύμπτυξη ανάλυσης σταδίων' : 'Ανάπτυξη ανάλυσης σταδίων'}
+          title={expanded ? 'Σύμπτυξη ανάλυσης σταδίων παραγωγής' : 'Ανάπτυξη ανάλυσης σταδίων παραγωγής'}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleExpanded();
+          }}
+        >
+          <ChevronDown size={15} className={`transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+const LEGEND_DOT = 'h-2 w-2 shrink-0 rounded-full';
+
+function LegendItem({ dot, label, qty }: { dot: string; label: string; qty: number }) {
+  if (qty <= 0) return null;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+      <span className={`${LEGEND_DOT} ${dot}`} aria-hidden />
+      {label} <span className="font-semibold tabular-nums text-slate-900">{formatNumber(qty)}</span>
+    </span>
+  );
+}
+
+/** Where the pieces of an order are, stage by stage. Opens under the row of the orders list. */
+export function OrderStageBreakdown({ order, batches, shippedQty }: Pick<Props, 'order' | 'batches' | 'shippedQty'>) {
+  const breakdown = useDesktopExpandedBreakdown(order, batches, 'desktop', shippedQty);
+  const { partial, inProd } = useCollapsedProgress(order, batches, shippedQty);
+
+  if (partial) {
+    return (
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="text-xs font-semibold text-slate-900">Μερική παράδοση</span>
+          <LegendItem dot="bg-slate-600" label="Παραδόθηκαν" qty={partial.shippedQty} />
+          <LegendItem dot="bg-emerald-500" label="Έτοιμα" qty={partial.readyQty} />
+          <LegendItem dot="bg-amber-300" label="Σε παραγωγή" qty={partial.wipQty} />
+          <LegendItem dot="bg-slate-300" label="Χωρίς ενεργή παραγωγή" qty={partial.remainderQty} />
+        </div>
+        {breakdown?.mode === 'partialPipeline' ? (
+          <div>
+            <StageStripWithPolishingSplit
+              segments={breakdown.pipeline.segments}
+              unbatchedPillLabel="Λοιπά"
+              unbatchedSegmentTitle="Λοιπά"
+            />
+            <p className="mt-2 text-xs text-slate-500">
+              Η μπάρα ανά στάδιο αφορά μόνο τα <span className="font-semibold text-slate-700">{formatNumber(partial.batchTotal)}</span> τεμ. που
+              βρίσκονται ακόμη σε παρτίδες παραγωγής.
+            </p>
           </div>
+        ) : (
+          <p className="text-xs text-slate-500">
+            Δεν υπάρχουν ενεργές παρτίδες για ανάλυση σταδίου: όλα τα υπόλοιπα τεμάχια έχουν ήδη φύγει από την παραγωγή.
+          </p>
         )}
       </div>
     );
   }
 
-  return null;
+  if (!inProd || breakdown?.mode !== 'inProduction') return null;
+  const { stageBreakdown } = breakdown;
+  return (
+    <div>
+      <div className="mb-2 text-xs font-semibold text-slate-900">Ανάλυση ανά στάδιο</div>
+      <StageStripWithPolishingSplit
+        segments={stageBreakdown.segments}
+        unbatchedPillLabel="Χωρίς παρτίδα"
+        unbatchedSegmentTitle={`Δεν έχουν μπει ακόμη σε παρτίδα παραγωγής: ${formatNumber(stageBreakdown.segments.find((s) => s.kind === 'unbatched')?.quantity ?? 0)} τεμ.`}
+      />
+      {stageBreakdown.assignedQty < stageBreakdown.totalQty && (
+        <p className="mt-2 text-xs text-slate-500">
+          Το γκρι τμήμα είναι ποσότητα που δεν έχει ακόμη μπει σε παρτίδα παραγωγής.
+        </p>
+      )}
+    </div>
+  );
 }

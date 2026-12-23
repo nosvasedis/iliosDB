@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, HandCoins, Percent, Search, Trash2, Users } from 'lucide-react';
+import { AlertTriangle, Percent, Trash2 } from 'lucide-react';
 import { OrderStatus, type LegalDocument } from '../../types';
 import { useUI } from '../UIProvider';
 import { useFinanceMutation } from '../../hooks/api/useFinance';
@@ -13,7 +13,8 @@ import {
 } from '../../features/finance/incomeLedger';
 import type { FinanceBilling, FinancePeriod, FinanceWorkspace } from '../../features/finance/types';
 import { CustomerTermsModal, OrderBillingModal, ReceiptModal } from './IncomeModals';
-import { BillingBadge, EmptyNote, ghostButton, inputClass, SectionCard, SplitBar } from './financeUi';
+import { Button, IconButton, SearchField, SegmentedControl, StatusPill, TABLE_HEAD, TABLE_ROW } from '../ui/kit';
+import { BILLING_TONE, BillingBadge, BillingPair, EmptyNote, SectionCard, SplitBar, TD, TH, formatDay } from './financeUi';
 
 type View = 'orders' | 'customers' | 'receipts';
 type OrderFilter = 'owed' | 'open' | 'settled' | 'all';
@@ -26,13 +27,22 @@ const STATUS_LABELS: Partial<Record<OrderStatus, string>> = {
   [OrderStatus.Delivered]: 'Παραδόθηκε',
 };
 
+/** The older the debt, the louder the number. */
 const AGING_TONES: Record<AgingBucket, string> = {
-  current: 'bg-emerald-50 text-emerald-700',
-  d30: 'bg-lime-50 text-lime-700',
-  d60: 'bg-amber-50 text-amber-700',
-  d90: 'bg-orange-50 text-orange-700',
-  d90plus: 'bg-rose-50 text-rose-700',
+  current: 'text-slate-700',
+  d30: 'text-amber-700',
+  d60: 'text-amber-700',
+  d90: 'text-red-700',
+  d90plus: 'font-semibold text-red-700',
 };
+const AGING_BUCKETS = Object.keys(AGING_LABELS) as AgingBucket[];
+
+const ORDER_FILTERS: Array<{ value: OrderFilter; label: string }> = [
+  { value: 'owed', label: 'Οφειλόμενες' },
+  { value: 'open', label: 'Με υπόλοιπο' },
+  { value: 'settled', label: 'Εξοφλημένες' },
+  { value: 'all', label: 'Όλες' },
+];
 
 const splitLabel = (income: OrderIncome) =>
   income.split.mode === 'T' ? 'Τ' : income.split.mode === 'X' ? 'Χ' : `${Math.round(income.split.tPercent)}/${Math.round(100 - income.split.tPercent)}`;
@@ -82,134 +92,173 @@ export default function IncomeTab({ workspace, orderIncome, customerBalances, le
     if (ok) await removeReceipt.mutateAsync(id).catch((error) => showToast(error.message, 'error'));
   };
 
-  const views: Array<[View, string, number]> = [
-    ['orders', 'Παραγγελίες', orderIncome.filter((income) => income.outstanding.T + income.outstanding.X > 0.01).length],
-    ['customers', 'Πελάτες', customerBalances.filter((balance) => balance.total > 0.01).length],
-    ['receipts', 'Εισπράξεις', receipts.length],
+  const views: Array<{ value: View; label: string; count?: number }> = [
+    { value: 'orders', label: 'Παραγγελίες', count: orderIncome.filter((income) => income.outstanding.T + income.outstanding.X > 0.01).length || undefined },
+    { value: 'customers', label: 'Πελάτες', count: customerBalances.filter((balance) => balance.total > 0.01).length || undefined },
+    { value: 'receipts', label: 'Εισπράξεις', count: receipts.length || undefined },
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-2xl bg-slate-100 p-1">
-          {views.map(([key, label, count]) => (
-            <button key={key} type="button" onClick={() => setView(key)} className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-black ${view === key ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'}`}>
-              {label}{count > 0 && <span className="rounded-md bg-slate-200 px-1.5 text-[10px] text-slate-600">{count}</span>}
-            </button>
-          ))}
-        </div>
-        <div className="relative ml-auto">
-          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Πελάτης ή παραγγελία…" className={`${inputClass} w-56 py-2 pl-8 text-xs`} />
-        </div>
+        <SegmentedControl<View> value={view} options={views} onChange={setView} label="Προβολή εσόδων" />
+        {view === 'receipts' ? null : (
+          <SearchField value={search} onChange={setSearch} label="Αναζήτηση πελάτη ή παραγγελίας" placeholder={view === 'orders' ? 'Πελάτης ή παραγγελία…' : 'Πελάτης…'} className="ml-auto w-full sm:w-72" />
+        )}
       </div>
 
       {view === 'orders' && (
         <SectionCard
           title="Χ/Τ ανά παραγγελία"
-          subtitle="Η μπάρα δείχνει Τ (μπλε) και Χ (κίτρινο)· το έντονο χρώμα είναι ό,τι έχει εισπραχθεί."
-          icon={HandCoins}
-          actions={(
-            <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-black">
-              {([['owed', 'Οφειλόμενες'], ['open', 'Με υπόλοιπο'], ['settled', 'Εξοφλημένες'], ['all', 'Όλες']] as Array<[OrderFilter, string]>).map(([key, label]) => (
-                <button key={key} type="button" onClick={() => setFilter(key)} className={`rounded-lg px-2.5 py-1.5 ${filter === key ? 'bg-white shadow-xs' : 'text-slate-500'}`}>{label}</button>
-              ))}
-            </div>
-          )}
-          bodyClassName="p-0"
+          subtitle="Η μπάρα δείχνει Τ (σκούρο) και Χ (χρυσό)· το έντονο χρώμα είναι ό,τι έχει εισπραχθεί."
+          actions={<SegmentedControl<OrderFilter> value={filter} options={ORDER_FILTERS} onChange={setFilter} label="Φίλτρο παραγγελιών" size="sm" />}
+          bodyClassName="border-t border-slate-200"
         >
-          {orders.length === 0 ? <div className="p-4"><EmptyNote title="Καμία παραγγελία σε αυτό το φίλτρο" /></div> : (
-            <div className="divide-y divide-slate-100">
-              {orders.slice(0, 300).map((income) => (
-                <div key={income.order.id} className="grid items-center gap-3 px-4 py-3 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_7rem_auto]">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-black text-slate-900">{income.customerName}</span>
-                      {income.daysOverdue > 0 && <span className="flex items-center gap-1 rounded-md bg-rose-50 px-1.5 py-0.5 text-[10px] font-black text-rose-700"><AlertTriangle size={10} /> {income.daysOverdue} ημ.</span>}
-                    </div>
-                    <div className="truncate text-xs font-semibold text-slate-500">
-                      {income.order.id} · {income.order.created_at.slice(0, 10)} · {STATUS_LABELS[income.order.status] || income.order.status}
-                      {income.deliveredRatio > 0 && income.deliveredRatio < 1 ? ` · ${Math.round(income.deliveredRatio * 100)}% παραδομένο` : ''}
-                    </div>
-                  </div>
-                  <div className="min-w-0 space-y-1">
-                    <SplitBar t={income.expected.T} x={income.expected.X} collectedT={income.collected.T} collectedX={income.collected.X} />
-                    <div className="flex justify-between text-[11px] font-bold tabular-nums">
-                      <span className="text-indigo-700">Τ {formatEuro(income.collected.T, 0)} / {formatEuro(income.expected.T, 0)}</span>
-                      <span className="text-amber-700">Χ {formatEuro(income.collected.X, 0)} / {formatEuro(income.expected.X, 0)}</span>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-[10px] font-black uppercase text-slate-400">Οφείλει</div>
-                    <div className={`text-sm font-black tabular-nums ${pick(income.outstanding) > 0.01 ? 'text-slate-900' : 'text-emerald-600'}`}>{formatEuro(Math.max(0, pick(income.outstanding)))}</div>
-                  </div>
-                  <div className="flex items-center justify-end gap-1">
-                    <button type="button" onClick={() => setBillingFor(income)} title="Όροι Χ/Τ" className={`rounded-lg px-2 py-1.5 text-xs font-black ring-1 ${income.explicitSplit ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-600 ring-slate-200'}`}>
-                      <Percent size={11} className="mr-1 inline" />{splitLabel(income)}
-                    </button>
-                    <button type="button" onClick={() => setReceiptFor({ income })} className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-black text-white hover:bg-emerald-700">Είσπραξη</button>
-                  </div>
-                </div>
-              ))}
+          {orders.length === 0 ? <EmptyNote title="Καμία παραγγελία σε αυτό το φίλτρο" /> : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-3xl text-sm">
+                <thead>
+                  <tr className={TABLE_HEAD}>
+                    <th className={TH}>Παραγγελία</th>
+                    <th className={`${TH} text-right`}>Τ από σύνολο</th>
+                    <th className={`${TH} text-right`}>Χ από σύνολο</th>
+                    <th className={`${TH} text-right`}>Οφείλει</th>
+                    <th className={TH}><span className="sr-only">Ενέργειες</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.slice(0, 300).map((income) => (
+                    <tr key={income.order.id} className={TABLE_ROW}>
+                      <td className={`w-full max-w-0 ${TD}`}>
+                        <div className="flex items-start gap-2">
+                          <span className="line-clamp-2 wrap-break-word font-medium text-slate-900" title={income.customerName}>{income.customerName}</span>
+                          {income.daysOverdue > 0 && <StatusPill tone="danger" icon={AlertTriangle} className="h-5 shrink-0">{income.daysOverdue} ημ.</StatusPill>}
+                        </div>
+                        <div className="truncate text-xs text-slate-500">
+                          <span className="font-mono">{income.order.id}</span> · {formatDay(income.order.created_at)} · {STATUS_LABELS[income.order.status] || income.order.status}
+                          {income.deliveredRatio > 0 && income.deliveredRatio < 1 ? ` · ${Math.round(income.deliveredRatio * 100)}% παραδομένο` : ''}
+                        </div>
+                      </td>
+                      <td className={`${TD} whitespace-nowrap text-right tabular-nums ${BILLING_TONE.T.text}`}>{formatEuro(income.collected.T, 0)} / {formatEuro(income.expected.T, 0)}</td>
+                      <td className={`${TD} whitespace-nowrap text-right tabular-nums ${BILLING_TONE.X.text}`}>{formatEuro(income.collected.X, 0)} / {formatEuro(income.expected.X, 0)}</td>
+                      <td className={`${TD} whitespace-nowrap text-right font-semibold tabular-nums ${pick(income.outstanding) > 0.01 ? 'text-slate-900' : 'text-emerald-700'}`}>
+                        {formatEuro(Math.max(0, pick(income.outstanding)))}
+                        <div className="mt-1.5 ml-auto w-20"><SplitBar t={income.expected.T} x={income.expected.X} collectedT={income.collected.T} collectedX={income.collected.X} height="h-1" /></div>
+                      </td>
+                      <td className={TD}>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant={income.explicitSplit ? 'secondary' : 'quiet'}
+                            icon={Percent}
+                            onClick={() => setBillingFor(income)}
+                            title={income.explicitSplit ? 'Όροι Χ/Τ · ειδικοί για αυτή την παραγγελία' : 'Όροι Χ/Τ · όπως ο πελάτης'}
+                          >
+                            {splitLabel(income)}
+                          </Button>
+                          <Button size="sm" onClick={() => setReceiptFor({ income })}>Είσπραξη</Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </SectionCard>
       )}
 
       {view === 'customers' && (
-        <SectionCard title="Υπόλοιπα πελατών" subtitle="Ενηλικίωση οφειλών με βάση την ημερομηνία παράδοσης και τις ημέρες πίστωσης" icon={Users} bodyClassName="p-0">
-          {customers.length === 0 ? <div className="p-4"><EmptyNote title="Κανένα ανοιχτό υπόλοιπο" /></div> : (
-            <div className="divide-y divide-slate-100">
-              {customers.map((balance) => (
-                <div key={balance.customerId} className="grid items-center gap-3 px-4 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_8rem_auto]">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-black text-slate-900">{balance.customerName}</span>
-                      {balance.overCreditLimit && <span className="rounded-md bg-rose-50 px-1.5 py-0.5 text-[10px] font-black text-rose-700">Πάνω από όριο</span>}
-                    </div>
-                    <div className="text-xs font-semibold text-slate-500">
-                      {balance.orders.length} παραγγελίες{balance.lastReceiptAt ? ` · τελ. είσπραξη ${balance.lastReceiptAt}` : ' · καμία είσπραξη'}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {(Object.keys(AGING_LABELS) as AgingBucket[]).filter((bucket) => balance.aging[bucket] > 0.01).map((bucket) => (
-                      <span key={bucket} className={`rounded-lg px-2 py-0.5 text-[11px] font-black tabular-nums ${AGING_TONES[bucket]}`}>{AGING_LABELS[bucket]} {formatEuro(balance.aging[bucket], 0)}</span>
-                    ))}
-                  </div>
-                  <div className="text-right">
-                    <div className="text-sm font-black tabular-nums text-slate-900">{formatEuro(billingFilter === 'all' ? balance.total : balance.balance[billingFilter])}</div>
-                    <div className="text-[11px] font-bold tabular-nums"><span className="text-indigo-700">Τ {formatEuro(balance.balance.T, 0)}</span> · <span className="text-amber-700">Χ {formatEuro(balance.balance.X, 0)}</span></div>
-                  </div>
-                  <div className="flex justify-end gap-1">
-                    {!balance.customerId.startsWith('name:') && <button type="button" onClick={() => setTermsFor(balance)} className={ghostButton}><Percent size={12} /> Όροι</button>}
-                    <button type="button" onClick={() => setReceiptFor({ balance })} className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-black text-white hover:bg-emerald-700">Είσπραξη</button>
-                  </div>
-                </div>
-              ))}
+        <SectionCard title="Υπόλοιπα πελατών" subtitle="Ενηλικίωση οφειλών με βάση την ημερομηνία παράδοσης και τις ημέρες πίστωσης" bodyClassName="border-t border-slate-200">
+          {customers.length === 0 ? <EmptyNote title="Κανένα ανοιχτό υπόλοιπο" /> : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-5xl text-sm">
+                <thead>
+                  <tr className={TABLE_HEAD}>
+                    <th className={TH}>Πελάτης</th>
+                    {AGING_BUCKETS.map((bucket) => <th key={bucket} className={`${TH} text-right`}>{AGING_LABELS[bucket]}</th>)}
+                    <th className={`${TH} text-right`}>Υπόλοιπο</th>
+                    <th className={TH}><span className="sr-only">Ενέργειες</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {customers.map((balance) => (
+                    <tr key={balance.customerId} className={TABLE_ROW}>
+                      <td className={`w-full max-w-0 ${TD}`}>
+                        <div className="flex items-center gap-2">
+                          <span className="line-clamp-2 wrap-break-word font-medium text-slate-900" title={balance.customerName}>{balance.customerName}</span>
+                          {balance.overCreditLimit && <StatusPill tone="danger" className="h-5">Πάνω από όριο</StatusPill>}
+                        </div>
+                        <div className="truncate text-xs text-slate-500">
+                          {balance.orders.length} παραγγελίες{balance.lastReceiptAt ? ` · τελ. είσπραξη ${formatDay(balance.lastReceiptAt)}` : ' · καμία είσπραξη'}
+                        </div>
+                      </td>
+                      {AGING_BUCKETS.map((bucket) => (
+                        <td key={bucket} className={`${TD} whitespace-nowrap text-right tabular-nums ${balance.aging[bucket] > 0.01 ? AGING_TONES[bucket] : 'text-slate-400'}`}>
+                          {balance.aging[bucket] > 0.01 ? formatEuro(balance.aging[bucket], 0) : '—'}
+                        </td>
+                      ))}
+                      <td className={`${TD} whitespace-nowrap text-right`}>
+                        <div className="font-semibold tabular-nums text-slate-900">{formatEuro(billingFilter === 'all' ? balance.total : balance.balance[billingFilter])}</div>
+                        <BillingPair t={balance.balance.T} x={balance.balance.X} className="text-xs" />
+                      </td>
+                      <td className={TD}>
+                        <div className="flex justify-end gap-1.5">
+                          {!balance.customerId.startsWith('name:') && <Button size="sm" variant="quiet" icon={Percent} title="Προεπιλογή Χ/Τ πελάτη" onClick={() => setTermsFor(balance)}>Όροι</Button>}
+                          <Button size="sm" onClick={() => setReceiptFor({ balance })}>Είσπραξη</Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </SectionCard>
       )}
 
       {view === 'receipts' && (
-        <SectionCard title="Εισπράξεις περιόδου" subtitle={`${receipts.length} κινήσεις · ${formatEuro(receipts.reduce((sum, receipt) => sum + receipt.amount, 0))}`} icon={HandCoins} bodyClassName="p-0">
-          {receipts.length === 0 ? <div className="p-4"><EmptyNote title="Καμία είσπραξη στην περίοδο" /></div> : (
-            <div className="divide-y divide-slate-100">
-              {receipts.map((receipt) => {
-                const income = receipt.order_id ? incomeByOrder.get(receipt.order_id) : undefined;
-                const customer = customerBalances.find((balance) => balance.customerId === receipt.customer_id);
-                return (
-                  <div key={receipt.id} className="flex items-center gap-3 px-4 py-2.5">
-                    <BillingBadge billing={receipt.billing} compact />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-black text-slate-900">{income?.customerName || customer?.customerName || '—'}</div>
-                      <div className="truncate text-xs font-semibold text-slate-500">{receipt.received_at} · {PAYMENT_METHOD_LABELS[receipt.method]}{receipt.order_id ? ` · ${receipt.order_id}` : ' · έναντι'}{receipt.notes ? ` · ${receipt.notes}` : ''}</div>
-                    </div>
-                    <span className="text-sm font-black tabular-nums text-emerald-700">+{formatEuro(receipt.amount)}</span>
-                    <button type="button" onClick={() => deleteReceipt(receipt.id)} className="rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-500" aria-label="Διαγραφή"><Trash2 size={14} /></button>
-                  </div>
-                );
-              })}
+        <SectionCard title="Εισπράξεις περιόδου" subtitle={`${receipts.length} κινήσεις`} bodyClassName="border-t border-slate-200">
+          {receipts.length === 0 ? <EmptyNote title="Καμία είσπραξη στην περίοδο" /> : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-3xl text-sm">
+                <thead>
+                  <tr className={TABLE_HEAD}>
+                    <th className={TH}>Ημερομηνία</th>
+                    <th className={TH}>Πελάτης</th>
+                    <th className={TH}>Τρόπος</th>
+                    <th className={TH}>Τ/Χ</th>
+                    <th className={`${TH} text-right`}>Ποσό</th>
+                    <th className={TH}><span className="sr-only">Ενέργειες</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {receipts.map((receipt) => {
+                    const income = receipt.order_id ? incomeByOrder.get(receipt.order_id) : undefined;
+                    const customer = customerBalances.find((balance) => balance.customerId === receipt.customer_id);
+                    return (
+                      <tr key={receipt.id} className={TABLE_ROW}>
+                        <td className={`${TD} whitespace-nowrap tabular-nums text-slate-500`}>{formatDay(receipt.received_at)}</td>
+                        <td className={`w-full max-w-0 ${TD}`}>
+                          <div className="truncate font-medium text-slate-900">{income?.customerName || customer?.customerName || '—'}</div>
+                          <div className="truncate text-xs text-slate-500">{receipt.order_id ? <span className="font-mono">{receipt.order_id}</span> : 'έναντι'}{receipt.notes ? ` · ${receipt.notes}` : ''}</div>
+                        </td>
+                        <td className={`${TD} text-slate-600`}>{PAYMENT_METHOD_LABELS[receipt.method]}</td>
+                        <td className={TD}><BillingBadge billing={receipt.billing} compact /></td>
+                        <td className={`${TD} whitespace-nowrap text-right font-semibold tabular-nums text-slate-900`}>{formatEuro(receipt.amount)}</td>
+                        <td className={TD}><IconButton icon={Trash2} label="Διαγραφή" size="sm" danger onClick={() => deleteReceipt(receipt.id)} /></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-slate-400 bg-slate-50 font-semibold text-slate-900">
+                    <td colSpan={4} className={TD}>Σύνολο</td>
+                    <td className={`${TD} whitespace-nowrap text-right tabular-nums`}>{formatEuro(receipts.reduce((sum, receipt) => sum + receipt.amount, 0))}</td>
+                    <td className={TD} />
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           )}
         </SectionCard>

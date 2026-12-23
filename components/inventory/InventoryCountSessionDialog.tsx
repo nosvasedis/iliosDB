@@ -1,3 +1,4 @@
+import Spinner from '../ui/Spinner';
 import { useRestartDraft, useRestartBlocker } from '../../hooks/useRestartBlocker';
 import React, {
   useCallback,
@@ -12,17 +13,12 @@ import {
   ClipboardCheck,
   ClipboardList,
   Clock3,
-  History,
-  Image as ImageIcon,
-  Loader2,
   PackageCheck,
   Pause,
   Plus,
   ScanBarcode,
-  Search,
   Send,
   Trash2,
-  X,
   XCircle,
 } from 'lucide-react';
 import type { Product, Warehouse } from '../../types';
@@ -60,7 +56,9 @@ import type { SkuPickerOption } from '../../utils/skuProductPicker';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { useUI } from '../UIProvider';
 import SkuColorizedText from '../SkuColorizedText';
-import { BTN_PRIMARY, BTN_SECONDARY } from '../ui/designTokens';
+import EmptyState from '../ui/EmptyState';
+import { Button, DIALOG, DialogFooter, DialogHeader, Field, IconButton, MetricStrip, OVERLAY, ProgressBar, SearchField, SegmentedControl, StatusPill, type Tone } from '../ui/kit';
+import { ProductThumb, STOCK_INPUT, StockChange } from './ui/StockControls';
 import InventoryPostingDialog from './InventoryPostingDialog';
 
 type EntryFilter = 'all' | 'pending' | 'posted' | 'failed';
@@ -164,16 +162,16 @@ function entryStateLabel(state: InventoryCountSessionEntry['state']): string {
   }
 }
 
-function entryStateClasses(state: InventoryCountSessionEntry['state']): string {
+function entryStateTone(state: InventoryCountSessionEntry['state']): Tone {
   switch (state) {
     case 'posted':
-      return 'border-emerald-100 bg-emerald-50 text-emerald-700';
+      return 'success';
     case 'failed':
-      return 'border-rose-100 bg-rose-50 text-rose-700';
+      return 'danger';
     case 'submitting':
-      return 'border-blue-100 bg-blue-50 text-blue-700';
+      return 'info';
     default:
-      return 'border-amber-100 bg-amber-50 text-amber-700';
+      return 'warning';
   }
 }
 
@@ -261,6 +259,7 @@ export default function InventoryCountSessionDialog({
 
   const submitting = submissionKind !== null;
   useEscapeToClose(onClose, submitting || entryOpen || abandonTarget !== null);
+  useEscapeToClose(() => setAbandonTarget(null), abandonTarget === null || abandoning);
 
   const persistSession = useCallback((nextSession: InventoryCountSessionDraft) => {
     sessionRef.current = nextSession;
@@ -899,9 +898,9 @@ export default function InventoryCountSessionDialog({
 
   if (!initialized) {
     return (
-      <div className="fixed inset-0 z-450 flex items-center justify-center bg-slate-950/55 p-4">
-        <div className="flex items-center gap-3 rounded-2xl bg-white px-5 py-4 text-sm font-bold text-slate-700 shadow-2xl" role="status">
-          <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+      <div className={`fixed inset-0 z-450 flex items-center justify-center ${OVERLAY} p-4`}>
+        <div className="flex items-center gap-3 rounded-2xl bg-white px-5 py-4 text-sm font-medium text-slate-700 shadow-2xl" role="status">
+          <Spinner size={18} aria-hidden="true" />
           Ανάκτηση Συνεδρίας Απογραφής…
         </div>
       </div>
@@ -914,7 +913,7 @@ export default function InventoryCountSessionDialog({
   return (
     <>
       <div
-        className="fixed inset-0 z-450 flex items-end bg-slate-950/60 sm:items-center sm:justify-center sm:p-4"
+        className={`fixed inset-0 z-450 flex items-end ${OVERLAY} sm:items-center sm:justify-center sm:p-4`}
         role="presentation"
         onMouseDown={() => {
           if (!submitting && !entryOpen) onClose();
@@ -924,121 +923,85 @@ export default function InventoryCountSessionDialog({
           role="dialog"
           aria-modal="true"
           aria-labelledby="inventory-count-session-title"
-          className="flex max-h-[98vh] w-full max-w-7xl flex-col overflow-hidden rounded-t-3xl border border-slate-100 bg-slate-50 shadow-2xl sm:max-h-[94vh] sm:rounded-3xl"
+          className={`flex max-h-[98dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl animate-in fade-in slide-in-from-bottom-8 duration-200 sm:max-h-[calc(100dvh-2rem)] sm:rounded-3xl ${session ? 'max-w-6xl' : 'max-w-3xl'}`}
           onMouseDown={(event) => event.stopPropagation()}
         >
-          <header className="flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-4 py-4 sm:px-6">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 id="inventory-count-session-title" className="text-xl font-black text-slate-900">
-                  {session?.title || 'Νέα Συνεδρία Απογραφής'}
-                </h2>
+          <DialogHeader
+            icon={ClipboardCheck}
+            titleId="inventory-count-session-title"
+            title={(
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                {session?.title || 'Νέα Συνεδρία Απογραφής'}
                 {session && (
-                  <span className={`rounded-full border px-2.5 py-1 text-[11px] font-black ${
-                    statusCompleted
-                      ? 'border-emerald-100 bg-emerald-50 text-emerald-700'
-                      : 'border-blue-100 bg-blue-50 text-blue-700'
-                  }`}>
-                    {statusCompleted ? 'Ολοκληρωμένη καταμέτρηση' : 'Ανοικτή συνεδρία'}
-                  </span>
+                  <span className="font-sans font-normal"><StatusPill tone={statusCompleted ? 'success' : 'info'}>{statusCompleted ? 'Ολοκληρωμένη καταμέτρηση' : 'Ανοικτή συνεδρία'}</StatusPill></span>
                 )}
-              </div>
-              <p className="mt-1 max-w-3xl text-sm leading-5 text-slate-500">
-                Μαζική, επαναλήψιμη απογραφή με τοπική αυτόματη αποθήκευση και ατομική υποβολή έως {formatInventoryInteger(BATCH_SIZE)} γραμμών ανά παρτίδα.
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {session && !submitting && (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className={`${BTN_SECONDARY} hidden sm:inline-flex`}
-                  aria-label="Παύση και κλείσιμο της Συνεδρίας Απογραφής"
-                >
-                  <Pause size={16} aria-hidden="true" />
-                  Παύση
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={submitting}
-                aria-label={session ? 'Παύση και κλείσιμο της Συνεδρίας Απογραφής' : 'Κλείσιμο Συνεδρίας Απογραφής'}
-                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <X size={20} />
-              </button>
-            </div>
-          </header>
+              </span>
+            )}
+            description={session && warehouseById.get(session.activeWarehouseId || '')
+              ? <span className="font-medium text-slate-700">{warehouseById.get(session.activeWarehouseId || '')?.name}</span>
+              : undefined}
+            onClose={onClose}
+            closeDisabled={submitting}
+          />
 
           {!session ? (
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-              <div className="mx-auto max-w-3xl rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-7">
-                <div className="flex items-start gap-3">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-                    <ClipboardList size={21} aria-hidden="true" />
-                  </span>
-                  <div>
-                    <h3 className="text-lg font-black text-slate-900">Στοιχεία νέας συνεδρίας</h3>
-                    <p className="mt-1 text-sm leading-6 text-slate-600">
-                      Η συνεδρία καταγράφεται στο ERP και οι μη απεσταλμένες καταμετρήσεις διατηρούνται ως ασφαλές πρόχειρο στη συσκευή. Το απόθεμα μεταβάλλεται μόνο μετά την επιτυχή υποβολή παρτίδας.
-                    </p>
-                  </div>
-                </div>
+            <>
+              <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+                <p className="text-sm leading-6 text-slate-600">
+                  Η συνεδρία καταγράφεται στο ERP και οι μη απεσταλμένες καταμετρήσεις διατηρούνται ως ασφαλές πρόχειρο στη συσκευή. Το απόθεμα μεταβάλλεται μόνο μετά την επιτυχή υποβολή παρτίδας.
+                </p>
 
                 {(loadError || storageError || serverNotice) && (
-                  <div className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900" role="alert">
+                  <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900" role="alert">
                     <AlertTriangle size={19} className="mt-0.5 shrink-0" aria-hidden="true" />
                     <p>{loadError || storageError || serverNotice}</p>
                   </div>
                 )}
 
                 {serverSessions.length > 0 && (
-                  <section className="mt-5 overflow-hidden rounded-2xl border border-blue-200 bg-blue-50/50" aria-labelledby="active-count-sessions-title">
-                    <header className="flex items-start gap-3 border-b border-blue-100 px-4 py-3">
-                      <History size={18} className="mt-0.5 shrink-0 text-blue-700" aria-hidden="true" />
-                      <div>
-                        <h4 id="active-count-sessions-title" className="text-sm font-black text-blue-950">Ενεργές συνεδρίες στο ERP</h4>
-                        <p className="mt-0.5 text-xs leading-5 text-blue-900/80">
-                          Μία αποθήκη δέχεται μόνο μία ενεργή συνεδρία. Συνεχίστε την από αυτή τη συσκευή ή εγκαταλείψτε την για να ξεκινήσετε νέα.
-                        </p>
-                      </div>
-                    </header>
-                    <ul className="divide-y divide-blue-100">
+                  <section aria-labelledby="active-count-sessions-title">
+                    <h3 id="active-count-sessions-title" className="text-sm font-semibold text-slate-900">Ενεργές συνεδρίες στο ERP</h3>
+                    <p className="mt-0.5 text-sm text-slate-500">
+                      Μία αποθήκη δέχεται μόνο μία ενεργή συνεδρία. Συνεχίστε την από αυτή τη συσκευή ή εγκαταλείψτε την για να ξεκινήσετε νέα.
+                    </p>
+                    <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
                       {serverSessions.map((record) => {
                         const names = record.warehouseIds.map((id) => warehouseById.get(id)?.name || 'Αποθήκη').join(', ');
                         const percent = record.totalTargetCount > 0
                           ? Math.round((record.countedTargetCount / record.totalTargetCount) * 1000) / 10
                           : 0;
                         return (
-                          <li key={record.id} className="flex flex-col gap-3 bg-white/70 px-4 py-3 sm:flex-row sm:items-center">
+                          <li key={record.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-black text-slate-900">{record.name}</p>
+                              <p className="truncate text-sm font-semibold text-slate-900">{names}</p>
+                              <p className="truncate text-sm text-slate-600">{record.name}</p>
                               <p className="mt-0.5 text-xs text-slate-500">
-                                <span className="font-mono">{record.sessionCode}</span> · {names} · από {formatInventoryDateTime(record.createdAt)}
+                                <span className="font-mono">{record.sessionCode}</span> · από {formatInventoryDateTime(record.createdAt)}
                               </p>
-                              <p className="mt-1 text-xs font-bold text-slate-600">
+                              <p className="mt-0.5 text-xs tabular-nums text-slate-500">
                                 {formatInventoryInteger(record.countedTargetCount)} / {formatInventoryInteger(record.totalTargetCount)} SKU ({percent.toLocaleString('el-GR')}%) · {formatInventoryInteger(record.postedBatchCount)} παρτίδες
                               </p>
                             </div>
                             <div className="flex shrink-0 gap-2">
-                              <button
-                                type="button"
+                              <Button
+                                variant="danger-quiet"
+                                size="sm"
+                                icon={XCircle}
                                 onClick={() => { setAbandonTarget({ id: record.id, name: record.name }); setAbandonReason(''); }}
                                 disabled={resumingSessionId !== null}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-black text-rose-700 hover:bg-rose-50 disabled:opacity-45"
+                                className="max-sm:h-11"
                               >
-                                <XCircle size={15} aria-hidden="true" /> Εγκατάλειψη
-                              </button>
-                              <button
-                                type="button"
+                                Εγκατάλειψη
+                              </Button>
+                              <Button
+                                size="sm"
                                 onClick={() => resumeServerSession(record)}
                                 disabled={resumingSessionId !== null}
-                                className={`${BTN_PRIMARY} px-3 py-2 text-xs disabled:opacity-45`}
+                                className="max-sm:h-11 max-sm:flex-1"
                               >
-                                {resumingSessionId === record.id ? <Loader2 size={15} className="animate-spin" /> : <ClipboardCheck size={15} aria-hidden="true" />}
+                                {resumingSessionId === record.id ? <Spinner size={14} /> : <ClipboardCheck size={14} aria-hidden="true" />}
                                 Συνέχεια
-                              </button>
+                              </Button>
                             </div>
                           </li>
                         );
@@ -1047,75 +1010,73 @@ export default function InventoryCountSessionDialog({
                   </section>
                 )}
 
-                <div className="mt-6 grid gap-5">
-                  <label className="text-sm font-black text-slate-700">
-                    Τίτλος συνεδρίας
-                    <input
-                      value={setupTitle}
-                      onChange={(event) => setSetupTitle(event.target.value)}
-                      maxLength={100}
-                      placeholder="π.χ. Ετήσια Απογραφή 2026"
-                      className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal outline-hidden focus:border-emerald-500"
-                    />
-                  </label>
-                  <label className="text-sm font-black text-slate-700">
-                    Αιτιολογία απογραφής
-                    <textarea
-                      value={setupReason}
-                      onChange={(event) => setSetupReason(event.target.value)}
-                      maxLength={500}
-                      rows={3}
-                      placeholder="π.χ. Ετήσια φυσική απογραφή αποθεμάτων"
-                      className="mt-2 w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal outline-hidden focus:border-emerald-500"
-                    />
-                  </label>
-                  <label className="text-sm font-black text-slate-700">
-                    Προεπιλεγμένη αποθήκη
-                    <select
-                      value={setupWarehouseId}
-                      onChange={(event) => setSetupWarehouseId(event.target.value)}
-                      className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal outline-hidden focus:border-emerald-500"
-                      aria-label="Επιλογή προεπιλεγμένης αποθήκης για τη Συνεδρία Απογραφής"
+                <section aria-labelledby="new-count-session-title" className={serverSessions.length > 0 ? 'border-t border-slate-200 pt-5' : ''}>
+                  <h3 id="new-count-session-title" className="text-sm font-semibold text-slate-900">Στοιχεία νέας συνεδρίας</h3>
+                  <div className="mt-3 grid gap-4">
+                    <Field
+                      label="Προεπιλεγμένη αποθήκη"
+                      hint="Η συνεδρία αφορά απευθείας την επιλεγμένη αποθήκη. Για άλλη αποθήκη ξεκινήστε ξεχωριστή συνεδρία· δεν απαιτείται ενδιάμεση καταχώριση στην Κεντρική Αποθήκη."
                     >
-                      <option value="">Επιλέξτε αποθήκη</option>
-                      {warehouses.map((warehouse) => {
-                        const busy = busyWarehouseIds.has(warehouse.id);
-                        return (
-                          <option key={warehouse.id} value={warehouse.id} disabled={busy}>
-                            {warehouse.name}{busy ? ' — ενεργή συνεδρία' : ''}
-                          </option>
-                        );
-                      })}
-                    </select>
-                    <span className="mt-1.5 block text-xs font-normal leading-5 text-slate-500">
-                      Η συνεδρία αφορά απευθείας την επιλεγμένη αποθήκη. Για άλλη αποθήκη ξεκινήστε ξεχωριστή συνεδρία· δεν απαιτείται ενδιάμεση καταχώριση στην Κεντρική Αποθήκη.
-                    </span>
-                  </label>
-                </div>
-
-                <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                  <button type="button" onClick={onClose} className={`${BTN_SECONDARY} justify-center`}>
-                    Ακύρωση
-                  </button>
-                  <button
-                    type="button"
-                    onClick={createSession}
-                    disabled={starting || !setupReason.trim() || !setupWarehouseId || busyWarehouseIds.has(setupWarehouseId)}
-                    className={`${BTN_PRIMARY} justify-center disabled:cursor-not-allowed disabled:opacity-45`}
-                  >
-                    {starting ? <Loader2 size={17} className="animate-spin" /> : <ClipboardCheck size={17} aria-hidden="true" />}
-                    {starting ? 'Δημιουργία Συνεδρίας…' : 'Έναρξη Συνεδρίας'}
-                  </button>
-                </div>
+                      <select
+                        value={setupWarehouseId}
+                        onChange={(event) => setSetupWarehouseId(event.target.value)}
+                        className={`${STOCK_INPUT} font-semibold`}
+                        aria-label="Επιλογή προεπιλεγμένης αποθήκης για τη Συνεδρία Απογραφής"
+                      >
+                        <option value="">Επιλέξτε αποθήκη</option>
+                        {warehouses.map((warehouse) => {
+                          const busy = busyWarehouseIds.has(warehouse.id);
+                          return (
+                            <option key={warehouse.id} value={warehouse.id} disabled={busy}>
+                              {warehouse.name}{busy ? ' — ενεργή συνεδρία' : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </Field>
+                    <Field label="Τίτλος συνεδρίας">
+                      <input
+                        value={setupTitle}
+                        onChange={(event) => setSetupTitle(event.target.value)}
+                        maxLength={100}
+                        placeholder="π.χ. Ετήσια Απογραφή 2026"
+                        className={STOCK_INPUT}
+                      />
+                    </Field>
+                    <Field label="Αιτιολογία απογραφής">
+                      <textarea
+                        value={setupReason}
+                        onChange={(event) => setSetupReason(event.target.value)}
+                        maxLength={500}
+                        rows={3}
+                        placeholder="π.χ. Ετήσια φυσική απογραφή αποθεμάτων"
+                        className={`resize-none ${STOCK_INPUT}`}
+                      />
+                    </Field>
+                  </div>
+                </section>
               </div>
-            </div>
+
+              <DialogFooter>
+                <Button onClick={onClose}>Ακύρωση</Button>
+                <Button
+                  variant="primary"
+                  onClick={createSession}
+                  disabled={starting || !setupReason.trim() || !setupWarehouseId || busyWarehouseIds.has(setupWarehouseId)}
+                  className="max-sm:flex-1"
+                >
+                  {starting ? <Spinner size={17} /> : <ClipboardCheck size={17} aria-hidden="true" />}
+                  {starting ? 'Δημιουργία Συνεδρίας…' : 'Έναρξη Συνεδρίας'}
+                </Button>
+              </DialogFooter>
+            </>
           ) : (
             <>
-              <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+              <div className="flex-1 overflow-y-auto">
                 {(storageError || statusCompleted) && (
-                  <div className={`mb-4 flex items-start gap-3 rounded-2xl border p-4 text-sm leading-6 ${
+                  <div className={`mx-4 mt-4 flex items-start gap-3 rounded-xl border p-4 text-sm leading-6 sm:mx-5 ${
                     statusCompleted
-                      ? 'border-blue-200 bg-blue-50 text-blue-900'
+                      ? 'border-sky-200 bg-sky-50 text-sky-900'
                       : 'border-amber-200 bg-amber-50 text-amber-900'
                   }`} role={storageError ? 'alert' : 'status'}>
                     {statusCompleted
@@ -1129,138 +1090,71 @@ export default function InventoryCountSessionDialog({
                   </div>
                 )}
 
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                  <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                    <p className="text-[11px] font-black uppercase tracking-wide text-slate-400">Καταμετρημένες</p>
-                    <p className="mt-1 text-2xl font-black tabular-nums text-slate-900">
-                      {formatInventoryInteger(progress?.counted || 0)}
-                      <span className="text-sm text-slate-400"> / {formatInventoryInteger(progress?.total || 0)}</span>
+                <section className="grid gap-4 p-4 sm:p-5" aria-labelledby="count-session-progress-title">
+                  <MetricStrip
+                    label="Σύνολα συνεδρίας"
+                    items={[
+                      { id: 'counted', label: 'Καταμετρημένες', value: <>{formatInventoryInteger(progress?.counted || 0)}<span className="text-sm font-medium text-slate-500"> / {formatInventoryInteger(progress?.total || 0)}</span></> },
+                      { id: 'pending', label: 'Σε αναμονή', value: formatInventoryInteger(progress?.pending || 0), tone: (progress?.pending || 0) > 0 ? 'warning' : 'neutral' },
+                      { id: 'posted', label: 'Καταχωρισμένες', value: formatInventoryInteger(progress?.posted || 0) },
+                      { id: 'zero', label: 'Ρητές μηδενικές', value: formatInventoryInteger(explicitZeroCount) },
+                      { id: 'failed', label: 'Χρειάζονται έλεγχο', value: formatInventoryInteger(progress?.failed || 0), tone: (progress?.failed || 0) > 0 ? 'danger' : 'neutral' },
+                    ]}
+                  />
+                  <div>
+                    <h3 id="count-session-progress-title" className="sr-only">Πρόοδος Συνεδρίας</h3>
+                    <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between text-xs font-medium tabular-nums text-slate-600">
+                          <span>Καταμέτρηση</span>
+                          <span>{(progress?.countedPercentage || 0).toLocaleString('el-GR')}%</span>
+                        </div>
+                        <ProgressBar tone="info" value={progress?.countedPercentage || 0} label={`Πρόοδος καταμέτρησης ${(progress?.countedPercentage || 0).toLocaleString('el-GR')}%`} />
+                      </div>
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between text-xs font-medium tabular-nums text-slate-600">
+                          <span>Επιβεβαιωμένη καταχώριση</span>
+                          <span>{(progress?.postedPercentage || 0).toLocaleString('el-GR')}%</span>
+                        </div>
+                        <ProgressBar value={progress?.postedPercentage || 0} label={`Πρόοδος επιβεβαιωμένης καταχώρισης ${(progress?.postedPercentage || 0).toLocaleString('el-GR')}%`} />
+                      </div>
+                    </div>
+                    <p className="mt-2 text-xs text-slate-500">
+                      {progress?.label}. {formatInventoryInteger(pendingBatches.length)} {pendingBatches.length === 1 ? 'εκκρεμής παρτίδα' : 'εκκρεμείς παρτίδες'}. Τελευταία αποθήκευση {formatInventoryDateTime(session.updatedAt)}.
                     </p>
-                  </div>
-                  <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4">
-                    <p className="text-[11px] font-black uppercase tracking-wide text-amber-700/70">Σε αναμονή</p>
-                    <p className="mt-1 text-2xl font-black tabular-nums text-amber-800">{formatInventoryInteger(progress?.pending || 0)}</p>
-                  </div>
-                  <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
-                    <p className="text-[11px] font-black uppercase tracking-wide text-emerald-700/70">Καταχωρισμένες</p>
-                    <p className="mt-1 text-2xl font-black tabular-nums text-emerald-800">{formatInventoryInteger(progress?.posted || 0)}</p>
-                  </div>
-                  <div className="rounded-2xl border border-violet-100 bg-violet-50 p-4">
-                    <p className="text-[11px] font-black uppercase tracking-wide text-violet-700/70">Ρητές μηδενικές</p>
-                    <p className="mt-1 text-2xl font-black tabular-nums text-violet-800">{formatInventoryInteger(explicitZeroCount)}</p>
-                  </div>
-                  <div className={`rounded-2xl border p-4 ${
-                    (progress?.failed || 0) > 0
-                      ? 'border-rose-100 bg-rose-50'
-                      : 'border-slate-200 bg-white'
-                  }`}>
-                    <p className={`text-[11px] font-black uppercase tracking-wide ${
-                      (progress?.failed || 0) > 0 ? 'text-rose-700/70' : 'text-slate-400'
-                    }`}>Χρειάζονται έλεγχο</p>
-                    <p className={`mt-1 text-2xl font-black tabular-nums ${
-                      (progress?.failed || 0) > 0 ? 'text-rose-800' : 'text-slate-700'
-                    }`}>{formatInventoryInteger(progress?.failed || 0)}</p>
-                  </div>
-                </div>
-
-                <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5" aria-labelledby="count-session-progress-title">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h3 id="count-session-progress-title" className="text-sm font-black text-slate-900">Πρόοδος Συνεδρίας</h3>
-                      <p className="mt-1 text-xs leading-5 text-slate-500">
-                        {progress?.label}. Τελευταία αποθήκευση {formatInventoryDateTime(session.updatedAt)}.
-                      </p>
-                    </div>
-                    <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-700">
-                      {formatInventoryInteger(pendingBatches.length)} {pendingBatches.length === 1 ? 'εκκρεμής παρτίδα' : 'εκκρεμείς παρτίδες'}
-                    </span>
-                  </div>
-                  <div className="mt-4">
-                    <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-600">
-                      <span>Καταμέτρηση</span>
-                      <span>{(progress?.countedPercentage || 0).toLocaleString('el-GR')}%</span>
-                    </div>
-                    <div className="h-2.5 overflow-hidden rounded-full bg-slate-100" aria-label={`Πρόοδος καταμέτρησης ${(progress?.countedPercentage || 0).toLocaleString('el-GR')}%`}>
-                      <div className="h-full rounded-full bg-blue-500 transition-[width]" style={{ width: `${progress?.countedPercentage || 0}%` }} />
-                    </div>
-                  </div>
-                  <div className="mt-3">
-                    <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-600">
-                      <span>Επιβεβαιωμένη καταχώριση</span>
-                      <span>{(progress?.postedPercentage || 0).toLocaleString('el-GR')}%</span>
-                    </div>
-                    <div className="h-2.5 overflow-hidden rounded-full bg-slate-100" aria-label={`Πρόοδος επιβεβαιωμένης καταχώρισης ${(progress?.postedPercentage || 0).toLocaleString('el-GR')}%`}>
-                      <div className="h-full rounded-full bg-emerald-500 transition-[width]" style={{ width: `${progress?.postedPercentage || 0}%` }} />
-                    </div>
                   </div>
                 </section>
 
-                <section className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white" aria-labelledby="count-session-entries-title">
-                  <div className="border-b border-slate-100 p-4 sm:p-5">
-                    <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                      <div>
-                        <h3 id="count-session-entries-title" className="text-base font-black text-slate-900">Καταμετρήσεις συνεδρίας</h3>
-                        <p className="mt-1 text-xs leading-5 text-slate-500">
+                <section className="border-t border-slate-200" aria-labelledby="count-session-entries-title">
+                  <div className="border-b border-slate-200 p-4 sm:p-5">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <h3 id="count-session-entries-title" className="text-base font-semibold text-slate-900">Καταμετρήσεις συνεδρίας</h3>
+                        <p className="mt-0.5 text-sm text-slate-500">
                           Η επανακαταμέτρηση της ίδιας ταυτότητας SKU, μεγέθους και αποθήκης ενημερώνει το πρόχειρο χωρίς διπλοεγγραφή.
                         </p>
                       </div>
                       {!statusCompleted && (
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          <button
-                            type="button"
-                            onClick={requestScan}
-                            disabled={submitting}
-                            className={`${BTN_SECONDARY} justify-center disabled:opacity-45`}
-                          >
-                            <ScanBarcode size={16} aria-hidden="true" />
-                            Σάρωση SKU
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openEntryDialog(null)}
-                            disabled={submitting}
-                            className={`${BTN_PRIMARY} justify-center disabled:opacity-45`}
-                          >
-                            <Plus size={16} aria-hidden="true" />
-                            Καταμέτρηση SKU
-                          </button>
+                        <div className="flex shrink-0 gap-2">
+                          <Button icon={ScanBarcode} onClick={requestScan} disabled={submitting} className="max-sm:h-12 max-sm:flex-1">Σάρωση SKU</Button>
+                          <Button icon={Plus} onClick={() => openEntryDialog(null)} disabled={submitting} className="max-sm:h-12 max-sm:flex-1">Καταμέτρηση SKU</Button>
                         </div>
                       )}
                     </div>
 
-                    <div className="mt-4 grid gap-2 lg:grid-cols-[minmax(14rem,1fr)_auto]">
-                      <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 shadow-xs">
-                        <Search size={16} className="shrink-0 text-slate-400" aria-hidden="true" />
-                        <span className="sr-only">Αναζήτηση στις καταμετρήσεις της συνεδρίας</span>
-                        <input
-                          value={entryQuery}
-                          onChange={(event) => setEntryQuery(event.target.value)}
-                          placeholder="Αναζήτηση SKU, μεγέθους ή αποθήκης…"
-                          className="min-w-0 flex-1 bg-transparent py-2.5 text-sm font-semibold text-slate-700 outline-hidden placeholder:text-slate-400"
-                        />
-                      </label>
-                      <div className="flex max-w-full gap-1 ilios-no-scrollbar overflow-x-auto rounded-xl bg-slate-100 p-1" aria-label="Φίλτρο κατάστασης καταμετρήσεων">
-                        {([
-                          ['all', 'Όλες'],
-                          ['pending', 'Σε αναμονή'],
-                          ['posted', 'Καταχωρισμένες'],
-                          ['failed', 'Έλεγχος'],
-                        ] as Array<[EntryFilter, string]>).map(([value, label]) => (
-                          <button
-                            key={value}
-                            type="button"
-                            onClick={() => setEntryFilter(value)}
-                            aria-pressed={entryFilter === value}
-                            className={`whitespace-nowrap rounded-lg px-3 py-2 text-xs font-black transition-colors ${
-                              entryFilter === value
-                                ? 'bg-white text-slate-900 shadow-xs'
-                                : 'text-slate-500 hover:text-slate-800'
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
+                    <div className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-center">
+                      <SearchField value={entryQuery} onChange={setEntryQuery} label="Αναζήτηση στις καταμετρήσεις της συνεδρίας" placeholder="Αναζήτηση SKU, μεγέθους ή αποθήκης…" className="lg:flex-1" />
+                      <SegmentedControl<EntryFilter>
+                        value={entryFilter}
+                        onChange={setEntryFilter}
+                        label="Φίλτρο κατάστασης καταμετρήσεων"
+                        options={[
+                          { value: 'all', label: 'Όλες' },
+                          { value: 'pending', label: 'Σε αναμονή' },
+                          { value: 'posted', label: 'Καταχωρισμένες' },
+                          { value: 'failed', label: 'Έλεγχος' },
+                        ]}
+                      />
                     </div>
                   </div>
 
@@ -1275,19 +1169,8 @@ export default function InventoryCountSessionDialog({
                           : quantity - entry.baselineOnHand;
                         const canEdit = entry.state !== 'posted' && entry.state !== 'submitting' && !submitting;
                         return (
-                          <article key={identityKey} className="grid gap-3 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:p-4">
-                            <span className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-slate-100 bg-slate-50">
-                              {product?.image_url ? (
-                                <img
-                                  src={product.image_url}
-                                  alt={`Εικόνα προϊόντος ${entry.productSku}${entry.variantSuffix}`}
-                                  loading="lazy"
-                                  className="h-full w-full object-cover"
-                                />
-                              ) : (
-                                <ImageIcon size={18} className="text-slate-300" aria-label={`Δεν υπάρχει εικόνα για το προϊόν ${entry.productSku}${entry.variantSuffix}`} />
-                              )}
-                            </span>
+                          <article key={identityKey} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:px-5">
+                            <ProductThumb product={product} />
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
                                 <SkuColorizedText
@@ -1297,61 +1180,38 @@ export default function InventoryCountSessionDialog({
                                   className="text-sm"
                                   masterClassName="text-slate-900"
                                 />
-                                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-black ${entryStateClasses(entry.state)}`}>
-                                  {entryStateLabel(entry.state)}
-                                </span>
+                                <StatusPill tone={entryStateTone(entry.state)}>{entryStateLabel(entry.state)}</StatusPill>
                                 {entry.quantityText === '0' && (
-                                  <span className="rounded-full border border-violet-100 bg-violet-50 px-2 py-0.5 text-[10px] font-black text-violet-700">
-                                    Ρητή μηδενική μέτρηση
-                                  </span>
+                                  <StatusPill>Ρητή μηδενική μέτρηση</StatusPill>
                                 )}
                               </div>
-                              <p className="mt-1 truncate text-xs text-slate-500">
+                              <p className="mt-0.5 text-sm text-slate-500">
                                 {entry.sizeInfo ? `Μέγεθος ${entry.sizeInfo}` : 'Χωρίς διάκριση μεγέθους'}
                                 {' · '}
-                                {warehouse?.name || 'Μη κατονομασμένη αποθήκη'}
+                                <span className="font-medium text-slate-700">{warehouse?.name || 'Μη κατονομασμένη αποθήκη'}</span>
                               </p>
                               {entry.state === 'failed' && entry.errorMessage && (
-                                <p className="mt-1 text-xs font-semibold leading-5 text-rose-700">{entry.errorMessage}</p>
+                                <p className="mt-1 text-sm font-medium text-red-700">{entry.errorMessage}</p>
                               )}
                             </div>
-                            <div className="flex items-center justify-between gap-3 sm:justify-end">
-                              <div className="text-right">
-                                <p className="text-lg font-black tabular-nums text-slate-900">
-                                  {formatInventoryInteger(Number.isFinite(quantity) ? quantity : 0)}
-                                </p>
-                                <p className={`text-[11px] font-bold ${
-                                  delta == null
-                                    ? 'text-slate-400'
-                                    : delta > 0
-                                      ? 'text-emerald-700'
-                                      : delta < 0
-                                        ? 'text-rose-700'
-                                        : 'text-slate-500'
-                                }`}>
-                                  {delta == null
-                                    ? 'Χωρίς αρχικό υπόλοιπο'
-                                    : `Μεταβολή ${delta > 0 ? '+' : ''}${formatInventoryInteger(delta)}`}
-                                </p>
+                            <div className="col-span-2 flex items-center justify-between gap-3 sm:col-span-1 sm:justify-end">
+                              <div className="sm:text-right">
+                                {entry.baselineOnHand == null ? (
+                                  <>
+                                    <p className="text-lg font-semibold tabular-nums text-slate-900">{formatInventoryInteger(Number.isFinite(quantity) ? quantity : 0)}</p>
+                                    <p className="text-xs text-slate-500">Χωρίς αρχικό υπόλοιπο</p>
+                                  </>
+                                ) : (
+                                  <>
+                                    <StockChange before={entry.baselineOnHand} after={Number.isFinite(quantity) ? quantity : 0} className="text-lg" />
+                                    <p className="text-xs tabular-nums text-slate-500">Μεταβολή {(delta || 0) > 0 ? '+' : ''}{formatInventoryInteger(delta || 0)}</p>
+                                  </>
+                                )}
                               </div>
                               {canEdit && (
                                 <div className="flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => editEntry(entry)}
-                                    className="rounded-lg px-2.5 py-2 text-xs font-black text-blue-700 hover:bg-blue-50"
-                                    aria-label={`Επανακαταμέτρηση ${entry.productSku}${entry.variantSuffix}`}
-                                  >
-                                    Επεξεργασία
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => removeEntry(identityKey, entry)}
-                                    className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"
-                                    aria-label={`Αφαίρεση ${entry.productSku}${entry.variantSuffix} από τη συνεδρία`}
-                                  >
-                                    <Trash2 size={16} />
-                                  </button>
+                                  <Button variant="quiet" size="sm" onClick={() => editEntry(entry)} aria-label={`Επανακαταμέτρηση ${entry.productSku}${entry.variantSuffix}`} className="max-sm:h-11">Επεξεργασία</Button>
+                                  <IconButton icon={Trash2} label={`Αφαίρεση ${entry.productSku}${entry.variantSuffix} από τη συνεδρία`} danger size="sm" onClick={() => removeEntry(identityKey, entry)} className="max-sm:h-11 max-sm:w-11" />
                                 </div>
                               )}
                             </div>
@@ -1360,91 +1220,64 @@ export default function InventoryCountSessionDialog({
                       })}
                     </div>
                   ) : (
-                    <div className="px-5 py-12 text-center">
-                      <ClipboardList size={28} className="mx-auto text-slate-300" aria-hidden="true" />
-                      <p className="mt-3 text-sm font-black text-slate-700">
-                        {session.entryOrder.length === 0 ? 'Δεν υπάρχουν ακόμη καταμετρήσεις' : 'Δεν βρέθηκαν καταμετρήσεις'}
-                      </p>
-                      <p className="mt-1 text-xs leading-5 text-slate-500">
-                        {session.entryOrder.length === 0
-                          ? 'Σαρώστε ή αναζητήστε ένα SKU για να ξεκινήσετε.'
-                          : 'Αλλάξτε την αναζήτηση ή το φίλτρο κατάστασης.'}
-                      </p>
-                    </div>
+                    <EmptyState
+                      icon={ClipboardList}
+                      variant="plain"
+                      title={session.entryOrder.length === 0 ? 'Δεν υπάρχουν ακόμη καταμετρήσεις' : 'Δεν βρέθηκαν καταμετρήσεις'}
+                      hint={session.entryOrder.length === 0
+                        ? 'Σαρώστε ή αναζητήστε ένα SKU για να ξεκινήσετε.'
+                        : 'Αλλάξτε την αναζήτηση ή το φίλτρο κατάστασης.'}
+                    />
                   )}
 
                   {matchingEntryViews.length > VISIBLE_ENTRY_LIMIT && (
-                    <p className="border-t border-slate-100 bg-slate-50 px-4 py-3 text-center text-xs font-semibold text-slate-500">
+                    <p className="border-t border-slate-100 px-4 py-3 text-center text-xs text-slate-500">
                       Εμφανίζονται οι {formatInventoryInteger(VISIBLE_ENTRY_LIMIT)} πιο πρόσφατες από {formatInventoryInteger(matchingEntryViews.length)} καταμετρήσεις. Χρησιμοποιήστε την αναζήτηση για συγκεκριμένο SKU.
                     </p>
                   )}
                 </section>
               </div>
 
-              <footer className="border-t border-slate-200 bg-white p-4 sm:p-5">
+              <footer className="shrink-0 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-5">
                 {submitting && (
-                  <div className="mb-3 flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-800" role="status" aria-live="polite">
-                    <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                  <div className="mb-3 flex items-center gap-2 text-sm font-medium text-sky-800" role="status" aria-live="polite">
+                    <Spinner size={15} aria-hidden="true" />
                     {submissionLabel || 'Επεξεργασία Συνεδρίας Απογραφής…'}
                   </div>
                 )}
-                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[auto_auto_auto_1fr_auto]">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    disabled={submitting}
-                    className={`${BTN_SECONDARY} justify-center disabled:opacity-45`}
-                  >
-                    <Pause size={16} aria-hidden="true" />
-                    Παύση
-                  </button>
+                <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:items-center">
+                  <Button icon={Pause} onClick={onClose} disabled={submitting} aria-label="Παύση και κλείσιμο της Συνεδρίας Απογραφής">Παύση</Button>
                   {!statusCompleted && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="danger-quiet"
+                      icon={XCircle}
                       onClick={() => { setAbandonTarget({ id: session.sessionId, name: session.title }); setAbandonReason(''); }}
                       disabled={submitting}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-bold text-rose-700 transition hover:bg-rose-50 disabled:opacity-45"
                     >
-                      <XCircle size={16} aria-hidden="true" />
                       Εγκατάλειψη
-                    </button>
+                    </Button>
                   )}
                   {!statusCompleted && (
-                    <button
-                      type="button"
-                      onClick={submitNextBatch}
-                      disabled={submitting || firstPendingBatchSize === 0}
-                      className={`${BTN_SECONDARY} justify-center disabled:cursor-not-allowed disabled:opacity-45`}
-                    >
-                      {submissionKind === 'next' ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                    <Button onClick={submitNextBatch} disabled={submitting || firstPendingBatchSize === 0} className="max-lg:px-2 lg:ml-auto">
+                      {submissionKind === 'next' ? <Spinner size={16} /> : <Send size={16} aria-hidden="true" />}
                       Επόμενη παρτίδα{firstPendingBatchSize > 0 ? ` (${formatInventoryInteger(firstPendingBatchSize)})` : ''}
-                    </button>
+                    </Button>
                   )}
                   {!statusCompleted && (
-                    <button
-                      type="button"
-                      onClick={submitAllBatches}
-                      disabled={submitting || (progress?.pending || 0) === 0}
-                      className={`${BTN_SECONDARY} justify-center disabled:cursor-not-allowed disabled:opacity-45 xl:justify-self-start`}
-                    >
-                      {submissionKind === 'all' ? <Loader2 size={16} className="animate-spin" /> : <PackageCheck size={16} />}
+                    <Button onClick={submitAllBatches} disabled={submitting || (progress?.pending || 0) === 0} className="max-lg:px-2">
+                      {submissionKind === 'all' ? <Spinner size={16} /> : <PackageCheck size={16} aria-hidden="true" />}
                       Υποβολή όλων ({formatInventoryInteger(progress?.pending || 0)})
-                    </button>
+                    </Button>
                   )}
-                  <button
-                    type="button"
-                    onClick={completeSession}
-                    disabled={submitting}
-                    className={`${BTN_PRIMARY} justify-center disabled:cursor-not-allowed disabled:opacity-45`}
-                  >
-                    {submissionKind === 'complete' ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                  <Button variant="primary" onClick={completeSession} disabled={submitting} className={statusCompleted ? 'lg:ml-auto' : 'max-lg:col-span-2'}>
+                    {submissionKind === 'complete' ? <Spinner size={16} /> : <CheckCircle2 size={16} aria-hidden="true" />}
                     Ολοκλήρωση
-                  </button>
+                  </Button>
                 </div>
-                <div className="mt-3 flex items-start gap-2 text-[11px] leading-5 text-slate-500">
-                  <Clock3 size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <div className="mt-2.5 flex items-start gap-2 text-xs text-slate-500">
+                  <Clock3 size={14} className="mt-px shrink-0" aria-hidden="true" />
                   <p>
-                    Η «Παύση» διατηρεί το πρόχειρο σε αυτή τη συσκευή. Κάθε παρτίδα είναι ατομική και επαναλήψιμη με το ίδιο αναγνωριστικό, ώστε μια διακοπή σύνδεσης να μην δημιουργεί διπλή καταχώριση.
+                    Η «Παύση» διατηρεί το πρόχειρο σε αυτή τη συσκευή. Κάθε παρτίδα (έως {formatInventoryInteger(BATCH_SIZE)} γραμμές) είναι ατομική και επαναλήψιμη με το ίδιο αναγνωριστικό, ώστε μια διακοπή σύνδεσης να μην δημιουργεί διπλή καταχώριση.
                   </p>
                 </div>
               </footer>
@@ -1475,7 +1308,7 @@ export default function InventoryCountSessionDialog({
 
       {abandonTarget && (
         <div
-          className="fixed inset-0 z-520 flex items-center justify-center bg-slate-950/60 p-4"
+          className={`fixed inset-0 z-520 flex items-center justify-center ${OVERLAY} p-4`}
           role="presentation"
           onMouseDown={() => { if (!abandoning) setAbandonTarget(null); }}
         >
@@ -1483,20 +1316,16 @@ export default function InventoryCountSessionDialog({
             role="dialog"
             aria-modal="true"
             aria-labelledby="abandon-count-session-title"
-            className="w-full max-w-lg rounded-2xl border border-slate-100 bg-white shadow-2xl"
+            className={`${DIALOG} w-full max-w-lg`}
             onMouseDown={(event) => event.stopPropagation()}
           >
-            <header className="border-b border-slate-100 p-5">
-              <h2 id="abandon-count-session-title" className="text-lg font-black text-slate-900">Εγκατάλειψη Συνεδρίας Απογραφής</h2>
-              <p className="mt-1 text-sm text-slate-500">{abandonTarget.name}</p>
-            </header>
-            <div className="space-y-4 p-5">
-              <div className="flex gap-3 rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
+            <DialogHeader titleId="abandon-count-session-title" title="Εγκατάλειψη Συνεδρίας Απογραφής" description={abandonTarget.name} onClose={() => setAbandonTarget(null)} closeDisabled={abandoning} />
+            <div className="space-y-4 overflow-y-auto p-5">
+              <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
                 <AlertTriangle size={19} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <p>Οι ήδη καταχωρισμένες παρτίδες παραμένουν στο απόθεμα και στο Ιστορικό Κινήσεων. Οι μη υποβληθείσες γραμμές του προχείρου δεν εφαρμόζονται. Η αποθήκη απελευθερώνεται για νέα συνεδρία.</p>
               </div>
-              <label className="block text-sm font-bold text-slate-700">
-                Αιτιολογία εγκατάλειψης
+              <Field label="Αιτιολογία εγκατάλειψης">
                 <textarea
                   autoFocus
                   value={abandonReason}
@@ -1504,24 +1333,17 @@ export default function InventoryCountSessionDialog({
                   rows={3}
                   maxLength={500}
                   placeholder="π.χ. Η απογραφή θα επαναληφθεί με νέα οργάνωση"
-                  className="mt-2 w-full resize-none rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-hidden focus:border-rose-500"
+                  className={`resize-none ${STOCK_INPUT}`}
                 />
-              </label>
+              </Field>
             </div>
-            <footer className="flex gap-3 border-t border-slate-100 p-5">
-              <button type="button" onClick={() => setAbandonTarget(null)} disabled={abandoning} className={`${BTN_SECONDARY} flex-1 justify-center disabled:opacity-50`}>
-                Διατήρηση
-              </button>
-              <button
-                type="button"
-                onClick={confirmAbandon}
-                disabled={abandoning || !abandonReason.trim()}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-rose-700 px-4 py-2.5 text-sm font-black text-white transition hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {abandoning ? <Loader2 size={16} className="animate-spin" /> : <XCircle size={16} />}
+            <DialogFooter>
+              <Button onClick={() => setAbandonTarget(null)} disabled={abandoning}>Διατήρηση</Button>
+              <Button variant="danger" onClick={confirmAbandon} disabled={abandoning || !abandonReason.trim()} className="max-sm:flex-1">
+                {abandoning ? <Spinner size={16} /> : <XCircle size={16} aria-hidden="true" />}
                 Εγκατάλειψη συνεδρίας
-              </button>
-            </footer>
+              </Button>
+            </DialogFooter>
           </section>
         </div>
       )}

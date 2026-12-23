@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
@@ -6,14 +6,11 @@ import {
   ClipboardList,
   Download,
   History,
-  Loader2,
   MoreHorizontal,
   PackagePlus,
   RefreshCw,
   ScanBarcode,
-  Search,
   Warehouse as WarehouseIcon,
-  X,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Product } from '../../types';
@@ -39,7 +36,11 @@ import { useAuth } from '../AuthContext';
 import { useUI } from '../UIProvider';
 import DesktopPageHeader, { HeaderPrimaryButton } from '../DesktopPageHeader';
 import MobileScreenHeader from '../mobile/MobileScreenHeader';
-import { BTN_SECONDARY, CARD, PAGE_CONTAINER } from '../ui/designTokens';
+import { PAGE_CONTAINER } from '../ui/designTokens';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
+import IliosLoader from '../ui/IliosLoader';
+import PageErrorState from '../ui/PageErrorState';
+import { Button, FilterChip, IconButton, SearchField } from '../ui/kit';
 import BarcodeScanner from '../BarcodeScanner';
 import { searchSkuProductOptions, type SkuPickerOption } from '../../utils/skuProductPicker';
 import InventoryStockList, { type InventoryVariantItem } from './InventoryStockList';
@@ -48,6 +49,7 @@ import StockEntryDialog from './StockEntryDialog';
 import InventoryCountSessionDialog from './InventoryCountSessionDialog';
 import { InventoryHistoryDialog, ReconciliationDialog, WarehousesDialog } from './InventoryAdminDialogs';
 import { downloadInventoryCsv } from './inventoryCsv';
+import { TOOLBAR_SELECT } from '../resources/ResourcePageParts';
 
 /** Locations owned by another workflow; manual stock commands never target them. */
 const CONSIGNMENT_WAREHOUSE_ID = SYSTEM_IDS.CONSIGNMENTS;
@@ -77,25 +79,62 @@ function OverflowMenu({ items }: { items: Array<{ label: string; icon: React.Ele
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
   }, [open]);
+  useEscapeToClose(() => setOpen(false), !open);
   const badge = items.reduce((sum, item) => sum + (item.hidden ? 0 : item.badge || 0), 0);
   return (
     <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen((current) => !current)} aria-haspopup="menu" aria-expanded={open} aria-label="Περισσότερα" className={`${BTN_SECONDARY} relative justify-center`}>
-        <MoreHorizontal size={18} />
-        {badge > 0 && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-rose-600" />}
-      </button>
+      <IconButton icon={MoreHorizontal} label="Περισσότερα" bordered active={open} onClick={() => setOpen((current) => !current)} aria-haspopup="menu" aria-expanded={open} />
+      {badge > 0 && <span className="pointer-events-none absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-slate-50 bg-red-600" aria-hidden="true" />}
       {open && (
-        <div role="menu" className="absolute right-0 top-full z-40 mt-1 w-56 rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+        <div role="menu" className="absolute right-0 top-full z-40 mt-1 w-64 rounded-xl border border-slate-200 bg-white py-1 shadow-xl animate-in fade-in">
           {items.filter((item) => !item.hidden).map((item) => {
             const Icon = item.icon;
             return (
-              <button key={item.label} type="button" role="menuitem" onClick={() => { setOpen(false); item.onClick(); }} className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm font-bold text-slate-700 hover:bg-slate-50">
+              <button key={item.label} type="button" role="menuitem" onClick={() => { setOpen(false); item.onClick(); }} className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900">
                 <Icon size={16} className="text-slate-400" /> <span className="flex-1">{item.label}</span>
-                {(item.badge || 0) > 0 && <span className="rounded-full bg-rose-600 px-1.5 text-[10px] font-black text-white">{item.badge}</span>}
+                {(item.badge || 0) > 0 && <span className="rounded-md bg-red-50 px-1.5 text-xs font-semibold tabular-nums text-red-700">{item.badge}</span>}
               </button>
             );
           })}
         </div>
+      )}
+    </div>
+  );
+}
+
+interface LocationOption { id: string; label: string; count?: number }
+
+/** Locations as chips while they fit on one line, otherwise as a select. Phones scroll the chips sideways. */
+function LocationFilter({ options, value, onChange }: { options: LocationOption[]; value: string; onChange: (id: string) => void }) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const chipsRef = useRef<HTMLDivElement>(null);
+  const [fits, setFits] = useState(true);
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    const chips = chipsRef.current;
+    if (!frame || !chips || typeof ResizeObserver === 'undefined') return undefined;
+    // The chips stay mounted (hidden) at their natural width, so they return when there is room again.
+    const measure = () => setFits(chips.offsetWidth <= frame.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    observer.observe(chips);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={frameRef} className="ilios-no-scrollbar relative -mx-4 min-w-0 overflow-x-auto px-4 sm:mx-0 lg:flex-1 sm:overflow-hidden sm:px-0">
+      <div ref={chipsRef} role="group" aria-label="Αποθήκη" className={`flex w-max gap-1.5 ${fits ? '' : 'sm:invisible sm:absolute sm:left-0 sm:top-0'}`}>
+        {options.map((option) => (
+          <FilterChip key={option.id} active={value === option.id} onClick={() => onChange(option.id)} count={option.count} className="max-sm:h-10">{option.label}</FilterChip>
+        ))}
+      </div>
+      {!fits && (
+        <select aria-label="Αποθήκη" value={value} onChange={(event) => onChange(event.target.value)} className={`${TOOLBAR_SELECT} max-w-72! max-sm:hidden`}>
+          {options.map((option) => (
+            <option key={option.id} value={option.id}>{option.id === 'all' ? 'Όλες οι αποθήκες' : `${option.label} (${formatInventoryInteger(option.count || 0)})`}</option>
+          ))}
+        </select>
       )}
     </div>
   );
@@ -175,6 +214,15 @@ export default function InventoryWorkspace({ products = [], compact = false, onP
     });
     return map;
   }, [rows]);
+
+  /** Warehouses that hold pieces, in the usual order: the columns of the list. Independent of the filters, so columns stay put. */
+  const stockLocations = useMemo(() => {
+    const names = new Map<string, string>();
+    items.forEach((item) => item.rows.forEach((row) => { if (row.onHand !== 0) names.set(row.warehouseId, row.warehouseName); }));
+    const order = new Map(manualWarehouses.map((warehouse, index) => [warehouse.id, index]));
+    return Array.from(names, ([id, name]) => ({ id, name }))
+      .sort((left, right) => (order.get(left.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(right.id) ?? Number.MAX_SAFE_INTEGER));
+  }, [items, manualWarehouses]);
 
   const searchTerm = deferredSearch.trim().toLocaleUpperCase('el-GR');
   const filteredItems = useMemo(() => {
@@ -274,107 +322,88 @@ export default function InventoryWorkspace({ products = [], compact = false, onP
   );
 
   if (availabilityQuery.isLoading) {
-    return <div className="flex min-h-[320px] items-center justify-center gap-3 text-slate-500"><Loader2 className="animate-spin" /> Φόρτωση αποθέματος…</div>;
+    return <IliosLoader shape="list" withHeader label="Φόρτωση αποθέματος…" />;
   }
   if (availabilityQuery.isError) {
     return (
-      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-rose-800" role="alert">
-        <h2 className="font-black">Δεν φορτώθηκε το απόθεμα</h2>
-        <p className="mt-2 text-sm">{availabilityQuery.error instanceof Error ? availabilityQuery.error.message : 'Ελέγξτε τη σύνδεση και δοκιμάστε ξανά.'}</p>
-        <button type="button" onClick={() => availabilityQuery.refetch()} className="mt-4 rounded-xl bg-rose-700 px-4 py-2 text-sm font-bold text-white">Επανάληψη</button>
-      </div>
+      <PageErrorState
+        title="Δεν φορτώθηκε το απόθεμα"
+        message={availabilityQuery.error instanceof Error ? availabilityQuery.error.message : 'Ελέγξτε τη σύνδεση και δοκιμάστε ξανά.'}
+        onRetry={() => { void availabilityQuery.refetch(); }}
+      />
     );
   }
 
-  const kpis = [
-    { label: 'Στις αποθήκες', value: totals.onHand, tone: 'text-slate-900', onClick: () => { setWarehouseFilter('all'); setShowAll(false); } },
-    { label: 'Διαθέσιμα', value: totals.available, tone: 'text-emerald-700' },
-    { label: 'Δεσμευμένα', value: totals.reserved, tone: 'text-indigo-700' },
-    { label: 'Σε πελάτες', value: totals.atCustomers, tone: 'text-violet-700', onClick: () => setWarehouseFilter(AT_CUSTOMERS) },
-  ];
+  // The chips below carry the count of each location, so the totals need only one line.
+  const summary = [
+    totals.onHand === 1 ? '1 τεμάχιο στις αποθήκες' : `${formatInventoryInteger(totals.onHand)} τεμάχια στις αποθήκες`,
+    totals.reserved > 0 ? `${formatInventoryInteger(totals.reserved)} δεσμευμένα, ${formatInventoryInteger(totals.available)} διαθέσιμα` : '',
+    totals.atCustomers > 0 ? `${formatInventoryInteger(totals.atCustomers)} σε πελάτες` : '',
+  ].filter(Boolean).join(' · ');
 
-  const chip = (active: boolean) => `shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-black transition ${active ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-slate-400'}`;
+  const catalogToggle = !searchTerm && warehouseFilter === 'all' ? (
+    <Button variant="quiet" size="sm" onClick={() => setShowAll((current) => !current)}>
+      {showAll ? 'Μόνο κωδικοί με απόθεμα' : 'Εμφάνιση όλου του καταλόγου'}
+    </Button>
+  ) : null;
 
   return (
     <div className={PAGE_CONTAINER}>
       {compact ? (
-        <MobileScreenHeader icon={WarehouseIcon} title="Αποθήκη & Στοκ" sticky={false} right={actions} />
+        <MobileScreenHeader icon={WarehouseIcon} title="Αποθήκη" subtitle={summary} sticky={false} right={actions} />
       ) : (
-        <DesktopPageHeader icon={WarehouseIcon} title="Αποθήκη & Στοκ" tail={actions} className="z-30" />
+        <DesktopPageHeader icon={WarehouseIcon} title="Αποθήκη & Στοκ" subtitle={summary} tail={actions} className="z-30" />
       )}
 
       <div className="space-y-4 px-4 sm:px-0">
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-          {kpis.map((kpi) => (
-            <button
-              key={kpi.label}
-              type="button"
-              onClick={kpi.onClick}
-              disabled={!kpi.onClick}
-              className={`${CARD} px-4 py-3 text-left enabled:hover:border-slate-300`}
-            >
-              <p className="text-[11px] font-black uppercase tracking-wide text-slate-400">{kpi.label}</p>
-              <p className={`text-2xl font-black tabular-nums ${kpi.tone}`}>{formatInventoryInteger(kpi.value)}</p>
-            </button>
-          ))}
-        </div>
-
         {isAdmin && blockingIssues > 0 && (
-          <button type="button" onClick={() => setPanel('reconciliation')} className="flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-left text-sm text-amber-900">
-            <AlertTriangle size={18} className="shrink-0" />
+          <button type="button" onClick={() => setPanel('reconciliation')} className="flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-900 transition-colors hover:border-amber-300">
+            <AlertTriangle size={18} className="shrink-0" aria-hidden="true" />
             <span className="flex-1"><strong>{formatInventoryInteger(blockingIssues)} εκκρεμότητες συμφωνίας</strong> μπλοκάρουν κινήσεις σε κάποια είδη.</span>
-            <span className="font-black">Άνοιγμα</span>
+            <span className="font-semibold">Άνοιγμα</span>
           </button>
         )}
 
-        <div className="space-y-2">
-          <div className="flex gap-2">
-            <label className="relative min-w-0 flex-1">
-              <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter') return;
-                  const parsed = parseStockEntryInput(search, products);
-                  if (parsed.ok) setOpenItemKey(variantKey(parsed.entry.product.sku, parsed.entry.variantSuffix));
-                }}
-                placeholder="Αναζήτηση SKU, κατηγορίας…"
-                aria-label="Αναζήτηση"
-                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-sm font-semibold outline-hidden focus:border-slate-900"
-              />
-              {search && (
-                <button type="button" onClick={() => setSearch('')} aria-label="Καθαρισμός" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-700"><X size={15} /></button>
-              )}
-            </label>
-            <button type="button" onClick={() => setScanPurpose('navigate')} aria-label="Σάρωση" className={`${BTN_SECONDARY} justify-center`}>
-              <ScanBarcode size={17} />
-            </button>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="flex shrink-0 gap-2 lg:w-64 xl:w-80">
+            <SearchField
+              value={search}
+              onChange={setSearch}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return;
+                const parsed = parseStockEntryInput(search, products);
+                if (parsed.ok) setOpenItemKey(variantKey(parsed.entry.product.sku, parsed.entry.variantSuffix));
+              }}
+              placeholder="SKU ή κατηγορία…"
+              label="Αναζήτηση SKU, κατηγορίας"
+              size={compact ? 'lg' : 'md'}
+              className="flex-1"
+            />
+            <IconButton icon={ScanBarcode} label="Σάρωση" onClick={() => setScanPurpose('navigate')} bordered className={compact ? 'h-12 w-12' : ''} />
           </div>
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
-            <button type="button" onClick={() => setWarehouseFilter('all')} className={chip(warehouseFilter === 'all')}>Όλες</button>
-            {manualWarehouses.map((warehouse) => (
-              <button key={warehouse.id} type="button" onClick={() => setWarehouseFilter(warehouse.id)} className={chip(warehouseFilter === warehouse.id)}>
-                {warehouse.name} <span className="tabular-nums opacity-60">{formatInventoryInteger(warehouseTotals.get(warehouse.id)?.onHand || 0)}</span>
-              </button>
-            ))}
-            <button type="button" onClick={() => setWarehouseFilter(AT_CUSTOMERS)} className={chip(warehouseFilter === AT_CUSTOMERS)}>
-              Σε πελάτες <span className="tabular-nums opacity-60">{formatInventoryInteger(totals.atCustomers)}</span>
-            </button>
-          </div>
+          <LocationFilter
+            value={warehouseFilter}
+            onChange={setWarehouseFilter}
+            options={[
+              { id: 'all', label: 'Όλες', count: totals.onHand },
+              ...manualWarehouses.map((warehouse) => ({ id: warehouse.id, label: warehouse.name, count: warehouseTotals.get(warehouse.id)?.onHand || 0 })),
+              { id: AT_CUSTOMERS, label: 'Σε πελάτες', count: totals.atCustomers },
+            ]}
+          />
         </div>
 
         <InventoryStockList
           items={filteredItems}
+          locations={stockLocations}
+          showReserved={totals.reserved > 0}
+          showAtCustomers={totals.atCustomers > 0}
+          activeLocationId={warehouseFilter}
           resetKey={`${searchTerm}|${warehouseFilter}|${showAll}`}
           emptyHint={searchTerm ? 'Δεν βρέθηκε κωδικός.' : 'Δεν υπάρχει απόθεμα εδώ.'}
+          emptyAction={catalogToggle}
+          footer={catalogToggle ? <div className="flex justify-center border-t border-slate-100 py-2">{catalogToggle}</div> : null}
           onOpen={(item) => setOpenItemKey(item.key)}
         />
-        {!searchTerm && warehouseFilter === 'all' && (
-          <button type="button" onClick={() => setShowAll((current) => !current)} className="mx-auto block text-xs font-bold text-slate-500 hover:text-slate-800">
-            {showAll ? 'Μόνο κωδικοί με απόθεμα' : 'Εμφάνιση όλου του καταλόγου'}
-          </button>
-        )}
       </div>
 
       {openItem && (

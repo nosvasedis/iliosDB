@@ -1,3 +1,4 @@
+import Spinner from '../ui/Spinner';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import { requestAppRestart } from '../../lib/appUpdates';
 import { formatNumber } from '../../utils/numberFormat';
@@ -8,7 +9,7 @@ import React, { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, GEMINI_API_KEY } from '../../lib/supabase';
 import { useAuth } from '../AuthContext';
-import { LogOut, ShieldCheck, User, Wifi, WifiOff, Upload, Save, Tag, ShoppingBag, Key, Loader2, Database, Settings } from 'lucide-react';
+import { ChevronRight, Database, LogOut, Settings, Upload } from 'lucide-react';
 import MobileScreenHeader from './MobileScreenHeader';
 import { useUI } from '../UIProvider';
 import { downloadBlob } from '../../utils/exportUtils';
@@ -18,6 +19,25 @@ import { buildCanonicalMigration } from '../../lib/migrationExport';
 import { createMigrationBundle, createRecoveryBundle, encryptBackupPackage, isEncryptedBackupPackage, readBackupBytes } from '../../lib/backupPackage';
 import BackupProgressModal from '../BackupProgressModal';
 import IliosLoader from '../ui/IliosLoader';
+import { Button, Field } from '../ui/kit';
+import { FIELD_INPUT } from '../customers/customerUi';
+
+const SECTION = 'border-y border-slate-200 bg-white px-4 py-4';
+const SECTION_TITLE = 'text-base font-semibold text-slate-900';
+const ACTION_ROW = 'flex min-h-14 w-full items-center gap-3 text-left text-base font-medium text-slate-900 active:bg-slate-50 disabled:opacity-50';
+
+/** Width × height of one label, in mm. */
+function LabelSize({ title, width, height, onWidth, onHeight }: { title: string; width: number; height: number; onWidth: (value: number) => void; onHeight: (value: number) => void }) {
+    return (
+        <div role="group" aria-label={title}>
+            <h3 className="mb-2 text-sm font-medium text-slate-900">{title}</h3>
+            <div className="grid grid-cols-2 gap-3">
+                <Field label="Πλάτος (mm)"><input type="number" inputMode="numeric" value={Number.isFinite(width) ? width : ''} onChange={(e) => onWidth(parseInt(e.target.value))} className={`${FIELD_INPUT} text-right tabular-nums`} /></Field>
+                <Field label="Ύψος (mm)"><input type="number" inputMode="numeric" value={Number.isFinite(height) ? height : ''} onChange={(e) => onHeight(parseInt(e.target.value))} className={`${FIELD_INPUT} text-right tabular-nums`} /></Field>
+            </div>
+        </div>
+    );
+}
 
 export default function MobileSettings() {
     const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: api.getSettings });
@@ -66,6 +86,15 @@ export default function MobileSettings() {
 
     const handleSaveAll = async () => {
         if (!localSettings) return;
+        const isPositive = (value: number) => Number.isFinite(value) && value > 0;
+        if (!isPositive(localSettings.silver_price_gram)) {
+            showToast('Η τιμή ασημιού πρέπει να είναι μεγαλύτερη του 0.', 'error');
+            return;
+        }
+        if (![localSettings.barcode_width_mm, localSettings.barcode_height_mm, localSettings.retail_barcode_width_mm, localSettings.retail_barcode_height_mm].every(isPositive)) {
+            showToast('Οι διαστάσεις ετικετών πρέπει να είναι μεγαλύτερες του 0.', 'error');
+            return;
+        }
         setIsSaving(true);
         try {
             // Use central API method for persistence (local + cloud)
@@ -221,78 +250,91 @@ export default function MobileSettings() {
         }
     };
 
-    if (!localSettings) return <IliosLoader variant="section" detail="Ρυθμίσεις" />;
+    if (!localSettings) return <IliosLoader withHeader variant="section" detail="Ρυθμίσεις" />;
 
     return (
-        <div className="flex h-full min-h-0 flex-col overflow-hidden bg-slate-50">
-            <MobileScreenHeader icon={Settings} title="Ρυθμίσεις" subtitle="Λογαριασμός & εφαρμογή" iconClassName="text-slate-600" />
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-32 pt-3">
-                {/* Profile */}
-                <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs flex items-center gap-4">
-                    <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center text-slate-500"><User size={24} /></div>
-                    <div><div className="font-bold text-slate-900">{profile?.full_name || 'Χρήστης'}</div><div className="text-xs text-slate-500">{profile?.email}</div></div>
-                </div>
-
-                <SilverMarketPanel
-                    savedPrice={settings?.silver_price_gram}
-                    controls={(
-                        <label className="block text-xs font-semibold text-slate-700">
-                            Επεξεργασία τιμής προγράμματος (€/g)
-                            <input
-                                type="number" inputMode="decimal" step="0.001"
-                                value={Number.isFinite(localSettings.silver_price_gram) ? localSettings.silver_price_gram : ''}
-                                onChange={(e) => handleLocalUpdate('silver_price_gram', e.currentTarget.valueAsNumber)}
-                                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-2.5 font-mono text-base font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-teal-700"
-                            />
-                        </label>
-                    )}
-                />
-
-                {/* API Key */}
-                <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs">
-                    <label className="text-xs font-bold text-slate-400 uppercase mb-2 flex items-center gap-2"><Key size={14} /> Gemini API Key</label>
-                    <input type="password" value={geminiKey} onChange={(e) => setGeminiKey(e.target.value)} placeholder="AIzaSy..." className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden text-sm font-mono" />
-                </div>
-
-                {/* Label Settings */}
-                <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs space-y-4">
-                    <h3 className="text-xs font-bold text-slate-400 uppercase flex items-center gap-2"><Tag size={14} /> Διαστάσεις (mm)</h3>
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase block">Χονδρική (W x H)</label>
-                            <div className="flex gap-2">
-                                <input type="number" value={localSettings.barcode_width_mm} onChange={(e) => handleLocalUpdate('barcode_width_mm', parseInt(e.target.value))} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-center outline-hidden" />
-                                <input type="number" value={localSettings.barcode_height_mm} onChange={(e) => handleLocalUpdate('barcode_height_mm', parseInt(e.target.value))} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-center outline-hidden" />
-                            </div>
-                        </div>
-                        <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase block flex items-center gap-1"><ShoppingBag size={10} className="text-fuchsia-600" /> Λιανική</label>
-                            <div className="flex gap-2">
-                                <input type="number" value={localSettings.retail_barcode_width_mm} onChange={(e) => handleLocalUpdate('retail_barcode_width_mm', parseInt(e.target.value))} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 text-center outline-hidden" />
-                                <input type="number" value={localSettings.retail_barcode_height_mm} onChange={(e) => handleLocalUpdate('retail_barcode_height_mm', parseInt(e.target.value))} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 text-center outline-hidden" />
-                            </div>
-                        </div>
+        <div className="flex h-full min-h-0 flex-col bg-slate-50">
+            <MobileScreenHeader icon={Settings} title="Ρυθμίσεις" />
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pb-6 pt-3">
+                <section aria-label="Λογαριασμός" className={`${SECTION} flex items-center gap-3 py-3!`}>
+                    <div className="min-w-0 flex-1">
+                        <div className="truncate text-base font-semibold text-slate-900">{profile?.full_name || 'Χρήστης'}</div>
+                        <div className="truncate text-sm text-slate-500">{profile?.email}</div>
                     </div>
+                    <Button variant="danger-quiet" icon={LogOut} className="-mr-2 h-11 px-3" onClick={handleLogout}>Αποσύνδεση</Button>
+                </section>
+
+                <div className="px-4">
+                    <SilverMarketPanel
+                        savedPrice={settings?.silver_price_gram}
+                        controls={(
+                            <Field label="Επεξεργασία τιμής προγράμματος (€/g)">
+                                <input
+                                    type="number" inputMode="decimal" step="0.001"
+                                    value={Number.isFinite(localSettings.silver_price_gram) ? localSettings.silver_price_gram : ''}
+                                    onChange={(e) => handleLocalUpdate('silver_price_gram', e.currentTarget.valueAsNumber)}
+                                    className={`${FIELD_INPUT} text-right font-semibold tabular-nums`}
+                                />
+                            </Field>
+                        )}
+                    />
                 </div>
 
-                {/* Backup & System */}
-                <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs space-y-3">
-                    <h3 className="text-xs font-bold text-slate-400 uppercase mb-2 flex items-center gap-2"><Database size={14} /> Backup & Δεδομένα</h3>
-                    <button onClick={() => { setBackupManagerMode('export'); setIsBackupManagerOpen(true); }} disabled={isExporting} className="w-full flex items-center gap-3 p-3 bg-blue-50 text-blue-700 rounded-xl font-bold text-sm hover:bg-blue-100 transition-colors">{isExporting ? <Loader2 size={18} className="animate-spin" /> : <Database size={18} />} Backup & Εξαγωγή</button>
+                <div className="px-4"><PricingRulesSettings settings={localSettings} onChange={setLocalSettings} /></div>
 
+                <section className={`${SECTION} space-y-4`}>
+                    <h2 className={SECTION_TITLE}>Διαστάσεις ετικετών</h2>
+                    <LabelSize
+                        title="Ετικέτα χονδρικής"
+                        width={localSettings.barcode_width_mm}
+                        height={localSettings.barcode_height_mm}
+                        onWidth={(value) => handleLocalUpdate('barcode_width_mm', value)}
+                        onHeight={(value) => handleLocalUpdate('barcode_height_mm', value)}
+                    />
+                    <LabelSize
+                        title="Ετικέτα λιανικής"
+                        width={localSettings.retail_barcode_width_mm}
+                        height={localSettings.retail_barcode_height_mm}
+                        onWidth={(value) => handleLocalUpdate('retail_barcode_width_mm', value)}
+                        onHeight={(value) => handleLocalUpdate('retail_barcode_height_mm', value)}
+                    />
+                </section>
+
+                <section className={SECTION}>
+                    <h2 className={SECTION_TITLE}>Backup & Δεδομένα</h2>
+                    <div className="mt-1 divide-y divide-slate-100">
+                        <button type="button" onClick={() => { setBackupManagerMode('export'); setIsBackupManagerOpen(true); }} disabled={isExporting} className={ACTION_ROW}>
+                            {isExporting ? <Spinner size={18} className="shrink-0 text-slate-500" aria-hidden /> : <Database size={18} className="shrink-0 text-slate-500" aria-hidden />}
+                            <span className="flex-1">Backup & Εξαγωγή</span>
+                            <ChevronRight size={18} className="shrink-0 text-slate-400" aria-hidden />
+                        </button>
+                        <button type="button" onClick={() => fileInputRef.current?.click()} className={ACTION_ROW}>
+                            <Upload size={18} className="shrink-0 text-slate-500" aria-hidden />
+                            <span className="flex-1">Επαναφορά από Backup</span>
+                            <ChevronRight size={18} className="shrink-0 text-slate-400" aria-hidden />
+                        </button>
+                    </div>
                     <input type="file" accept=".json,.iliosbackup" className="hidden" ref={fileInputRef} onChange={handleRestoreFilePick} />
-                    <button onClick={() => fileInputRef.current?.click()} className="w-full flex items-center gap-3 p-3 bg-slate-50 text-slate-700 rounded-xl font-bold text-sm hover:bg-slate-100 transition-colors border border-slate-200 mt-2"><Upload size={18} /> Επαναφορά από Backup</button>
+                </section>
 
-                    <div className="flex justify-between items-center text-sm pt-2 border-t border-slate-50 mt-2">
-                        <span className="text-slate-500 flex items-center gap-2">{isOnline ? <Wifi size={16} className="text-emerald-500" /> : <WifiOff size={16} className="text-red-500" />} Κατάσταση</span>
-                        <span className={`font-bold ${isOnline ? 'text-emerald-600' : 'text-red-500'}`}>{isOnline ? 'Online' : 'Offline'}</span>
+                <section className={`${SECTION} space-y-4`}>
+                    <h2 className={SECTION_TITLE}>Σύνδεση</h2>
+                    <div className="flex items-center justify-between gap-3 text-sm">
+                        <span className="text-slate-600">Κατάσταση δικτύου</span>
+                        <span className={`inline-flex items-center gap-2 font-semibold ${isOnline ? 'text-emerald-700' : 'text-red-700'}`}>
+                            <span className={`h-2 w-2 rounded-full ${isOnline ? 'bg-emerald-600' : 'bg-red-600'}`} aria-hidden /> {isOnline ? 'Σε σύνδεση' : 'Εκτός σύνδεσης'}
+                        </span>
                     </div>
-                </div>
+                    <Field label="Κλειδί Gemini API">
+                        <input type="password" autoComplete="off" value={geminiKey} onChange={(e) => setGeminiKey(e.target.value)} placeholder="AIzaSy..." className={`${FIELD_INPUT} font-mono`} />
+                    </Field>
+                </section>
+            </div>
 
-                <PricingRulesSettings settings={localSettings} onChange={setLocalSettings} />
-
-                <button onClick={handleLogout} className="w-full bg-red-50 text-red-600 font-bold py-4 rounded-2xl flex items-center justify-center gap-2 hover:bg-red-100 transition-colors mt-4"><LogOut size={20} /> Αποσύνδεση</button>
-                <div className="text-center text-[10px] text-slate-400 mt-4 flex items-center justify-center gap-1"><ShieldCheck size={12} /> Secure Connection • Ilios ERP</div>
+            <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-3">
+                <Button variant="primary" size="lg" className="w-full" onClick={handleSaveAll} disabled={isSaving}>
+                    {isSaving ? <><Spinner size={18} aria-hidden /> Αποθήκευση…</> : 'Αποθήκευση Αλλαγών'}
+                </Button>
             </div>
 
             <BackupManagerModal
@@ -325,13 +367,6 @@ export default function MobileSettings() {
                 errors={backupErrors}
                 onClose={() => setIsBackupModalOpen(false)}
             />
-
-            {/* Sticky Save Button */}
-            <div className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-slate-100 z-50">
-                <button onClick={handleSaveAll} disabled={isSaving} className="w-full bg-slate-900 text-white font-bold py-4 rounded-2xl shadow-lg flex items-center justify-center gap-2 active:scale-95 transition-transform disabled:opacity-50">
-                    {isSaving ? <Loader2 size={20} className="animate-spin" /> : <Save size={20} />} {isSaving ? 'Αποθήκευση...' : 'Αποθήκευση Αλλαγών'}
-                </button>
-            </div>
         </div>
     );
 }

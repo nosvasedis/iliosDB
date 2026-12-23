@@ -1,4 +1,5 @@
 import React, { Suspense, useCallback, useState } from 'react';
+import { FilePlus2, LayoutGrid, Search, UserPlus } from 'lucide-react';
 import MobileLayout from './components/mobile/MobileLayout';
 import { PrintManager } from './components/PrintManager';
 import { lazyWithChunkRecovery } from './lib/chunkLoadRecovery';
@@ -7,6 +8,13 @@ import { buildPartialOrderFromBatches } from './features/orders';
 import { calculateBusinessStats } from './utils/businessAnalytics';
 import type { SkuSalesPrintData } from './features/dashboard/skuSalesPrint';
 import type { MobileAdminPage } from './surfaces/pageIds';
+import { adminSettingsItem, mobileAdminDockItems, mobileAdminNavAreas, type SurfaceNavItem } from './surfaces/navConfig';
+import { clearOpenRequest, requestOpen } from './features/navigation/openRequest';
+import { useRecentPages } from './features/navigation/useRecentPages';
+import { useDeliveryNavBadge } from './hooks/api/useOrderDeliveryPlans';
+import { useAuth } from './components/AuthContext';
+import PhoneMenuSheet from './components/navigation/PhoneMenuSheet';
+import { useSearchShortcut } from './components/navigation/useSearchShortcut';
 import {
   AggregatedData,
   AssemblyPrintData,
@@ -37,7 +45,7 @@ const lazyMobilePage = <T extends React.ComponentType<any>>(factory: () => Promi
   lazyWithChunkRecovery(factory, import.meta.url);
 
 const MobileDashboard = lazyMobilePage(() => import('./components/mobile/MobileDashboard'));
-const MobileMenu = lazyMobilePage(() => import('./components/mobile/MobileMenu'));
+const CommandSearch = lazyMobilePage(() => import('./components/navigation/CommandSearch'));
 const MobileOrders = lazyMobilePage(() => import('./components/mobile/MobileOrders'));
 const MobileOrderBuilder = lazyMobilePage(() => import('./components/mobile/MobileOrderBuilder'));
 const MobileProduction = lazyMobilePage(() => import('./components/mobile/MobileProduction'));
@@ -57,7 +65,8 @@ const MobileAnalytics = lazyMobilePage(() => import('./components/mobile/MobileA
 const MobileSellers = lazyMobilePage(() => import('./components/mobile/MobileSellersPage'));
 const MobileFinance = lazyMobilePage(() => import('./components/finance/MobileFinance'));
 const LegalDocumentsPage = lazyMobilePage(() => import('./components/LegalDocumentsPage'));
-const CustomerServiceWorkspace = lazyMobilePage(() => import('./components/CustomerServiceWorkspace'));
+const ConsignmentsPage = lazyMobilePage(() => import('./components/consignments/ConsignmentsPage'));
+const RepairsPage = lazyMobilePage(() => import('./components/repairs/RepairsPage'));
 
 const mobileLoadingDetails: Record<MobileAdminPage, string> = {
   dashboard: 'Αρχική',
@@ -68,7 +77,6 @@ const mobileLoadingDetails: Record<MobileAdminPage, string> = {
   consignments: 'Παρακαταθήκες',
   repairs: 'Επισκευές',
   inventory: 'Αποθήκη',
-  menu: 'Μενού',
   registry: 'Μητρώο',
   settings: 'Ρυθμίσεις',
   resources: 'Υλικά & λάστιχα',
@@ -85,6 +93,9 @@ const mobileLoadingDetails: Record<MobileAdminPage, string> = {
   legal: 'Παραστατικά',
 };
 
+const SETTINGS_ITEM = adminSettingsItem as SurfaceNavItem<MobileAdminPage>;
+const MENU_PAGES: MobileAdminPage[] = [...mobileAdminNavAreas.flatMap((area) => area.items.map((item) => item.id)), 'settings'];
+
 interface MobileAppProps {
   isOnline?: boolean;
   isSyncing?: boolean;
@@ -97,7 +108,20 @@ export default function MobileApp({ isOnline = true, isSyncing = false, pendingI
   const [selectedVariantSuffix, setSelectedVariantSuffix] = useState<string | undefined>(undefined);
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
   const [pendingDeliveryOrderId, setPendingDeliveryOrderId] = useState<string | null>(null);
-  const handleNavigate = (page: string) => setActivePage(page as MobileAdminPage);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const { signOut } = useAuth();
+  const { badgeCount: deliveryBadge } = useDeliveryNavBadge();
+  const recentPages = useRecentPages('ilios-recent-pages:phone', activePage, MENU_PAGES);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
+  useSearchShortcut(() => { setMenuOpen(false); setSearchOpen(true); }, activePage !== 'order-builder');
+  const handleNavigate = useCallback((page: string) => {
+    clearOpenRequest();
+    // From the menu or the home screen the builder always starts empty.
+    if (page === 'order-builder') setEditingOrder(null);
+    setActivePage(page as MobileAdminPage);
+  }, []);
 
   const handleProductSelect = useCallback((product: Product, variantSuffix?: string) => {
     setSelectedProduct(product);
@@ -226,10 +250,9 @@ export default function MobileApp({ isOnline = true, isSyncing = false, pendingI
         onPrintLabels={setPrintItems}
       />
     ),
-    consignments: <CustomerServiceWorkspace mode="consignments" />,
-    repairs: <CustomerServiceWorkspace mode="repairs" />,
+    consignments: <ConsignmentsPage />,
+    repairs: <RepairsPage />,
     inventory: <MobileInventory products={products} onProductSelect={handleProductSelect} onOpenConsignments={() => setActivePage('consignments')} />,
-    menu: <MobileMenu onNavigate={handleNavigate} activePage={activePage} />,
     registry: <MobileRegistry products={products} onProductSelect={handleProductSelect} />,
     settings: <MobileSettings />,
     resources: <MobileResources products={products} onOpenProduct={handleProductSelect} />,
@@ -241,7 +264,7 @@ export default function MobileApp({ isOnline = true, isSyncing = false, pendingI
     pricelist: <MobilePriceList onPrint={setPriceListPrintData} />,
     offers: <MobileOffers onPrintOffer={setOfferToPrint} />,
     analytics: <MobileAnalytics products={products} onPrint={(data) => setAnalyticsPrintData({ ...data, title: 'Οικονομική Ανάλυση' })} />,
-    legal: <LegalDocumentsPage products={products} materials={materials} onPrintLegalDocument={setLegalDocumentToPrint} onPrintProforma={setProformaToPrint} />,
+    legal: <div className="px-4 pb-6 pt-[max(0.75rem,env(safe-area-inset-top,0px))]"><LegalDocumentsPage products={products} materials={materials} onPrintLegalDocument={setLegalDocumentToPrint} onPrintProforma={setProformaToPrint} /></div>,
     sellers: <MobileSellers />,
     finance: <MobileFinance products={products} settings={settings} onOpenAnalytics={() => setActivePage('analytics')} />,
   };
@@ -297,15 +320,57 @@ export default function MobileApp({ isOnline = true, isSyncing = false, pendingI
 
       <MobileLayout
         activePage={activePage}
-        onNavigate={(page) => setActivePage(page)}
         isOnline={isOnline}
         isSyncing={isSyncing}
         pendingCount={pendingItemsCount}
+        dockItems={[
+          ...mobileAdminDockItems.map((item) => ({
+            id: item.id, label: item.label, icon: item.icon, active: activePage === item.id, onSelect: () => handleNavigate(item.id),
+          })),
+          {
+            id: 'menu', label: 'Μενού', icon: LayoutGrid, opensWindow: true, badge: deliveryBadge,
+            active: !mobileAdminDockItems.some((item) => item.id === activePage), onSelect: () => setMenuOpen(true),
+          },
+        ]}
+        dockAction={{ label: 'Αναζήτηση παντού', icon: Search, tone: 'find', onSelect: () => setSearchOpen(true) }}
       >
-        <Suspense fallback={<IliosLoader variant="section" detail={mobileLoadingDetails[activePage]} />}>
+        <Suspense fallback={<IliosLoader withHeader variant="section" detail={mobileLoadingDetails[activePage]} />}>
           {pageRegistry[activePage]}
         </Suspense>
       </MobileLayout>
+
+      {menuOpen && (
+        <PhoneMenuSheet
+          sections={mobileAdminNavAreas.filter((area) => area.id !== 'home')}
+          settingsItem={SETTINGS_ITEM}
+          activePage={activePage}
+          workspaceLabel="Διαχείριση"
+          badges={{ deliveries: deliveryBadge }}
+          onNavigate={handleNavigate}
+          onLogout={() => { localStorage.removeItem('ILIOS_LOCAL_MODE'); signOut(); }}
+          onClose={closeMenu}
+        />
+      )}
+      {searchOpen && (
+        <Suspense fallback={null}>
+          <CommandSearch
+            areas={mobileAdminNavAreas}
+            extraPages={[SETTINGS_ITEM]}
+            recentPages={recentPages}
+            activePage={activePage}
+            products={products}
+            actions={[
+              { id: 'new-order', label: 'Νέα παραγγελία', icon: FilePlus2, keywords: 'δημιουργια', run: handleCreateOrder },
+              { id: 'new-customer', label: 'Νέος πελάτης', icon: UserPlus, keywords: 'δημιουργια', run: () => { handleNavigate('customers'); requestOpen({ kind: 'new-customer' }); } },
+            ]}
+            onNavigate={handleNavigate}
+            onOpenOrder={(id: string) => { handleNavigate('orders'); requestOpen({ kind: 'order', id }); }}
+            onOpenCustomer={(id: string) => { handleNavigate('customers'); requestOpen({ kind: 'customer', id }); }}
+            onOpenProduct={(product: Product) => handleProductSelect(product)}
+            onClose={closeSearch}
+          />
+        </Suspense>
+      )}
 
       {selectedProduct && (
         <Suspense fallback={<IliosLoader variant="section" detail="Καρτέλα προϊόντος" />}>

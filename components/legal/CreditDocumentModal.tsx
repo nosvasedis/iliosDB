@@ -1,10 +1,12 @@
+import Spinner from '../ui/Spinner';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import { formatNumber } from '../../utils/numberFormat';
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Undo2, Info, Loader2, XCircle } from 'lucide-react';
+import { Undo2, Info, XCircle } from 'lucide-react';
 import type { LegalDocument, LegalDocumentLine } from '../../types';
 import { buildCreditDraft } from '../../features/legal/sbz';
 import { getLegalDocumentDisplayNumber } from '../../utils/legalDocuments';
+import { Button, DIALOG, DialogFooter, DialogHeader, OVERLAY } from '../ui/kit';
 
 const money = (value: number) => value.toLocaleString('el-GR', { style: 'currency', currency: 'EUR' });
 
@@ -81,30 +83,28 @@ export default function CreditDocumentModal({ original, lines, available, reserv
   const setAll = (mode: 'all' | 'none') => setQuantities(Object.fromEntries(lines.map((line) => [line.id, mode === 'all' ? available[line.id] || 0 : 0])));
 
   return (
-    <div className="fixed inset-0 z-100 flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-xs sm:p-6">
-      <section ref={dialog} tabIndex={-1} onKeyDown={onKeyDown} role="dialog" aria-modal="true" aria-labelledby="credit-title" className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl outline-hidden">
-        <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
-          <div className="flex min-w-0 items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100"><Undo2 size={19} /></span>
-            <div className="min-w-0">
-              <h2 id="credit-title" className="text-lg font-black tracking-tight text-slate-950">Έκδοση πιστωτικού</h2>
-              <p className="mt-0.5 truncate text-sm font-medium text-slate-500">Για το τιμολόγιο <span className="font-black text-slate-700">{getLegalDocumentDisplayNumber(original)}</span> · {original.counterpart.name}</p>
-            </div>
-          </div>
-          <button type="button" onClick={onClose} disabled={busy} aria-label="Κλείσιμο" className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40"><X size={20} /></button>
-        </header>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">
-          <p className="mb-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm font-medium text-emerald-950">
-            <Info size={16} className="mt-0.5 shrink-0 text-emerald-700" />
+    <div className={`fixed inset-0 z-100 flex items-center justify-center p-3 sm:p-6 ${OVERLAY}`}>
+      <section ref={dialog} tabIndex={-1} onKeyDown={onKeyDown} role="dialog" aria-modal="true" aria-labelledby="credit-title" className={`${DIALOG} w-full max-w-2xl outline-hidden`}>
+        <DialogHeader
+          titleId="credit-title"
+          icon={Undo2}
+          title="Έκδοση πιστωτικού"
+          description={<>Για το τιμολόγιο <span className="font-semibold text-slate-900">{getLegalDocumentDisplayNumber(original)}</span> · {original.counterpart.name}</>}
+          onClose={onClose}
+          closeDisabled={busy}
+        />
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          <p className="mb-4 flex items-start gap-2 text-sm leading-relaxed text-slate-700">
+            <Info size={16} className="mt-0.5 shrink-0 text-slate-500" />
             <span>Έχουν επιλεγεί όλες οι διαθέσιμες ποσότητες. Μειώστε τις για μερική πίστωση. Οι αρχικές τιμές, εκπτώσεις και φόροι διατηρούνται. Δημιουργείται προσχέδιο· τίποτα δεν εκδίδεται πριν τον έλεγχο.</span>
           </p>
-          <div className="overflow-hidden rounded-xl border border-slate-200">
-            <div className="flex items-center justify-between gap-2 bg-slate-50 px-4 py-2 text-[10px] font-black uppercase tracking-wide text-slate-500">
+          <div>
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2 text-xs font-semibold text-slate-500">
               <span>Είδος</span>
-              <span className="flex items-center gap-2 normal-case tracking-normal">
-                <button type="button" onClick={() => setAll('all')} disabled={busy} className="rounded-md px-1.5 py-0.5 text-[11px] font-black text-emerald-700 hover:bg-emerald-50">Όλα</button>
-                <button type="button" onClick={() => setAll('none')} disabled={busy} className="rounded-md px-1.5 py-0.5 text-[11px] font-black text-slate-500 hover:bg-white">Κανένα</button>
-                <span className="text-[10px] font-black uppercase tracking-wide">Ποσότητα πίστωσης</span>
+              <span className="flex items-center gap-1">
+                <button type="button" onClick={() => setAll('all')} disabled={busy} className="min-h-11 rounded-lg px-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 sm:min-h-8">Όλα</button>
+                <button type="button" onClick={() => setAll('none')} disabled={busy} className="min-h-11 rounded-lg px-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 sm:min-h-8">Κανένα</button>
+                <span className="ml-1">Ποσότητα πίστωσης</span>
               </span>
             </div>
             <div className="divide-y divide-slate-100">
@@ -112,14 +112,14 @@ export default function CreditDocumentModal({ original, lines, available, reserv
                 const problem = problems[line.id];
                 const lineAvailable = available[line.id] || 0;
                 return (
-                  <label key={line.id} className={`flex items-start justify-between gap-4 px-4 py-3 transition ${problem ? 'bg-red-50/50' : lineAvailable === 0 ? 'opacity-60' : 'hover:bg-slate-50/70'}`}>
+                  <label key={line.id} className={`flex items-start justify-between gap-4 py-3 ${problem ? 'bg-red-50/50' : lineAvailable === 0 ? 'opacity-60' : ''}`}>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-bold text-slate-800">{line.description}</span>
-                      <span className="text-xs font-medium text-slate-500">
+                      <span className="block break-words text-sm font-medium text-slate-900">{line.description}</span>
+                      <span className="text-xs text-slate-500">
                         Διαθέσιμα για πίστωση: {formatNumber(lineAvailable)}
                         {line.quantity > 0 ? ` · ${money(line.gross_value / line.quantity)}/τεμ.` : ''}
                       </span>
-                      {problem ? <span className="mt-0.5 flex items-center gap-1 text-[11px] font-bold text-red-700"><XCircle size={12} /> {problem}</span> : null}
+                      {problem ? <span className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-red-700"><XCircle size={12} /> {problem}</span> : null}
                     </span>
                     <input
                       aria-label={`Ποσότητα πίστωσης ${line.description}`}
@@ -131,27 +131,25 @@ export default function CreditDocumentModal({ original, lines, available, reserv
                       value={quantities[line.id] ?? 0}
                       disabled={lineAvailable === 0}
                       onChange={(event) => setQuantities((current) => ({ ...current, [line.id]: Number(event.target.value) }))}
-                      className={`h-10 w-24 shrink-0 rounded-lg border bg-white px-2 text-right text-sm font-bold tabular-nums text-slate-800 outline-hidden transition focus:ring-2 disabled:bg-slate-50 ${problem ? 'border-red-300 focus:border-red-500 focus:ring-red-100' : 'border-slate-200 focus:border-emerald-500 focus:ring-emerald-100'}`}
+                      className={`h-11 w-24 shrink-0 rounded-xl border bg-white px-3 text-right text-base font-semibold tabular-nums text-slate-900 outline-hidden transition-colors focus:ring-3 sm:h-10 sm:text-sm disabled:bg-slate-50 ${problem ? 'border-red-400 focus:border-red-600 focus:ring-red-100' : 'border-slate-200 focus:border-laurel-500 focus:ring-laurel-500/15'}`}
                     />
                   </label>
                 );
               })}
             </div>
           </div>
-          {error && <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-bold text-red-700">{error}</p>}
+          {error && <p role="alert" className="mt-3 rounded-xl border border-red-300 bg-red-50 px-3.5 py-3 text-sm font-semibold text-red-800">{error}</p>}
         </div>
-        <footer className="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="text-xs font-bold text-slate-500">
-            Επιλογή: <span className="font-black tabular-nums text-slate-800">{formatNumber(selectedQuantity)}</span> από {formatNumber(availableQuantity)} τεμ.
-            <span className="ml-2">≈ <span className="font-black tabular-nums text-slate-800">{money(estimatedGross)}</span></span>
+        <DialogFooter>
+          <div className="mr-auto text-sm text-slate-600">
+            Επιλογή: <span className="font-semibold tabular-nums text-slate-900">{formatNumber(selectedQuantity)}</span> από {formatNumber(availableQuantity)} τεμ.
+            <span className="ml-2">≈ <span className="font-semibold tabular-nums text-slate-900">{money(estimatedGross)}</span></span>
           </div>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={onClose} disabled={busy} className="min-h-10 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-black text-slate-700 transition hover:bg-slate-50 disabled:opacity-50">Πίσω</button>
-            <button type="button" disabled={busy || hasProblems || selectedQuantity <= 0} onClick={() => void create()} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-black text-white shadow-xs transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300">
-              {busy && <Loader2 size={16} className="animate-spin" />}{busy ? 'Αποθηκεύεται…' : 'Δημιουργία προσχεδίου'}
-            </button>
-          </div>
-        </footer>
+          <Button onClick={onClose} disabled={busy} className="max-sm:h-12">Πίσω</Button>
+          <Button variant="primary" disabled={busy || hasProblems || selectedQuantity <= 0} onClick={() => void create()} className="max-sm:h-12">
+            {busy && <Spinner size={16} />}{busy ? 'Αποθηκεύεται…' : 'Δημιουργία προσχεδίου'}
+          </Button>
+        </DialogFooter>
       </section>
     </div>
   );

@@ -1,108 +1,83 @@
 import { formatNumber } from '../../utils/numberFormat';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { WifiOff, RefreshCw, CloudOff } from 'lucide-react';
-import { mobileAdminNavItems, renderNavIcon } from '../../surfaces/navConfig';
 import type { MobileAdminPage } from '../../surfaces/pageIds';
+import PhoneDock, { DOCK_CLEARANCE, type DockAction, type DockItem } from '../navigation/PhoneDock';
 
 interface MobileLayoutProps {
   children?: React.ReactNode;
   activePage: MobileAdminPage;
-  onNavigate: (page: MobileAdminPage) => void;
+  dockItems: DockItem[];
+  dockAction?: DockAction;
   isOnline?: boolean;
   isSyncing?: boolean;
   pendingCount?: number;
 }
 
-const barPageIds = new Set<MobileAdminPage>(mobileAdminNavItems.map((i) => i.id));
-
-function isBarNavActive(itemId: MobileAdminPage, activePage: MobileAdminPage): boolean {
-  if (itemId === 'menu') {
-    if (activePage === 'menu') return true;
-    if (activePage === 'order-builder') return false;
-    return !barPageIds.has(activePage);
-  }
-  if (itemId === 'orders' && activePage === 'order-builder') return true;
-  return activePage === itemId;
+/** Visible part of the page while the on-screen keyboard is open, otherwise null. */
+function useKeyboardViewport() {
+  const [visible, setVisible] = useState<{ top: number; height: number } | null>(null);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return undefined;
+    const update = () => {
+      // Small differences are browser bars, and zooming in is not a keyboard.
+      const open = window.innerHeight - viewport.height > 120 && viewport.scale < 1.05;
+      const next = open ? { top: Math.max(0, Math.round(viewport.offsetTop)), height: Math.round(viewport.height) } : null;
+      setVisible((prev) => (prev?.top === next?.top && prev?.height === next?.height ? prev : next));
+    };
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+    };
+  }, []);
+  return visible;
 }
 
-export default function MobileLayout({ children, activePage, onNavigate, isOnline = true, isSyncing = false, pendingCount = 0 }: MobileLayoutProps) {
+export default function MobileLayout({ children, activePage, dockItems, dockAction, isOnline = true, isSyncing = false, pendingCount = 0 }: MobileLayoutProps) {
+  const mainRef = useRef<HTMLElement>(null);
+  const keyboard = useKeyboardViewport();
+  const keyboardHeight = keyboard?.height;
+
+  // The page just got shorter: keep the field being typed in visible.
+  useEffect(() => {
+    const field = document.activeElement;
+    if (keyboardHeight && field && mainRef.current?.contains(field)) field.scrollIntoView?.({ block: 'nearest' });
+  }, [keyboardHeight]);
+
+  // The order builder has its own bar at the bottom and a way back at the top.
+  const showDock = !keyboard && activePage !== 'order-builder';
   const showStatus = !isOnline || isSyncing || pendingCount > 0;
 
   return (
-    <div className="flex flex-col h-screen bg-slate-50 text-[#060b00] overflow-hidden">
-
+    <div style={keyboard ?? undefined} className="relative flex h-screen flex-col overflow-hidden bg-slate-50 text-ink supports-[height:100dvh]:h-dvh">
       {showStatus && (
-        <div className={`
-            w-full px-4 py-2 flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-widest transition-colors duration-300 z-50 shadow-xs
-            ${!isOnline ? 'bg-red-500 text-white' :
-            isSyncing ? 'bg-blue-600 text-white' :
-              'bg-amber-500 text-white'}`}
+        <div
+          role="status"
+          className={`relative z-50 flex w-full shrink-0 items-center justify-center gap-2 px-4 pb-1.5 pt-[max(0.375rem,env(safe-area-inset-top,0px))] text-xs font-semibold text-white transition-colors ${
+            !isOnline ? 'bg-red-700' : isSyncing ? 'bg-sky-700' : 'bg-amber-700'
+          }`}
         >
           {!isOnline ? (
-            <><WifiOff size={12} /> Χωρίς Σύνδεση – Τοπική Αποθήκευση</>
+            <><WifiOff size={14} aria-hidden /> Χωρίς σύνδεση – τοπική αποθήκευση</>
           ) : isSyncing ? (
-            <><RefreshCw size={12} className="animate-spin" /> Συγχρονισμός Δεδομένων...</>
+            <><RefreshCw size={14} className="animate-spin" aria-hidden /> Συγχρονισμός δεδομένων...</>
           ) : (
-            <><CloudOff size={12} /> {formatNumber(pendingCount)} Εκκρεμείς Αλλαγές</>
+            <><CloudOff size={14} aria-hidden /> {formatNumber(pendingCount)} εκκρεμείς αλλαγές</>
           )}
         </div>
       )}
 
-      <main className="flex-1 overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom,0px))] scroll-smooth overscroll-none">
+      {/* The dock floats over the page: the padding lets the last row, and every sticky bar, stop above it. */}
+      <main ref={mainRef} style={showDock ? { paddingBottom: DOCK_CLEARANCE } : undefined} className="min-h-0 flex-1 overflow-y-auto overscroll-none scroll-smooth">
         {children}
       </main>
 
-      <nav
-        className="fixed bottom-0 left-0 right-0 z-50 border-t border-slate-200 bg-slate-50 print:hidden"
-        aria-label="Κύρια πλοήγηση"
-      >
-        <div className="mx-auto flex max-w-2xl items-end justify-between gap-0.5 px-1 pt-2 pb-[max(0.4rem,env(safe-area-inset-bottom))]">
-          {mobileAdminNavItems.map((item) => {
-            const isActive = isBarNavActive(item.id, activePage);
-            const isMenu = item.id === 'menu';
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onNavigate(item.id)}
-                className={`
-                  group flex min-w-0 flex-auto flex-col items-center justify-end gap-0.5 rounded-xl py-1.5 px-0.5 transition-colors duration-150 outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-50
-                  ${isActive
-                    ? isMenu
-                      ? 'bg-slate-200 text-slate-900'
-                      : 'bg-emerald-200 text-emerald-950'
-                    : 'text-slate-600 hover:bg-slate-200/70 active:scale-[0.97]'}
-                `}
-              >
-                <span
-                  className={`
-                    flex h-7 w-7 items-center justify-center rounded-[10px] transition-all duration-200
-                    ${isActive
-                      ? isMenu
-                        ? 'scale-105 text-slate-800'
-                        : 'scale-105 text-emerald-700'
-                      : 'text-slate-400 group-hover:text-slate-600'}
-                  `}
-                >
-                  {renderNavIcon(item.icon, isMenu ? 19 : 20, isActive ? 2.5 : 2)}
-                </span>
-                <span
-                  className={`whitespace-nowrap text-center text-[8px] font-bold leading-tight tracking-tight sm:text-[10px] sm:tracking-normal ${isActive ? (isMenu ? 'text-slate-800' : 'text-emerald-900') : 'text-slate-500'}`}
-                >
-                  {item.label}
-                </span>
-                {isActive && (
-                  <span
-                    className={`mt-0.5 h-[3px] w-5 rounded-full ${isMenu ? 'bg-slate-600' : 'bg-emerald-800'}`}
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-
+      {showDock ? <PhoneDock items={dockItems} action={dockAction} /> : null}
     </div>
   );
 }

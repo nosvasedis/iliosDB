@@ -5,13 +5,13 @@ import { formatNumber } from '../utils/numberFormat';
  * Design notes:
  *  - Positioned bottom-left to not overlap the right-side SyncStatusIndicator.
  *  - Enter: slides in from the left with a spring-like cubic-bezier ease, fades
- *    in and scales up slightly — all via inline style transitions (no animation
+ *    in — all via inline style transitions (no animation
  *    library required, no tailwindcss-animate plugin needed).
  *  - Exit: slides back left with ease-in, fades out; the surrounding height
  *    wrapper collapses via CSS grid-template-rows to avoid layout jumps.
  *  - Progress bar: pure CSS transition from 100%→0% over 7 seconds; no setInterval.
- *  - Color palette matches the app's `#060b00` dark glass aesthetic with
- *    jewel-tone accent colors per event category.
+ *  - Ink surface shared with the sync and update notices; one accent colour
+ *    per event category, on the icon.
  */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -42,37 +42,37 @@ const STAGE_LABELS: Record<string, string> = {
 const stageLbl = (s?: string) => (s ? (STAGE_LABELS[s] ?? s) : '');
 
 // ── Event metadata ────────────────────────────────────────────────────────────
-// color: hex accent used for border-left, icon fill, progress bar, glow shadow
-// label: short uppercase category tag shown above the main text
+// color: hex accent of the icon
+// label: short category name shown under the main text
 interface EventMeta { icon: React.ReactNode; color: string; label: string; }
 
 export function getLiveActivityMeta(type: LiveActivityEventType): EventMeta {
-    const sz = 13;
+    const sz = 15;
     switch (type) {
         case 'batch_moved':
-            return { color: '#8b5cf6', label: 'ΠΑΡΑΓΩΓΗ',   icon: <ArrowRight size={sz} /> };
+            return { color: '#8b5cf6', label: 'Παραγωγή',   icon: <ArrowRight size={sz} /> };
         case 'batch_split':
-            return { color: '#8b5cf6', label: 'ΠΑΡΑΓΩΓΗ',   icon: <GitBranch size={sz} /> };
+            return { color: '#8b5cf6', label: 'Παραγωγή',   icon: <GitBranch size={sz} /> };
         case 'batch_bulk_moved':
-            return { color: '#6366f1', label: 'ΠΑΡΑΓΩΓΗ',   icon: <Layers size={sz} /> };
+            return { color: '#6366f1', label: 'Παραγωγή',   icon: <Layers size={sz} /> };
         case 'batch_labeling_complete':
-            return { color: '#6366f1', label: 'ΠΑΡΑΓΩΓΗ',   icon: <CheckCircle size={sz} /> };
+            return { color: '#6366f1', label: 'Παραγωγή',   icon: <CheckCircle size={sz} /> };
         case 'batch_hold_on':
-            return { color: '#f59e0b', label: 'ΑΝΑΜΟΝΗ',    icon: <PauseCircle size={sz} /> };
+            return { color: '#f59e0b', label: 'Αναμονή',    icon: <PauseCircle size={sz} /> };
         case 'batch_hold_off':
-            return { color: '#10b981', label: 'ΠΑΡΑΓΩΓΗ',   icon: <PlayCircle size={sz} /> };
+            return { color: '#10b981', label: 'Παραγωγή',   icon: <PlayCircle size={sz} /> };
         case 'batch_dispatched':
-            return { color: '#0ea5e9', label: 'ΑΠΟΣΤΟΛΗ',   icon: <Truck size={sz} /> };
+            return { color: '#0ea5e9', label: 'Αποστολή',   icon: <Truck size={sz} /> };
         case 'batch_recalled':
-            return { color: '#f97316', label: 'ΕΠΙΣΤΡΟΦΗ',  icon: <RotateCcw size={sz} /> };
+            return { color: '#f97316', label: 'Επιστροφή',  icon: <RotateCcw size={sz} /> };
         case 'order_created':
-            return { color: '#14b8a6', label: 'ΠΑΡΑΓΓΕΛΙΑ', icon: <ShoppingCart size={sz} /> };
+            return { color: '#14b8a6', label: 'Παραγγελία', icon: <ShoppingCart size={sz} /> };
         case 'order_updated':
-            return { color: '#06b6d4', label: 'ΠΑΡΑΓΓΕΛΙΑ', icon: <Edit2 size={sz} /> };
+            return { color: '#06b6d4', label: 'Παραγγελία', icon: <Edit2 size={sz} /> };
         case 'order_sent_to_production':
-            return { color: '#a78bfa', label: 'ΠΑΡΑΓΓΕΛΙΑ', icon: <Send size={sz} /> };
+            return { color: '#a78bfa', label: 'Παραγγελία', icon: <Send size={sz} /> };
         case 'order_reverted':
-            return { color: '#64748b', label: 'ΠΑΡΑΓΓΕΛΙΑ', icon: <RotateCcw size={sz} /> };
+            return { color: '#64748b', label: 'Παραγγελία', icon: <RotateCcw size={sz} /> };
         case 'product_created':
             return { color: '#22c55e', label: 'SKU', icon: <PackagePlus size={sz} /> };
         case 'product_updated':
@@ -82,13 +82,13 @@ export function getLiveActivityMeta(type: LiveActivityEventType): EventMeta {
         case 'product_renamed':
             return { color: '#0ea5e9', label: 'SKU', icon: <Tags size={sz} /> };
         case 'product_variant_created':
-            return { color: '#10b981', label: 'ΠΑΡΑΛΛΑΓΗ', icon: <PackagePlus size={sz} /> };
+            return { color: '#10b981', label: 'Παραλλαγή', icon: <PackagePlus size={sz} /> };
         case 'product_variant_updated':
-            return { color: '#65a30d', label: 'ΠΑΡΑΛΛΑΓΗ', icon: <PackageCheck size={sz} /> };
+            return { color: '#65a30d', label: 'Παραλλαγή', icon: <PackageCheck size={sz} /> };
         case 'product_variant_deleted':
-            return { color: '#f97316', label: 'ΠΑΡΑΛΛΑΓΗ', icon: <PackageX size={sz} /> };
+            return { color: '#f97316', label: 'Παραλλαγή', icon: <PackageX size={sz} /> };
         default:
-            return { color: '#64748b', label: 'ΕΝΕΡΓΕΙΑ',   icon: <CheckCircle size={sz} /> };
+            return { color: '#64748b', label: 'Ενέργεια',   icon: <CheckCircle size={sz} /> };
     }
 }
 
@@ -161,21 +161,6 @@ export function getLiveActivityActionText(n: LiveActivityNotification): { line1:
     }
 }
 
-// ── User avatar ───────────────────────────────────────────────────────────────
-// Deterministic color from name hash — matches jewel-tone palette
-const AVATAR_PALETTE = [
-    '#7c3aed', '#0d9488', '#2563eb', '#d97706',
-    '#059669', '#db2777', '#0284c7', '#ea580c',
-];
-function avatarBg(name: string): string {
-    let h = 0;
-    for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
-    return AVATAR_PALETTE[Math.abs(h) % AVATAR_PALETTE.length];
-}
-function initials(name: string): string {
-    return name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
-}
-
 // ── Relative time ──────────────────────────────────────────────────────────────
 function useRelativeTime(ts: number): string {
     const [label, setLabel] = useState('μόλις τώρα');
@@ -194,7 +179,7 @@ function useRelativeTime(ts: number): string {
 // ── Draining progress bar ─────────────────────────────────────────────────────
 // Uses a single CSS `width` transition (100% → 0%) started after the first
 // paint via double-RAF. No setInterval, perfectly GPU-smooth.
-function ProgressBar({ color }: { color: string }) {
+function ProgressBar() {
     const [started, setStarted] = useState(false);
     useEffect(() => {
         let raf2: number;
@@ -212,8 +197,7 @@ function ProgressBar({ color }: { color: string }) {
                 style={{
                     height: '100%',
                     width: started ? '0%' : '100%',
-                    backgroundColor: color,
-                    opacity: 0.55,
+                    backgroundColor: 'rgba(255,255,255,0.3)',
                     transition: started ? `width ${EXPIRE_MS}ms linear` : 'none',
                 }}
             />
@@ -222,8 +206,8 @@ function ProgressBar({ color }: { color: string }) {
 }
 
 // ── Single card ────────────────────────────────────────────────────────────────
-// Enter: translates from left + fades in + scales up (spring cubic-bezier)
-// Exit:  translates back left + fades out + scales down (ease-in)
+// Enter: translates from left + fades in (spring cubic-bezier)
+// Exit:  translates back left + fades out (ease-in)
 // Height collapse handled by the wrapper grid trick in the feed.
 interface CardProps {
     notification: LiveActivityNotification & { isExiting: boolean };
@@ -235,7 +219,6 @@ function ActivityCard({ notification: n, onDismiss }: CardProps) {
     const meta           = getLiveActivityMeta(n.type);
     const { line1, line2 } = getLiveActivityActionText(n);
     const timeLabel      = useRelativeTime(n.receivedAt);
-    const firstName      = (n.userName || '').split(' ')[0];
 
     // Trigger enter on next paint so the initial invisible state is painted first
     useEffect(() => {
@@ -251,106 +234,47 @@ function ActivityCard({ notification: n, onDismiss }: CardProps) {
             style={{
                 opacity:   visible ? 1 : 0,
                 transform: visible
-                    ? 'translateX(0px) scale(1)'
+                    ? 'translateX(0px)'
                     : n.isExiting
-                    ? 'translateX(-18px) scale(0.94)'
-                    : 'translateX(-14px) scale(0.96)',
+                    ? 'translateX(-12px)'
+                    : 'translateX(-12px)',
                 transition: n.isExiting
                     ? `opacity ${EXIT_MS}ms ease-in, transform ${EXIT_MS}ms ease-in`
                     : 'opacity 380ms cubic-bezier(0.16,1,0.3,1), transform 380ms cubic-bezier(0.16,1,0.3,1)',
             }}
         >
-            {/* Card shell — dark glass matching the app's #060b00 sidebar palette */}
+            {/* Same ink surface as the sync and update notices; the event colour stays on the icon only. */}
             <div
-                className="relative flex items-center gap-2.5 rounded-2xl overflow-hidden"
-                style={{
-                    minWidth: 272,
-                    maxWidth: 340,
-                    paddingLeft:  14,
-                    paddingRight: 10,
-                    paddingTop:   10,
-                    paddingBottom: 12,
-                    // Dark base: the same hue as the app's #060b00 sidebar, with glass effect
-                    background: 'rgba(5,9,0,0.92)',
-                    backdropFilter: 'blur(20px) saturate(180%)',
-                    WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-                    border: '1px solid rgba(255,255,255,0.08)',
-                    // Coloured left stripe
-                    borderLeft: `3px solid ${meta.color}`,
-                    // Soft drop shadow with a hint of the accent colour
-                    boxShadow: `0 8px 28px rgba(0,0,0,0.55), 0 1px 0 rgba(255,255,255,0.04), inset 0 1px 0 rgba(255,255,255,0.04)`,
-                    borderRadius: 14,
-                }}
+                className="relative flex w-85 max-w-[calc(100vw-32px)] items-start gap-3 overflow-hidden rounded-xl border border-white/15 bg-ink py-2.5 pl-3 pr-2 shadow-lg"
             >
-                {/* Category icon bubble */}
+                {/* Category icon */}
                 <div
-                    className="shrink-0 flex items-center justify-center rounded-lg"
-                    style={{
-                        width: 28, height: 28,
-                        backgroundColor: `${meta.color}1a`, // 10% opacity tint
-                        color: meta.color,
-                    }}
+                    className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/10"
+                    style={{ color: meta.color }}
+                    aria-hidden="true"
                 >
                     {meta.icon}
                 </div>
 
                 {/* Text block */}
-                <div className="flex-1 min-w-0">
-                    {/* Row 1: category label  +  time */}
-                    <div className="flex items-center justify-between mb-[3px]">
-                        <span
-                            className="text-[9px] font-black uppercase tracking-widest"
-                            style={{ color: meta.color }}
-                        >
-                            {meta.label}
-                        </span>
-                        <span className="text-[9px] font-medium text-white/30 ml-2 shrink-0">
-                            {timeLabel}
-                        </span>
-                    </div>
-
-                    {/* Row 2: avatar  +  main text */}
-                    <div className="flex items-center gap-1.5 min-w-0">
-                        {/* User initials badge */}
-                        <span
-                            className="inline-flex items-center justify-center rounded-full text-white font-black shrink-0"
-                            style={{
-                                width: 17, height: 17, fontSize: 8,
-                                backgroundColor: avatarBg(n.userName),
-                                letterSpacing: '-0.01em',
-                            }}
-                        >
-                            {initials(n.userName)}
-                        </span>
-                        {/* Line 1 text */}
-                        <span className="text-[12px] font-semibold text-white/90 truncate leading-tight">
-                            {line1}
-                        </span>
-                    </div>
-
-                    {/* Row 3: secondary detail */}
-                    {line2 && (
-                        <p
-                            className="text-[11px] text-white/45 truncate leading-tight mt-[2px]"
-                            style={{ paddingLeft: 21 }} // align under the name text
-                        >
-                            {line2}
-                        </p>
-                    )}
+                <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold leading-snug text-white">{line1}</p>
+                    {line2 && <p className="truncate text-xs leading-snug text-white/75">{line2}</p>}
+                    <p className="mt-0.5 text-[11px] text-white/60">{meta.label} · {timeLabel}</p>
                 </div>
 
                 {/* Dismiss × */}
                 <button
+                    type="button"
                     onClick={() => onDismiss(n.eventId)}
-                    className="shrink-0 self-start mt-px rounded-md p-0.5 text-white/25 hover:text-white/70 hover:bg-white/8 transition-colors"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-white/60 transition-colors hover:bg-white/10 hover:text-white"
                     aria-label="Κλείσιμο"
-                    style={{ lineHeight: 0 }}
                 >
-                    <X size={11} />
+                    <X size={14} aria-hidden />
                 </button>
 
                 {/* Draining progress bar */}
-                <ProgressBar color={meta.color} />
+                <ProgressBar />
             </div>
         </div>
     );

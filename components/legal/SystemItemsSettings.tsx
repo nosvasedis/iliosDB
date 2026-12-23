@@ -4,6 +4,7 @@ import type { LegalSystemItem } from '../../types';
 import { formatNumber } from '../../utils/numberFormat';
 import { LEGAL_LINE_UNITS, getLegalLineUnitMeta, type LegalLineUnit } from '../../utils/legalUnits';
 import { LEGAL_BUILTIN_SYSTEM_ITEMS, normalizeLegalSystemCode, validateLegalSystemItem } from '../../utils/legalSystemItems';
+import { IconButton, TABLE_HEAD, TABLE_ROW } from '../ui/kit';
 import { ActionButton, Chip, SelectInput, TextInput } from './issue/ui';
 
 interface Draft {
@@ -88,9 +89,9 @@ export default function SystemItemsSettings({
 
   return (
     <div className="space-y-4">
-      <div className="overflow-x-auto rounded-xl border border-slate-200">
+      <div className="overflow-x-auto">
         <table className="w-full min-w-[36rem] text-sm">
-          <thead className="bg-slate-50 text-[10px] font-black uppercase tracking-wide text-slate-500">
+          <thead className={TABLE_HEAD}>
             <tr>
               <th className="px-3 py-2 text-left">Κωδικός</th>
               <th className="min-w-[12rem] px-3 py-2 text-left">Περιγραφή</th>
@@ -99,39 +100,39 @@ export default function SystemItemsSettings({
               <th className="px-3 py-2 text-right"><span className="sr-only">Ενέργειες</span></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {LEGAL_BUILTIN_SYSTEM_ITEMS.map((item) => (
-              <tr key={item.code} className="bg-slate-50/50 text-slate-500">
-                <td className="px-3 py-2 font-mono text-xs font-black">{item.code}</td>
+              <tr key={item.code} className={`${TABLE_ROW} text-slate-500`}>
+                <td className="px-3 py-2 font-mono text-xs font-semibold text-slate-700">{item.code}</td>
                 <td className="px-3 py-2">
-                  <div className="font-semibold text-slate-700">{item.description}</div>
-                  <div className="text-[11px]">{item.note}</div>
+                  <div className="font-medium text-slate-700">{item.description}</div>
+                  <div className="text-xs">{item.note}</div>
                 </td>
-                <td className="px-3 py-2 text-xs font-bold">{getLegalLineUnitMeta(item.unit).label}</td>
+                <td className="px-3 py-2 text-xs">{getLegalLineUnitMeta(item.unit).label}</td>
                 <td className="px-3 py-2 text-right text-xs tabular-nums">{formatNumber(item.default_price ?? 0)} €</td>
-                <td className="px-3 py-2 text-right"><Chip tone="slate"><Lock size={11} /> Σύστημα</Chip></td>
+                <td className="px-3 py-2 text-right"><Chip tone="slate"><Lock size={13} /> Σύστημα</Chip></td>
               </tr>
             ))}
             {items.map((item) => {
               const meta = getLegalLineUnitMeta(item.unit);
               return (
-                <tr key={item.code} className={item.is_active ? '' : 'opacity-55'}>
-                  <td className="px-3 py-2 font-mono text-xs font-black text-slate-900">{item.code}</td>
-                  <td className="px-3 py-2 font-semibold wrap-anywhere text-slate-800">{item.description}</td>
+                <tr key={item.code} className={`${TABLE_ROW} ${item.is_active ? '' : 'opacity-55'}`}>
+                  <td className="px-3 py-2 font-mono text-xs font-semibold text-slate-900">{item.code}</td>
+                  <td className="px-3 py-2 font-medium wrap-anywhere text-slate-900">{item.description}</td>
                   <td className="px-3 py-2">
-                    <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-black ${item.unit === 'pcs' ? 'bg-slate-100 text-slate-600' : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'}`} title={unitHint(item.unit)}>
-                      {item.unit !== 'pcs' && <Scale size={11} />}{meta.label}
+                    <span className={`inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-slate-700`} title={unitHint(item.unit)}>
+                      {item.unit !== 'pcs' && <Scale size={13} className="text-slate-400" />}{meta.label}
                     </span>
                   </td>
                   <td className="px-3 py-2 text-right text-xs tabular-nums text-slate-700">
-                    {item.default_price === null || item.default_price === undefined ? <span className="text-slate-400">—</span> : `${formatNumber(item.default_price)} € / ${meta.short}`}
+                    {item.default_price === null || item.default_price === undefined ? <span className="text-slate-500">—</span> : `${formatNumber(item.default_price)} € / ${meta.short}`}
                   </td>
                   <td className="px-3 py-2">
                     {!readOnly && (
                       <div className="flex justify-end gap-1">
-                        <button type="button" disabled={saving} onClick={() => { setError(null); setDraft(toDraft(item)); }} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" title="Επεξεργασία"><Pencil size={14} /></button>
-                        <button type="button" disabled={saving} onClick={() => void toggleActive(item.code)} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" title={item.is_active ? 'Απενεργοποίηση (δεν εμφανίζεται στην επιλογή ειδών)' : 'Ενεργοποίηση'}><Power size={14} /></button>
-                        <button type="button" disabled={saving} onClick={() => remove(item.code)} className="rounded-lg p-1.5 text-slate-300 transition hover:bg-red-50 hover:text-red-600" title="Διαγραφή"><Trash2 size={14} /></button>
+                        <IconButton icon={Pencil} label="Επεξεργασία" size="sm" disabled={saving} onClick={() => { setError(null); setDraft(toDraft(item)); }} />
+                        <IconButton icon={Power} label={item.is_active ? 'Απενεργοποίηση (δεν εμφανίζεται στην επιλογή ειδών)' : 'Ενεργοποίηση'} size="sm" disabled={saving} onClick={() => void toggleActive(item.code)} />
+                        <IconButton icon={Trash2} label="Διαγραφή" size="sm" danger disabled={saving} onClick={() => remove(item.code)} />
                       </div>
                     )}
                   </td>
@@ -139,17 +140,17 @@ export default function SystemItemsSettings({
               );
             })}
             {items.length === 0 && (
-              <tr><td colSpan={5} className="px-3 py-5 text-center text-sm font-medium text-slate-400">Δεν υπάρχουν δικοί σας κωδικοί ακόμα.</td></tr>
+              <tr><td colSpan={5} className="px-3 py-5 text-center text-sm text-slate-500">Δεν υπάρχουν δικοί σας κωδικοί ακόμα.</td></tr>
             )}
           </tbody>
         </table>
       </div>
 
       {draft ? (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+        <div className="rounded-xl bg-slate-50 p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-sm font-black text-slate-900">{draft.originalCode ? `Επεξεργασία ${draft.originalCode}` : 'Νέος κωδικός'}</h3>
-            <button type="button" onClick={() => { setDraft(null); setError(null); }} className="rounded-lg p-1 text-slate-400 hover:bg-white hover:text-slate-700" aria-label="Κλείσιμο"><X size={16} /></button>
+            <h3 className="text-sm font-semibold text-slate-900">{draft.originalCode ? `Επεξεργασία ${draft.originalCode}` : 'Νέος κωδικός'}</h3>
+            <IconButton icon={X} label="Κλείσιμο" size="sm" onClick={() => { setDraft(null); setError(null); }} />
           </div>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3">
             <TextInput label="Κωδικός" value={draft.code} onChange={(code) => setDraft((current) => current && { ...current, code })} placeholder="π.χ. ΑΦΟΣ" help="Γράμματα (ελληνικά ή λατινικά), αριθμοί, τελεία, παύλα. Μπαίνει ως κωδικός είδους στη myDATA." />
@@ -162,8 +163,8 @@ export default function SystemItemsSettings({
             <TextInput label="Περιγραφή" value={draft.description} onChange={(description) => setDraft((current) => current && { ...current, description })} placeholder="π.χ. Ασήμι 999°" />
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-600">
-              <input type="checkbox" className="h-4 w-4 accent-emerald-600" checked={draft.is_active} onChange={(event) => setDraft((current) => current && { ...current, is_active: event.target.checked })} />
+            <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" className="h-4 w-4 shrink-0 accent-ink" checked={draft.is_active} onChange={(event) => setDraft((current) => current && { ...current, is_active: event.target.checked })} />
               Ενεργός στην επιλογή ειδών
             </label>
             <ActionButton onClick={() => void submitDraft()} disabled={saving}>{draft.originalCode ? 'Αποθήκευση' : 'Προσθήκη κωδικού'}</ActionButton>
@@ -174,7 +175,7 @@ export default function SystemItemsSettings({
           <Plus size={16} /> Νέος κωδικός
         </ActionButton>
       )}
-      {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3.5 py-3 text-sm font-semibold text-red-800">{error}</p>}
     </div>
   );
 }

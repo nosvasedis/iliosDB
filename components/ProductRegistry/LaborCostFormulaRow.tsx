@@ -45,82 +45,83 @@ export const LaborCostFormulaRow: React.FC<LaborCostFormulaRowProps> = React.mem
   const parseNum = (raw: string) => parseFloat(raw.replace(',', '.')) || 0;
   const inputsDisabled = readOnly;
 
-  return (
-    <div className={`rounded-lg border px-3 py-2.5 transition-colors ${isOverridden && !readOnly ? 'border-amber-200 bg-amber-50/30' : readOnly ? 'border-slate-100 bg-slate-50/40' : 'border-slate-100 bg-slate-50/40 hover:border-slate-200 hover:bg-slate-50'}`}>
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="flex min-w-0 items-center gap-2 text-sm text-slate-600">
-          <span className="shrink-0 text-slate-400">{icon}</span>
-          <span className="truncate">{label}</span>
-          {contextLabel && (
-            <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-slate-400">
-              · {contextLabel}
-            </span>
-          )}
-        </span>
-        {!readOnly && (
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onToggleOverride}
-              title={isOverridden ? 'Επιστροφή σε αυτόματο υπολογισμό' : 'Χειροκίνητη επεξεργασία'}
-              className={`rounded-md p-1 transition-all ${isOverridden ? 'bg-amber-50 text-amber-500 hover:bg-amber-100' : 'text-slate-300 hover:bg-amber-50 hover:text-amber-500'}`}
-            >
-              {isOverridden ? <Unlock size={14} /> : <Lock size={14} />}
-            </button>
-            <span className={`rounded-sm px-1.5 py-0.5 text-[10px] font-bold uppercase ${isOverridden ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-400'}`}>
-              {isOverridden ? 'χειροκίνητο' : 'αυτόματο'}
-            </span>
-          </div>
-        )}
-      </div>
+  const manual = isOverridden && !readOnly;
+  const inputBase = 'h-9 rounded-lg border px-2 text-sm tabular-nums outline-hidden transition-colors';
+  const editable = 'border-slate-200 bg-white text-slate-900 hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15';
+  const locked = 'cursor-default border-transparent bg-slate-50 text-slate-600';
 
-      <div className="flex flex-wrap items-center gap-1.5 font-mono text-sm">
-        <input
-          type="number"
-          step="0.01"
-          value={rate}
-          disabled={inputsDisabled}
-          onChange={(e) => onRateChange(parseNum(e.target.value))}
-          className={`w-18 rounded-md border p-1.5 text-center outline-hidden transition-all focus:border-amber-400 focus:ring-2 focus:ring-amber-500/10 ${inputsDisabled ? 'cursor-default border-slate-100 bg-slate-50/80 text-slate-500' : isOverridden ? 'border-amber-200 bg-amber-50/50 font-bold text-amber-900' : 'border-slate-200 bg-white font-semibold text-slate-700'}`}
-        />
-        <span className="px-0.5 font-bold text-slate-400">×</span>
-        <div className="flex items-center gap-0.5">
+  return (
+    <div className="border-b border-slate-100 py-3 last:border-b-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-40 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="shrink-0 text-slate-400" aria-hidden>{icon}</span>
+            <span className="text-sm font-semibold text-slate-800">{label}</span>
+            {contextLabel && <span className="text-xs text-slate-500">· {contextLabel}</span>}
+            {!readOnly && (
+              <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${manual ? 'bg-amber-50 text-amber-800' : 'text-slate-500'}`}>
+                {isOverridden ? 'χειροκίνητο' : 'αυτόματο'}
+              </span>
+            )}
+          </div>
+          {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+          {!hint && manual && (
+            <p className="mt-0.5 text-xs text-amber-800">
+              Σύνολο: {formatCurrency(total)} ({formatDecimal(rate, 2)} × {formatDecimal(weightBasis, 2)}{weightUnit})
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
           <input
             type="number"
             step="0.01"
+            aria-label={`${label}: τιμή ανά ${weightUnit}`}
+            value={rate}
+            disabled={inputsDisabled}
+            onChange={(e) => onRateChange(parseNum(e.target.value))}
+            className={`${inputBase} w-20 text-right ${inputsDisabled ? locked : editable}`}
+          />
+          <span className="text-slate-400" aria-hidden>×</span>
+          <input
+            type="number"
+            step="0.01"
+            aria-label={`${label}: βάρος`}
             value={weightBasis}
             readOnly={weightReadOnly || inputsDisabled}
             disabled={inputsDisabled && !weightReadOnly}
             onChange={weightReadOnly || inputsDisabled ? undefined : (e) => onWeightChange(parseNum(e.target.value))}
-            className={`w-18 rounded-md border p-1.5 text-center outline-hidden transition-all ${weightReadOnly || inputsDisabled ? 'border-slate-100 bg-slate-50/80 text-slate-500' : 'border-slate-200 bg-white text-slate-700 focus:border-amber-400 focus:ring-2 focus:ring-amber-500/10'} ${!weightReadOnly && !inputsDisabled && isOverridden ? 'font-bold' : ''}`}
+            className={`${inputBase} w-20 text-right ${weightReadOnly || inputsDisabled ? locked : editable}`}
           />
-          <span className="text-[10px] font-bold text-slate-400">{weightUnit}</span>
+          <span className="text-xs text-slate-500">{weightUnit}</span>
+          <span className="text-slate-400" aria-hidden>=</span>
+          <input
+            type="number"
+            step="0.01"
+            aria-label={`${label}: σύνολο`}
+            value={total}
+            disabled={inputsDisabled}
+            onChange={(e) => onTotalChange(parseNum(e.target.value))}
+            className={`${inputBase} w-24 text-right font-semibold ${inputsDisabled ? locked : manual ? 'border-amber-300 bg-amber-50 text-amber-900 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15' : editable}`}
+          />
+          <span className="w-3 text-sm text-slate-500">€</span>
+          <span className="grid h-8 w-8 place-items-center">
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={onToggleOverride}
+                aria-pressed={isOverridden}
+                aria-label={isOverridden ? 'Επιστροφή σε αυτόματο υπολογισμό' : 'Χειροκίνητη επεξεργασία'}
+                title={isOverridden ? 'Επιστροφή σε αυτόματο υπολογισμό' : 'Χειροκίνητη επεξεργασία'}
+                className={`grid h-8 w-8 place-items-center rounded-lg transition-colors ${isOverridden ? 'bg-amber-50 text-amber-800 hover:bg-amber-100' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'}`}
+              >
+                {isOverridden ? <Unlock size={15} /> : <Lock size={15} />}
+              </button>
+            )}
+          </span>
         </div>
-        <span className="px-0.5 font-bold text-slate-400">=</span>
-        <input
-          type="number"
-          step="0.01"
-          value={total}
-          disabled={inputsDisabled}
-          onChange={(e) => onTotalChange(parseNum(e.target.value))}
-          className={`min-w-18 flex-1 rounded-md border p-1.5 text-right font-black outline-hidden transition-all focus:ring-2 ${inputsDisabled ? 'cursor-default border-slate-100 bg-slate-50/80 text-slate-600' : isOverridden ? 'border-emerald-200 bg-emerald-50 text-emerald-800 focus:border-emerald-400 focus:ring-emerald-500/10' : 'border-slate-200 bg-white text-slate-800 focus:border-amber-400 focus:ring-amber-500/10'}`}
-        />
-        <span className="shrink-0 text-xs font-medium text-slate-400">€</span>
       </div>
-
-      {hint && (
-        <p className="mt-1.5 text-[10px] leading-snug text-slate-400">{hint}</p>
-      )}
-      {!hint && isOverridden && !readOnly && (
-        <p className="mt-1.5 text-[10px] text-amber-600/80">
-          Σύνολο: {formatCurrency(total)} ({formatDecimal(rate, 2)} × {formatDecimal(weightBasis, 2)}{weightUnit})
-        </p>
-      )}
-      {footer && (
-        <div className="mt-2 border-t border-slate-100 pt-2">
-          {footer}
-        </div>
-      )}
+      {footer}
     </div>
   );
 });

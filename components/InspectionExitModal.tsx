@@ -1,7 +1,10 @@
+import Spinner from './ui/Spinner';
 import React, { useEffect, useState } from 'react';
-import { Loader2, Lock, X } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { api } from '../lib/supabase';
 import { exitInspectionMode } from '../lib/inspectionMode';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { Button, DIALOG, DialogFooter, DialogHeader, Field, INPUT, OVERLAY } from './ui/kit';
 
 interface InspectionExitModalProps {
   isOpen: boolean;
@@ -13,6 +16,8 @@ const InspectionExitModal: React.FC<InspectionExitModalProps> = ({ isOpen, onClo
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pinConfigured, setPinConfigured] = useState<boolean | null>(null);
+
+  useEscapeToClose(onClose, !isOpen || isSubmitting);
 
   useEffect(() => {
     if (!isOpen) {
@@ -57,63 +62,46 @@ const InspectionExitModal: React.FC<InspectionExitModalProps> = ({ isOpen, onClo
   };
 
   return (
-    <div className="fixed inset-0 z-200 flex items-center justify-center bg-[#060b00]/70 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
-              <Lock size={20} />
-            </div>
-            <div>
-              <h2 className="text-lg font-black text-slate-900">Επαλήθευση πρόσβασης</h2>
-              <p className="text-sm text-slate-500">Εισάγετε τον κωδικό εξόδου για πλήρη λειτουργία.</p>
-            </div>
+    <div className={`fixed inset-0 z-200 flex items-center justify-center p-4 ${OVERLAY}`}>
+      <div role="dialog" aria-modal="true" aria-labelledby="inspection-exit-title" className={`${DIALOG} w-full max-w-md`}>
+        <DialogHeader
+          icon={Lock}
+          titleId="inspection-exit-title"
+          title="Επαλήθευση πρόσβασης"
+          description="Εισάγετε τον κωδικό εξόδου για πλήρη λειτουργία."
+          onClose={onClose}
+        />
+        <form onSubmit={handleSubmit}>
+          <div className="space-y-4 p-5">
+            <Field label="Κωδικός εξόδου">
+              <input
+                type="password"
+                value={pin}
+                onChange={(event) => setPin(event.target.value)}
+                className={`${INPUT} h-11`}
+                autoFocus
+                autoComplete="off"
+              />
+            </Field>
+
+            {pinConfigured === false && (
+              <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-800">
+                Δεν έχει οριστεί κωδικός εξόδου.
+              </p>
+            )}
+
+            {error && (
+              <p role="alert" className="rounded-xl bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700">
+                {error}
+              </p>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-            aria-label="Κλείσιμο"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-500">
-              Κωδικός εξόδου
-            </label>
-            <input
-              type="password"
-              value={pin}
-              onChange={(event) => setPin(event.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-hidden transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
-              autoFocus
-              autoComplete="off"
-            />
-          </div>
-
-          {pinConfigured === false && (
-            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800">
-              Δεν έχει οριστεί κωδικός εξόδου.
-            </p>
-          )}
-
-          {error && (
-            <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={isSubmitting || !pin.trim()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#060b00] px-4 py-3 text-sm font-bold text-white transition hover:bg-black disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : null}
-            Επιβεβαίωση
-          </button>
+          <DialogFooter>
+            <Button type="submit" variant="primary" disabled={isSubmitting || !pin.trim()}>
+              {isSubmitting ? <Spinner size={16} /> : null}
+              Επιβεβαίωση
+            </Button>
+          </DialogFooter>
         </form>
       </div>
     </div>

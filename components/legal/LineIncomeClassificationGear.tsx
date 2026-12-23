@@ -7,7 +7,9 @@ import {
   formatAadeIncomeTypeLabel,
   getAllowedIncomeCategoryOptions,
 } from '../../utils/legalDocuments';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import IncomeClassificationTypeSelect from './IncomeClassificationTypeSelect';
+import { fieldLabelClass } from './issue/ui';
 
 interface LineIncomeClassificationGearProps {
   documentType: AadeDocumentType;
@@ -66,6 +68,8 @@ export default function LineIncomeClassificationGear({
     };
   }, [open]);
 
+  useEscapeToClose(() => { setOpen(false); buttonRef.current?.focus(); }, !open);
+
   if (documentType === '9.3') return null;
 
   return (
@@ -79,9 +83,9 @@ export default function LineIncomeClassificationGear({
         aria-label="Χαρακτηρισμοί myDATA"
         title={tooltip}
         onClick={() => setOpen((current) => !current)}
-        className="rounded-sm p-0.5 text-slate-300/80 transition hover:bg-slate-100 hover:text-slate-500 disabled:opacity-40"
+        className="grid h-10 w-10 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40 sm:h-8 sm:w-8"
       >
-        <Settings size={11} strokeWidth={1.75} />
+        <Settings size={15} />
       </button>
       {open && typeof document !== 'undefined' ? createPortal(
         <div
@@ -89,32 +93,31 @@ export default function LineIncomeClassificationGear({
           role="dialog"
           aria-labelledby={titleId}
           style={style}
-          className="rounded-xl border border-slate-200 bg-white p-3 shadow-lg ring-1 ring-slate-100"
+          className="rounded-xl border border-slate-200 bg-white p-4 shadow-lg"
         >
-          <div id={titleId} className="mb-2 text-[10px] font-black uppercase tracking-wide text-slate-400">
+          <div id={titleId} className="mb-3 text-sm font-semibold text-slate-900">
             Χαρακτηρισμοί myDATA
           </div>
-          <label className="mb-2 block space-y-1">
-            <span className="text-[10px] font-bold text-slate-500">Κωδικός κατηγορίας χαρακτ.</span>
+          <label className="mb-3 block">
+            <span className={fieldLabelClass}>Κωδικός κατηγορίας χαρακτ.</span>
             <select
               value={category}
               onChange={(event) => onCategoryChange(event.target.value)}
-              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-800 outline-hidden focus:border-sky-500 focus:ring-1 focus:ring-sky-100"
+              className="h-10 w-full rounded-lg border border-slate-200 bg-white px-2 text-base text-slate-800 outline-hidden transition-colors hover:border-slate-300 focus:border-laurel-500 focus:ring-2 focus:ring-laurel-500/20 sm:h-8 sm:text-xs"
             >
               {categoryOptions.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
             </select>
           </label>
-          <label className="block space-y-1">
-            <span className="text-[10px] font-bold text-slate-500">Κωδικός τύπου χαρακτ.</span>
+          <label className="block">
+            <span className={fieldLabelClass}>Κωδικός τύπου χαρακτ.</span>
             <IncomeClassificationTypeSelect
               documentType={documentType}
               category={category}
               value={type}
               onChange={onTypeChange}
               showCategoryHint={false}
-              selectClassName="border-slate-200 bg-white text-[11px]"
             />
           </label>
         </div>,

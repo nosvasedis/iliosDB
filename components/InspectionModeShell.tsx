@@ -11,7 +11,6 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import { APP_ICON_ONLY, APP_LOGO } from '../constants';
 import { useLegalSettings } from '../hooks/api/useLegalDocuments';
 import { useRealtimeInvalidation } from '../hooks/api/useRealtimeInvalidation';
 import { usePrint } from './PrintContext';
@@ -23,16 +22,7 @@ import {
 import type { LegalTab } from './LegalDocumentsPage';
 import LegalOnlyPrintManager from './LegalOnlyPrintManager';
 import IliosLoader from './ui/IliosLoader';
-import {
-  SidebarFooterMeta,
-  SidebarConnectionBadge,
-  SidebarNavButton,
-  SidebarOverlayScrim,
-  SIDEBAR_HIDDEN_SCROLL_CLASS,
-  sidebarAsideClass,
-  sidebarMainClass,
-} from './layout/SidebarChrome';
-import { prefersCollapsedDesktopSidebar } from '../features/layout/sidebarChrome';
+import NavRail from './navigation/NavRail';
 import { useInspectionSnapshot } from '../hooks/api/useInspection';
 import { useOfflineSync } from '../hooks/useOfflineSync';
 import InspectionWorkspace, { InspectionStatusPanel, type InspectionExtraTab } from './inspection/InspectionWorkspace';
@@ -44,17 +34,18 @@ const LegalDocumentsPage = lazyWithChunkRecovery(
 );
 
 type InspectionTab = LegalTab | InspectionExtraTab;
-const inspectionNavItems: Array<{ id: InspectionTab; label: string; icon: LucideIcon }> = [
-  { id: 'new', label: 'Δημιουργία', icon: FileCheck2 },
-  { id: 'archive', label: 'Αρχείο', icon: Archive },
-  { id: 'registry', label: 'Μητρώο κωδικών', icon: List },
-  { id: 'readiness', label: 'Πληρότητα & πηγές', icon: ClipboardCheck },
-  { id: 'inventory', label: 'Εσωτερικά υπόλοιπα', icon: Package },
-  { id: 'third_parties', label: 'Αγαθά τρίτων', icon: Users },
-  { id: 'sync', label: 'Συγχρονισμός', icon: RefreshCw },
-  { id: 'delivery', label: 'Διακίνηση', icon: Truck },
-  { id: 'settings', label: 'Ρυθμίσεις', icon: Settings },
+const inspectionNavItems: Array<{ id: InspectionTab; label: string; short: string; icon: LucideIcon }> = [
+  { id: 'new', label: 'Δημιουργία', short: 'Δημιουργία', icon: FileCheck2 },
+  { id: 'archive', label: 'Αρχείο', short: 'Αρχείο', icon: Archive },
+  { id: 'registry', label: 'Μητρώο κωδικών', short: 'Μητρώο', icon: List },
+  { id: 'readiness', label: 'Πληρότητα & πηγές', short: 'Πληρότητα', icon: ClipboardCheck },
+  { id: 'inventory', label: 'Εσωτερικά υπόλοιπα', short: 'Υπόλοιπα', icon: Package },
+  { id: 'third_parties', label: 'Αγαθά τρίτων', short: 'Αγαθά τρίτων', icon: Users },
+  { id: 'sync', label: 'Συγχρονισμός', short: 'Συγχρονισμός', icon: RefreshCw },
+  { id: 'delivery', label: 'Διακίνηση', short: 'Διακίνηση', icon: Truck },
+  { id: 'settings', label: 'Ρυθμίσεις', short: 'Ρυθμίσεις', icon: Settings },
 ];
+const inspectionRailEntries = inspectionNavItems.map((item) => ({ id: item.id, title: item.short, icon: item.icon, items: [item] }));
 
 const tabTitles: Record<InspectionTab, string> = {
   registry: 'Μητρώο κωδικών', readiness: 'Πληρότητα και πηγές', inventory: 'Εσωτερικά υπόλοιπα αποθήκης', third_parties: 'Αγαθά σε και από τρίτους',
@@ -71,9 +62,6 @@ const InspectionModeShell: React.FC = () => {
   const [documentToOpen, setDocumentToOpen] = useState<string | null>(null);
   const snapshotQuery = useInspectionSnapshot(filters);
   const { pendingCount } = useOfflineSync();
-  const [isCollapsed, setIsCollapsed] = useState(() =>
-    typeof window !== 'undefined' ? prefersCollapsedDesktopSidebar(window.innerWidth) : false
-  );
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine
   );
@@ -105,64 +93,31 @@ const InspectionModeShell: React.FC = () => {
     <>
       <LegalOnlyPrintManager />
       <div id="app-container" className="flex h-screen overflow-hidden text-[#060b00] bg-slate-50 font-sans">
-        <SidebarOverlayScrim visible={!isCollapsed} onDismiss={() => setIsCollapsed(true)} />
-        <aside className={sidebarAsideClass(isCollapsed)}>
-          <div className={`relative flex shrink-0 flex-col items-center justify-center border-b border-white/6 ${isCollapsed ? 'h-16 px-1.5' : 'px-5 py-4'}`}>
-            {!isCollapsed ? (
-              <>
-                <img src={APP_LOGO} alt="Ilios Kosmima" className="mx-auto h-14 w-auto max-w-full object-contain drop-shadow-[0_4px_14px_rgba(0,0,0,0.45)]" />
-                <p className="mt-1.5 text-center text-[10px] font-black uppercase tracking-[0.18em] text-amber-400/90">
-                  Σύστημα Παραστατικών
-                </p>
-                {issuerName && (
-                  <p className="mt-0.5 max-w-full truncate px-2 text-center text-[11px] font-medium text-slate-400">
-                    {issuerName}
-                  </p>
-                )}
-              </>
-            ) : (
-              <img src={APP_ICON_ONLY} alt="Ilios Kosmima" className="h-9 w-9 object-contain drop-shadow-[0_2px_8px_rgba(251,191,36,0.3)]" />
-            )}
-          </div>
+        {/* As before, below tablet width only the documents are shown. */}
+        <div className="hidden md:contents">
+          <NavRail<InspectionTab>
+            entries={inspectionRailEntries}
+            activePage={activeTab}
+            onNavigate={setActiveTab}
+            connection={{ isLocalMode: false, isOnline, isSyncing: false, pendingCount }}
+          />
+        </div>
 
-          <nav className={`flex flex-1 flex-col px-1.5 py-2 ${SIDEBAR_HIDDEN_SCROLL_CLASS}`}>
-            {inspectionNavItems.map((item) => (
-              <SidebarNavButton
-                key={item.id}
-                icon={<item.icon size={18} strokeWidth={2} />}
-                label={item.label}
-                isActive={activeTab === item.id}
-                isCollapsed={isCollapsed}
-                onClick={() => setActiveTab(item.id)}
-              />
-            ))}
-          </nav>
-
-          <div className="shrink-0 border-t border-white/6 px-1.5 py-2">
-            <p className="mb-0.5 text-center text-[9px] font-black uppercase tracking-[0.16em] text-amber-400/80">
-              {isCollapsed ? (isProduction ? 'PROD' : 'TEST') : `SBZ ${environment}`}
-            </p>
-            <SidebarFooterMeta
-              railMode={isCollapsed}
-              isCollapsed={isCollapsed}
-              onToggle={() => setIsCollapsed((current) => !current)}
-              status={<SidebarConnectionBadge railMode={isCollapsed} isLocalMode={false} isOnline={isOnline} isSyncing={false} pendingCount={pendingCount} />}
-            />
-          </div>
-        </aside>
-
-        <main className={sidebarMainClass(isCollapsed)}>
-          <header className="shrink-0 border-b border-slate-200 bg-white/80 backdrop-blur-md px-6 py-4 md:px-8">
+        <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+          <header className="shrink-0 px-4 pt-5 md:px-7">
             <div className="max-w-[1600px] mx-auto flex flex-col gap-1 md:flex-row md:items-end md:justify-between">
               <div>
-                <h1 className="text-xl md:text-2xl font-black tracking-tight text-slate-900">
+                <h1 className="font-display text-2xl font-bold leading-tight text-slate-900">
                   {tabTitles[activeTab]}
                 </h1>
-                <p className="text-sm text-slate-500 font-medium">
+                <p className="mt-0.5 text-sm text-slate-500">
                   Τιμολόγηση χονδρικής μέσω SBZ, πιστωτικά και αρχείο
                 </p>
               </div>
-              <div className="text-xs font-bold text-slate-400 md:text-right">
+              <div className="text-sm text-slate-500 md:text-right">
+                <p className="font-medium text-slate-700">
+                  {issuerName ? `Σύστημα Παραστατικών · ${issuerName}` : 'Σύστημα Παραστατικών'} · SBZ {environment}
+                </p>
                 {new Date().toLocaleDateString('el-GR', {
                   weekday: 'long',
                   year: 'numeric',
@@ -173,15 +128,15 @@ const InspectionModeShell: React.FC = () => {
             </div>
           </header>
 
-          <div className="flex-1 overflow-y-auto p-4 md:p-8 scroll-smooth">
-            <div className="max-w-[1600px] mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500">
+          <div className="flex-1 overflow-y-auto p-4 md:px-7 md:py-5 scroll-smooth">
+            <div className="max-w-[1600px] mx-auto animate-in fade-in duration-200">
               <InspectionStatusPanel snapshot={snapshotQuery.data} loading={snapshotQuery.isFetching} error={snapshotQuery.error} pendingCount={pendingCount}
                 filters={filters} onFilters={setFilters} onRefresh={() => void snapshotQuery.refetch()} />
               {['registry', 'readiness', 'inventory', 'third_parties'].includes(activeTab) ? (
                 snapshotQuery.data ? <InspectionWorkspace tab={activeTab as InspectionExtraTab} snapshot={snapshotQuery.data} onOpenDocument={(id) => { setDocumentToOpen(id); setActiveTab('archive'); }} />
-                  : <p className="rounded-xl border bg-white p-5">{snapshotQuery.isFetching ? 'Ανάκτηση…' : 'Τα στοιχεία δεν είναι διαθέσιμα. Χρησιμοποιήστε την Ανανέωση στοιχείων.'}</p>
+                  : <p className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">{snapshotQuery.isFetching ? 'Ανάκτηση…' : 'Τα στοιχεία δεν είναι διαθέσιμα. Χρησιμοποιήστε την Ανανέωση στοιχείων.'}</p>
               ) : (
-              <Suspense fallback={<IliosLoader variant="section" detail={tabTitles[activeTab]} />}>
+              <Suspense fallback={<IliosLoader withHeader variant="section" detail={tabTitles[activeTab]} />}>
                 <LegalDocumentsPage
                   products={[]}
                   presentation="inspection"

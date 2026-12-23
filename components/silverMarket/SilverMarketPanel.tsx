@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight, ChartNoAxesCombined, ChevronDown, RefreshCw } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, ChevronDown, RefreshCw } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useSilverMarket } from '../../hooks/api/useSilverMarket';
 import type { SilverRange } from '../../lib/silverMarketContract';
@@ -24,12 +24,12 @@ const signed = (value: number, precision: number) => {
 
 function Price({ value }: { value?: number }) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-    return <span className="text-xl font-bold text-slate-500">—</span>;
+    return <p className="text-2xl font-semibold leading-tight text-slate-400">—</p>;
   }
   return (
     <div className="flex flex-wrap items-baseline gap-x-1.5 tabular-nums text-slate-900">
-      <span className="text-[clamp(1.45rem,4vw,2.15rem)] leading-tight font-bold tracking-tight">{formatDecimal(value, 3)}</span>
-      <span className="text-xs font-semibold text-slate-600">€/g</span>
+      <span className="text-2xl font-semibold leading-tight tracking-tight">{formatDecimal(value, 3)}</span>
+      <span className="text-xs font-medium text-slate-500">€/g</span>
     </div>
   );
 }
@@ -59,7 +59,7 @@ export default function SilverMarketPanel({ savedPrice, controls }: { savedPrice
   const marketPrice = quote.data?.priceEurPerGram;
   const difference = marketPrice !== undefined && savedPrice !== undefined && savedPrice > 0 && Number.isFinite(savedPrice)
     ? marketPrice - savedPrice : undefined;
-  const movementIcon = difference > 0 ? <ArrowUpRight size={13} /> : difference < 0 ? <ArrowDownRight size={13} /> : null;
+  const movementIcon = difference > 0 ? <ArrowUpRight size={16} /> : difference < 0 ? <ArrowDownRight size={16} /> : null;
   const series = history.data;
   const points = series?.points ?? [];
   const visibleHistory = points.length > 1;
@@ -67,52 +67,66 @@ export default function SilverMarketPanel({ savedPrice, controls }: { savedPrice
   const last = points[points.length - 1];
   const refreshing = quote.isFetching || history.isFetching;
 
+  const cell = 'min-w-0 px-4 py-3 sm:px-5';
+
   return (
-    <section aria-labelledby={titleId} className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-5">
-      <header className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2.5">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-800" aria-hidden="true">
-            <ChartNoAxesCombined size={18} />
-          </span>
-          <h2 id={titleId} className="text-lg font-bold tracking-tight text-slate-900">Ασήμι</h2>
-        </div>
+    <section aria-labelledby={titleId} className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <header className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2 sm:px-5">
+        <h2 id={titleId} className="text-base font-semibold text-slate-900">Ασήμι</h2>
         <button
           type="button" disabled={!canRefresh || refreshing}
           onClick={() => { void quote.refetch(); void history.refetch(); }}
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-teal-700 disabled:opacity-60"
+          className="-mr-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60"
         >
           <RefreshCw size={14} className={refreshing ? 'motion-safe:animate-spin' : undefined} aria-hidden="true" />
           Ανανέωση αγοράς
         </button>
       </header>
 
-      <div className={`grid min-w-0 grid-cols-2 gap-2.5 sm:gap-3 ${full ? '' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.1fr)]'}`}>
-        <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-3 sm:px-4">
-          <p className="text-xs font-semibold text-slate-700 sm:text-sm">Τιμή προγράμματος</p>
+      {/* One line to read: what the programme uses, what the market says, how far apart they are. */}
+      <div className={`grid min-w-0 grid-cols-2 divide-x divide-slate-100 ${full ? 'md:grid-cols-3' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1.2fr)]'}`}>
+        <div className={cell}>
+          <p className="flex items-center gap-2 text-xs font-medium text-slate-600">
+            <span className="h-0 w-3.5 shrink-0 border-t-2 border-dashed border-gold-500" aria-hidden="true" />Τιμή προγράμματος
+          </p>
           <Price value={savedPrice} />
-          <p className="mt-1 text-xs text-slate-600">Βάση κοστολόγησης</p>
+          <p className="mt-0.5 text-xs text-slate-500">Βάση κοστολόγησης</p>
         </div>
-        <div className="min-w-0 rounded-xl border border-teal-200 bg-linear-to-br from-teal-50 to-white px-2.5 py-3 sm:px-4">
-          <p className="text-xs font-semibold text-teal-900 sm:text-sm">Τιμή αγοράς <span className="block sm:inline">· XAG spot</span></p>
+        <div className={cell}>
+          <p className="flex items-center gap-2 text-xs font-medium text-slate-600">
+            <span className="h-0.5 w-3.5 shrink-0 bg-laurel-600" aria-hidden="true" />Τιμή αγοράς
+          </p>
           <Price value={marketPrice} />
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
             {quote.data ? (
               <>
                 {quoteStale && <span className="font-semibold text-amber-800" role="status">Τελευταία διαθέσιμη</span>}
                 <time dateTime={quotedAt} title="Ώρα Ελλάδας">{formatMarketTime(quotedAt)}</time>
-                <a href="https://gold-api.com/assets/silver" target="_blank" rel="noreferrer" className="underline underline-offset-2">Gold API</a>
+                <a href="https://gold-api.com/assets/silver" target="_blank" rel="noreferrer" title="XAG spot" className="underline underline-offset-2 hover:text-slate-900">Gold API</a>
               </>
             ) : (
               <span role="status">{quote.isLoading ? 'Φόρτωση τιμής…' : online ? 'Η τιμή αγοράς δεν είναι διαθέσιμη' : 'Εκτός σύνδεσης'}</span>
             )}
           </div>
         </div>
+        <div className={`col-span-2 border-t border-slate-100 ${cell} ${full ? 'md:col-span-1 md:border-t-0' : 'lg:col-span-1 lg:border-t-0'}`}>
+          <p className="text-xs font-medium text-slate-600">Διαφορά αγοράς–προγράμματος</p>
+          {difference !== undefined ? (
+            <>
+              <p className="flex flex-wrap items-baseline gap-x-1.5 tabular-nums text-slate-900">
+                <span className="self-center" aria-hidden="true">{movementIcon}</span>
+                <span className="text-2xl font-semibold leading-tight tracking-tight">{signed(difference / savedPrice * 100, 1)}%</span>
+              </p>
+              <p className="mt-0.5 text-xs tabular-nums text-slate-500">{signed(difference, 3)} €/g</p>
+            </>
+          ) : <p className="text-2xl font-semibold leading-tight text-slate-400">—</p>}
+        </div>
 
         {!full && (
-          <div className="col-span-2 min-w-0 rounded-xl border border-slate-200 px-3 py-2 lg:col-span-1">
-            <p className="text-xs font-semibold text-slate-600">Πορεία 7 ημερών</p>
+          <div className={`col-span-2 border-t border-slate-100 lg:col-span-1 lg:border-t-0 ${cell}`}>
+            <p className="text-xs font-medium text-slate-600">Πορεία 7 ημερών</p>
             {visibleHistory ? <SilverHistoryChart series={series} compact /> : (
-              <p className="flex h-14 items-center text-xs text-slate-600">
+              <p className="flex h-14 items-center text-xs text-slate-500">
                 {history.isLoading ? 'Φόρτωση ιστορικού…' : 'Δεν υπάρχουν διαθέσιμα σημεία για προεπισκόπηση'}
               </p>
             )}
@@ -121,38 +135,17 @@ export default function SilverMarketPanel({ savedPrice, controls }: { savedPrice
         )}
       </div>
 
-      <div className="mt-2.5 flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        {difference !== undefined ? (
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs">
-            <span className="font-medium text-slate-600">Διαφορά αγοράς–προγράμματος</span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 font-bold tabular-nums text-slate-800">
-              <span aria-hidden="true">{movementIcon}</span>
-              {signed(difference, 3)} €/g <span>({signed(difference / savedPrice * 100, 1)}%)</span>
-            </span>
-          </div>
-        ) : <span />}
-        {!fromSettings && (
-          <button
-            type="button" aria-expanded={expanded} aria-controls={historyId} onClick={() => setExpanded(!expanded)}
-            className="inline-flex min-h-9 items-center gap-1 rounded-lg px-1.5 text-xs font-bold text-teal-800 hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-teal-700"
-          >
-            {expanded ? 'Σύμπτυξη γραφήματος' : 'Πλήρες γράφημα'}
-            <ChevronDown size={15} className={expanded ? 'rotate-180' : undefined} aria-hidden="true" />
-          </button>
-        )}
-      </div>
-
-      <div id={historyId} hidden={!full} className={fromSettings ? 'mt-2.5 grid gap-4 md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]' : 'mt-2.5'}>
-        {controls && <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">{controls}</div>}
+      <div id={historyId} hidden={!full} className={`border-t border-slate-100 ${controls ? 'md:grid md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] md:divide-x md:divide-slate-100' : ''}`}>
+        {controls && <div className="min-w-0 border-b border-slate-100 p-4 sm:p-5 md:border-b-0">{controls}</div>}
         {full && (
-          <div className="min-w-0 rounded-xl border border-slate-200 p-2.5 sm:p-4">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900">Ιστορικό αγοράς <span className="font-medium text-slate-500">· €/g</span></h3>
-              <div role="group" aria-label="Περίοδος ιστορικού" className="inline-grid max-w-full grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5 min-[430px]:grid-cols-6">
+          <div className="min-w-0 p-4 sm:p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">Ιστορικό αγοράς <span className="font-normal text-slate-500">· €/g</span></h3>
+              <div role="group" aria-label="Περίοδος ιστορικού" className="inline-grid max-w-full grid-cols-3 gap-0.5 rounded-xl bg-slate-200/60 p-1 min-[430px]:grid-cols-6">
                 {RANGES.map((option) => (
                   <button
                     key={option.value} type="button" aria-label={option.label} aria-pressed={range === option.value} onClick={() => setRange(option.value)}
-                    className={`min-h-9 rounded-md px-2 text-[11px] font-bold focus-visible:outline-2 focus-visible:outline-teal-700 ${range === option.value ? 'bg-white text-teal-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                    className={`min-h-9 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors md:min-h-7 ${range === option.value ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'}`}
                   >{option.compact}</button>
                 ))}
               </div>
@@ -163,17 +156,17 @@ export default function SilverMarketPanel({ savedPrice, controls }: { savedPrice
             )}
             {visibleHistory ? (
               <>
-                <SilverHistoryChart series={series} compact={false} />
-                <dl className="mt-2 grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-2 text-xs sm:gap-3">
-                  <div><dt className="text-slate-600">Μεταβολή</dt><dd className="mt-0.5 font-bold tabular-nums text-slate-900">{signed((last.priceEurPerGram / first.priceEurPerGram - 1) * 100, 1)}%</dd></div>
-                  <div><dt className="text-slate-600">Χαμηλό</dt><dd className="mt-0.5 font-bold tabular-nums text-slate-900">{priceText(Math.min(...points.map((point) => point.priceEurPerGram)))}</dd></div>
-                  <div><dt className="text-slate-600">Υψηλό</dt><dd className="mt-0.5 font-bold tabular-nums text-slate-900">{priceText(Math.max(...points.map((point) => point.priceEurPerGram)))}</dd></div>
+                <SilverHistoryChart series={series} compact={false} programmePrice={savedPrice} />
+                <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-1.5 text-xs">
+                  <div className="flex items-baseline gap-2"><dt className="text-slate-500">Μεταβολή</dt><dd className="font-semibold tabular-nums text-slate-900">{signed((last.priceEurPerGram / first.priceEurPerGram - 1) * 100, 1)}%</dd></div>
+                  <div className="flex items-baseline gap-2"><dt className="text-slate-500">Χαμηλό</dt><dd className="font-semibold tabular-nums text-slate-900">{priceText(Math.min(...points.map((point) => point.priceEurPerGram)))}</dd></div>
+                  <div className="flex items-baseline gap-2"><dt className="text-slate-500">Υψηλό</dt><dd className="font-semibold tabular-nums text-slate-900">{priceText(Math.max(...points.map((point) => point.priceEurPerGram)))}</dd></div>
                 </dl>
               </>
             ) : (
-              <div role="status" className="grid min-h-40 place-content-center rounded-lg bg-slate-50 p-4 text-center text-sm text-slate-600">
+              <div role="status" className="grid min-h-40 place-content-center rounded-xl bg-slate-50 p-4 text-center text-sm text-slate-600">
                 {history.isLoading ? 'Φόρτωση ιστορικού…' : first ? (
-                  <><span>Ένα διαθέσιμο σημείο στην περίοδο</span><span className="mt-1 font-bold text-slate-800">{formatMarketTime(first.quotedAt, series.interval === '1d')} · {priceText(first.priceEurPerGram)}</span></>
+                  <><span>Ένα διαθέσιμο σημείο στην περίοδο</span><span className="mt-1 font-semibold text-slate-800">{formatMarketTime(first.quotedAt, series.interval === '1d')} · {priceText(first.priceEurPerGram)}</span></>
                 ) : history.isError || !series ? 'Το ιστορικό δεν είναι διαθέσιμο' : 'Δεν υπάρχουν καταγραφές για αυτή την περίοδο'}
               </div>
             )}
@@ -181,13 +174,24 @@ export default function SilverMarketPanel({ savedPrice, controls }: { savedPrice
         )}
       </div>
 
-      {(visibleHistory || full) && (
-        <p className="mt-2.5 flex flex-wrap gap-x-1.5 text-[11px] text-slate-600">
-          {series && <span>{INTERVAL_LABEL[series.interval]} ·</span>}
-          <a href="https://standardbullion.com/market-data" target="_blank" rel="noreferrer" className="underline underline-offset-2">Data by Standard Bullion</a>
-          <span>· Ενδεικτική μετατροπή με ημερήσια ισοτιμία ΕΚΤ</span>
-        </p>
-      )}
+      <footer className="flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-slate-100 px-4 py-1.5 sm:px-5">
+        {(visibleHistory || full) ? (
+          <p className="flex flex-wrap gap-x-1.5 py-1 text-[11px] text-slate-500">
+            {series && <span>{INTERVAL_LABEL[series.interval]} ·</span>}
+            <a href="https://standardbullion.com/market-data" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-slate-900">Data by Standard Bullion</a>
+            <span>· Ενδεικτική μετατροπή με ημερήσια ισοτιμία ΕΚΤ</span>
+          </p>
+        ) : <span />}
+        {!fromSettings && (
+          <button
+            type="button" aria-expanded={expanded} aria-controls={historyId} onClick={() => setExpanded(!expanded)}
+            className="-mr-2 ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
+          >
+            {expanded ? 'Σύμπτυξη γραφήματος' : 'Πλήρες γράφημα'}
+            <ChevronDown size={15} className={expanded ? 'rotate-180' : undefined} aria-hidden="true" />
+          </button>
+        )}
+      </footer>
     </section>
   );
 }

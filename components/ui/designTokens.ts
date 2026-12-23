@@ -20,45 +20,45 @@
 
 /** Wrapper for tabs placed in {@code DesktopPageHeaderProps.tail} (compact) */
 export const TAIL_TAB_CONTAINER =
-  'inline-flex items-center rounded-xl bg-slate-100 p-0.5 border border-slate-200/50 shadow-xs';
+  'inline-flex items-center gap-0.5 rounded-xl bg-slate-200/60 p-1';
 
 /** Wrapper for tabs placed in {@code DesktopPageHeaderProps.below} (spacious) */
 export const BELOW_TAB_CONTAINER =
-  'inline-flex max-w-full gap-1 ilios-no-scrollbar overflow-x-auto rounded-2xl bg-slate-50 p-1.5 border border-slate-200/60 shadow-xs';
+  'flex max-w-full gap-6 ilios-no-scrollbar overflow-x-auto border-b border-slate-200';
 
 /**
  * Active tab that sits inside one of the tab containers above.
  * Uses the brand dark colour by default.
  */
 export const TAB_ACTIVE =
-  'bg-white text-[#060b00] shadow-xs ring-1 ring-slate-200/90';
+  'bg-white text-slate-900 shadow-xs';
 
 /** Inactive tab button (any container) */
 export const TAB_INACTIVE =
-  'text-slate-500 hover:bg-white/70 hover:text-slate-700';
+  'text-slate-500 hover:text-slate-900';
 
 /** Pill shape for filter / sub-stage chips (smaller, rounded-full) */
-export const CHIP_ACTIVE = 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-100';
-export const CHIP_INACTIVE = 'text-slate-500 hover:bg-white hover:text-slate-700';
+export const CHIP_ACTIVE = 'bg-slate-900 text-white';
+export const CHIP_INACTIVE = 'text-slate-600 hover:bg-slate-100 hover:text-slate-900';
 
 /** Shared transition so all tabs animate uniformly */
 export const TAB_TRANSITION = 'transition-all duration-200';
 
 /** Convenience: full button classes for {@code below} tabs */
 export const belowTabButton = (isActive: boolean) =>
-  `flex items-center gap-2 whitespace-nowrap rounded-xl px-5 py-3 text-sm font-bold ${TAB_TRANSITION} ${
-    isActive ? TAB_ACTIVE : TAB_INACTIVE
+  `-mb-px flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-0.5 pb-3 pt-2 text-sm font-semibold transition-colors ${
+    isActive ? 'border-laurel-500 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'
   }`;
 
 /** Convenience: full button classes for {@code tail} tabs (compact) */
 export const tailTabButton = (isActive: boolean) =>
-  `flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold ${TAB_TRANSITION} ${
+  `flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold ${TAB_TRANSITION} ${
     isActive ? TAB_ACTIVE : TAB_INACTIVE
   }`;
 
 /** Extra-compact tab – for tight toolbars inside header tails */
 export const tailTabButtonCompact = (isActive: boolean) =>
-  `flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold ${TAB_TRANSITION} ${
+  `flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${TAB_TRANSITION} ${
     isActive ? TAB_ACTIVE : TAB_INACTIVE
   }`;
 
@@ -69,19 +69,19 @@ export const tailTabButtonCompact = (isActive: boolean) =>
 
 /** Outer wrapper for a text-search input */
 export const SEARCH_CONTAINER =
-  'bg-white border border-slate-200 p-1 rounded-xl flex items-center shadow-xs';
+  'flex items-center rounded-xl border border-slate-200 bg-white p-1 transition-colors focus-within:border-laurel-500';
 
 /** The actual {@code <input>} inside SEARCH_CONTAINER */
 export const SEARCH_INPUT =
-  'w-full bg-transparent p-1.5 pl-2 text-sm font-bold outline-hidden text-slate-700 placeholder:text-slate-400';
+  'w-full bg-transparent p-1.5 pl-2 text-sm font-medium outline-hidden text-slate-800 placeholder:font-normal placeholder:text-slate-400';
 
 /** Larger search container – for "below" rows where space permits */
 export const SEARCH_CONTAINER_LARGE =
-  'bg-white border border-slate-200 rounded-xl flex items-center shadow-xs';
+  'flex items-center rounded-xl border border-slate-200 bg-white transition-colors focus-within:border-laurel-500';
 
 /** Input inside the large variant */
 export const SEARCH_INPUT_LARGE =
-  'w-full bg-transparent px-4 py-2.5 text-sm font-bold outline-hidden text-slate-700 placeholder:text-slate-400';
+  'w-full bg-transparent px-4 py-2.5 text-sm font-medium outline-hidden text-slate-800 placeholder:font-normal placeholder:text-slate-400';
 
 
 // ──────────────────────────────────────────────
@@ -112,10 +112,10 @@ export const STAT_PINK   = 'bg-pink-50 border-pink-100 text-pink-700';
 // ──────────────────────────────────────────────
 
 /** Standard vertical gap between header and content sections */
-export const PAGE_GAP = 'space-y-6';
+export const PAGE_GAP = 'space-y-5';
 
 /** Container inside the scroll area – wraps child sections */
-export const PAGE_CONTAINER = 'flex flex-col h-full space-y-6';
+export const PAGE_CONTAINER = 'flex min-h-full flex-col space-y-5';
 
 
 // ──────────────────────────────────────────────
@@ -124,11 +124,11 @@ export const PAGE_CONTAINER = 'flex flex-col h-full space-y-6';
 
 /** Dark brand button */
 export const BTN_PRIMARY =
-  'inline-flex items-center gap-2 bg-[#060b00] text-white font-bold rounded-xl px-5 py-2.5 shadow-lg hover:bg-slate-800 transition-all hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0';
+  'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-laurel-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-laurel-700 disabled:cursor-not-allowed disabled:opacity-50';
 
 /** Secondary outlined button */
 export const BTN_SECONDARY =
-  'inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 shadow-xs transition-all hover:bg-slate-50 hover:border-slate-300 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50';
 
 
 // ──────────────────────────────────────────────
@@ -143,8 +143,8 @@ export const FAB =
 //  Card containers
 // ──────────────────────────────────────────────
 
-export const CARD = 'bg-white rounded-2xl border border-slate-100 shadow-xs';
-export const CARD_HOVER = 'hover:shadow-md hover:border-slate-300 transition-all duration-200';
+export const CARD = 'bg-white rounded-2xl border border-slate-200';
+export const CARD_HOVER = 'hover:border-slate-300 hover:shadow-md transition-[border-color,box-shadow] duration-200';
 
 
 // ──────────────────────────────────────────────
@@ -164,7 +164,7 @@ export const PULSE_BADGE = 'animate-pulse';
 export const PAGE_TRANSITION = 'animate-in fade-in slide-in-from-bottom-3 duration-400';
 
 /** Header card with strong shadow and subtle border accent */
-export const HEADER_CARD = 'bg-white border border-slate-100 shadow-md rounded-3xl';
+export const HEADER_CARD = 'bg-white border border-slate-200 rounded-2xl';
 
 /** Glowing border accent for special sections (smart entry, etc.) */
 export const GLOW_BORDER = 'ring-2 ring-amber-500/20 border-amber-200/50';
@@ -182,7 +182,7 @@ export const GRADIENT_TEXT = 'bg-linear-to-r from-[#060b00] to-slate-600 bg-clip
 
 /** Label row inside a stat box */
 export const STAT_LABEL =
-  'text-[11px] font-bold uppercase tracking-wide mb-1 flex items-center gap-1';
+  'text-xs font-medium mb-1 flex items-center gap-1';
 
 /** Big number inside a stat box */
-export const STAT_VALUE = 'text-2xl font-black';
+export const STAT_VALUE = 'text-2xl font-semibold tabular-nums';

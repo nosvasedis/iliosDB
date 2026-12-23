@@ -1,9 +1,11 @@
+import Spinner from './ui/Spinner';
+import { useOpenRequest } from '../features/navigation/openRequest';
 import { lazyWithChunkRecovery } from '../lib/chunkLoadRecovery';
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Customer, Order, VatRegime } from '../types';
 import {
-  Activity, ArrowDownWideNarrow, ArrowUpNarrowWide, LayoutGrid, List, Loader2, Map as MapIcon, MapPinOff,
-  PanelLeftClose, PanelLeftOpen, Plus, Radar, Search, ShoppingBag, Sparkles, UserPlus, Users, X,
+  ArrowDownWideNarrow, ArrowUpNarrowWide, LayoutGrid, List, Map as MapIcon,
+  PanelLeftClose, PanelLeftOpen, Plus, Radar, Search, ShoppingBag, UserPlus, Users, X, type LucideIcon,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { INTERNAL_CUSTOMER_ID } from '../lib/supabase';
@@ -14,10 +16,11 @@ import CreateCustomerModal from './CreateCustomerModal';
 import { ordersRepository } from '../features/orders';
 import { useCustomers, useOrdersWithItems } from '../hooks/api/useOrders';
 import DesktopPageHeader, { HeaderPrimaryButton } from './DesktopPageHeader';
+import EmptyState from './ui/EmptyState';
+import { Button, FilterChip, IconButton, SearchField, SegmentedControl, type Choice } from './ui/kit';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import {
-  ACTIVITY_META,
   CUSTOMER_SORT_OPTIONS,
-  categorySelectionLabel,
   countRegions,
   EMPTY_CATEGORY_SELECTION,
   hasCategorySelection,
@@ -28,7 +31,6 @@ import {
   regionFilterLabel,
   sortCustomerDirectory,
   type CategorySelection,
-  type CustomerActivity,
   type CustomerDirectoryEntry,
   type CustomerSortKey,
   type RegionFilterKey,
@@ -42,14 +44,13 @@ import CustomerRegionFilter from './customers/CustomerRegionFilter';
 import CustomerCategoryFilter from './customers/CustomerCategoryFilter';
 import CustomerPurchaseFilter, { purchaseFilterSummary } from './customers/CustomerPurchaseFilter';
 import CustomerOverlapsPanel from './customers/CustomerOverlapsPanel';
-import { TerritoryInsightChips } from './customers/customerUi';
+import { TerritoryInsightChips, TOOL_SELECT, toolButton } from './customers/customerUi';
 import { useAssortmentIndex, useTerritoryPrefs } from './customers/useCustomerTerritory';
 import { collectCustomerTags } from '../features/customers/customerProfile';
 import {
   EMPTY_PURCHASE_FILTER,
   evaluatePurchaseFilter,
   findAllOverlaps,
-  formatRadius,
   overlapSeverityByCustomer,
   type PurchaseFilter,
 } from '../features/customers/customerAssortment';
@@ -82,14 +83,14 @@ function writePrefs(prefs: StoredPrefs) {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs)); } catch { /* storage unavailable */ }
 }
 
-const VIEW_OPTIONS: Array<{ id: ViewMode; label: string; icon: typeof LayoutGrid }> = [
-    { id: 'cards', label: 'Κάρτες', icon: LayoutGrid },
-    { id: 'list', label: 'Λίστα', icon: List },
-    { id: 'map', label: 'Χάρτης', icon: MapIcon },
+const VIEW_OPTIONS: Array<Choice<ViewMode>> = [
+    { value: 'cards', label: 'Κάρτες', icon: LayoutGrid, iconOnly: true },
+    { value: 'list', label: 'Λίστα', icon: List, iconOnly: true },
+    { value: 'map', label: 'Χάρτης', icon: MapIcon, iconOnly: true },
 ];
 
 /** Card grid that adapts to any width instead of fixed breakpoints. */
-const CARD_GRID_STYLE: React.CSSProperties = { gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 288px), 1fr))' };
+const CARD_GRID_STYLE: React.CSSProperties = { gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 296px), 1fr))' };
 
 /** Wide enough to keep the Περιοχές panel docked next to the cards. */
 const DOCKED_PANEL_QUERY = '(min-width: 1536px)';
@@ -106,41 +107,29 @@ function useMediaQuery(query: string): boolean {
     return matches;
 }
 
-function KpiTile({ icon: Icon, label, value, hint, tone, active, onClick }: {
-    icon: typeof Users; label: string; value: React.ReactNode; hint?: string;
-    tone: string; active?: boolean; onClick?: () => void;
-}) {
+function CardSkeleton() {
     return (
-        <button
-            type="button"
-            onClick={onClick}
-            disabled={!onClick}
-            className={`flex min-w-0 items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition xl:px-4 ${active
-                ? 'border-[#060b00] bg-[#060b00] text-white shadow-lg'
-                : 'border-slate-100 bg-slate-50/60 hover:border-slate-200 hover:bg-white disabled:hover:border-slate-100 disabled:hover:bg-slate-50/60'}`}
-        >
-            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl xl:h-9 xl:w-9 ${active ? 'bg-white/15 text-white' : tone}`}>
-                <Icon size={17} />
-            </span>
-            <span className="min-w-0">
-                <span className="block text-lg font-black leading-none tabular-nums">{value}</span>
-                <span className={`mt-1 block truncate text-[11px] font-bold ${active ? 'text-white/70' : 'text-slate-500'}`}>{label}</span>
-                {hint && <span className={`hidden truncate text-[10px] 2xl:block ${active ? 'text-white/50' : 'text-slate-400'}`}>{hint}</span>}
-            </span>
-        </button>
+        <div className="h-[184px] animate-pulse rounded-2xl border border-slate-200 bg-white p-3.5">
+            <div className="flex gap-3">
+                <div className="h-10 w-10 rounded-xl bg-slate-100" />
+                <div className="flex-1 space-y-2 pt-1"><div className="h-3 w-3/4 rounded-sm bg-slate-100" /><div className="h-2.5 w-1/2 rounded-sm bg-slate-100" /></div>
+            </div>
+            <div className="mt-4 h-3 w-2/5 rounded-sm bg-slate-100" />
+            <div className="mt-6 h-5 w-1/2 rounded-sm bg-slate-100" />
+        </div>
     );
 }
 
-function CardSkeleton() {
+/** An applied filter, with its own remove button. */
+function AppliedFilter({ icon: Icon, children, onRemove }: { icon?: LucideIcon; children: React.ReactNode; onRemove: () => void }) {
     return (
-        <div className="h-[244px] animate-pulse rounded-3xl border border-slate-100 bg-white p-5">
-            <div className="flex gap-3">
-                <div className="h-12 w-12 rounded-2xl bg-slate-100" />
-                <div className="flex-1 space-y-2 pt-1"><div className="h-3 w-3/4 rounded-sm bg-slate-100" /><div className="h-2.5 w-1/2 rounded-sm bg-slate-100" /></div>
-            </div>
-            <div className="mt-5 h-4 w-1/2 rounded-full bg-slate-100" />
-            <div className="mt-5 h-14 rounded-2xl bg-slate-50" />
-        </div>
+        <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-slate-200/70 py-0.5 pl-3 pr-1 text-xs font-medium text-slate-800">
+            {Icon ? <Icon size={13} className="shrink-0 text-slate-500" aria-hidden /> : null}
+            {children}
+            <button type="button" onClick={onRemove} className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-slate-500 transition-colors hover:bg-slate-300 hover:text-slate-900" aria-label="Αφαίρεση φίλτρου">
+                <X size={13} />
+            </button>
+        </span>
     );
 }
 
@@ -152,17 +141,12 @@ export default function CustomersPage({ onPrintOrder }: Props) {
     const { directory, regionCounts, saveLocation, canEditLocation } = useCustomerDirectory(customers, orders);
 
     const initialPrefs = useMemo(readPrefs, []);
-    const [view, setViewState] = useState<ViewMode>(initialPrefs.view ?? 'cards');
+    const [view, setViewState] = useState<ViewMode>(initialPrefs.view ?? 'list');
     const [regions, setRegionsState] = useState<RegionFilterKey[]>(initialPrefs.regions ?? []);
     const [sortKey, setSortKey] = useState<PageSortKey>(initialPrefs.sortKey ?? 'name');
     const [sortDir, setSortDir] = useState<SortDirection>(initialPrefs.sortDir ?? 'asc');
     const [categories, setCategories] = useState<CategorySelection>(EMPTY_CATEGORY_SELECTION);
     const categoryActive = hasCategorySelection(categories);
-    const toggleActivity = (activity: CustomerActivity) => setCategories(prev => {
-        const on = prev.activities.includes(activity);
-        const activities = on ? prev.activities.filter(a => a !== activity) : [...prev.activities, activity];
-        return { activities, tiers: activities.includes('active') ? prev.tiers : [] };
-    });
     const [searchTerm, setSearchTerm] = useState('');
     const [purchaseFilter, setPurchaseFilterState] = useState<PurchaseFilter>(() => {
         const stored = initialPrefs.purchase;
@@ -196,6 +180,7 @@ export default function CustomersPage({ onPrintOrder }: Props) {
         }
     };
     useEffect(() => { if (isWide) setPanelDrawerOpen(false); }, [isWide]);
+    useEscapeToClose(() => setPanelDrawerOpen(false), isWide || !panelDrawerOpen);
 
     const setView = (next: ViewMode) => { setViewState(next); persist({ view: next }); };
     const setRegions = (next: RegionFilterKey[]) => { setRegionsState(next); persist({ regions: next }); };
@@ -333,6 +318,9 @@ export default function CustomersPage({ onPrintOrder }: Props) {
         setIsCreating(true);
     };
 
+    useOpenRequest('customer', !!customers && !!orders, ({ id }) => openCustomerById(id));
+    useOpenRequest('new-customer', true, startCreate);
+
     const handleCreateCustomer = async (c: Customer) => {
         if (isReservedCustomerName(c.full_name)) {
             showToast(`Το όνομα '${c.full_name.trim()}' είναι δεσμευμένο από το σύστημα.`, "error");
@@ -392,7 +380,7 @@ export default function CustomersPage({ onPrintOrder }: Props) {
     );
 
     const renderCards = (list: CustomerDirectoryEntry[]) => (
-        <div className="grid gap-4" style={CARD_GRID_STYLE}>
+        <div className="grid gap-3" style={CARD_GRID_STYLE}>
             {list.map(entry => (
                 <CustomerCard
                     key={entry.customer.id}
@@ -407,138 +395,75 @@ export default function CustomersPage({ onPrintOrder }: Props) {
 
     const isLoading = !customers;
     const emptyState = !isLoading && sorted.length === 0 && (
-        <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-white/60 py-20 text-center">
-            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
-                {regular.length === 0 ? <UserPlus size={26} /> : <Search size={24} />}
-            </div>
-            <div className="text-base font-black text-slate-700">
-                {regular.length === 0 ? 'Δεν υπάρχουν ακόμα πελάτες' : 'Κανένας πελάτης δεν ταιριάζει'}
-            </div>
-            <div className="mt-1 text-sm text-slate-400">
-                {regular.length === 0 ? 'Προσθέστε τον πρώτο σας πελάτη.' : 'Δοκιμάστε άλλη αναζήτηση ή αφαιρέστε φίλτρα.'}
-            </div>
-            {regular.length === 0 ? (
-                <button type="button" onClick={startCreate} className="mt-5 flex items-center gap-2 rounded-xl bg-[#060b00] px-4 py-2.5 text-sm font-bold text-white shadow-lg hover:bg-black">
-                    <Plus size={16} /> Νέος πελάτης
-                </button>
-            ) : hasFilters && (
-                <button type="button" onClick={clearFilters} className="mt-5 flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-200">
-                    <X size={16} /> Καθαρισμός φίλτρων
-                </button>
-            )}
-        </div>
+        <EmptyState
+            icon={regular.length === 0 ? UserPlus : Search}
+            title={regular.length === 0 ? 'Δεν υπάρχουν ακόμα πελάτες' : 'Κανένας πελάτης δεν ταιριάζει'}
+            hint={regular.length === 0 ? 'Προσθέστε τον πρώτο σας πελάτη.' : 'Δοκιμάστε άλλη αναζήτηση ή αφαιρέστε φίλτρα.'}
+            action={regular.length === 0
+                ? <Button variant="primary" icon={Plus} onClick={startCreate}>Νέος πελάτης</Button>
+                : hasFilters ? <Button icon={X} onClick={clearFilters}>Καθαρισμός φίλτρων</Button> : undefined}
+        />
     );
 
+    const onlyNoRegion = regions.length === 1 && regions[0] === NO_REGION_KEY;
+    // The regions, the overlaps and what is missing: everything else is already in the state chips.
+    const directoryFacts = isLoading ? undefined
+        : `${kpis.total} πελάτες · ${kpis.units} περιοχές σε ${kpis.periferies} περιφέρειες`;
+
     return (
-        <div className="flex h-[calc(100dvh-4rem)] flex-col gap-4">
+        /* From md up the list runs to the bottom edge of the window: the page padding is cancelled. */
+        <div className="flex h-[calc(100dvh-4rem)] flex-col gap-4 md:-mb-6 md:h-[calc(100dvh-1.5rem)]">
             <DesktopPageHeader
                 icon={Users}
                 title="Πελάτες"
-                subtitle={customers
-                    ? `${kpis.total} πελάτες σε ${kpis.periferies} περιφέρειες της Ελλάδας`
-                    : 'Διαχείριση πελατολογίου και ιστορικού.'}
-                tail={(
-                    <>
-                        <div className="relative min-w-44 flex-1 xl:max-w-sm">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                            <input
-                                type="text"
-                                placeholder="Όνομα, τηλέφωνο, ΑΦΜ, πόλη…"
-                                value={searchTerm}
-                                onChange={e => setSearchTerm(e.target.value)}
-                                className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-9 text-sm font-bold outline-hidden transition-all focus:border-slate-400 focus:ring-2 focus:ring-slate-900/10"
-                            />
-                            {searchTerm && (
-                                <button type="button" onClick={() => setSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Καθαρισμός αναζήτησης">
-                                    <X size={14} />
-                                </button>
-                            )}
-                        </div>
-                        <div className="flex rounded-xl bg-slate-100 p-1" role="tablist" aria-label="Προβολή">
-                            {VIEW_OPTIONS.map(opt => {
-                                const Icon = opt.icon;
-                                const active = view === opt.id;
-                                return (
-                                    <button
-                                        key={opt.id}
-                                        type="button"
-                                        role="tab"
-                                        aria-selected={active}
-                                        onClick={() => setView(opt.id)}
-                                        title={opt.label}
-                                        className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition ${active ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}
-                                    >
-                                        <Icon size={15} /> <span className="hidden xl:inline">{opt.label}</span>
-                                    </button>
-                                );
-                            })}
-                        </div>
-                        <HeaderPrimaryButton icon={Plus} onClick={startCreate} title="Νέος πελάτης" className="pr-1.5! xl:pr-4!">
-                            <span className="hidden xl:inline">Νέος πελάτης</span>
-                        </HeaderPrimaryButton>
-                    </>
-                )}
-                below={(
-                    <div className="grid grid-cols-2 gap-2 md:grid-cols-5 xl:gap-3">
-                        <KpiTile icon={Users} label="Πελάτες" value={kpis.total} hint="Χωρίς τη Λιανική" tone="bg-slate-900/5 text-slate-700"
-                            active={!hasFilters} onClick={hasFilters ? clearFilters : undefined} />
-                        <KpiTile icon={Activity} label="Ενεργοί" value={kpis.active} hint={ACTIVITY_META.active.hint} tone="bg-emerald-50 text-emerald-600"
-                            active={categories.activities.includes('active')} onClick={() => toggleActivity('active')} />
-                        <KpiTile icon={MapIcon} label="Περιοχές" value={kpis.units} hint={`${kpis.periferies} περιφέρειες`} tone="bg-sky-50 text-sky-600"
-                            active={view === 'map'} onClick={() => setView('map')} />
-                        <KpiTile icon={MapPinOff} label="Χωρίς περιοχή" value={kpis.noRegion} hint="Ελλιπής διεύθυνση / ΤΚ" tone="bg-amber-50 text-amber-600"
-                            active={regions.length === 1 && regions[0] === NO_REGION_KEY}
-                            onClick={kpis.noRegion ? () => setRegions(regions.length === 1 && regions[0] === NO_REGION_KEY ? [] : [NO_REGION_KEY]) : undefined} />
-                        <KpiTile icon={Radar} label="Επικαλύψεις" value={assortmentIndex ? overlaps.length : '…'}
-                            hint={criticalOverlaps ? `${criticalOverlaps} αποκλειστικότητες!` : `Γείτονες σε ${formatRadius(territoryPrefs.radiusKm)}, ίδια γκάμα`}
-                            tone={criticalOverlaps ? 'bg-rose-50 text-rose-600' : 'bg-orange-50 text-orange-600'}
-                            active={overlapsOpen || Boolean(idFilter)} onClick={assortmentIndex ? () => setOverlapsOpen(true) : undefined} />
-                    </div>
-                )}
+                subtitle={directoryFacts}
+                tail={<HeaderPrimaryButton icon={Plus} onClick={startCreate}>Νέος πελάτης</HeaderPrimaryButton>}
             />
 
-            <div className="relative flex min-h-0 flex-1 gap-4">
+            <div className="relative flex min-h-0 flex-1 gap-5">
                 {showDockedPanel && (
-                    <aside className="flex w-72 shrink-0 flex-col rounded-3xl border border-slate-100 bg-white p-4 shadow-xs">
+                    <aside className="mb-4 flex w-72 shrink-0 flex-col rounded-2xl border border-slate-200 bg-white p-4" aria-label="Φίλτρο περιοχών">
                         {regionFilterPanel}
                     </aside>
                 )}
 
                 {!isWide && panelDrawerOpen && (
-                    <div className="absolute inset-0 z-40 flex">
-                        <aside className="flex w-80 max-w-[85%] flex-col rounded-3xl border border-slate-200 bg-white p-4 shadow-2xl animate-in slide-in-from-left-4 fade-in duration-150">
+                    <div className="absolute inset-x-0 bottom-4 top-0 z-40 flex">
+                        <aside className="flex w-80 max-w-[85%] flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl animate-in slide-in-from-left-4 fade-in duration-200" aria-label="Φίλτρο περιοχών">
                             {regionFilterPanel}
-                            <button
-                                type="button"
-                                onClick={() => setPanelDrawerOpen(false)}
-                                className="mt-3 rounded-xl bg-[#060b00] py-2.5 text-xs font-bold text-white"
-                            >
+                            <Button variant="primary" className="mt-2" onClick={() => setPanelDrawerOpen(false)}>
                                 Εμφάνιση {sorted.length} πελατών
-                            </button>
+                            </Button>
                         </aside>
                         <button
                             type="button"
                             aria-label="Κλείσιμο φίλτρου περιοχών"
                             onClick={() => setPanelDrawerOpen(false)}
-                            className="ml-2 flex-1 rounded-3xl bg-slate-900/10 backdrop-blur-[1px]"
+                            className="flex-1 bg-slate-50/60"
                         />
                     </div>
                 )}
 
                 <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-                    {/* Toolbar */}
-                    <div className="flex items-center gap-2">
+                    {/* Tools: find, narrow, order, view */}
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        <SearchField
+                            className="min-w-56 flex-1"
+                            label="Αναζήτηση πελάτη"
+                            placeholder="Όνομα, τηλέφωνο, ΑΦΜ, πόλη…"
+                            value={searchTerm}
+                            onChange={setSearchTerm}
+                        />
                         <button
                             type="button"
                             onClick={toggleRegionPanel}
+                            aria-expanded={showDockedPanel || panelDrawerOpen}
                             title={showDockedPanel ? 'Απόκρυψη περιοχών' : 'Φίλτρο περιοχών'}
-                            className={`flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold shadow-xs transition ${regions.length || panelDrawerOpen
-                                ? 'border-sky-200 bg-sky-50 text-sky-800'
-                                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}
+                            className={toolButton(regions.length > 0 || panelDrawerOpen)}
                         >
-                            {showDockedPanel ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+                            {showDockedPanel ? <PanelLeftClose size={16} aria-hidden /> : <PanelLeftOpen size={16} aria-hidden />}
                             Περιοχές
-                            {regions.length > 0 && <span className="rounded-full bg-sky-600 px-1.5 text-[10px] text-white">{regions.length}</span>}
+                            {regions.length > 0 && <span className="text-xs tabular-nums text-laurel-700">{regions.length}</span>}
                         </button>
 
                         <CustomerPurchaseFilter
@@ -548,84 +473,79 @@ export default function CustomersPage({ onPrintOrder }: Props) {
                             matchCount={purchaseActive ? sorted.length : undefined}
                         />
 
-                        <CustomerCategoryFilter entries={regionScoped} value={categories} onChange={setCategories} />
-
-                        <span className="flex-1" />
-                        <span className="hidden shrink-0 whitespace-nowrap text-xs font-bold text-slate-400 md:inline">
-                            {sorted.length} {sorted.length === 1 ? 'πελάτης' : 'πελάτες'}
-                        </span>
                         {view !== 'map' && (
-                            <div className="flex shrink-0 items-center gap-1 rounded-xl bg-white p-1 shadow-xs ring-1 ring-slate-100">
+                            <div className="flex shrink-0 items-center gap-1">
                                 <select
                                     value={matchSortActive || sortKey !== 'match' ? sortKey : 'name'}
                                     onChange={e => applySort(e.target.value as PageSortKey, sortOptions.find(o => o.key === e.target.value)?.defaultDir)}
-                                    className="cursor-pointer rounded-lg bg-transparent py-1 pl-2 pr-1 text-[11px] font-bold text-slate-700 outline-hidden"
+                                    className={TOOL_SELECT}
                                     aria-label="Ταξινόμηση"
                                 >
                                     {sortOptions.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
                                 </select>
-                                <button
-                                    type="button"
+                                <IconButton
+                                    icon={sortDir === 'asc' ? ArrowUpNarrowWide : ArrowDownWideNarrow}
+                                    label={sortDir === 'asc' ? 'Αύξουσα' : 'Φθίνουσα'}
                                     onClick={() => applySort(sortKey, sortDir === 'asc' ? 'desc' : 'asc')}
-                                    className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-                                    title={sortDir === 'asc' ? 'Αύξουσα' : 'Φθίνουσα'}
-                                >
-                                    {sortDir === 'asc' ? <ArrowUpNarrowWide size={14} /> : <ArrowDownWideNarrow size={14} />}
-                                </button>
+                                />
+                            </div>
+                        )}
+                        <SegmentedControl label="Προβολή" value={view} onChange={setView} options={VIEW_OPTIONS} />
+                    </div>
+
+                    {/* State, and what the filters leave */}
+                    <div className="flex shrink-0 items-start justify-between gap-4">
+                        <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2">
+                            <CustomerCategoryFilter entries={regionScoped} value={categories} onChange={setCategories} />
+                            {(kpis.noRegion > 0 || overlaps.length > 0) && (
+                                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Θέλουν έλεγχο">
+                                    {overlaps.length > 0 && (
+                                        <FilterChip dot={criticalOverlaps ? 'bg-red-600' : 'bg-slate-400'} active={overlapsOpen || Boolean(idFilter)} count={overlaps.length} onClick={() => setOverlapsOpen(true)}>
+                                            {criticalOverlaps ? `Επικαλύψεις · ${criticalOverlaps} σε αποκλειστικότητα` : 'Επικαλύψεις'}
+                                        </FilterChip>
+                                    )}
+                                    {kpis.noRegion > 0 && (
+                                        <FilterChip dot="bg-amber-500" active={onlyNoRegion} count={kpis.noRegion} onClick={() => setRegions(onlyNoRegion ? [] : [NO_REGION_KEY])}>Χωρίς περιοχή</FilterChip>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                        {hasFilters && (
+                            <div className="flex shrink-0 items-center gap-1">
+                                <span className="whitespace-nowrap text-xs tabular-nums text-slate-500" role="status">
+                                    {sorted.length} από {kpis.total}
+                                </span>
+                                <Button size="sm" variant="quiet" icon={X} onClick={clearFilters}>Καθαρισμός όλων</Button>
                             </div>
                         )}
                     </div>
 
-                    {(regions.length > 0 || hasFilters) && (
-                        <div className="-mt-1 flex flex-wrap items-center gap-1.5">
+                    {(regions.length > 0 || purchaseActive || idFilter) && (
+                        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                             {purchaseActive && (
-                                <span className="flex items-center gap-1 rounded-full bg-violet-100 py-1 pl-3 pr-1 text-[11px] font-bold text-violet-900">
-                                    <ShoppingBag size={11} /> {purchaseFilterSummary(assortmentIndex, purchaseFilter) || 'Φίλτρο αγορών'}
-                                    {!assortmentIndex && <Loader2 size={11} className="animate-spin" />}
-                                    <button type="button" onClick={() => setPurchaseFilter({ ...EMPTY_PURCHASE_FILTER, window: purchaseFilter.window })} className="rounded-full p-0.5 hover:bg-violet-200" aria-label="Αφαίρεση φίλτρου">
-                                        <X size={12} />
-                                    </button>
-                                </span>
+                                <AppliedFilter icon={ShoppingBag} onRemove={() => setPurchaseFilter({ ...EMPTY_PURCHASE_FILTER, window: purchaseFilter.window })}>
+                                    {purchaseFilterSummary(assortmentIndex, purchaseFilter) || 'Φίλτρο αγορών'}
+                                    {!assortmentIndex && <Spinner size={12} />}
+                                </AppliedFilter>
                             )}
                             {idFilter && (
-                                <span className="flex items-center gap-1 rounded-full bg-orange-100 py-1 pl-3 pr-1 text-[11px] font-bold text-orange-900">
-                                    <Radar size={11} /> Πελάτες με επικάλυψη ({idFilter.length})
-                                    <button type="button" onClick={() => setIdFilter(null)} className="rounded-full p-0.5 hover:bg-orange-200" aria-label="Αφαίρεση φίλτρου">
-                                        <X size={12} />
-                                    </button>
-                                </span>
+                                <AppliedFilter icon={Radar} onRemove={() => setIdFilter(null)}>Πελάτες με επικάλυψη ({idFilter.length})</AppliedFilter>
                             )}
                             {regions.map(key => (
-                                <span key={key} className="flex items-center gap-1 rounded-full bg-sky-100 py-1 pl-3 pr-1 text-[11px] font-bold text-sky-900">
-                                    {regionFilterLabel(key)}
-                                    <button type="button" onClick={() => setRegions(regions.filter(k => k !== key))} className="rounded-full p-0.5 hover:bg-sky-200" aria-label="Αφαίρεση φίλτρου">
-                                        <X size={12} />
-                                    </button>
-                                </span>
+                                <AppliedFilter key={key} onRemove={() => setRegions(regions.filter(k => k !== key))}>{regionFilterLabel(key)}</AppliedFilter>
                             ))}
-                            {categoryActive && (
-                                <span className="flex items-center gap-1 rounded-full bg-slate-200/70 py-1 pl-3 pr-1 text-[11px] font-bold text-slate-700">
-                                    {categorySelectionLabel(categories)}
-                                    <button type="button" onClick={() => setCategories(EMPTY_CATEGORY_SELECTION)} className="rounded-full p-0.5 hover:bg-slate-300" aria-label="Αφαίρεση φίλτρου">
-                                        <X size={12} />
-                                    </button>
-                                </span>
-                            )}
-                            <button type="button" onClick={clearFilters} className="rounded-full px-2 py-1 text-[11px] font-bold text-slate-400 hover:bg-slate-100 hover:text-slate-700">
-                                Καθαρισμός όλων
-                            </button>
                         </div>
                     )}
 
                     {/* Content */}
                     {view === 'map' ? (
                         <Suspense fallback={(
-                            <div className="flex flex-1 items-center justify-center rounded-3xl border border-slate-100 bg-white text-sm font-bold text-slate-400">
-                                <Loader2 className="mr-2 animate-spin" size={18} /> Φόρτωση χάρτη…
+                            <div className="mb-4 flex flex-1 items-center justify-center rounded-2xl border border-slate-200 bg-white text-sm text-slate-500">
+                                <Spinner className="mr-2" size={18} /> Φόρτωση χάρτη…
                             </div>
                         )}>
                             <CustomersMap
-                                className="flex-1"
+                                className="mb-4 flex-1"
                                 regionSelection={regions}
                                 entries={sorted}
                                 focusRequest={focusRequest}
@@ -635,9 +555,9 @@ export default function CustomersPage({ onPrintOrder }: Props) {
                             />
                         </Suspense>
                     ) : (
-                        <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto pb-16 pr-1">
+                        <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto pb-6 pr-1 md:-mr-7 md:pr-7">
                             {visibleSystemEntries.length > 0 && (
-                                <div className="mb-4 grid gap-3 xl:grid-cols-2">
+                                <div className="mb-3 grid gap-3 lg:grid-cols-2">
                                     {visibleSystemEntries.map(entry => (
                                         <SystemCustomerCard key={entry.customer.id} entry={entry} onOpen={() => openCustomer(entry.customer)} />
                                     ))}
@@ -645,8 +565,8 @@ export default function CustomersPage({ onPrintOrder }: Props) {
                             )}
 
                             {isLoading ? (
-                                <div className="grid gap-4" style={CARD_GRID_STYLE}>
-                                    {Array.from({ length: 8 }, (_, i) => <CardSkeleton key={i} />)}
+                                <div className="grid gap-3" style={CARD_GRID_STYLE} aria-busy="true" aria-label="Φόρτωση πελατών">
+                                    {Array.from({ length: 9 }, (_, i) => <CardSkeleton key={i} />)}
                                 </div>
                             ) : emptyState || (view === 'list' ? (
                                 <CustomerListView
@@ -662,11 +582,9 @@ export default function CustomersPage({ onPrintOrder }: Props) {
                                 <div className="space-y-6">
                                     {groups.map(group => (
                                         <section key={group.id}>
-                                            <div className="sticky top-0 z-10 -mx-1 mb-3 flex items-center gap-2 bg-linear-to-b from-[#f8fafc] via-[#f8fafc]/95 to-transparent px-1 pb-2 pt-1">
-                                                <Sparkles size={14} className="text-sky-500" />
-                                                <h2 className="text-sm font-black text-slate-800">{group.label}</h2>
-                                                <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-[10px] font-black text-slate-600">{group.entries.length}</span>
-                                                <span className="h-px flex-1 bg-slate-200" />
+                                            <div className="sticky top-0 z-10 mb-3 flex items-baseline gap-2 border-b border-slate-200 bg-slate-50 pb-2 pt-1">
+                                                <h2 className="text-sm font-semibold text-slate-900">{group.label}</h2>
+                                                <span className="text-xs tabular-nums text-slate-500">{group.entries.length}</span>
                                             </div>
                                             {renderCards(group.entries)}
                                         </section>

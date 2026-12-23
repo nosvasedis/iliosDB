@@ -14,10 +14,10 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ pendin
 
     const translateMethod = (method: string) => {
         switch (method) {
-            case 'INSERT': return 'ΕΙΣΑΓΩΓΗ';
-            case 'UPDATE': return 'ΕΝΗΜΕΡΩΣΗ';
-            case 'DELETE': return 'ΔΙΑΓΡΑΦΗ';
-            case 'UPSERT': return 'ΕΝΗΜΕΡΩΣΗ';
+            case 'INSERT': return 'Εισαγωγή';
+            case 'UPDATE': return 'Ενημέρωση';
+            case 'DELETE': return 'Διαγραφή';
+            case 'UPSERT': return 'Ενημέρωση';
             default: return method;
         }
     };
@@ -27,31 +27,23 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ pendin
         : '';
 
     return (
-        <div title={tooltipText} className="fixed bottom-4 right-4 z-250 flex flex-col gap-2 pointer-events-none animate-in slide-in-from-bottom-6 fade-in duration-500">
-            <div className={`
-                pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl border backdrop-blur-md min-w-[200px] transition-all
-                ${isSyncing ? 'bg-blue-900/90 border-blue-500 text-white' :
-                    (!isOnline ? 'bg-amber-900/90 border-amber-500 text-amber-50' : 'bg-slate-900/90 border-slate-600 text-white')}
-            `}>
-                <div className="relative">
-                    {isSyncing ? (
-                        <RefreshCw size={24} className="animate-spin text-blue-400" />
-                    ) : (
-                        !isOnline ? <CloudOff size={24} className="text-amber-400" /> : <HardDrive size={24} className="text-slate-400" />
-                    )}
-                    {pendingCount > 0 && (
-                        <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white ring-2 ring-slate-900">
-                            {formatNumber(pendingCount)}
-                        </span>
-                    )}
-                </div>
-                <div className="flex flex-col">
-                    <span className="text-xs font-black uppercase tracking-wider opacity-70">
-                        {isSyncing ? 'ΣΥΓΧΡΟΝΙΣΜΟΣ...' : (!isOnline ? 'ΕΚΤΟΣ ΣΥΝΔΕΣΗΣ' : 'ΕΚΚΡΕΜΕΙ ΣΥΓΧΡΟΝΙΣΜΟΣ')}
-                    </span>
-                    <span className="font-bold text-sm">
+        <div title={tooltipText} className="fixed bottom-4 right-4 z-250 pointer-events-none animate-in slide-in-from-bottom-2 fade-in duration-200 print:hidden">
+            <div
+                role="status"
+                className={`pointer-events-auto flex items-center gap-3 rounded-xl border bg-ink px-3.5 py-2.5 text-white shadow-lg ${!isSyncing && !isOnline ? 'border-amber-500' : 'border-white/15'}`}
+            >
+                {isSyncing
+                    ? <RefreshCw size={17} className="shrink-0 animate-spin text-sky-300 motion-reduce:animate-none" aria-hidden />
+                    : !isOnline
+                        ? <CloudOff size={17} className="shrink-0 text-amber-300" aria-hidden />
+                        : <HardDrive size={17} className="shrink-0 text-gold-300" aria-hidden />}
+                <div>
+                    <p className={`text-sm font-semibold leading-tight ${!isSyncing && !isOnline ? 'text-amber-200' : ''}`}>
+                        {isSyncing ? 'Συγχρονισμός…' : (!isOnline ? 'Εκτός σύνδεσης' : 'Εκκρεμεί συγχρονισμός')}
+                    </p>
+                    <p className="mt-0.5 text-xs tabular-nums text-white/75">
                         {pendingCount === 1 ? '1 αλλαγή σε αναμονή' : `${formatNumber(pendingCount)} αλλαγές σε αναμονή`}
-                    </span>
+                    </p>
                 </div>
             </div>
         </div>

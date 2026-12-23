@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 
 /** Shared surface for top bars (screen headers + toolbars like order builder). */
 export const MOBILE_HEADER_SURFACE =
-  'shrink-0 border-b border-slate-100/90 bg-slate-50/95 backdrop-blur-md supports-backdrop-filter:bg-slate-50/85';
+  'shrink-0 border-b border-slate-200 bg-slate-50';
 
 const SAFE_TOP = 'pt-[max(0.5rem,env(safe-area-inset-top,0px))]';
 
@@ -14,7 +14,9 @@ export interface MobileScreenHeaderProps {
   iconElement?: React.ReactNode;
   title: string;
   subtitle?: string;
+  /** @deprecated No effect: every screen has the same ink mark with a gold icon. */
   iconClassName?: string;
+  /** Frame of `iconElement` only. */
   iconWrapClassName?: string;
   right?: React.ReactNode;
   /** Full-width sticky header (default). */
@@ -32,8 +34,7 @@ export default function MobileScreenHeader({
   iconElement,
   title,
   subtitle,
-  iconClassName = 'text-emerald-700',
-  iconWrapClassName = 'border-slate-200/80 bg-white shadow-xs',
+  iconWrapClassName = 'border-slate-200 bg-white',
   right,
   sticky = true,
   embedded = false,
@@ -48,25 +49,23 @@ export default function MobileScreenHeader({
     </div>
   ) : Icon ? (
     <div
-      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${iconWrapClassName}`}
+      className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-laurel-100 text-laurel-700"
       aria-hidden
     >
-      <Icon size={18} strokeWidth={2.25} className={iconClassName} />
+      <Icon size={18} strokeWidth={2} />
     </div>
   ) : null;
 
   const inner = (
-    <div className={`flex items-center gap-3 ${className}`}>
+    <div className={`flex min-h-11 items-center gap-3 ${className}`}>
       {mark}
       <div className="min-w-0 flex-1">
-        <h1 className="truncate text-base font-bold tracking-tight text-slate-900">{title}</h1>
+        <h1 className="line-clamp-2 font-display text-xl font-bold leading-tight text-slate-900">{title}</h1>
         {subtitle ? (
-          <p className="mt-0.5 line-clamp-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
-            {subtitle}
-          </p>
+          <p className="truncate text-xs text-slate-500">{subtitle}</p>
         ) : null}
       </div>
-      {right ? <div className="flex shrink-0 items-center gap-2">{right}</div> : null}
+      {right ? <div className="flex shrink-0 items-center gap-1">{right}</div> : null}
     </div>
   );
 
@@ -75,12 +74,12 @@ export default function MobileScreenHeader({
   }
 
   if (!sticky) {
-    return <div className={`px-4 pb-3 ${SAFE_TOP}`}>{inner}</div>;
+    return <div className={`px-4 pb-2 ${SAFE_TOP}`}>{inner}</div>;
   }
 
   return (
     <header className={`sticky top-0 z-10 ${MOBILE_HEADER_SURFACE}`}>
-      <div className={`px-4 pb-3 ${SAFE_TOP}`}>{inner}</div>
+      <div className={`px-4 pb-2 ${SAFE_TOP}`}>{inner}</div>
     </header>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, MoveRight, PauseCircle, PlayCircle, StickyNote } from 'lucide-react';
+import { MoveRight, PauseCircle, PlayCircle, StickyNote } from 'lucide-react';
 import { ProductionBatch, ProductionStage } from '../../types';
+import { Button } from '../ui/kit';
 import MobileBatchStageMoveSheet from '../mobile/MobileBatchStageMoveSheet';
 
 type Props = {
@@ -46,56 +47,49 @@ export default function FinderBatchStageSelector({ batch, onMoveToStage, onToggl
     }, [isOpen, closeSheet]);
 
     return (
-        <div className="mt-2 pt-2 border-t border-slate-200/50">
+        <div>
             {batch.on_hold && (
-                <div className="bg-amber-100 text-amber-800 text-xs font-black p-1.5 px-2 rounded-lg flex items-center gap-1 border border-amber-200 mb-2">
-                    <PauseCircle size={11} className="shrink-0" />
-                    <span>Σε Αναμονή{batch.on_hold_reason ? ` • ${batch.on_hold_reason}` : ''}</span>
+                <div className="mb-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800">
+                    <PauseCircle size={14} className="mt-px shrink-0" />
+                    <span>Σε αναμονή{batch.on_hold_reason ? `: ${batch.on_hold_reason}` : ''}</span>
                 </div>
             )}
             {!hideNotes && (
                 <div
-                    className={`flex items-center gap-1 text-xs font-bold p-1.5 px-2 rounded-lg border mb-2 truncate transition-colors ${
+                    className={`mb-2 flex items-center gap-1.5 truncate rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
                         batch.notes
                             ? onEditNote
-                                ? 'bg-amber-50 text-amber-800 border-amber-100 cursor-pointer hover:bg-amber-100'
-                                : 'bg-amber-50 text-amber-800 border-amber-100'
+                                ? 'cursor-pointer bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                : 'bg-amber-50 text-amber-800'
                             : onEditNote
-                                ? 'bg-slate-50 text-slate-400 border-slate-100 cursor-pointer hover:bg-slate-100'
+                                ? 'cursor-pointer bg-slate-50 text-slate-500 hover:bg-slate-100'
                                 : 'hidden'
                     }`}
                     onClick={onEditNote ? (e) => { e.stopPropagation(); onEditNote(batch); } : undefined}
                     title={onEditNote ? 'Επεξεργασία σημείωσης' : undefined}
                 >
-                    <StickyNote size={10} className="shrink-0" />
+                    <StickyNote size={13} className="shrink-0" />
                     <span className="truncate">{batch.notes || 'Προσθήκη σημείωσης…'}</span>
                 </div>
             )}
 
-            <div className="flex items-center justify-end gap-2">
-                <button
+            <div className="grid grid-cols-2 gap-2">
+                <Button
                     onClick={(e) => {
                         e.stopPropagation();
                         if (isMoving) return;
                         onToggleHold(batch);
                     }}
                     disabled={isMoving}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shadow-xs active:scale-95 ${batch.on_hold ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-700' : 'bg-amber-100 hover:bg-amber-200 text-amber-700'}`}
+                    icon={batch.on_hold ? PlayCircle : PauseCircle}
+                    className="min-h-11"
                 >
-                    {batch.on_hold ? <PlayCircle size={12} className="fill-current" /> : <PauseCircle size={12} />}
                     {batch.on_hold ? 'Συνέχεια' : 'Αναμονή'}
-                </button>
+                </Button>
 
-                <button
-                    type="button"
-                    onClick={openSheet}
-                    disabled={isMoving}
-                    className="flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-slate-600 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shadow-xs active:scale-95"
-                >
-                    <MoveRight size={12} />
+                <Button onClick={openSheet} disabled={isMoving} variant="primary" icon={MoveRight} className="min-h-11">
                     Στάδιο
-                    {isOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                </button>
+                </Button>
             </div>
 
             <MobileBatchStageMoveSheet

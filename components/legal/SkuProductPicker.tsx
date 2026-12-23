@@ -287,25 +287,25 @@ export default function SkuProductPicker({
       id={listboxId}
       role="listbox"
       style={dropdownStyle}
-      className="max-h-80 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl ring-1 ring-slate-900/5"
+      className="max-h-80 overflow-y-auto max-w-[calc(100vw-1rem)] rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg"
     >
       {legalDocument && <div className="mb-1 flex flex-wrap gap-1 border-b border-slate-100 p-1" role="group" aria-label="Είδος γραμμής παραστατικού">
-        {[{ id: 'all' as const, label: 'Όλα' }, ...LEGAL_DOCUMENT_ITEM_KINDS].map(kind => <button key={kind.id} type="button" aria-pressed={legalKind === kind.id} onMouseDown={event => event.preventDefault()} onClick={() => { setLegalKind(kind.id); setHighlightIndex(0); }} className={`rounded-lg px-2 py-1.5 text-[10px] font-bold ${legalKind === kind.id ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-50 text-slate-500'}`}>{kind.label}</button>)}
+        {[{ id: 'all' as const, label: 'Όλα' }, ...LEGAL_DOCUMENT_ITEM_KINDS].map(kind => <button key={kind.id} type="button" aria-pressed={legalKind === kind.id} onMouseDown={event => event.preventDefault()} onClick={() => { setLegalKind(kind.id); setHighlightIndex(0); }} className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${legalKind === kind.id ? 'border-laurel-300 bg-laurel-100 text-laurel-800' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}>{kind.label}</button>)}
       </div>}
       {inputValue.trim() ? (
-        <div className="mb-1 flex items-center gap-2 rounded-xl bg-slate-50 px-2.5 py-1.5">
-          <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">Πληκτρολόγηση</span>
+        <div className="mb-1 flex items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
+          <span className="text-[11px] text-slate-500">Πληκτρολόγηση</span>
           <SkuColorizedText
             sku={liveColorParts.master || inputValue.trim().toUpperCase()}
             suffix={liveColorParts.suffix}
             gender={liveColorParts.gender}
             mono
-            className="text-xs font-black"
+            className="text-xs font-semibold"
           />
         </div>
       ) : null}
       {options.length === 0 ? (
-        <div className="px-3 py-3 text-xs font-medium text-slate-500">
+        <div className="px-3 py-3 text-sm text-slate-500">
           Δεν βρέθηκε SKU. Συνεχίστε την πληκτρολόγηση ή σκανάρετε barcode.
         </div>
       ) : options.map((option, index) => (
@@ -323,8 +323,8 @@ export default function SkuProductPicker({
             event.preventDefault();
             commitSelection(selectionFromOption(option));
           }}
-          className={`flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition ${
-            index === highlightIndex ? 'bg-emerald-50 text-emerald-900 ring-1 ring-emerald-100' : 'text-slate-800 hover:bg-slate-50'
+          className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors ${
+            index === highlightIndex ? 'bg-laurel-50 text-slate-900' : 'text-slate-800 hover:bg-slate-50'
           }`}
           title="Κλικ, Enter ή δεξί κλικ για συμπλήρωση γραμμής"
         >
@@ -340,7 +340,7 @@ export default function SkuProductPicker({
             </SystemItemThumbnail>
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-xs font-black leading-tight">
+            <div className="text-xs font-semibold leading-tight">
               <SkuColorizedText
                 sku={option.sku}
                 suffix={option.variant_suffix || undefined}
@@ -348,19 +348,19 @@ export default function SkuProductPicker({
                 mono
               />
             </div>
-            {option.hint ? <div className="truncate text-[11px] font-medium text-slate-500">{option.hint}</div> : null}
-            {legalDocument && getLegalDocumentItemKind(option.sku) !== 'goods' && <span className="mt-1 inline-flex rounded-sm bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700">{LEGAL_DOCUMENT_ITEM_KINDS.find(kind => kind.id === getLegalDocumentItemKind(option.sku))?.label}</span>}
+            {option.hint ? <div className="truncate text-xs text-slate-500">{option.hint}</div> : null}
+            {legalDocument && getLegalDocumentItemKind(option.sku) !== 'goods' && <span className="mt-1 inline-flex rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">{LEGAL_DOCUMENT_ITEM_KINDS.find(kind => kind.id === getLegalDocumentItemKind(option.sku))?.label}</span>}
           </div>
           {typeof option.price === 'number' && option.price > 0 ? (
-            <div className="shrink-0 text-[11px] font-black text-emerald-700">{formatCurrency(option.price)}</div>
+            <div className="shrink-0 text-xs font-semibold tabular-nums text-slate-900">{formatCurrency(option.price)}</div>
           ) : null}
           <div className="shrink-0 text-slate-400">
             <CornerDownLeft size={14} />
           </div>
         </button>
       ))}
-      <div className="border-t border-slate-100 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">
-        ↑↓ επιλογή · → ή Tab αυτόσυμπλήρωση · Enter επιβεβαίωση · δεξί κλικ γέμισμα
+      <div className="border-t border-slate-100 px-2.5 py-1.5 text-[11px] text-slate-500">
+        ↑↓ επιλογή · → ή Tab αυτοσυμπλήρωση · Enter επιβεβαίωση · δεξί κλικ γέμισμα
       </div>
     </div>
   ) : null;
@@ -394,7 +394,7 @@ export default function SkuProductPicker({
               suffix={liveColorParts.suffix}
               gender={liveColorParts.gender || previewProduct?.gender}
               mono
-              className="text-xs font-bold"
+              className="text-base font-semibold sm:text-xs"
             />
           </div>
         ) : null}
@@ -423,7 +423,7 @@ export default function SkuProductPicker({
           aria-autocomplete="list"
           aria-expanded={open}
           aria-controls={open ? listboxId : undefined}
-          className={`relative z-10 w-full rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-xs font-bold uppercase tracking-wide outline-hidden transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 ${
+          className={`relative z-10 w-full rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-base font-semibold uppercase tracking-wide outline-hidden transition-colors hover:border-slate-300 focus:border-laurel-500 focus:ring-2 focus:ring-laurel-500/20 sm:text-xs ${
             showLiveOverlay ? 'text-transparent caret-slate-800' : 'text-slate-900'
           } ${inputClassName}`}
         />

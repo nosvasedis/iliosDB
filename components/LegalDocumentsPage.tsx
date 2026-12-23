@@ -1,3 +1,4 @@
+import Spinner from './ui/Spinner';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { INTERNAL_CUSTOMER_ID } from '../utils/retailConstants';
 import { formatCount, formatNumber } from '../utils/numberFormat';
@@ -12,10 +13,8 @@ import {
   Archive,
   ArrowRight,
   BadgeCheck,
-  Ban,
   Briefcase,
   Building2,
-  CalendarDays,
   CheckCircle2,
   ChevronRight,
   Hash,
@@ -27,40 +26,36 @@ import {
   Filter,
   History,
   Info,
-  KeyRound,
-  LayoutList,
-  Loader2,
   Lock,
   Package,
-  Percent,
   Plus,
   Printer,
   ReceiptText,
   RefreshCw,
   RotateCcw,
   Save,
-  Search,
   Send,
   Settings,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Truck,
   FlaskConical,
   Undo2,
   UserRound,
-  X,
   Zap,
   XCircle,
   type LucideIcon,
 } from 'lucide-react';
 import { AadeVatRegistryResult, Customer, Material, Product, LegalArchiveLineMatch, LegalArchiveRecord, LegalCarrier, LegalDocument, LegalDocumentKind, LegalDocumentLine, LegalEnvironment, LegalExternalItemAlias, LegalNumberingAlignmentPreview, LegalNumberingSequence, LegalOrderLineAllocation, LegalOrderLinkMode, LegalPartyAddress, LegalRegistryConnectionStatus, LegalSettings, ProformaDocument, ProformaDocumentLine } from '../types';
-import DesktopPageHeader, { HeaderPrimaryButton } from './DesktopPageHeader';
+import DesktopPageHeader from './DesktopPageHeader';
+import { DIALOG, DialogFooter, DialogHeader, MetricStrip, OVERLAY, PageTabs, StatusPill, TABLE_HEAD, TABLE_ROW, type Tone as KitTone } from './ui/kit';
+import EmptyState from './ui/EmptyState';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import SkuProductPicker, { SkuProductSelection } from './legal/SkuProductPicker';
 import SystemItemsSettings from './legal/SystemItemsSettings';
 import EnvironmentSwitch from './legal/EnvironmentSwitch';
 import IssueConfirmModal from './legal/issue/IssueConfirmModal';
-import { CounterpartPickerModal, PickerModal, type CounterpartChoice } from './legal/issue/PickerModal';
+import type { CounterpartChoice } from './legal/issue/PickerModal';
 import { applyLegalLineUnit, getLegalLineDisplayQuantity, getLegalLineDisplayUnitPrice, getLegalLineUnit, getLegalLineUnitMeta, LEGAL_LINE_UNITS, toStoredLegalQuantity, toStoredLegalUnitPrice, type LegalLineUnit } from '../utils/legalUnits';
 import LineIncomeClassificationGear from './legal/LineIncomeClassificationGear';
 import ProformaConvertModal from './legal/ProformaConvertModal';
@@ -71,6 +66,7 @@ import {
   Chip,
   chipToneClass,
   cellInputClass,
+  cellSubInputClass,
   DocumentActions,
   documentStatusGroupClass,
   EditorSection,
@@ -79,18 +75,16 @@ import {
   type FieldProblem,
   fieldLabelClass,
   focusLegalField,
-  iconTextToneClass,
-  iconToneClass,
   inputBaseClass,
   InfoTip,
   Notice,
   problemClass,
   SelectInput,
   TextInput,
-  type Tone,
 } from './legal/issue/ui';
 import DeliveryPanel, { withDispatchMethod } from './legal/issue/DeliveryPanel';
-import OrderPicker from './legal/issue/OrderPicker';
+import CreationSetup from './legal/issue/CreationSetup';
+import DeliveryLedger from './legal/DeliveryLedger';
 import CarrierForm, { type CarrierDraft, carrierToDraft, draftToCarrier, EMPTY_CARRIER_DRAFT, linkedSupplier } from './legal/issue/CarrierForm';
 import { IssueOutcomePanel, IssueReviewCard, IssuingOverlay } from './legal/issue/IssueFlow';
 import { collectDraftIssues, countIssuesBySection, firstIssueMessage, issuesForField, type DraftIssue } from './legal/issue/draftIssues';
@@ -165,10 +159,10 @@ import {
   applyLegalLineDiscount,
   applyLegalDocumentDeliveryToggle,
   buildDefaultDeliveryDetails,
-  buildCounterpartFromCustomer,
   buildPublicVatLookupResult,
   buildLegalDocumentFromOrder,
   buildLegalDocumentFromShipment,
+  resolveLegalVatRate,
   buildManualLegalDocument,
   buildManualProforma,
   buildProformaFromOrder,
@@ -252,9 +246,18 @@ interface LegalDocumentsPageProps {
 }
 
 const secondaryTabItems: Array<{ id: LegalTab; label: string; icon: LucideIcon }> = [
-  { id: 'sync', label: 'Συγχρονισμός', icon: RefreshCw },
   { id: 'delivery', label: 'Διακίνηση', icon: Truck },
+  { id: 'sync', label: 'Συγχρονισμός', icon: RefreshCw },
   { id: 'settings', label: 'Ρυθμίσεις', icon: Settings },
+];
+
+type SettingsSection = 'connection' | 'issuer' | 'sequences' | 'items' | 'carriers';
+const settingsSections: Array<{ id: SettingsSection; label: string; hint: string; icon: LucideIcon }> = [
+  { id: 'connection', label: 'Σύνδεση', hint: 'Περιβάλλον, SBZ, Μητρώο', icon: ShieldCheck },
+  { id: 'issuer', label: 'Εκδότης', hint: 'Στοιχεία και προεπιλογές', icon: Building2 },
+  { id: 'sequences', label: 'Αρίθμηση', hint: 'Σειρές παραστατικών', icon: Hash },
+  { id: 'items', label: 'Κωδικοί', hint: 'Δικά σας είδη γραμμής', icon: Package },
+  { id: 'carriers', label: 'Μεταφορείς', hint: 'Courier και μεταφορικές', icon: Truck },
 ];
 
 const creationTypeItems: Array<{ id: CreationDocumentType; label: string; short: string; code: string; icon: LucideIcon; help: string }> = [
@@ -356,9 +359,9 @@ const proformaStatusLabel: Record<ProformaDocument['status'], string> = {
   void: 'Ακυρωμένο',
 };
 const proformaStatusClass: Record<ProformaDocument['status'], string> = {
-  draft: 'bg-sky-50 text-sky-700 border-sky-200',
-  converted: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  void: 'bg-slate-100 text-slate-500 border-slate-200',
+  draft: 'bg-slate-100 text-slate-700',
+  converted: 'bg-emerald-50 text-emerald-800',
+  void: 'bg-slate-100 text-slate-500',
 };
 
 const credentialSecretLabel = (name: string) => {
@@ -382,11 +385,11 @@ const statusLabel: Record<LegalDocument['status'], string> = {
 };
 
 const statusClass: Record<LegalDocument['status'], string> = {
-  draft: 'border-slate-200 bg-slate-50 text-slate-700',
-  submitted: 'border-blue-200 bg-blue-50 text-blue-700',
-  issued: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  failed: 'border-red-200 bg-red-50 text-red-700',
-  cancelled: 'border-slate-300 bg-slate-100 text-slate-600',
+  draft: 'bg-slate-100 text-slate-700',
+  submitted: 'bg-sky-50 text-sky-800',
+  issued: 'bg-emerald-50 text-emerald-800',
+  failed: 'bg-red-50 text-red-700',
+  cancelled: 'bg-slate-200 text-slate-700',
 };
 
 const money = (value: number | null | undefined) =>
@@ -416,7 +419,7 @@ const VatLookupField = ({
   const id = useId();
   return (
     <div className="min-w-0" data-legal-field="counterpart.vat_number">
-      <label htmlFor={id} className={fieldLabelClass}>ΑΦΜ Πελάτη<span className="text-red-500" aria-hidden>*</span></label>
+      <label htmlFor={id} className={fieldLabelClass}>ΑΦΜ Πελάτη<span className="text-red-600" aria-hidden>*</span></label>
       <div className="flex gap-2">
         <input
           id={id}
@@ -427,16 +430,16 @@ const VatLookupField = ({
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => { if (event.key === 'Enter' && !lookupDisabled) { event.preventDefault(); onLookup(); } }}
           aria-invalid={problem?.severity === 'error' || undefined}
-          className={`${inputBaseClass} ${problemClass(problem)} font-mono tracking-wide`}
+          className={`${inputBaseClass} ${problemClass(problem)} font-mono`}
         />
         <button
           type="button"
           onClick={onLookup}
           disabled={lookupDisabled}
           title="Επίσημος έλεγχος Μητρώου ΑΑΔΕ με fallback μόνο για βασικά στοιχεία."
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-black text-indigo-800 transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:h-10"
         >
-          {loading ? <Loader2 size={15} className="animate-spin" /> : <Zap size={15} />}
+          {loading ? <Spinner size={15} /> : <Zap size={15} />}
           <span>Έλεγχος ΑΦΜ</span>
         </button>
       </div>
@@ -444,13 +447,6 @@ const VatLookupField = ({
     </div>
   );
 };
-
-const FieldGroupLabel = ({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) => (
-  <div className="flex items-center gap-2 pt-1 text-[11px] font-black uppercase tracking-[0.14em] text-slate-400">
-    <Icon size={13} /> {children}
-    <span className="h-px flex-1 bg-slate-100" />
-  </div>
-);
 
 const VatExemptionCategorySelect = ({
   label = 'Αιτία απαλλαγής ΦΠΑ',
@@ -488,11 +484,11 @@ const VatExemptionCategorySelect = ({
           </option>
         ))}
       </SelectInput>
-      <div className={`mt-2 rounded-lg border px-3 py-2 text-xs leading-relaxed ${selectedOption ? 'border-sky-200 bg-sky-50 text-sky-950' : 'border-amber-200 bg-amber-50 text-amber-950'}`}>
+      <div className={`mt-2 text-xs leading-relaxed ${selectedOption ? 'text-slate-600' : 'rounded-lg bg-amber-50 px-3 py-2 text-amber-900'}`}>
         {selectedOption ? (
           <>
-            <div className="font-semibold">{selectedOption.guidance}</div>
-            <div className="mt-1 text-[11px] opacity-75">Νομική βάση myDATA: {selectedOption.description}</div>
+            <div className="font-medium text-slate-700">{selectedOption.guidance}</div>
+            <div className="mt-1 text-slate-500">Νομική βάση myDATA: {selectedOption.description}</div>
           </>
         ) : (
           <>Επιλέξτε αιτία μόνο όταν υπάρχει νόμιμη βάση απαλλαγής. Δεν αρκεί να ζητήσει ο πελάτης παραστατικό χωρίς ΦΠΑ. Αν δεν είστε βέβαιοι, επιβεβαιώστε την επιλογή με τον λογιστή σας.</>
@@ -516,8 +512,8 @@ const TabbedCard = ({
   onChange: (tab: DocumentHeaderTab) => void;
   children: React.ReactNode;
 }) => (
-  <section className="min-w-0 rounded-2xl border border-slate-200/80 bg-white shadow-xs">
-    <div role="tablist" className="flex gap-1 ilios-no-scrollbar overflow-x-auto border-b border-slate-100 px-2 pt-2 sm:px-3">
+  <section className="min-w-0 rounded-2xl border border-slate-200 bg-white">
+    <div role="tablist" className="flex gap-6 ilios-no-scrollbar overflow-x-auto border-b border-slate-200 px-4 pt-1 sm:px-5">
       {tabs.map((tab) => {
         const Icon = tab.icon;
         const selected = tab.id === active;
@@ -528,19 +524,19 @@ const TabbedCard = ({
             role="tab"
             aria-selected={selected}
             onClick={() => onChange(tab.id)}
-            className={`-mb-px flex shrink-0 items-center gap-2 whitespace-nowrap rounded-t-lg border-b-2 px-3.5 py-2.5 text-left transition ${selected ? 'border-emerald-600 bg-emerald-50/40 text-slate-950' : 'border-transparent text-slate-500 hover:bg-slate-50 hover:text-slate-800'}`}
+            className={`-mb-px flex min-h-13 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-0.5 py-2 text-left transition-colors ${selected ? 'border-laurel-500 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}
           >
-            <Icon size={15} className={selected ? 'text-emerald-700' : ''} />
+            <Icon size={16} className={selected ? 'text-laurel-600' : ''} aria-hidden />
             <span className="min-w-0">
-              <span className="block text-sm font-black leading-tight">{tab.label}</span>
-              {tab.hint ? <span className="block max-w-56 truncate text-[11px] font-medium leading-tight text-slate-400">{tab.hint}</span> : null}
+              <span className="block text-sm font-semibold leading-tight">{tab.label}</span>
+              {tab.hint ? <span className="mt-0.5 block max-w-56 truncate text-xs leading-tight text-slate-500">{tab.hint}</span> : null}
             </span>
             {tab.errors ? (
-              <span className="min-w-5 shrink-0 rounded-full bg-red-600 px-1.5 py-0.5 text-center text-[10px] font-black leading-none text-white" title={`${tab.errors} ${tab.errors === 1 ? 'σφάλμα' : 'σφάλματα'}`}>{tab.errors}</span>
+              <span className="min-w-5 shrink-0 rounded-full bg-red-700 px-1.5 py-1 text-center text-[11px] font-semibold leading-none text-white" title={`${tab.errors} ${tab.errors === 1 ? 'σφάλμα' : 'σφάλματα'}`}>{tab.errors}</span>
             ) : tab.warnings ? (
-              <span className="min-w-5 shrink-0 rounded-full bg-amber-400 px-1.5 py-0.5 text-center text-[10px] font-black leading-none text-amber-950" title={`${tab.warnings} ${tab.warnings === 1 ? 'προειδοποίηση' : 'προειδοποιήσεις'}`}>{tab.warnings}</span>
+              <span className="min-w-5 shrink-0 rounded-full bg-amber-200 px-1.5 py-1 text-center text-[11px] font-semibold leading-none text-amber-950" title={`${tab.warnings} ${tab.warnings === 1 ? 'προειδοποίηση' : 'προειδοποιήσεις'}`}>{tab.warnings}</span>
             ) : tab.attention ? (
-              <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500 ring-2 ring-amber-100" aria-label="Χρειάζεται συμπλήρωση" />
+              <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" role="img" aria-label="Χρειάζεται συμπλήρωση" />
             ) : null}
           </button>
         );
@@ -552,40 +548,56 @@ const TabbedCard = ({
 
 type StepState = 'done' | 'active' | 'todo';
 
+/** Where the document stands: done steps have a check, the current one is filled and named to screen readers. */
 const StepIndicator = ({ steps }: { steps: Array<{ label: string; detail: string; state: StepState }> }) => (
-  <ol className="grid gap-2" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
+  <ol className="flex min-w-0 items-center gap-2 sm:gap-3" aria-label="Βήματα δημιουργίας">
     {steps.map((step, index) => (
-      <li key={step.label} className="flex min-w-0 flex-col items-center gap-1 text-center sm:flex-row sm:gap-2 sm:text-left">
+      <li
+        key={step.label}
+        aria-current={step.state === 'active' ? 'step' : undefined}
+        title={step.detail}
+        className={`flex min-w-0 items-center gap-2 sm:gap-3 ${index < steps.length - 1 ? 'flex-1' : ''}`}
+      >
         <span
-          className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-black transition ${
+          className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-semibold ${
             step.state === 'done'
-              ? 'bg-emerald-600 text-white'
+              ? 'bg-emerald-50 text-emerald-700'
               : step.state === 'active'
-                ? 'bg-white text-emerald-700 ring-2 ring-emerald-500 shadow-xs shadow-emerald-900/10'
-                : 'bg-slate-100 text-slate-400'
+                ? 'bg-laurel-600 text-white'
+                : 'bg-slate-200/70 text-slate-500'
           }`}
         >
-          {step.state === 'done' ? <CheckCircle2 size={16} /> : index + 1}
+          {step.state === 'done' ? <CheckCircle2 size={16} aria-label="Ολοκληρώθηκε" /> : index + 1}
         </span>
-        <div className="min-w-0 max-w-full">
-          <div className={`truncate text-xs font-black sm:text-sm ${step.state === 'todo' ? 'text-slate-400' : 'text-slate-900'}`}>{step.label}</div>
-          <div className="hidden truncate text-[11px] font-medium text-slate-500 sm:block">{step.detail}</div>
-        </div>
+        <span className={`truncate text-sm ${step.state === 'active' ? 'font-semibold text-slate-900' : 'hidden font-medium text-slate-500 sm:inline'}`}>{step.label}</span>
         {index < steps.length - 1 && (
-          <span className={`ml-1 hidden h-0.5 min-w-4 flex-1 rounded-full md:block ${step.state === 'done' ? 'bg-emerald-300' : 'bg-slate-200'}`} />
+          <span className={`h-px min-w-3 flex-1 ${step.state === 'done' ? 'bg-emerald-600/50' : 'bg-slate-300'}`} aria-hidden />
         )}
       </li>
     ))}
   </ol>
 );
 
-/** Sticky document header of the editing workspace: identity, total and the main actions. */
-const WorkspaceToolbar = ({
+interface AmountRow { label: string; value: string; className?: string }
+
+/** Two columns once the editor is wide: the work on the left, the document's facts beside it. */
+const EDITOR_GRID = 'grid min-w-0 gap-4 @min-[80rem]/editor:grid-cols-[minmax(0,1fr)_21rem] @min-[80rem]/editor:items-start @min-[80rem]/editor:gap-5';
+
+const EDITOR_MAIN = 'min-w-0 space-y-4 @min-[80rem]/editor:col-start-1 @min-[80rem]/editor:row-start-1';
+/** The totals under the lines step aside when the side column already shows them. */
+const INLINE_TOTALS = 'w-full sm:w-72 @min-[80rem]/editor:hidden';
+const ADD_LINE = 'inline-flex min-h-11 items-center justify-center gap-2 self-stretch rounded-xl border border-dashed border-slate-300 px-4 text-sm font-semibold text-slate-600 transition-colors hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900 sm:min-h-10 sm:self-start';
+
+/** The document's facts and actions. A bar over the form, or a column that stays in view on wide screens. */
+const DocumentSummary = ({
   icon: Icon,
   title,
   code,
   badges,
   subtitle,
+  facts,
+  amounts,
+  totalLabel = 'Σύνολο',
   total,
   actions,
 }: {
@@ -594,132 +606,92 @@ const WorkspaceToolbar = ({
   code?: string;
   badges?: React.ReactNode;
   subtitle: string;
+  facts: Array<[string, React.ReactNode]>;
+  amounts: AmountRow[];
+  totalLabel?: string;
   total: string;
   actions?: React.ReactNode;
 }) => (
-  <div className="@container/toolbar z-20 rounded-2xl border border-slate-200/80 bg-white/95 p-3 shadow-xs backdrop-blur-sm supports-backdrop-filter:bg-white/85 sm:p-4 2xl:sticky 2xl:top-2">
-    <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 ${actions ? '@min-[72rem]/toolbar:grid-cols-[minmax(0,1fr)_37rem_auto] @min-[72rem]/toolbar:gap-x-5' : ''}`}>
-      <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-2.5 sm:gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-linear-to-br from-[#1c2812] via-[#0b1204] to-[#060b00] text-white shadow-md shadow-[#060b00]/15 ring-1 ring-inset ring-white/10 sm:size-11">
-          <Icon size={20} strokeWidth={2.25} />
-        </span>
+  <section
+    aria-label="Σύνοψη παραστατικού"
+    className="min-w-0 rounded-2xl border border-slate-200 bg-white @min-[80rem]/editor:sticky @min-[80rem]/editor:top-4 @min-[80rem]/editor:col-start-2 @min-[80rem]/editor:row-start-1"
+  >
+    <div className="flex items-start justify-between gap-3 p-4 @min-[80rem]/editor:px-5">
+      <div className="flex min-w-0 items-start gap-3">
+        <Icon size={20} className="mt-0.5 shrink-0 text-slate-500" aria-hidden />
         <div className="min-w-0">
-          <h2 className="text-base font-black leading-tight tracking-tight text-slate-950 sm:text-lg">{title}</h2>
-          <div className="mt-0.5 truncate text-xs font-medium text-slate-500">{subtitle}</div>
-        </div>
-      </div>
-      <div className={`col-start-2 row-start-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-right sm:px-3 ${actions ? '@min-[72rem]/toolbar:col-start-3 @min-[72rem]/toolbar:row-span-2' : ''}`}>
-        <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Σύνολο</div>
-        <div className="whitespace-nowrap text-base font-black tabular-nums leading-tight text-slate-950 sm:text-lg">{total}</div>
-      </div>
-      {code || badges ? (
-        <div className={`${documentStatusGroupClass} col-span-full row-start-2 @min-[72rem]/toolbar:col-span-1 @min-[72rem]/toolbar:col-start-1 @min-[72rem]/toolbar:pl-14`}>
-          {code ? <Chip className="font-mono">{code}</Chip> : null}
-          {badges}
-        </div>
-      ) : null}
-      {actions ? (
-        <div className="col-span-full min-w-0 border-t border-slate-100 pt-2.5 @min-[72rem]/toolbar:col-span-1 @min-[72rem]/toolbar:col-start-2 @min-[72rem]/toolbar:row-span-2 @min-[72rem]/toolbar:row-start-1 @min-[72rem]/toolbar:border-0 @min-[72rem]/toolbar:pt-0">
-          <div className="ml-auto max-w-[37rem]">
-            <DocumentActions>{actions}</DocumentActions>
+          <h2 className="text-base font-semibold leading-snug text-slate-900">{title}</h2>
+          <p className="mt-0.5 text-sm text-slate-500 @min-[80rem]/editor:hidden">{subtitle}</p>
+          <div className={`${documentStatusGroupClass} mt-2`}>
+            {code ? <Chip className="font-mono">{code}</Chip> : null}
+            {badges}
           </div>
         </div>
-      ) : null}
+      </div>
+      <div className="shrink-0 text-right @min-[80rem]/editor:hidden">
+        <div className="text-xs text-slate-500">{totalLabel}</div>
+        <div className="whitespace-nowrap text-lg font-semibold tabular-nums text-slate-900">{total}</div>
+      </div>
     </div>
-  </div>
+    <div className="hidden border-t border-slate-100 px-5 py-4 @min-[80rem]/editor:block">
+      <dl className="space-y-2 text-sm">
+        {facts.map(([label, value]) => (
+          <div key={label} className="flex items-baseline justify-between gap-4">
+            <dt className="shrink-0 text-slate-500">{label}</dt>
+            <dd className="min-w-0 break-words text-right font-medium text-slate-900">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <AmountList rows={amounts} totalLabel={totalLabel} total={total} className="mt-4 border-t border-slate-100 pt-4" />
+    </div>
+    {actions ? (
+      <div className="border-t border-slate-100 p-4 @min-[80rem]/editor:px-5">
+        <DocumentActions stack>{actions}</DocumentActions>
+      </div>
+    ) : null}
+  </section>
 );
 
-const TotalsBox = ({
-  rows,
-  total,
-  totalLabel = 'Σύνολο',
-}: {
-  rows: Array<{ label: string; value: string; className?: string }>;
-  total: string;
-  totalLabel?: string;
-}) => (
-  <dl className="w-full space-y-1.5 rounded-xl bg-slate-50 p-4 text-sm ring-1 ring-slate-200 sm:w-80">
+const AmountList = ({ rows, total, totalLabel = 'Σύνολο', className = '' }: { rows: AmountRow[]; total: string; totalLabel?: string; className?: string }) => (
+  <dl className={`space-y-2 text-sm ${className}`}>
     {rows.map((row) => (
-      <div key={row.label} className="flex items-center justify-between gap-4">
-        <dt className="font-medium text-slate-500">{row.label}</dt>
-        <dd className={`font-bold tabular-nums ${row.className || 'text-slate-800'}`}>{row.value}</dd>
+      <div key={row.label} className="flex items-baseline justify-between gap-4">
+        <dt className="text-slate-500">{row.label}</dt>
+        <dd className={`font-medium tabular-nums ${row.className || 'text-slate-900'}`}>{row.value}</dd>
       </div>
     ))}
-    <div className="mt-2 flex items-center justify-between gap-4 border-t border-slate-200 pt-2.5">
-      <dt className="text-xs font-black uppercase tracking-wide text-slate-600">{totalLabel}</dt>
-      <dd className="text-xl font-black tabular-nums text-slate-950">{total}</dd>
+    <div className="flex items-baseline justify-between gap-4 border-t border-slate-200 pt-2.5">
+      <dt className="font-semibold text-slate-900">{totalLabel}</dt>
+      <dd className="text-xl font-semibold tabular-nums text-slate-900">{total}</dd>
     </div>
   </dl>
 );
 
-const KpiTile = ({
-  icon: Icon,
-  label,
-  value,
-  tone,
-  layout,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: string;
-  tone: Tone;
-  layout: 'chip' | 'tile';
-}) => layout === 'chip' ? (
-  <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5" title={`${label}: ${value}`}>
-    <Icon size={13} className={iconTextToneClass[tone]} />
-    <span className="text-[11px] font-semibold text-slate-500">{label}</span>
-    <span className="text-xs font-black tabular-nums text-slate-900">{value}</span>
-  </div>
-) : (
-  <div className="flex min-w-0 items-center gap-3 rounded-xl border border-slate-200/80 bg-white px-3 py-2.5 shadow-xs">
-    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${iconToneClass[tone]}`}><Icon size={16} /></span>
-    <div className="min-w-0">
-      <div className="truncate text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</div>
-      <div className="truncate text-lg font-black leading-tight text-slate-900">{value}</div>
-    </div>
-  </div>
-);
+/** Column headings and cells of the line tables, tighter than the archive's. */
+const LINE_HEAD = `${TABLE_HEAD} [&_th]:whitespace-nowrap [&_th]:py-2.5 [&_th]:font-semibold`;
 
 const SettingsCard = ({
-  icon: Icon,
-  tone = 'slate',
   title,
   subtitle,
   action,
   children,
 }: {
-  icon: LucideIcon;
-  tone?: 'slate' | 'emerald' | 'indigo' | 'sky' | 'amber';
   title: string;
   subtitle?: string;
   action?: React.ReactNode;
   children: React.ReactNode;
-}) => {
-  const tones = {
-    slate: 'bg-slate-100 text-slate-700',
-    emerald: 'bg-emerald-50 text-emerald-700',
-    indigo: 'bg-indigo-50 text-indigo-700',
-    sky: 'bg-sky-50 text-sky-700',
-    amber: 'bg-amber-50 text-amber-700',
-  };
-  return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tones[tone]}`}>
-            <Icon size={18} />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-base font-black tracking-tight text-slate-900">{title}</h2>
-            {subtitle && <p className="mt-0.5 max-w-3xl text-sm font-medium leading-5 text-slate-500">{subtitle}</p>}
-          </div>
-        </div>
-        {action ? <div className="shrink-0">{action}</div> : null}
+}) => (
+  <section className="min-w-0 rounded-2xl border border-slate-200 bg-white">
+    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-slate-100 px-4 py-3.5 sm:px-5">
+      <div className="min-w-0 flex-1 basis-64">
+        <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+        {subtitle && <p className="mt-0.5 max-w-3xl text-sm text-slate-500">{subtitle}</p>}
       </div>
-      <div className="p-5">{children}</div>
-    </section>
-  );
-};
+      {action ? <div className="shrink-0">{action}</div> : null}
+    </div>
+    <div className="p-4 sm:p-5">{children}</div>
+  </section>
+);
 
 const SettingsGroup = ({
   title,
@@ -730,34 +702,14 @@ const SettingsGroup = ({
   description?: string;
   children: React.ReactNode;
 }) => (
-  <div className="space-y-3">
+  <div className="grid gap-x-6 gap-y-3 xl:grid-cols-[13rem_minmax(0,1fr)]">
     <div>
-      <h3 className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">{title}</h3>
-      {description && <p className="mt-1 text-xs font-medium leading-5 text-slate-500">{description}</p>}
+      <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+      {description && <p className="mt-1 text-xs leading-5 text-slate-500">{description}</p>}
     </div>
-    {children}
+    <div className="min-w-0 space-y-4">{children}</div>
   </div>
 );
-
-const SettingsStatusBadge = ({
-  tone,
-  children,
-}: {
-  tone: 'emerald' | 'sky' | 'amber' | 'slate';
-  children: React.ReactNode;
-}) => {
-  const tones = {
-    emerald: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    sky: 'border-sky-200 bg-sky-50 text-sky-700',
-    amber: 'border-amber-200 bg-amber-50 text-amber-800',
-    slate: 'border-slate-200 bg-slate-50 text-slate-600',
-  };
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-black ${tones[tone]}`}>
-      {children}
-    </span>
-  );
-};
 
 type NumberingAlignmentStatus = 'loading' | 'ready' | 'applying';
 
@@ -771,6 +723,17 @@ interface NumberingAlignmentModalProps {
   onApply: () => void;
 }
 
+/** One foldable group of series in the numbering check. */
+const SeriesGroup = ({ title, count, open, children }: { title: string; count: number; open?: boolean; children: React.ReactNode }) => (
+  <details className="group border-t border-slate-200 last:border-b" open={open}>
+    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-slate-900 [&::-webkit-details-marker]:hidden">
+      <ChevronRight size={16} className="shrink-0 text-slate-400 transition-transform group-open:rotate-90" aria-hidden />
+      {title} <span className="font-medium tabular-nums text-slate-500">{formatNumber(count)}</span>
+    </summary>
+    <div className="space-y-3 pb-4 pl-6 text-sm text-slate-900">{children}</div>
+  </details>
+);
+
 const NumberingAlignmentModal = ({
   isOpen,
   status,
@@ -780,9 +743,10 @@ const NumberingAlignmentModal = ({
   onRetry,
   onApply,
 }: NumberingAlignmentModalProps) => {
+  const isBusy = status === 'loading' || status === 'applying';
+  useEscapeToClose(onClose, !isOpen || isBusy);
   if (!isOpen) return null;
 
-  const isBusy = status === 'loading' || status === 'applying';
   const hasChanges = !!preview?.changes.length;
   const generatedAt = preview?.generated_at
     ? new Date(preview.generated_at).toLocaleString('el-GR')
@@ -792,7 +756,7 @@ const NumberingAlignmentModal = ({
 
   return (
     <div
-      className="fixed inset-0 z-260 flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-xs print:hidden sm:p-6"
+      className={`fixed inset-0 z-260 flex items-center justify-center p-3 print:hidden sm:p-6 ${OVERLAY}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="numbering-alignment-title"
@@ -800,153 +764,108 @@ const NumberingAlignmentModal = ({
         if (event.target === event.currentTarget && !isBusy) onClose();
       }}
     >
-      <section className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-        <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
-          <div>
-            <div className="mb-1 flex items-center gap-2 text-slate-950">
-              <RefreshCw size={20} className="text-sky-600" />
-              <h2 id="numbering-alignment-title" className="text-lg font-black">Ευθυγράμμιση αρίθμησης με το Αρχείο</h2>
-            </div>
-            <p className="text-sm font-medium text-slate-500">
-              Έλεγχος των ενεργών σειρών απέναντι στα παραστατικά που έχουν ήδη καταχωρηθεί.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isBusy}
-            aria-label="Κλείσιμο"
-            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <XCircle size={22} />
-          </button>
-        </header>
+      <section className={`w-full max-w-3xl ${DIALOG}`}>
+        <DialogHeader
+          icon={Hash}
+          titleId="numbering-alignment-title"
+          title="Ευθυγράμμιση αρίθμησης με το Αρχείο"
+          description="Έλεγχος των ενεργών σειρών απέναντι στα παραστατικά που έχουν ήδη καταχωρηθεί."
+          onClose={onClose}
+          closeDisabled={isBusy}
+        />
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
           {status === 'loading' && (
-            <div className="flex min-h-64 flex-col items-center justify-center gap-3 text-center">
-              <Loader2 size={32} className="animate-spin text-sky-600" />
+            <div className="flex min-h-64 flex-col items-center justify-center gap-3 text-center" role="status">
+              <Spinner size={28} className="text-slate-500" />
               <div>
-                <div className="font-black text-slate-900">Έλεγχος τρέχουσας αρίθμησης</div>
-                <div className="mt-1 text-sm font-medium text-slate-500">Δεν γίνεται καμία αλλαγή σε αυτό το στάδιο.</div>
+                <div className="font-semibold text-slate-900">Έλεγχος τρέχουσας αρίθμησης</div>
+                <div className="mt-1 text-sm text-slate-500">Δεν γίνεται καμία αλλαγή σε αυτό το στάδιο.</div>
               </div>
             </div>
           )}
 
           {status !== 'loading' && error && (
-            <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">
-              <div className="flex items-start gap-3">
-                <AlertTriangle size={20} className="mt-0.5 shrink-0" />
-                <div>
-                  <div className="font-black">Ο έλεγχος δεν ολοκληρώθηκε</div>
-                  <div className="mt-1 text-sm font-medium">{error}</div>
-                </div>
-              </div>
-            </div>
+            <Notice tone="red" icon={AlertTriangle} role="alert" title="Ο έλεγχος δεν ολοκληρώθηκε" className="mb-5">{error}</Notice>
           )}
 
           {status !== 'loading' && preview && (
             <div className="space-y-5">
-              <div className={`rounded-xl border p-4 ${hasChanges ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
-                <div className="flex items-start gap-3">
-                  {hasChanges
-                    ? <AlertTriangle size={22} className="mt-0.5 shrink-0 text-amber-700" />
-                    : <CheckCircle2 size={22} className="mt-0.5 shrink-0 text-emerald-700" />}
-                  <div>
-                    <div className={`font-black ${hasChanges ? 'text-amber-950' : 'text-emerald-950'}`}>
-                      {hasChanges
-                        ? `${formatNumber(preview.changes.length)} ${preview.changes.length === 1 ? 'σειρά χρειάζεται' : 'σειρές χρειάζονται'} ενημέρωση`
-                        : 'Η αρίθμηση είναι ήδη ασφαλής'}
-                    </div>
-                    <div className={`mt-1 text-sm font-medium ${hasChanges ? 'text-amber-800' : 'text-emerald-800'}`}>
-                      {hasChanges
-                        ? 'Το «Επόμενο» θα αυξηθεί μόνο όπου το Αρχείο έχει ήδη μεγαλύτερο Α/Α. Δεν μειώνεται ποτέ.'
-                        : 'Καμία ενεργή σειρά δεν βρίσκεται πίσω από το τρέχον Αρχείο.'}
-                    </div>
-                    {generatedAt && <div className="mt-2 text-xs font-bold opacity-70">Έλεγχος: {generatedAt}</div>}
-                  </div>
-                </div>
-              </div>
+              <Notice
+                tone={hasChanges ? 'amber' : 'emerald'}
+                icon={hasChanges ? AlertTriangle : CheckCircle2}
+                title={hasChanges
+                  ? `${formatNumber(preview.changes.length)} ${preview.changes.length === 1 ? 'σειρά χρειάζεται' : 'σειρές χρειάζονται'} ενημέρωση`
+                  : 'Η αρίθμηση είναι ήδη ασφαλής'}
+              >
+                {hasChanges
+                  ? 'Το «Επόμενο» θα αυξηθεί μόνο όπου το Αρχείο έχει ήδη μεγαλύτερο Α/Α. Δεν μειώνεται ποτέ.'
+                  : 'Καμία ενεργή σειρά δεν βρίσκεται πίσω από το τρέχον Αρχείο.'}
+                {generatedAt && <div className="mt-1 text-xs">Έλεγχος: {generatedAt}</div>}
+              </Notice>
 
               {hasChanges && (
                 <section>
-                  <h3 className="mb-2 text-xs font-black uppercase tracking-wide text-slate-500">Προτεινόμενες αλλαγές</h3>
-                  <div className="grid gap-3 md:grid-cols-2">
+                  <h3 className="mb-2 text-sm font-semibold text-slate-900">Προτεινόμενες αλλαγές</h3>
+                  <ul className="divide-y divide-slate-100 border-y border-slate-200">
                     {preview.changes.map((entry) => (
-                      <div key={entry.sequence_id} className="rounded-xl border border-amber-200 bg-white p-4 shadow-xs">
-                        <div className="text-sm font-black text-slate-900">{describe(entry)}</div>
-                        <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-center">
-                          <div className="rounded-lg bg-slate-100 px-3 py-2">
-                            <div className="text-[10px] font-black uppercase text-slate-500">Τώρα</div>
-                            <div className="text-xl font-black text-slate-800">{entry.current_next_aa}</div>
-                          </div>
-                          <span className="font-black text-amber-600">→</span>
-                          <div className="rounded-lg bg-amber-100 px-3 py-2">
-                            <div className="text-[10px] font-black uppercase text-amber-700">Νέο επόμενο</div>
-                            <div className="text-xl font-black text-amber-950">{entry.proposed_next_aa}</div>
+                      <li key={entry.sequence_id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-slate-900">{describe(entry)}</div>
+                          <div className="mt-0.5 text-xs text-slate-500">
+                            Μέγιστος Α/Α Αρχείου: {entry.max_aa ?? '—'} · {formatNumber(entry.document_count)} εγγραφές
                           </div>
                         </div>
-                        <div className="mt-3 text-xs font-bold text-slate-500">
-                          Μέγιστος Α/Α Αρχείου: {entry.max_aa ?? '—'} · {formatNumber(entry.document_count)} εγγραφές
-                        </div>
-                      </div>
+                        <dl className="flex shrink-0 items-end gap-3 tabular-nums">
+                          <div className="sm:text-right">
+                            <dt className="text-xs text-slate-500">Τώρα</dt>
+                            <dd className="text-lg font-medium text-slate-600">{entry.current_next_aa}</dd>
+                          </div>
+                          <ArrowRight size={16} className="mb-1.5 text-slate-400" aria-hidden />
+                          <div className="sm:text-right">
+                            <dt className="text-xs text-slate-500">Νέο επόμενο</dt>
+                            <dd className="text-lg font-semibold text-amber-700">{entry.proposed_next_aa}</dd>
+                          </div>
+                        </dl>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 </section>
               )}
 
-              <div className="grid gap-3 md:grid-cols-3">
-                <details className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4" open={!hasChanges}>
-                  <summary className="cursor-pointer text-sm font-black text-emerald-900">
-                    Ήδη ασφαλείς ({formatNumber(preview.already_safe.length)})
-                  </summary>
-                  <div className="mt-3 space-y-2 text-xs font-medium text-emerald-900">
-                    {preview.already_safe.length ? preview.already_safe.map((entry) => (
-                      <div key={entry.sequence_id} className="rounded-lg bg-white/80 p-2">
-                        <div className="font-bold">{describe(entry)}</div>
-                        <div className="mt-1 opacity-75">Επόμενο {entry.current_next_aa} · μέγιστος Α/Α {entry.max_aa ?? '—'}</div>
+              <div>
+                <SeriesGroup title="Ήδη ασφαλείς" count={preview.already_safe.length} open={!hasChanges}>
+                  {preview.already_safe.length ? preview.already_safe.map((entry) => (
+                    <div key={entry.sequence_id}>
+                      {describe(entry)}
+                      <div className="text-xs text-slate-500">Επόμενο {entry.current_next_aa} · μέγιστος Α/Α {entry.max_aa ?? '—'}</div>
+                    </div>
+                  )) : <div className="text-slate-500">Καμία σειρά με υπάρχον ιστορικό.</div>}
+                </SeriesGroup>
+                <SeriesGroup title="Νέες σειρές" count={preview.new_namespaces.length}>
+                  {preview.new_namespaces.length ? preview.new_namespaces.map((entry) => (
+                    <div key={entry.sequence_id}>
+                      {describe(entry)}
+                      <div className="text-xs text-slate-500">Ξεκινά ανεξάρτητα από επόμενο {entry.current_next_aa}.</div>
+                    </div>
+                  )) : <div className="text-slate-500">Καμία.</div>}
+                </SeriesGroup>
+                <SeriesGroup title="Ιστορικές σειρές" count={preview.historical_series.length}>
+                  {preview.historical_series.length ? preview.historical_series.map((entry) => (
+                    <div key={`${entry.active_sequence_id}-${entry.series_key}`}>
+                      {getLegalDocumentKindLabel(entry.document_kind, entry.aade_document_type)} · σειρά «{entry.series}»
+                      <div className="text-xs text-slate-500">
+                        {formatNumber(entry.document_count)} εγγραφές · μέγιστος Α/Α {entry.max_aa ?? '—'} · δεν επηρεάζει τη σειρά «{entry.active_series}»
                       </div>
-                    )) : <div className="opacity-70">Καμία σειρά με υπάρχον ιστορικό.</div>}
-                  </div>
-                </details>
-
-                <details className="rounded-xl border border-sky-200 bg-sky-50/60 p-4">
-                  <summary className="cursor-pointer text-sm font-black text-sky-900">
-                    Νέες σειρές ({formatNumber(preview.new_namespaces.length)})
-                  </summary>
-                  <div className="mt-3 space-y-2 text-xs font-medium text-sky-900">
-                    {preview.new_namespaces.length ? preview.new_namespaces.map((entry) => (
-                      <div key={entry.sequence_id} className="rounded-lg bg-white/80 p-2">
-                        <div className="font-bold">{describe(entry)}</div>
-                        <div className="mt-1 opacity-75">Ξεκινά ανεξάρτητα από επόμενο {entry.current_next_aa}.</div>
-                      </div>
-                    )) : <div className="opacity-70">Καμία.</div>}
-                  </div>
-                </details>
-
-                <details className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <summary className="cursor-pointer text-sm font-black text-slate-800">
-                    Ιστορικές σειρές ({formatNumber(preview.historical_series.length)})
-                  </summary>
-                  <div className="mt-3 space-y-2 text-xs font-medium text-slate-700">
-                    {preview.historical_series.length ? preview.historical_series.map((entry) => (
-                      <div key={`${entry.active_sequence_id}-${entry.series_key}`} className="rounded-lg bg-white p-2">
-                        <div className="font-bold">
-                          {getLegalDocumentKindLabel(entry.document_kind, entry.aade_document_type)} · σειρά «{entry.series}»
-                        </div>
-                        <div className="mt-1 opacity-75">
-                          {formatNumber(entry.document_count)} εγγραφές · μέγιστος Α/Α {entry.max_aa ?? '—'} · δεν επηρεάζει τη σειρά «{entry.active_series}»
-                        </div>
-                      </div>
-                    )) : <div className="opacity-70">Καμία.</div>}
-                  </div>
-                </details>
+                    </div>
+                  )) : <div className="text-slate-500">Καμία.</div>}
+                </SeriesGroup>
               </div>
             </div>
           )}
         </div>
 
-        <footer className="flex flex-wrap justify-end gap-3 border-t border-slate-200 bg-slate-50 px-5 py-4 sm:px-6">
+        <DialogFooter>
           <ActionButton variant="secondary" onClick={onClose} disabled={isBusy}>Κλείσιμο</ActionButton>
           {status !== 'loading' && error && (
             <ActionButton variant="secondary" onClick={onRetry} disabled={isBusy}>
@@ -955,11 +874,11 @@ const NumberingAlignmentModal = ({
           )}
           {preview && hasChanges && !error && (
             <ActionButton onClick={onApply} disabled={isBusy}>
-              {status === 'applying' ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
+              {status === 'applying' ? <Spinner size={16} /> : <ShieldCheck size={16} />}
               {status === 'applying' ? 'Εφαρμογή…' : 'Εφαρμογή ασφαλών αλλαγών'}
             </ActionButton>
           )}
-        </footer>
+        </DialogFooter>
       </section>
     </div>
   );
@@ -991,6 +910,7 @@ export default function LegalDocumentsPage({
     if (catalogItems) return mapLegalCatalogProducts(catalogItems);
     return isInspectionPresentation ? [] : suppliedProducts;
   }, [catalogItems, isInspectionPresentation, suppliedProducts]);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('connection');
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const [selectedShipmentId, setSelectedShipmentId] = useState('');
   const [creationDocumentType, setCreationDocumentType] = useState<CreationDocumentType>('invoice');
@@ -998,7 +918,6 @@ export default function LegalDocumentsPage({
   /** Manual documents: to a customer or to a partner, optionally chosen before the editor opens. */
   const [manualCounterpartKind, setManualCounterpartKind] = useState<CounterpartChoice['kind']>('customer');
   const [manualCounterpart, setManualCounterpart] = useState<CounterpartChoice | null>(null);
-  const [pickerModal, setPickerModal] = useState<'order' | CounterpartChoice['kind'] | null>(null);
   const creationSourceChoice = creationSource === 'order' ? 'order' : manualCounterpartKind;
   const [draftBundle, setDraftBundle] = useState<{ document: LegalDocument; lines: LegalDocumentLine[] } | null>(null);
   const [proformaBundle, setProformaBundle] = useState<{ document: ProformaDocument; lines: ProformaDocumentLine[] } | null>(null);
@@ -1006,8 +925,7 @@ export default function LegalDocumentsPage({
   const [proformaSkuFocusLineId, setProformaSkuFocusLineId] = useState<string | null>(null);
   const [draftVatLookupTarget, setDraftVatLookupTarget] = useState<'legal' | 'proforma' | null>(null);
   const [archiveSearch, setArchiveSearch] = useState('');
-  const [proformaSearch, setProformaSearch] = useState('');
-  const [proformaStatusFilter, setProformaStatusFilter] = useState<'all' | ProformaDocument['status']>('all');
+
   const [convertModal, setConvertModal] = useState<{
     proforma: ProformaDocument | null;
     lines: ProformaDocumentLine[];
@@ -1033,6 +951,7 @@ export default function LegalDocumentsPage({
   const [settingsDraft, setSettingsDraft] = useState<LegalSettings>({ ...DEFAULT_LEGAL_SETTINGS });
   const [sequenceDrafts, setSequenceDrafts] = useState<Record<string, LegalNumberingSequence>>({});
   const [newCarrier, setNewCarrier] = useState<CarrierDraft>(EMPTY_CARRIER_DRAFT);
+  const [addingCarrier, setAddingCarrier] = useState(false);
   const [editingCarrier, setEditingCarrier] = useState<{ id: string; draft: CarrierDraft } | null>(null);
   const [credentialEnvironment, setCredentialEnvironment] = useState<LegalEnvironment>('dev');
   const [credentialDraft, setCredentialDraft] = useState({ userId: '', subscriptionKey: '' });
@@ -1285,8 +1204,9 @@ export default function LegalDocumentsPage({
       order: selectedOrder,
       shipments: orderShipments,
       shipmentItems: orderShipmentItemsAll,
+      customer: selectedCustomer,
     });
-  }, [selectedOrder, orderShipments, orderShipmentItemsAll]);
+  }, [selectedOrder, selectedCustomer, orderShipments, orderShipmentItemsAll]);
 
   const selectedLineSource = useMemo(
     () => lineSourceOptions.find((option) => option.value === selectedShipmentId) || null,
@@ -1357,48 +1277,6 @@ export default function LegalDocumentsPage({
   const missingSecretManager = credentialStatus?.missingWorkerSecretManager || [];
   const missingAadeCredentials = credentialStatus?.missingAadeCredentials || [];
   const missingRegistryCredentials = credentialStatus?.missingRegistryCredentials || [];
-
-  const filteredArchive = useMemo(() => {
-    const needle = archiveSearch.trim().toLowerCase();
-    if (!needle) return visibleLegalDocuments;
-    return visibleLegalDocuments.filter((document) => [
-      getLegalDocumentDisplayNumber(document),
-      document.counterpart.name,
-      document.counterpart.vat_number,
-      document.aade_mark,
-      document.last_error,
-    ].filter(Boolean).join(' ').toLowerCase().includes(needle));
-  }, [archiveSearch, visibleLegalDocuments]);
-
-  const legalDocumentById = useMemo(
-    () => new Map(visibleLegalDocuments.map((document) => [document.id, document])),
-    [visibleLegalDocuments],
-  );
-
-  const proformaArchiveStats = useMemo(() => ({
-    all: proformas.length,
-    draft: proformas.filter((document) => document.status === 'draft').length,
-    converted: proformas.filter((document) => document.status === 'converted').length,
-    void: proformas.filter((document) => document.status === 'void').length,
-  }), [proformas]);
-
-  const filteredProformas = useMemo(() => {
-    const needle = proformaSearch.trim().toLowerCase();
-    return proformas.filter((document) => {
-      if (proformaStatusFilter !== 'all' && document.status !== proformaStatusFilter) return false;
-      if (!needle) return true;
-      const linkedInvoice = document.converted_legal_document_id
-        ? legalDocumentById.get(document.converted_legal_document_id)
-        : null;
-      return [
-        getLegalDocumentDisplayNumber(document),
-        document.counterpart.name,
-        document.counterpart.vat_number,
-        document.notes,
-        linkedInvoice ? getLegalDocumentDisplayNumber(linkedInvoice) : '',
-      ].filter(Boolean).join(' ').toLowerCase().includes(needle);
-    });
-  }, [proformaSearch, proformaStatusFilter, proformas, legalDocumentById]);
 
   const archiveRecords = useMemo(
     () => buildLegalArchiveRecords({
@@ -2194,6 +2072,7 @@ export default function LegalDocumentsPage({
   const ensureAadeCredentialsReady = async () => {
     const status = sbzStatus || (await refreshSbzStatus()).data;
     if (status?.[settingsDraft.environment]?.ready) return true;
+    setSettingsSection('connection');
     setActiveTab('settings');
     showToast('Η σύνδεση SBZ χρειάζεται ρύθμιση ή ενεργοποίηση πριν από την έκδοση.', 'warning');
     return false;
@@ -2496,6 +2375,7 @@ export default function LegalDocumentsPage({
     const carrier = await persistCarrier(newCarrier, null);
     if (!carrier) return;
     setNewCarrier(EMPTY_CARRIER_DRAFT);
+    setAddingCarrier(false);
     showToast('Ο μεταφορέας αποθηκεύτηκε.', 'success');
   };
 
@@ -2626,7 +2506,7 @@ export default function LegalDocumentsPage({
     return (
       <>
         <ActionButton variant="secondary" onClick={handleSaveDraft} disabled={!draftBundle || busy}>
-          {saveDraft.isPending && !issuingDocument ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Αποθήκευση πρόχειρου
+          {saveDraft.isPending && !issuingDocument ? <Spinner size={16} /> : <Save size={16} />} Αποθήκευση πρόχειρου
         </ActionButton>
         {canPrintLegalDocument(document, lines) && (
           <ActionButton variant="secondary" onClick={() => void handlePrint(document)} disabled={busy}>
@@ -2639,7 +2519,7 @@ export default function LegalDocumentsPage({
           disabled={!draftBundle || issueBlocked || busy}
           title={issueBlocked ? `Διορθώστε πρώτα ${validationErrors.length === 1 ? 'το σφάλμα' : `τα ${formatNumber(validationErrors.length)} σφάλματα`} του ελέγχου.` : undefined}
         >
-          {submitDocument.isPending || issuingDocument ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+          {submitDocument.isPending || issuingDocument ? <Spinner size={16} /> : <Send size={16} />}
           {document.status === 'failed' ? 'Νέα αποστολή μέσω SBZ' : 'Έκδοση μέσω SBZ'}
         </ActionButton>
       </>
@@ -2649,6 +2529,7 @@ export default function LegalDocumentsPage({
   /** Opens the tab holding an issue's field and focuses it. */
   const jumpToIssue = (issue: DraftIssue) => {
     if (issue.section === 'issuer') {
+      setSettingsSection('issuer');
       setActiveTab('settings');
       return;
     }
@@ -2733,8 +2614,17 @@ export default function LegalDocumentsPage({
       </>
     );
 
+    const amounts: AmountRow[] = [
+      ...(!isCreditReview && documentDiscountAmount > 0 ? [
+        { label: 'Αξία προ έκπτωσης', value: money(originalNet) },
+        { label: 'Έκπτωση', value: `− ${money(documentDiscountAmount)}` },
+      ] : []),
+      { label: 'Καθαρή αξία', value: money(document.totals.net) },
+      { label: 'ΦΠΑ', value: money(document.totals.vat) },
+    ];
+    const totalLabel = isCreditReview ? 'Σύνολο πίστωσης' : 'Σύνολο';
     const toolbar = (
-      <WorkspaceToolbar
+      <DocumentSummary
         icon={legalKindIcon(document)}
         title={isCreditReview ? 'Έλεγχος πιστωτικού' : getLegalDocumentKindLabel(document.document_kind, document.aade_document_type)}
         code={`ΑΑΔΕ ${document.aade_document_type}`}
@@ -2747,7 +2637,7 @@ export default function LegalDocumentsPage({
                 type="button"
                 onClick={scrollToFinalCheck}
                 aria-controls="legal-final-check"
-                className={`inline-flex items-center gap-1 border py-0.5 text-[11px] font-black transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 ${validationErrors.length ? chipToneClass.red : issueCount ? chipToneClass.amber : chipToneClass.emerald}`}
+                className={`inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-semibold underline-offset-2 transition-colors hover:underline ${validationErrors.length ? chipToneClass.red : issueCount ? chipToneClass.amber : chipToneClass.emerald}`}
               >
                 {validationErrors.length
                   ? <><XCircle size={11} /> {formatNumber(validationErrors.length)} {validationErrors.length === 1 ? 'σφάλμα' : 'σφάλματα'}</>
@@ -2763,6 +2653,15 @@ export default function LegalDocumentsPage({
           document.order_id ? `Παραγγελία #${formatOrderId(document.order_id)}` : null,
           `${formatNumber(lines.length)} ${lines.length === 1 ? 'γραμμή' : 'γραμμές'}`,
         ].filter(Boolean).join(' · ')}
+        facts={[
+          [document.counterpart.supplier_id ? 'Συνεργάτης' : 'Πελάτης', document.counterpart.name || <span className="text-slate-500">Χωρίς στοιχεία</span>],
+          ['ΑΦΜ', <span className="font-mono">{document.counterpart.vat_number || '—'}</span>],
+          ['Ημερομηνία', formatIsoDate(document.issue_date)],
+          ...(document.order_id ? [['Παραγγελία', <span className="font-mono">#{formatOrderId(document.order_id)}</span>] as [string, React.ReactNode]] : []),
+          ['Γραμμές', `${formatNumber(lines.length)} · ${formatNumber(document.totals.quantity)} τεμ.`],
+        ]}
+        amounts={amounts}
+        totalLabel={totalLabel}
         total={money(document.totals.gross)}
         actions={editable ? renderLegalActions(document, lines) : null}
       />
@@ -2780,7 +2679,7 @@ export default function LegalDocumentsPage({
             tone="red"
             icon={Building2}
             title="Λείπουν στοιχεία της επιχείρησης"
-            action={<ActionButton variant="secondary" onClick={() => setActiveTab('settings')}><Settings size={15} /> Ρυθμίσεις</ActionButton>}
+            action={<ActionButton variant="secondary" onClick={() => { setSettingsSection('issuer'); setActiveTab('settings'); }}><Settings size={15} /> Ρυθμίσεις</ActionButton>}
           >
             {[...new Set(issuerIssues.map((issue) => issue.message))].join(' ')}
           </Notice>
@@ -2790,58 +2689,53 @@ export default function LegalDocumentsPage({
 
     if (isCreditReview) {
       return (
-        <div className="min-w-0 space-y-4">
+        <div className="@container/editor min-w-0"><div className={EDITOR_GRID}>
           {toolbar}
+          <div className={EDITOR_MAIN}>
           {statusNotices}
           <EditorSection
             icon={Undo2}
-            tone="emerald"
             title="Γραμμές πίστωσης"
             subtitle={`${document.counterpart.name} · Οι αξίες προέρχονται από το αρχικό τιμολόγιο.`}
             bodyClassName=""
           >
             <div className="overflow-x-auto">
               <table className="w-full min-w-[480px] text-sm">
-                <thead className="bg-slate-50 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">
+                <thead className={LINE_HEAD}>
                   <tr>
                     <th className="px-4 py-2.5 sm:px-5">Είδος</th>
                     <th className="w-28 px-3 py-2.5 text-right">Ποσότητα</th>
                     <th className="w-36 px-4 py-2.5 text-right sm:px-5">Αξία</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                   {lines.map((line) => (
-                    <tr key={line.id}>
-                      <td className="px-4 py-3 font-semibold text-slate-800 sm:px-5">{line.description}</td>
-                      <td className="px-3 py-3 text-right font-bold tabular-nums text-slate-600">× {formatNumber(line.quantity)}</td>
-                      <td className="px-4 py-3 text-right font-black tabular-nums text-slate-900 sm:px-5">{money(line.gross_value)}</td>
+                    <tr key={line.id} className={TABLE_ROW}>
+                      <td className="px-4 py-3 font-medium text-slate-900 sm:px-5">{line.description}</td>
+                      <td className="px-3 py-3 text-right tabular-nums text-slate-600">× {formatNumber(line.quantity)}</td>
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900 sm:px-5">{money(line.gross_value)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
             <div className="flex flex-col gap-4 border-t border-slate-100 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
-              <p className="max-w-md text-sm font-medium leading-relaxed text-slate-500">
+              <p className="max-w-md text-sm leading-relaxed text-slate-500">
                 Το αρχικό τιμολόγιο διατηρείται στο αρχείο. Η επιστροφή ειδών στην αποθήκη καταχωρίζεται χωριστά.
               </p>
-              <TotalsBox
-                rows={[
-                  { label: 'Καθαρή αξία', value: money(document.totals.net) },
-                  { label: 'ΦΠΑ', value: money(document.totals.vat) },
-                ]}
-                totalLabel="Σύνολο πίστωσης"
-                total={money(document.totals.gross)}
-              />
+              <AmountList rows={amounts} totalLabel={totalLabel} total={money(document.totals.gross)} className={INLINE_TOTALS} />
             </div>
           </EditorSection>
           {renderValidation()}
-        </div>
+          </div>
+        </div></div>
       );
     }
 
     return (
-      <div className="min-w-0 space-y-4">
+      <div className="@container/editor min-w-0"><div className={EDITOR_GRID}>
         {toolbar}
+        <div className={EDITOR_MAIN}>
         {statusNotices}
 
         {!editable && (
@@ -2860,7 +2754,7 @@ export default function LegalDocumentsPage({
           </Notice>
         )}
 
-        <div id="legal-header" className="scroll-mt-32">
+        <div id="legal-header" className="scroll-mt-4">
           <TabbedCard
             active={activeHeaderTab}
             onChange={setHeaderTab}
@@ -2929,18 +2823,18 @@ export default function LegalDocumentsPage({
                 </div>
 
                 {linkedSupplier && (
-                  <div className="flex flex-wrap items-center gap-3 rounded-xl border border-sky-200 bg-sky-50/60 px-3 py-2.5">
+                  <div className="flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 px-3 py-2.5">
                     <SupplierAvatar name={linkedSupplier.name} logoUrl={linkedSupplier.logo_url} size="sm" />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-black text-slate-900">Συνεργάτης · {linkedSupplier.name}</div>
-                      <div className="text-[11px] font-semibold text-slate-500">
+                      <div className="truncate text-sm font-semibold text-slate-900">Συνεργάτης · {linkedSupplier.name}</div>
+                      <div className="text-xs text-slate-500">
                         Κωδικός αντισυμβαλλομένου {document.counterpart.customer_code || supplierCounterpartCode(linkedSupplier)}
                         {linkedSupplier.legal_profile?.verified_at ? ' · στοιχεία επιβεβαιωμένα από Μητρώο ΑΦΜ' : ' · τα φορολογικά στοιχεία αποθηκεύονται στον συνεργάτη'}
                       </div>
                     </div>
                     {editable && (
                       <ActionButton variant="secondary" onClick={() => void persistSupplierProfile(document.counterpart, false)} disabled={savingSupplierProfile || !document.counterpart.tax_office || !document.counterpart.profession}>
-                        {savingSupplierProfile ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Αποθήκευση στον συνεργάτη
+                        {savingSupplierProfile ? <Spinner size={14} /> : <Save size={14} />} Αποθήκευση στον συνεργάτη
                       </ActionButton>
                     )}
                   </div>
@@ -2998,7 +2892,7 @@ export default function LegalDocumentsPage({
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <TextInput label="Ημερομηνία έκδοσης" type="date" required field="issue_date" problem={problem('issue_date')} value={document.issue_date} onChange={(value) => updateDraftDocument((current) => ({ ...current, issue_date: value }))} />
                   {isStandaloneDeliveryNote ? (
-                    <div className="sm:col-span-1 lg:col-span-2 flex items-center rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-2 text-xs font-semibold leading-5 text-sky-900">
+                    <div className="sm:col-span-1 lg:col-span-2 flex items-center rounded-xl bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-900">
                       Δελτίο αποστολής 9.3: δεν έχει τρόπο πληρωμής ούτε ΦΠΑ. Στη myDATA οι γραμμές διαβιβάζονται «Χωρίς ΦΠΑ» (κατηγορία 8) με χαρακτηρισμό Διακίνησης (category3).
                     </div>
                   ) : (
@@ -3026,17 +2920,17 @@ export default function LegalDocumentsPage({
                 )}
                 {problem('document') ? <FieldMessage problem={problem('document')} /> : null}
                 {hasDeliveryTab ? (
-                  <p className="flex items-center gap-1.5 border-t border-slate-100 pt-3 text-xs font-medium text-slate-500">
-                    <Truck size={13} className="shrink-0" /> Τρόπος αποστολής, μεταφορέας και σκοπός διακίνησης ρυθμίζονται στην καρτέλα
-                    <button type="button" onClick={() => setHeaderTab('delivery')} className="font-black text-emerald-700 hover:underline">Διακίνηση</button>.
+                  <p className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3 text-sm text-slate-500">
+                    <Truck size={14} className="shrink-0" /> Τρόπος αποστολής, μεταφορέας και σκοπός διακίνησης ρυθμίζονται στην καρτέλα
+                    <button type="button" onClick={() => setHeaderTab('delivery')} className="font-semibold text-slate-900 underline decoration-laurel-500 underline-offset-4 hover:decoration-2">Διακίνηση</button>.
                   </p>
                 ) : (
-                  <details className="group rounded-xl border border-slate-200 bg-slate-50/60">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-black text-slate-600 [&::-webkit-details-marker]:hidden">
+                  <details className="group border-t border-slate-100">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 min-h-11 text-sm font-semibold text-slate-700 [&::-webkit-details-marker]:hidden">
                       Στοιχεία αποστολής στο PDF του παρόχου
-                      <ChevronDown size={15} className="text-slate-400 transition group-open:rotate-180" />
+                      <ChevronDown size={16} className="text-slate-400 transition-transform group-open:rotate-180" />
                     </summary>
-                    <div className="grid gap-3 border-t border-slate-200 p-3.5 sm:grid-cols-2">{dispatchExtras}</div>
+                    <div className="grid gap-3 pb-1 pt-2 sm:grid-cols-2">{dispatchExtras}</div>
                   </details>
                 )}
               </fieldset>
@@ -3068,14 +2962,14 @@ export default function LegalDocumentsPage({
         <EditorSection
           id="legal-lines"
           icon={Package}
-          tone={sectionCounts.lines.errors ? 'red' : 'sky'}
+          tone={sectionCounts.lines.errors ? 'red' : 'slate'}
           title="Γραμμές"
           subtitle={`${formatNumber(lines.length)} ${lines.length === 1 ? 'γραμμή' : 'γραμμές'} · ${formatNumber(document.totals.quantity)} τεμ. · Enter στο SKU για την επόμενη γραμμή`}
           bodyClassName=""
           action={(
             <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 pl-2.5 pr-1 text-[11px] font-black uppercase tracking-wide text-slate-500">
-                <Percent size={13} /> Συνολική έκπτωση %
+              <label className="inline-flex items-center gap-2 whitespace-nowrap text-xs font-semibold text-slate-600">
+                Συνολική έκπτωση %
                 <input
                   type="number"
                   min="0"
@@ -3089,7 +2983,7 @@ export default function LegalDocumentsPage({
                     Number(line.source_metadata?.original_unit_price ?? line.unit_price),
                     Number(event.target.value) || 0,
                   )), settingsDraft))}
-                  className="h-8 w-20 rounded-md border border-slate-200 bg-white px-2 text-right text-xs font-bold normal-case tracking-normal text-slate-800 outline-hidden focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                  className="h-11 w-20 rounded-xl border border-slate-200 bg-white px-2.5 text-right text-base tabular-nums text-slate-900 outline-hidden transition-colors hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15 disabled:bg-slate-50 sm:h-10 sm:text-sm"
                 />
               </label>
               <ActionButton variant="secondary" disabled={!editable} onClick={addLegalLine}>
@@ -3106,7 +3000,7 @@ export default function LegalDocumentsPage({
             ) : null}
             <div className="overflow-x-auto">
               <table className="w-full min-w-[900px] table-fixed text-xs">
-                <thead className="bg-slate-50 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">
+                <thead className={LINE_HEAD}>
                   <tr>
                     <th className="w-10 px-2 py-2.5 text-center">#</th>
                     <th className="w-[200px] px-1.5 py-2.5">SKU</th>
@@ -3122,18 +3016,18 @@ export default function LegalDocumentsPage({
                 <tbody className="divide-y divide-slate-100">
                   {lines.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="px-4 py-10 text-center text-sm font-medium text-slate-500">
+                      <td colSpan={9} className="px-4 py-10 text-center text-sm text-slate-500">
                         Δεν υπάρχουν γραμμές ακόμη. Προσθέστε την πρώτη γραμμή για να ξεκινήσετε.
                       </td>
                     </tr>
                   ) : lines.map((line, index) => {
                     const lineIssues = issuesForField(issues, `line.${line.line_number}`);
                     const lineHasError = lineIssues.some((issue) => issue.severity === 'error');
-                    const rowTone = lineHasError ? 'bg-red-50/50' : lineIssues.length ? 'bg-amber-50/40' : '';
+                    const rowTone = lineHasError ? 'bg-red-50/60' : lineIssues.length ? 'bg-amber-50/60' : 'hover:bg-slate-50';
                     return (
                       <React.Fragment key={line.id}>
-                        <tr data-legal-field={`line.${line.line_number}`} className={`align-top transition hover:bg-slate-50/70 ${rowTone}`}>
-                          <td className={`whitespace-nowrap px-2 py-3 text-center font-black ${lineHasError ? 'text-red-600' : 'text-slate-400'}`}>{formatNumber(line.line_number)}</td>
+                        <tr data-legal-field={`line.${line.line_number}`} className={`align-top transition-colors ${rowTone}`}>
+                          <td className={`whitespace-nowrap px-2 py-4 text-center font-medium tabular-nums ${lineHasError ? 'text-red-700' : 'text-slate-500'}`}>{formatNumber(line.line_number)}</td>
                           <td className="px-1.5 py-2">
                             <div className="flex min-w-0 items-center gap-0.5">
                               <div className="min-w-0 flex-1">
@@ -3164,14 +3058,14 @@ export default function LegalDocumentsPage({
                           </td>
                           <td className="px-1.5 py-2">
                             <input value={line.description} onChange={(event) => updateDraftBundle((current, lines) => recalculateLegalDocument(current, lines.map((item) => item.id === line.id ? { ...item, description: event.target.value } : item), settingsDraft))} className={`${cellInputClass} ${!line.description?.trim() ? problemClass(lineIssues[0]) : ''}`} aria-label={`Περιγραφή γραμμής ${formatNumber(line.line_number)}`} />
-                            <input value={line.item_code || ''} onChange={(event) => updateDraftBundle((current, lines) => recalculateLegalDocument(current, lines.map((item) => item.id === line.id ? applyAutomaticLegalItemClassification(item, event.target.value, settingsDraft, current.aade_document_type) : item), settingsDraft))} className="mt-1 h-6 w-full rounded-sm border border-slate-100 bg-slate-50 px-1.5 font-mono text-[10px] text-slate-500 outline-hidden transition focus:border-emerald-400 focus:bg-white" placeholder="Κωδικός είδους" title="Κωδικός είδους AADE (itemCode)" />
+                            <input value={line.item_code || ''} onChange={(event) => updateDraftBundle((current, lines) => recalculateLegalDocument(current, lines.map((item) => item.id === line.id ? applyAutomaticLegalItemClassification(item, event.target.value, settingsDraft, current.aade_document_type) : item), settingsDraft))} className={`${cellSubInputClass} font-mono`} placeholder="Κωδικός είδους" aria-label={`Κωδικός είδους γραμμής ${formatNumber(line.line_number)}`} title="Κωδικός είδους AADE (itemCode)" />
                           </td>
                           <td className="px-1 py-2 text-right">
                             <input type="number" min="0.001" step={getLegalLineUnit(line) === 'g' ? '0.01' : '0.001'} value={getLegalLineDisplayQuantity(line)} onChange={(event) => updateDraftBundle((current, lines) => recalculateLegalDocument(current, lines.map((item) => item.id === line.id ? { ...item, quantity: toStoredLegalQuantity(item, Number(event.target.value) || 0) } : item), settingsDraft))} className={`${cellInputClass} text-right tabular-nums ${line.quantity <= 0 ? problemClass(lineIssues[0]) : ''}`} aria-label={`Ποσότητα γραμμής ${formatNumber(line.line_number)}`} />
                             <select
                               value={getLegalLineUnit(line)}
                               onChange={(event) => updateDraftBundle((current, lines) => recalculateLegalDocument(current, lines.map((item) => item.id === line.id ? applyLegalLineUnit(item, event.target.value as LegalLineUnit) : item), settingsDraft))}
-                              className={`mt-1 h-6 w-full rounded-md border px-1 text-right text-[10px] font-bold outline-hidden transition focus:border-emerald-400 ${getLegalLineUnit(line) === 'pcs' ? 'border-slate-100 bg-slate-50 text-slate-500' : 'border-amber-200 bg-amber-50 text-amber-800'}`}
+                              className={`${cellSubInputClass} ${getLegalLineUnit(line) === 'pcs' ? '' : 'font-semibold text-slate-900'}`}
                               title={getLegalLineUnit(line) === 'g' ? 'Γραμμάρια: διαβιβάζονται στη myDATA ως Κιλά (κωδ. 2), π.χ. 125 gr = 0,125 kg.' : 'Μονάδα μέτρησης γραμμής'}
                               aria-label={`Μονάδα μέτρησης γραμμής ${formatNumber(line.line_number)}`}
                             >
@@ -3180,35 +3074,35 @@ export default function LegalDocumentsPage({
                           </td>
                           <td className="px-1 py-2 text-right">
                             {document.aade_document_type === '9.3' ? (
-                              <span className="inline-flex h-8 w-full items-center justify-end rounded-md bg-slate-50 px-1.5 text-[10px] font-bold text-slate-400" title="Το δελτίο αποστολής 9.3 διαβιβάζεται χωρίς αξίες (μόνο ποσότητες).">Χωρίς αξία</span>
+                              <span className="inline-flex h-10 w-full items-center justify-end text-xs text-slate-500 sm:h-8" title="Το δελτίο αποστολής 9.3 διαβιβάζεται χωρίς αξίες (μόνο ποσότητες).">Χωρίς αξία</span>
                             ) : (
                             <input type="number" min="0" step={getLegalLineUnit(line) === 'g' ? '0.0001' : '0.01'} value={getLegalLineDisplayUnitPrice(line)} onChange={(event) => updateDraftBundle((current, lines) => recalculateLegalDocument(current, lines.map((item) => item.id === line.id ? applyLegalLineDiscount(item, toStoredLegalUnitPrice(item, Number(event.target.value) || 0), Number(item.source_metadata?.discount_percent || 0)) : item), settingsDraft))} title={getLegalLineUnit(line) === 'pcs' ? undefined : `Τιμή ανά ${getLegalLineUnitMeta(getLegalLineUnit(line)).short}`} className={`${cellInputClass} text-right tabular-nums ${line.quantity > 0 && line.net_value === 0 ? problemClass(lineIssues[0]) : ''}`} aria-label={`Τιμή γραμμής ${formatNumber(line.line_number)}`} />
                             )}
                           </td>
                           <td className="px-1 py-2 text-right">
-                            {document.aade_document_type === '9.3' ? <span className="inline-flex h-8 w-full items-center justify-end px-1.5 text-[10px] font-bold text-slate-400">—</span> : (
+                            {document.aade_document_type === '9.3' ? <span className="inline-flex h-10 w-full items-center justify-end px-1.5 text-xs text-slate-500 sm:h-8">—</span> : (
                             <input type="number" min="0" max="100" step="0.01" value={line.source_metadata?.discount_percent ?? 0} onChange={(event) => updateDraftBundle((current, lines) => recalculateLegalDocument(current, lines.map((item) => item.id === line.id ? applyLegalLineDiscount(item, Number(item.source_metadata?.original_unit_price ?? item.unit_price), Number(event.target.value) || 0) : item), settingsDraft))} className={`${cellInputClass} text-right tabular-nums`} aria-label={`Έκπτωση γραμμής ${formatNumber(line.line_number)}`} />
                             )}
                           </td>
                           <td className="px-1 py-2 text-right">
                             {document.aade_document_type === '9.3' ? (
-                              <span className="inline-flex h-8 w-full items-center justify-end rounded-md bg-slate-50 px-1.5 text-[10px] font-bold text-slate-500" title="Το δελτίο αποστολής δεν έχει ΦΠΑ (myDATA vatCategory 8).">Χωρίς ΦΠΑ</span>
+                              <span className="inline-flex h-10 w-full items-center justify-end text-xs text-slate-500 sm:h-8" title="Το δελτίο αποστολής δεν έχει ΦΠΑ (myDATA vatCategory 8).">Χωρίς ΦΠΑ</span>
                             ) : (
-                            <select value={line.vat_category} onChange={(event) => updateDraftBundle((current, lines) => recalculateLegalDocument(current, lines.map((item) => item.id === line.id ? { ...item, vat_category: Number(event.target.value) } : item), settingsDraft))} className={`${cellInputClass} px-1 text-right text-[10px]`} title="Κωδικός κατηγορίας ΦΠΑ myDATA (vatCategory)">
+                            <select value={line.vat_category} onChange={(event) => updateDraftBundle((current, lines) => recalculateLegalDocument(current, lines.map((item) => item.id === line.id ? { ...item, vat_category: Number(event.target.value) } : item), settingsDraft))} className={`${cellInputClass} px-1 text-right`} aria-label={`ΦΠΑ γραμμής ${formatNumber(line.line_number)}`} title="Κωδικός κατηγορίας ΦΠΑ myDATA (vatCategory)">
                               {vatLineOptions.map((option) => <option key={option.category} value={option.category}>{option.label}</option>)}
                             </select>
                             )}
                           </td>
                           <td className="px-2 py-2 text-right leading-tight">
-                            <div className="text-[13px] font-black tabular-nums text-slate-900">{money(line.gross_value)}</div>
-                            <div className="mt-0.5 text-[10px] font-medium tabular-nums text-slate-500">{money(line.net_value)}</div>
-                            <div className="text-[10px] font-medium tabular-nums text-slate-400">+ {money(line.vat_amount)} ΦΠΑ</div>
+                            <div className="pt-1.5 text-sm font-semibold tabular-nums text-slate-900">{money(line.gross_value)}</div>
+                            <div className="mt-1 text-[11px] tabular-nums text-slate-500">{money(line.net_value)}</div>
+                            <div className="text-[11px] tabular-nums text-slate-500">+ {money(line.vat_amount)} ΦΠΑ</div>
                           </td>
                           <td className="px-1 py-2 text-right">
                             <button
                               type="button"
                               onClick={() => updateDraftBundle((current, lines) => recalculateLegalDocument(current, lines.filter((_, itemIndex) => itemIndex !== index), settingsDraft))}
-                              className="rounded-lg p-1.5 text-slate-300 transition hover:bg-red-50 hover:text-red-600"
+                              className="inline-grid h-10 w-8 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-red-50 hover:text-red-700 sm:h-8"
                               title="Διαγραφή γραμμής"
                               aria-label={`Διαγραφή γραμμής ${formatNumber(line.line_number)}`}
                             >
@@ -3238,27 +3132,18 @@ export default function LegalDocumentsPage({
               <button
                 type="button"
                 onClick={addLegalLine}
-                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 px-4 py-2 text-sm font-black text-slate-500 transition hover:border-emerald-400 hover:bg-emerald-50/60 hover:text-emerald-700"
+                className={ADD_LINE}
               >
                 <Plus size={16} /> Προσθήκη γραμμής
               </button>
-              <TotalsBox
-                rows={[
-                  ...(documentDiscountAmount > 0 ? [
-                    { label: 'Αξία προ έκπτωσης', value: money(originalNet) },
-                    { label: 'Έκπτωση', value: `− ${money(documentDiscountAmount)}`, className: 'text-emerald-700' },
-                  ] : []),
-                  { label: 'Καθαρή αξία', value: money(document.totals.net) },
-                  { label: 'ΦΠΑ', value: money(document.totals.vat) },
-                ]}
-                total={money(document.totals.gross)}
-              />
+              <AmountList rows={amounts} total={money(document.totals.gross)} className={INLINE_TOTALS} />
             </div>
           </fieldset>
         </EditorSection>
 
         {renderValidation()}
-      </div>
+        </div>
+      </div></div>
     );
   };
 
@@ -3278,291 +3163,48 @@ export default function LegalDocumentsPage({
   };
 
   const renderCreationSetup = () => {
-    const selectedCreationType = creationTypeItems.find((item) => item.id === creationDocumentType) || creationTypeItems[0];
-    const sourceTitle = creationSource === 'order' ? 'Από παραγγελία' : manualCounterpartKind === 'supplier' ? 'Χειροκίνητα · συνεργάτης' : 'Χειροκίνητα · πελάτης';
-    const primaryActionLabel = creationSource === 'order' ? 'Σύνθεση' : 'Έναρξη καταχώρισης';
-    const generateDisabled = (creationSource === 'order' && (!selectedOrder || !canUseSelectedOrder)) || loadingOrders;
-    const orderItemCount = selectedOrder ? (selectedOrder.items?.length ?? selectedOrder.item_count ?? 0) : 0;
-    const summaryRows: Array<[string, React.ReactNode]> = [
-      ['Τύπος', <span className="inline-flex items-center gap-1.5">{selectedCreationType.label} <span className="rounded-sm bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-black text-slate-500">{selectedCreationType.code}</span></span>],
-      ['Προέλευση', sourceTitle],
-    ];
-    if (creationSource === 'order') {
-      summaryRows.push(['Παραγγελία', selectedOrder ? `#${formatOrderId(selectedOrder.id)}` : <span className="text-slate-400">Δεν επιλέχθηκε</span>]);
-      if (selectedOrder) {
-        summaryRows.push(['Πελάτης', selectedOrder.customer_name || '—']);
-        summaryRows.push(['Είδη', selectedLineSource?.label || 'Όλη η παραγγελία']);
-      }
-    }
-    if (creationSource === 'manual') {
-      summaryRows.push([manualCounterpartKind === 'supplier' ? 'Συνεργάτης' : 'Πελάτης', manualCounterpartLabel?.name || <span className="text-slate-400">Ορίζεται στο παραστατικό</span>]);
-    }
-    summaryRows.push(['Περιβάλλον', environmentChip]);
-
+    const clearWorkspace = () => { setDraftBundle(null); setProformaBundle(null); };
     return (
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] xl:items-start">
-        <div className="min-w-0 space-y-4">
-          <EditorSection icon={FileText} tone="emerald" title="1 · Τι θέλετε να δημιουργήσετε;" subtitle="Επιλέξτε τύπο παραστατικού. Μπορείτε να τον αλλάξετε πριν από τη σύνθεση.">
-            <div className="grid grid-cols-1 gap-2 min-[440px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
-              {creationTypeItems.map((item) => {
-                const Icon = item.icon;
-                const active = creationDocumentType === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => { setCreationDocumentType(item.id); setDraftBundle(null); setProformaBundle(null); }}
-                    aria-pressed={active}
-                    className={`group flex h-full flex-col items-start gap-2 rounded-xl border p-3 text-left transition ${active ? 'border-emerald-500 bg-emerald-50/70 shadow-xs ring-2 ring-emerald-100' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'}`}
-                  >
-                    <span className="flex w-full items-center justify-between gap-2">
-                      <span className={`grid h-9 w-9 place-items-center rounded-lg transition ${active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500 group-hover:bg-white'}`}><Icon size={17} /></span>
-                      <span className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-black ${active ? 'bg-white text-emerald-700 ring-1 ring-emerald-200' : 'bg-slate-100 text-slate-500'}`}>{item.code}</span>
-                    </span>
-                    <span className={`text-sm font-black leading-tight ${active ? 'text-emerald-950' : 'text-slate-800'}`}>{item.label}</span>
-                    <span className="text-[11px] font-medium leading-snug text-slate-500">{item.short}</span>
-                  </button>
-                );
-              })}
-            </div>
-            {selectedCreationType.help ? (
-              <Notice tone={creationDocumentType === 'proforma' ? 'sky' : 'slate'} className="mt-3">{selectedCreationType.help}</Notice>
-            ) : null}
-          </EditorSection>
-
-          <EditorSection icon={LayoutList} tone="indigo" title="2 · Από πού θα προέλθουν τα στοιχεία;" subtitle="Από παραγγελία, ή χειροκίνητα προς πελάτη ή συνεργάτη. Οι λίστες ανοίγουν σε παράθυρο αναζήτησης.">
-            <div className="grid gap-2 sm:grid-cols-3">
-              {([
-                ['order', FileCheck2, 'Από παραγγελία', 'Πελάτης, είδη και αξίες από την παραγγελία'],
-                ['customer', UserRound, 'Χειροκίνητα · πελάτης', 'Ελεύθερη καταχώριση προς πελάτη'],
-                ['supplier', Building2, 'Χειροκίνητα · συνεργάτης', 'Π.χ. δελτίο αποστολής στο χυτήριο'],
-              ] as const).filter(([id]) => !(id === 'supplier' && creationDocumentType === 'proforma')).map(([id, Icon, title, description]) => {
-                const active = creationSourceChoice === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      setCreationSource(id === 'order' ? 'order' : 'manual');
-                      if (id !== 'order') {
-                        setSelectedShipmentId('');
-                        setManualCounterpartKind(id);
-                        if (manualCounterpart?.kind !== id) setManualCounterpart(null);
-                      }
-                      setDraftBundle(null);
-                      setProformaBundle(null);
-                    }}
-                    className={`group flex items-start gap-3 rounded-xl border p-3 text-left transition ${active ? 'border-emerald-500 bg-emerald-50 shadow-xs ring-2 ring-emerald-100' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'}`}
-                  >
-                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500 group-hover:bg-white'}`}><Icon size={17} /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className={`block text-sm font-black leading-tight ${active ? 'text-emerald-950' : 'text-slate-800'}`}>{title}</span>
-                      <span className="mt-0.5 block text-[11px] font-medium leading-snug text-slate-500">{description}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {creationSource === 'order' ? (
-              <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-                <div className="min-w-0">
-                  <div className={fieldLabelClass}>
-                    Παραγγελία
-                    <InfoTip text="Εμφανίζει το πραγματικό ποσό τιμολόγησης από τα τρέχοντα είδη. Παραγγελίες που άδειασαν από μεταφορά υπόλοιπου δείχνουν πού μεταφέρθηκαν τα είδη." />
-                  </div>
-                  {selectedOrder ? (
-                    <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-emerald-700 ring-1 ring-emerald-100"><UserRound size={18} /></span>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-black text-slate-900">{selectedOrder.customer_name || 'Χωρίς πελάτη'}</div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-slate-500">
-                          <span className="font-mono font-bold">#{formatOrderId(selectedOrder.id)}</span>
-                          <span className="inline-flex items-center gap-1"><CalendarDays size={11} /> {new Date(selectedOrder.created_at).toLocaleDateString('el-GR')}</span>
-                          <span className="inline-flex items-center gap-1"><Package size={11} /> {formatCount(orderItemCount, 'είδος', 'είδη')}</span>
-                          {selectedCustomer?.vat_number
-                            ? <span className="font-bold text-emerald-700">ΑΦΜ {selectedCustomer.vat_number}</span>
-                            : <span className="font-bold text-amber-700">Χωρίς ΑΦΜ στην καρτέλα</span>}
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 flex-col items-end gap-1">
-                        {selectedPickerRow ? <span className="text-sm font-black tabular-nums text-slate-900">{money(selectedPickerRow.billableTotal)}</span> : null}
-                        <button type="button" onClick={() => setPickerModal('order')} className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-black text-slate-700 ring-1 ring-slate-200 transition hover:bg-slate-50">Αλλαγή</button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setPickerModal('order')}
-                      disabled={loadingOrders}
-                      className="flex w-full items-center gap-3 rounded-xl border-2 border-dashed border-slate-300 bg-white p-3 text-left transition hover:border-emerald-400 hover:bg-emerald-50/40 disabled:opacity-60"
-                    >
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500"><Search size={17} /></span>
-                      <span className="min-w-0">
-                        <span className="block text-sm font-black text-slate-800">{loadingOrders ? 'Φόρτωση παραγγελιών…' : 'Επιλογή παραγγελίας'}</span>
-                        <span className="block text-[11px] font-medium text-slate-500">Αναζήτηση με πελάτη ή αριθμό παραγγελίας</span>
-                      </span>
-                    </button>
-                  )}
-                  {selectedPickerRow?.hint ? (
-                    <div className={`mt-2 rounded-lg border px-3 py-2 text-xs font-medium leading-relaxed ${selectedPickerRow.selectable ? 'border-sky-200 bg-sky-50 text-sky-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
-                      <div>{selectedPickerRow.hint}</div>
-                      {!selectedPickerRow.selectable && selectedPickerRow.redirectOrderId ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedOrderId(selectedPickerRow.redirectOrderId!);
-                            setSelectedShipmentId('');
-                            setDraftBundle(null);
-                            setProformaBundle(null);
-                          }}
-                          className="mt-2 inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-black text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100"
-                        >
-                          Μετάβαση στη #{formatOrderId(selectedPickerRow.redirectOrderId)} <ChevronRight size={12} />
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-                <div className="min-w-0 space-y-2">
-                  <SelectInput
-                    label="Ποια είδη θα συμπεριληφθούν;"
-                    value={selectedShipmentId}
-                    disabled={!selectedOrder}
-                    onChange={(value) => { setSelectedShipmentId(value); setDraftBundle(null); setProformaBundle(null); }}
-                    help="Επιλέξτε ολόκληρη την παραγγελία, μόνο τα υπόλοιπα είδη ή μια συγκεκριμένη μερική αποστολή (ΔΑ)."
-                  >
-                    {lineSourceOptions.some((option) => option.group === 'base') ? (
-                      <optgroup label="Παραγγελία">
-                        {lineSourceOptions.filter((option) => option.group === 'base').map((option) => (
-                          <option key={option.value || 'full'} value={option.value}>{option.label}</option>
-                        ))}
-                      </optgroup>
-                    ) : (
-                      <option value="">Όλη η παραγγελία</option>
-                    )}
-                    {lineSourceOptions.some((option) => option.group === 'shipment') ? (
-                      <optgroup label="Μερικές αποστολές">
-                        {lineSourceOptions.filter((option) => option.group === 'shipment').map((option) => (
-                          <option key={option.value} value={option.value}>{option.label}</option>
-                        ))}
-                      </optgroup>
-                    ) : null}
-                  </SelectInput>
-                  {selectedLineSource?.description ? (
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">
-                      {selectedLineSource.description}
-                    </div>
-                  ) : null}
-                </div>
-
-                {selectedOrder && (documentsByOrder.get(selectedOrder.id) || []).length > 0 ? (
-                  <Notice tone="amber" icon={AlertTriangle} className="lg:col-span-2" title="Η παραγγελία έχει ήδη παραστατικό">
-                    {(documentsByOrder.get(selectedOrder.id) || []).map((document) => `${getLegalDocumentDisplayNumber(document)} (${statusLabel[document.status]})`).join(', ')}.
-                    {' '}Συνεχίστε μόνο αν εκδίδετε για διαφορετικά είδη (π.χ. μερική αποστολή ή υπόλοιπα).
-                  </Notice>
-                ) : null}
-              </div>
-            ) : (
-              <div className="mt-4 border-t border-slate-100 pt-4">
-                <div className={fieldLabelClass}>{manualCounterpartKind === 'supplier' ? 'Συνεργάτης / προμηθευτής' : 'Πελάτης'}</div>
-                {manualCounterpartLabel ? (
-                  <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
-                    {manualCounterpart?.kind === 'supplier' && manualSupplier
-                      ? <SupplierAvatar name={manualSupplier.name} logoUrl={manualSupplier.logo_url} size="sm" />
-                      : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-emerald-700 ring-1 ring-emerald-100"><UserRound size={16} /></span>}
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-black text-slate-900">{manualCounterpartLabel.name}</div>
-                      <div className="truncate text-[11px] font-medium text-slate-500">{manualCounterpartLabel.detail}</div>
-                    </div>
-                    <button type="button" onClick={() => setPickerModal(manualCounterpartKind)} className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-black text-slate-700 ring-1 ring-slate-200 transition hover:bg-slate-50">Αλλαγή</button>
-                    <button type="button" onClick={() => setManualCounterpart(null)} className="rounded-lg p-1 text-slate-400 transition hover:bg-white hover:text-slate-700" aria-label="Χωρίς αντισυμβαλλόμενο"><X size={14} /></button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setPickerModal(manualCounterpartKind)}
-                    className="flex w-full items-center gap-3 rounded-xl border-2 border-dashed border-slate-300 bg-white p-3 text-left transition hover:border-emerald-400 hover:bg-emerald-50/40"
-                  >
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500"><Search size={17} /></span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-black text-slate-800">{manualCounterpartKind === 'supplier' ? 'Επιλογή συνεργάτη' : 'Επιλογή πελάτη'}</span>
-                      <span className="block text-[11px] font-medium text-slate-500">Προαιρετικό · μπορείτε να τον ορίσετε και μέσα στο παραστατικό</span>
-                    </span>
-                  </button>
-                )}
-              </div>
-            )}
-          </EditorSection>
-          {pickerModal === 'order' && (
-            <PickerModal title="Επιλογή παραγγελίας" subtitle="Αναζητήστε με πελάτη ή αριθμό. Φαίνεται και αν η παραγγελία έχει ήδη παραστατικό." onClose={() => setPickerModal(null)}>
-              <OrderPicker
-                rows={legalOrderPickerRows}
-                selectedId={selectedOrderId}
-                loading={loadingOrders}
-                documentsByOrder={documentsByOrder}
-                onSelect={(value) => { setSelectedOrderId(value); setSelectedShipmentId(''); setDraftBundle(null); setProformaBundle(null); setPickerModal(null); }}
-              />
-            </PickerModal>
-          )}
-          {(pickerModal === 'customer' || pickerModal === 'supplier') && (
-            <CounterpartPickerModal
-              kind={pickerModal}
-              customers={invoiceableCustomers}
-              suppliers={suppliers}
-              selected={manualCounterpart}
-              onSelect={(choice) => { setManualCounterpart(choice); setDraftBundle(null); setProformaBundle(null); setPickerModal(null); }}
-              onClose={() => setPickerModal(null)}
-            />
-          )}
-        </div>
-
-        <aside className="min-w-0 space-y-4 xl:sticky xl:top-4">
-          <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
-            <div className="relative overflow-hidden border-b border-emerald-100/80 bg-linear-to-br from-emerald-50 via-white to-amber-50/50 px-5 py-4">
-              <div className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-emerald-200/40 blur-2xl" aria-hidden />
-              <div className="relative flex items-start gap-3">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-white text-emerald-700 shadow-xs ring-1 ring-emerald-100">
-                  <selectedCreationType.icon size={20} />
-                </span>
-                <div className="min-w-0">
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100/80 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em] text-emerald-800">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden /> Σύνοψη · Βήμα 1
-                  </div>
-                  <div className="mt-1.5 text-lg font-black leading-tight text-slate-900">{selectedCreationType.label}</div>
-                  <div className="mt-0.5 text-xs font-medium text-slate-500">{sourceTitle}</div>
-                </div>
-              </div>
-            </div>
-            <dl className="divide-y divide-slate-100 px-5 text-sm">
-              {summaryRows.map(([label, value]) => (
-                <div key={label} className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="shrink-0 text-xs font-bold text-slate-500">{label}</dt>
-                  <dd className="min-w-0 truncate text-right font-bold text-slate-800">{value}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className="space-y-2 border-t border-slate-100 bg-slate-50/60 p-4">
-              <button
-                type="button"
-                onClick={handleGenerateDraft}
-                disabled={generateDisabled}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-black text-white shadow-xs shadow-emerald-900/10 transition hover:bg-emerald-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
-              >
-                {loadingOrders ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />} {primaryActionLabel} <ArrowRight size={16} />
-              </button>
-              <p className="text-center text-[11px] font-medium leading-relaxed text-slate-500">
-                {creationSource === 'order' && !selectedOrder
-                  ? 'Επιλέξτε παραγγελία για να συνεχίσετε.'
-                  : 'Δημιουργείται επεξεργάσιμο πρόχειρο. Τίποτα δεν εκδίδεται πριν από τον τελικό έλεγχο.'}
-              </p>
-            </div>
-          </section>
-
-          {resumableDrafts.length > 0 && (
-            <EditorSection icon={History} title="Συνέχεια εργασίας" subtitle="Πρόσφατα πρόχειρα και παραστατικά προς διόρθωση" bodyClassName="p-2">
-              <ul className="space-y-1">
+      <CreationSetup<CreationDocumentType>
+        types={creationTypeItems}
+        type={creationDocumentType}
+        onType={(type) => { setCreationDocumentType(type); clearWorkspace(); }}
+        source={creationSourceChoice}
+        onSource={(id) => {
+          setCreationSource(id === 'order' ? 'order' : 'manual');
+          if (id !== 'order') {
+            setSelectedShipmentId('');
+            setManualCounterpartKind(id);
+            if (manualCounterpart?.kind !== id) setManualCounterpart(null);
+          }
+          clearWorkspace();
+        }}
+        allowSupplier={creationDocumentType !== 'proforma'}
+        orderRows={legalOrderPickerRows}
+        documentsByOrder={documentsByOrder}
+        loadingOrders={loadingOrders}
+        order={selectedOrder || null}
+        orderRow={selectedPickerRow}
+        orderVat={selectedCustomer?.vat_number}
+        onOrder={(id) => { setSelectedOrderId(id); setSelectedShipmentId(''); clearWorkspace(); }}
+        // A proforma always covers the whole order.
+        lineSources={creationDocumentType === 'proforma' ? lineSourceOptions.slice(0, 1) : lineSourceOptions}
+        lineSource={creationDocumentType === 'proforma' ? '' : selectedShipmentId}
+        withoutValue={creationDocumentType === 'delivery_note'}
+        documentVatRate={selectedOrder ? resolveLegalVatRate(selectedOrder, selectedCustomer) : undefined}
+        onLineSource={(value) => { setSelectedShipmentId(value); clearWorkspace(); }}
+        customers={invoiceableCustomers}
+        suppliers={suppliers}
+        counterpart={manualCounterpart}
+        counterpartLabel={manualCounterpartLabel}
+        onCounterpart={(choice) => { setManualCounterpart(choice); clearWorkspace(); }}
+        statusLabel={statusLabel}
+        environment={environmentChip}
+        canStart={!loadingOrders && (creationSource !== 'order' || (Boolean(selectedOrder) && canUseSelectedOrder))}
+        onStart={handleGenerateDraft}
+        drafts={resumableDrafts.length > 0 ? (
+            <EditorSection icon={History} title="Συνέχεια εργασίας" bodyClassName="p-2">
+              <ul>
                 {resumableDrafts.map((entry) => {
                   const isLegal = entry.source === 'legal';
                   const legalDocument = isLegal ? entry.document as LegalDocument : null;
@@ -3574,22 +3216,20 @@ export default function LegalDocumentsPage({
                           if (legalDocument) void handleOpenLegalDocument(legalDocument);
                           else void handleEditProforma(entry.document as ProformaDocument);
                         }}
-                        className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-slate-50"
+                        className="group flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-slate-50"
                       >
-                        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${legalDocument?.status === 'failed' ? iconToneClass.red : isLegal ? iconToneClass.slate : iconToneClass.sky}`}>
-                          {legalDocument?.status === 'failed' ? <AlertTriangle size={14} /> : isLegal ? <ReceiptText size={14} /> : <FileText size={14} />}
+                        <span className={`shrink-0 ${legalDocument?.status === 'failed' ? 'text-red-700' : 'text-slate-500'}`}>
+                          {legalDocument?.status === 'failed' ? <AlertTriangle size={16} /> : isLegal ? <ReceiptText size={16} /> : <FileText size={16} />}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-black text-slate-800">{entry.document.counterpart.name || 'Χωρίς πελάτη'}</span>
-                          <span className="block truncate text-[11px] font-medium text-slate-500">
+                          <span className="block truncate text-sm font-medium text-slate-900">{entry.document.counterpart.name || 'Χωρίς πελάτη'}</span>
+                          <span className={`block truncate text-xs ${legalDocument?.status === 'failed' ? 'text-red-700' : 'text-slate-500'}`}>
                             {legalDocument ? getLegalDocumentKindLabel(legalDocument.document_kind, legalDocument.aade_document_type) : 'Προτιμολόγιο'}
                             {' · '}{legalDocument ? statusLabel[legalDocument.status] : proformaStatusLabel.draft}
                           </span>
                         </span>
-                        <span className="shrink-0 text-right">
-                          <span className="block text-xs font-black tabular-nums text-slate-800">{money(entry.document.totals.gross)}</span>
-                          <ChevronRight size={14} className="ml-auto text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-500" />
-                        </span>
+                        <span className="shrink-0 text-sm font-medium tabular-nums text-slate-900">{money(entry.document.totals.gross)}</span>
+                        <ChevronRight size={16} className="shrink-0 text-slate-400 transition-colors group-hover:text-slate-900" aria-hidden />
                       </button>
                     </li>
                   );
@@ -3598,14 +3238,13 @@ export default function LegalDocumentsPage({
               <button
                 type="button"
                 onClick={() => { setArchiveSearch(''); setActiveTab('archive'); }}
-                className="mt-1 flex w-full items-center justify-center gap-1 rounded-xl px-3 py-2 text-xs font-black text-emerald-700 transition hover:bg-emerald-50"
+                className="mt-1 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 sm:min-h-9"
               >
-                <Archive size={13} /> Όλα στο Αρχείο
+                <Archive size={15} aria-hidden /> Όλα στο Αρχείο
               </button>
             </EditorSection>
-          )}
-        </aside>
-      </div>
+        ) : undefined}
+      />
     );
   };
 
@@ -3636,30 +3275,20 @@ export default function LegalDocumentsPage({
 
     return (
       <div className="space-y-4">
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:px-5">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100"><Sparkles size={19} /></span>
-              <div className="min-w-0">
-                <div className="text-[11px] font-black uppercase tracking-[0.16em] text-emerald-700">Νέο παραστατικό</div>
-                <h2 className="truncate text-lg font-black tracking-tight text-slate-950">Δημιουργία βήμα προς βήμα</h2>
-              </div>
-            </div>
-            <div className="min-w-0 lg:max-w-2xl lg:flex-1">
+        <h2 className="sr-only">Δημιουργία βήμα προς βήμα</h2>
+        {workspaceStarted && (
+          <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <div className="min-w-0 max-w-3xl flex-1 basis-72">
               <StepIndicator steps={steps} />
             </div>
-            {workspaceStarted ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <Chip tone="slate" className="py-1">{workspaceOrigin}</Chip>
-                <ActionButton variant="quiet" onClick={() => void requestFreshWorkspace()} title="Κλείνει τον επεξεργαστή και επιστρέφει στη ρύθμιση νέου παραστατικού.">
-                  <RotateCcw size={16} /> Νέα αρχή
-                </ActionButton>
-              </div>
-            ) : (
-              <Chip tone="slate" className="py-1"><Lock size={11} /> Δεν εκδίδεται ακόμη</Chip>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-slate-500">{workspaceOrigin}</span>
+              <ActionButton variant="quiet" onClick={() => void requestFreshWorkspace()} title="Κλείνει τον επεξεργαστή και επιστρέφει στην αρχή.">
+                <RotateCcw size={16} /> Νέα αρχή
+              </ActionButton>
+            </div>
           </div>
-        </section>
+        )}
         {showingOutcome && outcomeDocument ? (
           <IssueOutcomePanel
             document={outcomeDocument}
@@ -3699,7 +3328,7 @@ export default function LegalDocumentsPage({
     const proformaActions = (
       <>
         <ActionButton variant="secondary" onClick={handleSaveProforma} disabled={saveProforma.isPending}>
-          {saveProforma.isPending ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Αποθήκευση
+          {saveProforma.isPending ? <Spinner size={16} /> : <Save size={16} />} Αποθήκευση
         </ActionButton>
         <ActionButton variant="secondary" onClick={() => void openConvertModal(document, proformaBundle.lines)} disabled={document.status !== 'draft' || saveDraft.isPending}>
           <Copy size={16} /> Μετατροπή σε τιμολόγιο
@@ -3710,9 +3339,14 @@ export default function LegalDocumentsPage({
       </>
     );
 
+    const amounts: AmountRow[] = [
+      { label: 'Καθαρή αξία', value: money(document.totals.net) },
+      { label: 'ΦΠΑ', value: money(document.totals.vat) },
+    ];
+
     return (
-      <div className="min-w-0 space-y-4">
-        <WorkspaceToolbar
+      <div className="@container/editor min-w-0"><div className={EDITOR_GRID}>
+        <DocumentSummary
           icon={FileText}
           title="Προτιμολόγιο"
           code="Χωρίς MARK"
@@ -3722,10 +3356,20 @@ export default function LegalDocumentsPage({
             document.order_id ? `Παραγγελία #${formatOrderId(document.order_id)}` : null,
             `${formatNumber(lines.length)} ${lines.length === 1 ? 'γραμμή' : 'γραμμές'}`,
           ].filter(Boolean).join(' · ')}
+          facts={[
+            ['Πελάτης', document.counterpart.name || <span className="text-slate-500">Χωρίς στοιχεία</span>],
+            ['ΑΦΜ', <span className="font-mono">{document.counterpart.vat_number || '—'}</span>],
+            ['Ημερομηνία', formatIsoDate(document.issue_date)],
+            ['Ισχύει έως', formatIsoDate(document.valid_until)],
+            ...(document.order_id ? [['Παραγγελία', <span className="font-mono">#{formatOrderId(document.order_id)}</span>] as [string, React.ReactNode]] : []),
+            ['Γραμμές', `${formatNumber(lines.length)} · ${formatNumber(document.totals.quantity)} τεμ.`],
+          ]}
+          amounts={amounts}
           total={money(document.totals.gross)}
           actions={proformaActions}
         />
 
+        <div className={EDITOR_MAIN}>
         <Notice tone="sky" icon={Info}>
           Προτιμολόγιο: εμπορικό/ενημερωτικό έγγραφο μόνο. Δεν είναι νόμιμο φορολογικό παραστατικό, δεν παίρνει MARK και δεν αποστέλλεται στη myDATA.
         </Notice>
@@ -3828,7 +3472,6 @@ export default function LegalDocumentsPage({
 
         <EditorSection
           icon={Package}
-          tone="sky"
           title="Γραμμές προτιμολογίου"
           subtitle={`${formatNumber(lines.length)} ${lines.length === 1 ? 'γραμμή' : 'γραμμές'} · ${formatNumber(document.totals.quantity)} τεμ. · Enter στο SKU για την επόμενη γραμμή`}
           bodyClassName=""
@@ -3860,7 +3503,7 @@ export default function LegalDocumentsPage({
 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1080px] table-fixed text-xs">
-              <thead className="bg-slate-50 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">
+              <thead className={LINE_HEAD}>
                 <tr>
                   <th className="w-10 px-2 py-2.5 text-center">#</th>
                   <th className="w-[190px] px-1.5 py-2.5">SKU</th>
@@ -3875,16 +3518,16 @@ export default function LegalDocumentsPage({
                   <th className="w-10 px-1 py-2.5"><span className="sr-only">Ενέργειες</span></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {lines.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="px-4 py-10 text-center text-sm font-medium text-slate-500">
+                    <td colSpan={11} className="px-4 py-10 text-center text-sm text-slate-500">
                       Δεν υπάρχουν γραμμές ακόμη. Προσθέστε την πρώτη γραμμή για να ξεκινήσετε.
                     </td>
                   </tr>
                 ) : lines.map((line, index) => (
-                  <tr key={line.id} className="align-top transition hover:bg-slate-50/70">
-                    <td className="px-2 py-3 text-center font-black text-slate-400">{formatNumber(line.line_number)}</td>
+                  <tr key={line.id} className={`align-top ${TABLE_ROW}`}>
+                    <td className="px-2 py-4 text-center font-medium tabular-nums text-slate-500">{formatNumber(line.line_number)}</td>
                     <td className="px-1.5 py-2">
                       <SkuProductPicker
                         sku={line.sku}
@@ -3907,7 +3550,7 @@ export default function LegalDocumentsPage({
                     <td className="px-1 py-2 text-right"><input type="number" min="1" step="1" value={line.measurement_unit} onChange={(event) => updateProformaBundle((current, lines) => recalculateProforma(current, lines.map((item) => item.id === line.id ? { ...item, measurement_unit: Number(event.target.value) || 1 } : item), settingsDraft))} className={`${cellInputClass} text-right tabular-nums`} title="Μονάδα μέτρησης. Συνήθως 1 για τεμάχιο." /></td>
                     <td className="px-1 py-2 text-right"><input type="number" step="0.01" value={line.unit_price} onChange={(event) => updateProformaBundle((current, lines) => recalculateProforma(current, lines.map((item) => item.id === line.id ? { ...item, unit_price: Number(event.target.value) || 0 } : item), settingsDraft))} className={`${cellInputClass} text-right tabular-nums`} aria-label={`Τιμή γραμμής ${formatNumber(line.line_number)}`} /></td>
                     <td className="px-1 py-2 text-right">
-                      <select value={line.vat_category} onChange={(event) => updateProformaBundle((current, lines) => recalculateProforma(current, lines.map((item) => item.id === line.id ? { ...item, vat_category: Number(event.target.value) } : item), settingsDraft))} className={`${cellInputClass} px-1 text-right text-[10px]`}>
+                      <select value={line.vat_category} onChange={(event) => updateProformaBundle((current, lines) => recalculateProforma(current, lines.map((item) => item.id === line.id ? { ...item, vat_category: Number(event.target.value) } : item), settingsDraft))} className={`${cellInputClass} px-1 text-right`} aria-label={`ΦΠΑ γραμμής ${formatNumber(line.line_number)}`}>
                         {vatLineOptions.map((option) => <option key={option.category} value={option.category}>{option.label}</option>)}
                       </select>
                     </td>
@@ -3915,7 +3558,7 @@ export default function LegalDocumentsPage({
                       <select
                         value={line.income_classification.classification_category}
                         onChange={(event) => updateProformaBundle((current, lines) => recalculateProforma(current, lines.map((item) => item.id === line.id ? { ...withManualIncomeCategory(item, event.target.value, '1.1'), proforma_id: item.proforma_id } : item), settingsDraft))}
-                        className={`${cellInputClass} mb-1 px-1 text-[10px]`}
+                        className={`${cellInputClass} mb-1 px-1`}
                         aria-label={`Κατηγορία εσόδου γραμμής προτιμολογίου ${formatNumber(line.line_number)}`}
                       >
                         {proformaIncomeCategoryOptions.map((option) => (
@@ -3927,13 +3570,13 @@ export default function LegalDocumentsPage({
                         category={line.income_classification.classification_category}
                         value={line.income_classification.classification_type || ''}
                         onChange={(classification_type) => updateProformaBundle((current, lines) => recalculateProforma(current, lines.map((item) => item.id === line.id ? { ...withManualIncomeType(item, classification_type), proforma_id: item.proforma_id } : item), settingsDraft))}
-                        selectClassName="rounded-md bg-white text-[10px]"
+                        selectClassName="rounded-lg bg-white text-base sm:text-[11px]"
                         showCategoryHint={false}
                       />
                     </td>
-                    <td className="px-2 py-3 text-right text-[13px] font-black tabular-nums text-slate-900">{money(line.gross_value)}</td>
+                    <td className="px-2 py-3.5 text-right text-sm font-semibold tabular-nums text-slate-900">{money(line.gross_value)}</td>
                     <td className="px-1 py-2 text-right">
-                      <button type="button" onClick={() => updateProformaBundle((current, lines) => recalculateProforma(current, lines.filter((_, itemIndex) => itemIndex !== index), settingsDraft))} className="rounded-lg p-1.5 text-slate-300 transition hover:bg-red-50 hover:text-red-600" title="Διαγραφή γραμμής" aria-label={`Διαγραφή γραμμής ${formatNumber(line.line_number)}`}>
+                      <button type="button" onClick={() => updateProformaBundle((current, lines) => recalculateProforma(current, lines.filter((_, itemIndex) => itemIndex !== index), settingsDraft))} className="inline-grid h-10 w-8 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-red-50 hover:text-red-700 sm:h-8" title="Διαγραφή γραμμής" aria-label={`Διαγραφή γραμμής ${formatNumber(line.line_number)}`}>
                         <Trash2 size={14} />
                       </button>
                     </td>
@@ -3946,30 +3589,23 @@ export default function LegalDocumentsPage({
             <button
               type="button"
               onClick={addProformaLine}
-              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 px-4 py-2 text-sm font-black text-slate-500 transition hover:border-sky-400 hover:bg-sky-50/60 hover:text-sky-700"
+              className={ADD_LINE}
             >
               <Plus size={16} /> Προσθήκη γραμμής
             </button>
-            <TotalsBox
-              rows={[
-                { label: 'Καθαρή αξία', value: money(document.totals.net) },
-                { label: 'ΦΠΑ', value: money(document.totals.vat) },
-              ]}
-              total={money(document.totals.gross)}
-            />
+            <AmountList rows={amounts} total={money(document.totals.gross)} className={INLINE_TOTALS} />
           </div>
         </EditorSection>
 
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5">
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-            <div className="flex items-start gap-2.5 text-xs font-medium leading-relaxed text-slate-500">
-              <Archive size={16} className="mt-0.5 shrink-0 text-sky-600" />
-              <div><span className="font-black text-slate-700">Αποθήκευση για αργότερα.</span> Μετά την αποθήκευση θα το βρείτε στο <span className="font-black text-slate-700">Αρχείο → Προτιμολόγια</span>.</div>
-            </div>
-            <div className="flex flex-wrap gap-2 xl:justify-end">{proformaActions}</div>
-          </div>
-        </section>
-      </div>
+        <div className="flex flex-col gap-3 @min-[80rem]/editor:hidden">
+          <DocumentActions>{proformaActions}</DocumentActions>
+        </div>
+        <p className="flex items-start gap-2 text-sm text-slate-500">
+          <Archive size={16} className="mt-0.5 shrink-0" aria-hidden />
+          <span>Μετά την αποθήκευση θα το βρείτε στο <strong className="font-semibold text-slate-700">Αρχείο → Προτιμολόγια</strong>.</span>
+        </p>
+        </div>
+      </div></div>
     );
   };
 
@@ -4381,248 +4017,6 @@ export default function LegalDocumentsPage({
     }
   };
 
-  const renderProformaArchiveSection = () => (
-    <section className="rounded-lg border border-slate-200 bg-white">
-      <div className="flex flex-col gap-4 border-b border-slate-100 p-4">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h2 className="font-black text-slate-900">Αρχείο προτιμολογίων</h2>
-            <div className="text-sm font-medium text-slate-500">{formatNumber(filteredProformas.length)} από {formatNumber(proformas.length)} εγγραφές</div>
-          </div>
-          <label className="relative w-full md:max-w-sm">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              value={proformaSearch}
-              onChange={(event) => setProformaSearch(event.target.value)}
-              placeholder="Αναζήτηση προτιμολογίων ή τιμολογίου"
-              className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm font-medium outline-hidden focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
-            />
-          </label>
-        </div>
-        <div className="grid gap-2 sm:grid-cols-4">
-          {([
-            ['all', 'Όλα', proformaArchiveStats.all, 'border-slate-200 bg-slate-50 text-slate-700'],
-            ['draft', 'Πρόχειρα', proformaArchiveStats.draft, 'border-sky-200 bg-sky-50 text-sky-700'],
-            ['converted', 'Μετατράπηκαν', proformaArchiveStats.converted, 'border-emerald-200 bg-emerald-50 text-emerald-700'],
-            ['void', 'Ακυρωμένα', proformaArchiveStats.void, 'border-slate-200 bg-slate-100 text-slate-500'],
-          ] as const).map(([id, label, count, className]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setProformaStatusFilter(id)}
-              className={`rounded-xl border px-3 py-2 text-left transition ${proformaStatusFilter === id ? 'ring-2 ring-sky-300' : 'hover:brightness-95'} ${className}`}
-            >
-              <div className="text-[10px] font-black uppercase tracking-wide">{label}</div>
-              <div className="text-xl font-black">{formatNumber(count)}</div>
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="min-w-full text-sm">
-          <thead className="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
-            <tr>
-              <th className="px-4 py-3">Προτιμολόγιο</th>
-              <th className="px-4 py-3">Πελάτης</th>
-              <th className="px-4 py-3">Κατάσταση</th>
-              <th className="px-4 py-3">Σύνδεση</th>
-              <th className="px-4 py-3 text-right">Αξία</th>
-              <th className="px-4 py-3 text-right">Ενέργειες</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loadingProformas ? (
-              <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-500"><Loader2 size={24} className="mx-auto animate-spin" /></td></tr>
-            ) : filteredProformas.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
-                  {proformas.length === 0
-                    ? 'Δεν υπάρχουν προτιμολόγια. Δημιουργήστε ένα από την καρτέλα Δημιουργία.'
-                    : 'Δεν βρέθηκαν προτιμολόγια με τα τρέχοντα φίλτρα.'}
-                </td>
-              </tr>
-            ) : filteredProformas.map((document) => {
-              const linkedInvoice = document.converted_legal_document_id
-                ? legalDocumentById.get(document.converted_legal_document_id)
-                : null;
-              return (
-                <tr key={document.id} className="border-b border-slate-100 bg-white align-top">
-                  <td className="px-4 py-3">
-                    <div className="font-black text-slate-900">{getLegalDocumentDisplayNumber(document)}</div>
-                    <div className="text-xs font-bold text-sky-700">Δεν αποστέλλεται στη myDATA</div>
-                    {document.issue_date && <div className="mt-1 text-xs text-slate-500">{document.issue_date}</div>}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="font-bold text-slate-800">{document.counterpart.name || '-'}</div>
-                    <div className="text-xs font-mono text-slate-500">ΑΦΜ {document.counterpart.vat_number || '-'}</div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`inline-flex rounded-lg border px-2 py-1 text-xs font-black ${proformaStatusClass[document.status]}`}>{proformaStatusLabel[document.status]}</span>
-                  </td>
-                  <td className="px-4 py-3 text-sm">
-                    {linkedInvoice ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleOpenLegalDocument(linkedInvoice)}
-                        className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-left text-xs font-black text-emerald-800 hover:bg-emerald-100"
-                      >
-                        {getLegalDocumentDisplayNumber(linkedInvoice)}
-                        <div className="font-medium text-emerald-600">{statusLabel[linkedInvoice.status]}</div>
-                      </button>
-                    ) : document.status === 'draft' ? (
-                      <span className="text-xs font-medium text-slate-400">Έτοιμο για μετατροπή</span>
-                    ) : (
-                      <span className="text-xs font-medium text-slate-400">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-right font-black">{money(document.totals.gross)}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap justify-end gap-2">
-                      <ActionButton variant="secondary" onClick={() => void handleEditProforma(document)} disabled={document.status === 'void'}>
-                        <Edit3 size={16} /> Άνοιγμα
-                      </ActionButton>
-                      <ActionButton variant="secondary" onClick={() => void handlePrintProforma(document)} disabled={!canPrintProforma(document)}>
-                        <Printer size={16} /> Εκτύπωση
-                      </ActionButton>
-                      <ActionButton variant="secondary" onClick={() => void openConvertModal(document)} disabled={document.status !== 'draft' || saveDraft.isPending}>
-                        <Copy size={16} /> Μετατροπή
-                      </ActionButton>
-                      <ActionButton variant="danger" onClick={() => void handleVoidProforma(document)} disabled={document.status !== 'draft'}>
-                        <Ban size={16} /> Ακύρωση
-                      </ActionButton>
-                      <ActionButton
-                        variant="danger"
-                        onClick={() => void handleDeleteProforma(document)}
-                        disabled={deleteProforma.isPending}
-                      >
-                        <Trash2 size={16} /> Διαγραφή
-                      </ActionButton>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-
-  const renderDocumentRow = (document: LegalDocument) => (
-    <tr key={document.id} className="border-b border-slate-100 bg-white align-top">
-      <td className="px-4 py-3">
-        <div className="font-black text-slate-900">{getLegalDocumentDisplayNumber(document)}</div>
-        <div className="text-xs font-medium text-slate-500">{getLegalDocumentKindLabel(document.document_kind, document.aade_document_type)} | Τύπος ΑΑΔΕ {document.aade_document_type}</div>
-      </td>
-      <td className="px-4 py-3">
-        <div className="font-bold text-slate-800">{document.counterpart.name || '-'}</div>
-        <div className="text-xs font-mono text-slate-500">ΑΦΜ {document.counterpart.vat_number || '-'}</div>
-      </td>
-      <td className="px-4 py-3">
-        <span className={`inline-flex rounded-lg border px-2 py-1 text-xs font-black ${statusClass[document.status]}`}>{statusLabel[document.status]}</span>
-        {document.last_error && <div className="mt-2 max-w-sm rounded-lg bg-red-50 px-2 py-1 text-xs font-bold text-red-700">{document.last_error}</div>}
-      </td>
-      <td className="px-4 py-3 text-sm">
-        <div className="font-mono text-xs">{document.aade_mark || '-'}</div>
-        <div className="mt-1 text-xs text-slate-500">{document.qr_url ? 'QR αποθηκευμένο' : 'Χωρίς QR'}</div>
-      </td>
-      <td className="px-4 py-3 text-right font-black">{money(document.totals.gross)}</td>
-      <td className="px-4 py-3">
-        <div className="flex flex-wrap justify-end gap-2">
-          <ActionButton
-            variant="secondary"
-            onClick={() => handlePrint(document)}
-            disabled={!canPrintLegalDocument(document)}
-            title={isOfficialLegalDocumentPrint(document) ? 'Εκτύπωση νόμιμου παραστατικού με MARK/QR' : 'Πρόχειρη εκτύπωση χωρίς MARK/QR'}
-          >
-            <Printer size={16} /> {isOfficialLegalDocumentPrint(document) ? 'Εκτύπωση' : 'Εκτύπωση πρόχειρου'}
-          </ActionButton>
-          <ActionButton variant="secondary" onClick={() => void handleOpenLegalDocument(document)}>
-            <Edit3 size={16} /> Άνοιγμα
-          </ActionButton>
-          {document.status === 'draft' && (
-            <ActionButton onClick={() => void handleSubmitLegalDocument(document)} disabled={submitDocument.isPending}>
-              {submitDocument.isPending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Έκδοση μέσω SBZ
-            </ActionButton>
-          )}
-          {document.status === 'failed' && (
-            <ActionButton variant="quiet" onClick={() => void handleSubmitLegalDocument(document)} disabled={submitDocument.isPending}>
-              {submitDocument.isPending ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} Επανάληψη
-            </ActionButton>
-          )}
-          {document.status === 'issued' && document.document_kind === 'delivery_note' && document.provider === 'sbz' && (
-            <ActionButton variant="danger" onClick={() => handleCancel(document)} disabled={cancelDocument.isPending}>
-              <Ban size={16} /> Ακύρωση δελτίου διακίνησης
-            </ActionButton>
-          )}
-          <ActionButton
-            variant="danger"
-            onClick={() => void handleDeleteLegalDocument(document)}
-            disabled={deleteLegalDocument.isPending}
-            title="Οριστική διαγραφή από Ilios"
-          >
-            <Trash2 size={16} /> Διαγραφή
-          </ActionButton>
-        </div>
-      </td>
-    </tr>
-  );
-
-  const renderArchiveTabLegacy = () => (
-    <div className="space-y-4">
-      <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
-        <span className="font-black">Αρχείο</span> — όλα τα πρόχειρα, εκδοθέντα και ακυρωμένα παραστατικά και προτιμολόγια.
-        {' '}Εδώ βλέπετε MARK, QR και ενέργειες (εκτύπωση, πίστωση ή ακύρωση διακίνησης, διαγραφή από Ilios).
-      </div>
-    <section className="rounded-lg border border-slate-200 bg-white">
-      <div className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h2 className="font-black text-slate-900">Αρχείο παραστατικών</h2>
-          <div className="text-sm font-medium text-slate-500">{formatNumber(filteredArchive.length)} εγγραφές</div>
-        </div>
-        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center md:w-auto">
-          <ActionButton onClick={() => { setDraftBundle(null); setProformaBundle(null); setActiveTab('new'); }}>
-            <Plus size={16} /> Νέο παραστατικό
-          </ActionButton>
-        <label className="relative w-full sm:min-w-56 md:max-w-sm">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            value={archiveSearch}
-            onChange={(event) => setArchiveSearch(event.target.value)}
-            placeholder="Αναζήτηση με πελάτη, MARK, αριθμό"
-            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm font-medium outline-hidden focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-          />
-        </label>
-        </div>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="min-w-full text-sm">
-          <thead className="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
-            <tr>
-              <th className="px-4 py-3">Παραστατικό</th>
-              <th className="px-4 py-3">Πελάτης</th>
-              <th className="px-4 py-3">Κατάσταση</th>
-              <th className="px-4 py-3">
-                <span className="inline-flex items-center gap-1">MARK / QR <InfoTip text="MARK είναι ο μοναδικός αριθμός που δίνει η ΑΑΔΕ μετά την αποδοχή. Το QR είναι ο σύνδεσμος ελέγχου του νόμιμου παραστατικού." /></span>
-              </th>
-              <th className="px-4 py-3 text-right">Αξία</th>
-              <th className="px-4 py-3 text-right">Ενέργειες</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loadingDocuments ? (
-              <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-500"><Loader2 size={24} className="mx-auto animate-spin" /></td></tr>
-            ) : filteredArchive.length === 0 ? (
-              <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-500">Δεν υπάρχουν παραστατικά.</td></tr>
-            ) : filteredArchive.map(renderDocumentRow)}
-          </tbody>
-        </table>
-      </div>
-    </section>
-    {renderProformaArchiveSection()}
-    </div>
-  );
-
   const renderArchiveTab = () => (
     <LegalArchiveWorkspace
       readOnlyMaintenance={isInspectionPresentation}
@@ -4694,58 +4088,54 @@ export default function LegalDocumentsPage({
   };
 
   const renderSyncTab = () => {
-    const activeSyncFilters = [syncDraft.receiverVatNumber, syncDraft.invType, syncDraft.maxMark].filter(Boolean).length;
+    const activeSyncFilters = [syncDraft.receiverVatNumber, syncDraft.invType, syncDraft.maxMark, syncDraft.markFrom !== '0' && syncDraft.markFrom].filter(Boolean).length;
     return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(340px,440px)_minmax(0,1fr)] xl:items-start">
-      <section className="rounded-2xl border border-slate-200/80 bg-white shadow-xs xl:sticky xl:top-4">
-        <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100"><RefreshCw size={18} /></div>
-          <div><h2 className="font-black text-slate-900">Συγχρονισμός παλιών παραστατικών</h2><p className="text-xs font-medium text-slate-500">Ανάκτηση και ενημέρωση του αρχείου από τον πάροχο.</p></div>
+    <div className="space-y-5">
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:px-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 className="text-base font-semibold text-slate-900">Φέρτε στο Αρχείο όσα εκδόθηκαν αλλού</h2>
+          <span className={`text-sm ${persistedEnvironment === 'dev' ? 'rounded-md bg-amber-100 px-2 font-semibold text-amber-950' : 'text-slate-500'}`}>από {persistedEnvironment === 'dev' ? 'SBZ Δοκιμών' : 'SBZ Παραγωγής'}</span>
         </div>
-        <div className="space-y-5 p-5">
-          <p className="text-xs font-medium leading-relaxed text-slate-500">
-            Συγχρονίζει τιμολόγια χονδρικής, πιστωτικά και παραστατικά διακίνησης που έχουν ήδη εκδοθεί ή ακυρωθεί, με μία ενιαία ασφαλή ροή προς την SBZ. Παραστατικά λιανικής και λοιπές μη εμπορικές εγγραφές απορρίπτονται πριν από την αποθήκευση και δεν συμμετέχουν ποτέ στο Αρχείο ή στα ποσά.
-          </p>
-
-          <div className="space-y-3">
-            <FieldGroupLabel icon={CalendarDays}>Διάστημα</FieldGroupLabel>
-            <div className="flex flex-wrap gap-1.5">
-              {([
-                ['today', 'Σήμερα'],
-                ['week', '7 ημέρες'],
-                ['month', 'Τρέχων μήνας'],
-                ['thirty', '30 ημέρες'],
-              ] as const).map(([preset, label]) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => applySyncDatePreset(preset)}
-                  className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800"
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-2">
-              <TextInput label="Από ημερομηνία" type="date" value={syncDraft.dateFrom} onChange={(value) => setSyncDraft((current) => ({ ...current, dateFrom: value }))} help="Επιλέξτε την αρχή του διαστήματος αναζήτησης." />
-              <TextInput label="Έως ημερομηνία" type="date" value={syncDraft.dateTo} onChange={(value) => setSyncDraft((current) => ({ ...current, dateTo: value }))} help="Αν δεν υπάρχουν παραστατικά στο διάστημα, ο συγχρονισμός ολοκληρώνεται κανονικά με 0 εισαγωγές." />
-            </div>
-            <TextInput label="Από MARK" value={syncDraft.markFrom} onChange={(value) => setSyncDraft((current) => ({ ...current, markFrom: value }))} help="Προαιρετικό σημείο εκκίνησης της ΑΑΔΕ. Αφήστε 0 για συγχρονισμό με βάση ημερομηνίες." />
+        <p className="mt-0.5 max-w-3xl text-sm text-slate-500">Τιμολόγια χονδρικής, πιστωτικά και δελτία που έχουν ήδη εκδοθεί ή ακυρωθεί. Η λιανική μένει εκτός.</p>
+        <div className="mt-4 flex flex-wrap items-end gap-3">
+          <div className="grid min-w-0 flex-1 basis-72 grid-cols-2 gap-3 sm:max-w-md">
+            <TextInput label="Από ημερομηνία" type="date" value={syncDraft.dateFrom} onChange={(value) => setSyncDraft((current) => ({ ...current, dateFrom: value }))} />
+            <TextInput label="Έως ημερομηνία" type="date" value={syncDraft.dateTo} onChange={(value) => setSyncDraft((current) => ({ ...current, dateTo: value }))} />
           </div>
-
-          <details className="group rounded-xl border border-slate-200 bg-slate-50/70">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-black text-slate-800 [&::-webkit-details-marker]:hidden">
+          <div className="flex flex-wrap items-center gap-1.5 sm:min-h-10" role="group" aria-label="Γρήγορο διάστημα">
+            {([
+              ['today', 'Σήμερα'],
+              ['week', '7 ημέρες'],
+              ['month', 'Τρέχων μήνας'],
+              ['thirty', '30 ημέρες'],
+            ] as const).map(([preset, label]) => (
+              <button key={preset} type="button" onClick={() => applySyncDatePreset(preset)} className="h-11 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition-colors hover:border-slate-300 hover:text-slate-900 sm:h-8">{label}</button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={handleSyncTransmitted}
+            disabled={syncTransmittedDocuments.isPending}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-laurel-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-laurel-700 disabled:cursor-not-allowed disabled:opacity-50 max-sm:w-full sm:ml-auto sm:min-h-10"
+          >
+            {syncTransmittedDocuments.isPending ? <Spinner size={16} /> : <RefreshCw size={16} />} Συγχρονισμός
+          </button>
+        </div>
+        <div className="mt-3">
+          <details className="group border-t border-slate-100 pt-1">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 min-h-11 text-sm font-semibold text-slate-900 [&::-webkit-details-marker]:hidden">
               <span className="flex items-center gap-2">
-                <Filter size={15} className="text-slate-500" /> Περιορισμός αναζήτησης
+                <Filter size={16} className="text-slate-500" aria-hidden /> Περιορισμός αναζήτησης
                 <InfoTip text="Χρησιμοποιήστε τα μόνο όταν θέλετε να περιορίσετε τον συγχρονισμό σε συγκεκριμένο ΑΦΜ, τύπο παραστατικού ή μέχρι συγκεκριμένο MARK." />
-                {activeSyncFilters > 0 && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] text-white">{formatNumber(activeSyncFilters)}</span>}
+                {activeSyncFilters > 0 && <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold tabular-nums text-slate-900">{formatNumber(activeSyncFilters)}</span>}
               </span>
-              <ChevronDown size={16} className="text-slate-400 transition group-open:rotate-180" />
+              <ChevronDown size={16} className="text-slate-400 transition-transform group-open:rotate-180" />
             </summary>
-            <div className="grid gap-3 border-t border-slate-200 p-3.5 sm:grid-cols-2">
+            <div className="grid gap-3 pb-2 pt-2 sm:grid-cols-2 lg:grid-cols-4">
+              <TextInput label="Από MARK" value={syncDraft.markFrom} onChange={(value) => setSyncDraft((current) => ({ ...current, markFrom: value }))} help="Προαιρετικό σημείο εκκίνησης της ΑΑΔΕ. Αφήστε 0 για συγχρονισμό με βάση ημερομηνίες." />
               <TextInput label="ΑΦΜ αντισυμβαλλόμενου" value={syncDraft.receiverVatNumber} onChange={(value) => setSyncDraft((current) => ({ ...current, receiverVatNumber: normalizeVatNumber(value) }))} help="Φέρνει μόνο παραστατικά για συγκεκριμένο πελάτη/λήπτη." />
               <TextInput label="Έως MARK" value={syncDraft.maxMark} onChange={(value) => setSyncDraft((current) => ({ ...current, maxMark: value.replace(/\D/g, '') }))} help="Ανώτερο MARK που θα ζητηθεί από τον πάροχο. Κενό σημαίνει χωρίς άνω όριο." />
-              <div className="sm:col-span-2">
+              <div>
                 <SelectInput label="Τύπος παραστατικού" value={syncDraft.invType} onChange={(value) => setSyncDraft((current) => ({ ...current, invType: value }))} help="Επιλέξτε ένα είδος ή αναζητήστε όλο το αρχείο χονδρικής.">
                   <option value="">Όλοι οι τύποι χονδρικής</option>
                   <option value="1.1">Τιμολόγιο Πώλησης</option>
@@ -4757,35 +4147,14 @@ export default function LegalDocumentsPage({
               </div>
             </div>
           </details>
-
-          <div className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${persistedEnvironment === 'dev' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>
-            <span className="text-xs font-black">Περιβάλλον: {persistedEnvironment === 'dev' ? 'SBZ Δοκιμών' : 'SBZ Παραγωγής'}</span>
-            <button type="button" onClick={() => setActiveTab('settings')} className="rounded-lg bg-white px-2 py-1 text-[11px] font-black text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50">Αλλαγή στις Ρυθμίσεις</button>
-          </div>
-        </div>
-        <div className="border-t border-slate-100 bg-slate-50/60 p-4">
-          <button
-            type="button"
-            onClick={handleSyncTransmitted}
-            disabled={syncTransmittedDocuments.isPending}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-black text-white shadow-xs shadow-emerald-900/10 transition hover:bg-emerald-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-300"
-          >
-            {syncTransmittedDocuments.isPending ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} Συγχρονισμός
-          </button>
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-600"><History size={18} /></div>
-            <div>
-              <h2 className="font-black text-slate-900">Ιστορικό συγχρονισμών</h2>
-              <div className="text-xs font-medium text-slate-500">{formatNumber(syncRuns.length)} εκτελέσεις</div>
-            </div>
-          </div>
+      <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
+          <h2 className="text-base font-semibold text-slate-900">Ιστορικό συγχρονισμών <span className="ml-1 text-sm font-normal tabular-nums text-slate-500">{formatCount(syncRuns.length, 'εκτέλεση', 'εκτελέσεις')}</span></h2>
           <ActionButton
-            variant="secondary"
+            variant="quiet"
             onClick={async () => {
               if (!syncRuns.length) return;
               const ok = await confirm({
@@ -4805,44 +4174,35 @@ export default function LegalDocumentsPage({
             }}
             disabled={isInspectionPresentation || !syncRuns.length || clearSyncRuns.isPending}
           >
-            {clearSyncRuns.isPending ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} Διαγραφή ιστορικού
+            {clearSyncRuns.isPending ? <Spinner size={16} /> : <Trash2 size={16} />} Διαγραφή ιστορικού
           </ActionButton>
         </div>
         <ul className="divide-y divide-slate-100">
           {syncRuns.length === 0 ? (
-            <li className="flex flex-col items-center gap-2 px-6 py-14 text-center">
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-400"><RefreshCw size={22} /></span>
-              <div className="text-sm font-black text-slate-700">Δεν έχει γίνει ακόμη συγχρονισμός.</div>
-              <div className="max-w-sm text-xs font-medium text-slate-500">Επιλέξτε διάστημα αριστερά και πατήστε «Συγχρονισμός» για να φέρετε τα ήδη εκδοθέντα παραστατικά στο Αρχείο.</div>
-            </li>
+            <li><EmptyState variant="plain" icon={RefreshCw} title="Δεν έχει γίνει ακόμη συγχρονισμός." hint="Επιλέξτε διάστημα και πατήστε «Συγχρονισμός» για να φέρετε τα ήδη εκδοθέντα παραστατικά στο Αρχείο." /></li>
           ) : syncRuns.map((run) => {
-            const runTone: Tone = run.status === 'success' ? 'emerald' : run.status === 'failed' ? 'red' : 'amber';
+            const runTone: KitTone = run.status === 'success' ? 'success' : run.status === 'failed' ? 'danger' : 'warning';
             return (
-              <li key={run.id} className="flex flex-col gap-3 px-5 py-4 md:flex-row md:items-center md:justify-between">
-                <div className="flex min-w-0 items-start gap-3">
-                  <span className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg ${iconToneClass[runTone]}`}>
-                    {run.status === 'success' ? <CheckCircle2 size={16} /> : run.status === 'failed' ? <XCircle size={16} /> : <AlertTriangle size={16} />}
-                  </span>
+              <li key={run.id} className="flex flex-col gap-1.5 px-5 py-3 md:flex-row md:items-start md:justify-between md:gap-5">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Chip tone={runTone}>{run.status === 'success' ? 'Ολοκληρώθηκε' : run.status === 'failed' ? 'Απέτυχε' : 'Μερικό αποτέλεσμα'}</Chip>
-                      <span className="text-sm font-black text-slate-900">{run.environment === 'dev' ? 'Δοκιμαστικό περιβάλλον' : 'Παραγωγή'}</span>
-                      <span className="text-xs font-medium text-slate-500">{new Date(run.started_at).toLocaleString('el-GR')}</span>
+                      <StatusPill tone={runTone} icon={run.status === 'success' ? CheckCircle2 : run.status === 'failed' ? XCircle : AlertTriangle}>{run.status === 'success' ? 'Ολοκληρώθηκε' : run.status === 'failed' ? 'Απέτυχε' : 'Μερικό αποτέλεσμα'}</StatusPill>
+                      <span className="text-sm font-medium tabular-nums text-slate-900">{new Date(run.started_at).toLocaleString('el-GR')}</span>
+                      <span className={`text-sm ${run.environment === 'dev' ? 'font-semibold text-amber-800' : 'text-slate-500'}`}>{run.environment === 'dev' ? 'Δοκιμαστικό περιβάλλον' : 'Παραγωγή'}</span>
                     </div>
-                    <div className="mt-1 text-sm font-semibold text-slate-600">
-                      {run.date_from || '-'} έως {run.date_to || '-'} <span className="font-medium text-slate-400">· MARK από {run.mark_from || '0'}</span>
+                    <div className="mt-1 text-sm text-slate-600">
+                      {run.date_from || run.date_to ? `${formatIsoDate(run.date_from)} έως ${formatIsoDate(run.date_to)}` : 'Χωρίς όριο ημερομηνίας'}{run.mark_from && run.mark_from !== '0' ? <span className="text-slate-500"> · MARK από {run.mark_from}</span> : null}
                     </div>
-                    {run.error_message && <div className="mt-2 rounded-lg bg-red-50 px-2 py-1 text-xs font-bold text-red-700">{run.error_message}</div>}
+                    {run.error_message && <div className="mt-1.5 text-sm font-medium text-red-700">{run.error_message}</div>}
                     {(run.next_partition_key || run.next_row_key) && (
-                      <div className="mt-2 text-xs font-bold text-slate-500">
+                      <div className="mt-1.5 text-xs text-slate-500">
                         Υπάρχουν επιπλέον σελίδες από τον πάροχο. Τα κλειδιά συνέχειας εμφανίζονται στις τεχνικές λεπτομέρειες.
                       </div>
                     )}
                   </div>
-                </div>
-                <div className="flex shrink-0 flex-wrap gap-2 pl-12 md:pl-0">
-                  <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-black text-emerald-700 ring-1 ring-emerald-100">{formatNumber(run.imported_count)} νέα</span>
-                  <span className="rounded-lg bg-slate-50 px-2.5 py-1 text-xs font-black text-slate-700 ring-1 ring-slate-200">{formatNumber(run.updated_count)} ενημερώσεις</span>
+                <div className="flex shrink-0 gap-4 text-sm tabular-nums text-slate-600 md:h-6 md:items-center">
+                  <span><strong className="font-semibold text-slate-900">{formatNumber(run.imported_count)}</strong> νέα</span>
+                  <span><strong className="font-semibold text-slate-900">{formatNumber(run.updated_count)}</strong> ενημερώσεις</span>
                 </div>
               </li>
             );
@@ -4853,59 +4213,14 @@ export default function LegalDocumentsPage({
     );
   };
 
-  const renderDeliveryTab = () => (
-    <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
-        <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100"><Truck size={18} /></div>
-          <div>
-            <h2 className="font-black text-slate-900">Διακίνηση</h2>
-            <div className="text-sm font-medium text-slate-500">{formatNumber(deliveryDocuments.length)} δελτία ή συνδυασμένα παραστατικά</div>
-            <p className="mt-1 max-w-3xl text-xs font-medium leading-relaxed text-slate-500">
-              Προαιρετική ροή μετά την έκδοση: καταγραφή έναρξης/παράδοσης για παραστατικά με δελτίο διακίνησης.
-              Τα απλά τιμολόγια 1.1 δεν χρειάζονται αυτή τη διαδικασία.
-            </p>
-          </div>
-        </div>
-        <Chip tone="slate" className="py-1"><Info size={11} /> Η ενημέρωση παράδοσης αναμένει υποστήριξη από την SBZ.</Chip>
-      </div>
-      <ul className="divide-y divide-slate-100">
-        {deliveryDocuments.length === 0 ? (
-          <li className="flex flex-col items-center gap-2 px-6 py-14 text-center">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-400"><Truck size={22} /></span>
-            <div className="text-sm font-black text-slate-700">Δεν υπάρχουν παραστατικά διακίνησης.</div>
-          </li>
-        ) : deliveryDocuments.map((document) => (
-          <li key={document.id} className="flex flex-col gap-3 px-5 py-4 md:flex-row md:items-center md:justify-between">
-            <div className="flex min-w-0 items-start gap-3">
-              <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600"><Truck size={16} /></span>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-black text-slate-900">{getLegalDocumentDisplayNumber(document)}</span>
-                  <Chip tone={null} className={statusClass[document.status]}>{statusLabel[document.status]}</Chip>
-                  <span className="text-xs font-medium text-slate-500">{getLegalDocumentKindLabel(document.document_kind, document.aade_document_type)}</span>
-                </div>
-                <div className="mt-1 truncate text-sm font-semibold text-slate-700">{document.counterpart.name || '-'} <span className="font-mono text-xs font-medium text-slate-400">· MARK {document.aade_mark || '-'}</span></div>
-              </div>
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2 pl-12 text-xs font-bold text-slate-600 md:pl-0">
-              <span className="inline-flex items-center gap-1 rounded-lg bg-slate-50 px-2.5 py-1 ring-1 ring-slate-200"><CalendarDays size={12} /> {document.delivery?.dispatch_date || '-'} {document.delivery?.dispatch_time || ''}</span>
-              <span className="inline-flex items-center gap-1 rounded-lg bg-slate-50 px-2.5 py-1 ring-1 ring-slate-200"><Truck size={12} /> {resolveLegalCarrierLabel(document.delivery) || resolveSbzDispatchMethod(document.delivery)}</span>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-
   const renderSettingsTab = () => {
     const environmentLabel = settingsDraft.environment === 'dev' ? 'Δοκιμές' : 'Παραγωγή';
     const environmentSequences = sequences.filter((sequence) => (sequence.environment || 'prod') === settingsDraft.environment);
     const registryStatusTone = registryConnectionStatus.verified
-      ? 'emerald'
+      ? 'success'
       : credentialStatus?.registry?.ready
-        ? 'sky'
-        : 'amber';
+        ? 'info'
+        : 'warning';
     const registryStatusLabel = registryConnectionStatus.verified
       ? 'Επαληθευμένο'
       : credentialStatus?.registry?.ready
@@ -4913,9 +4228,20 @@ export default function LegalDocumentsPage({
         : 'Δεν έχει ρυθμιστεί';
 
     return (
-      <div className="space-y-5">
-        {!isInspectionPresentation && <EvidenceSourcesEditor value={settingsDraft.inspection_evidence_sources || []}
-          onChange={(inspection_evidence_sources) => setSettingsDraft((current) => ({ ...current, inspection_evidence_sources }))} />}
+      <div className="grid gap-5 lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+        <nav aria-label="Θέματα ρυθμίσεων" className="ilios-no-scrollbar flex gap-1 overflow-x-auto lg:sticky lg:top-4 lg:flex-col">
+          {settingsSections.map(({ id, label, hint, icon: Icon }) => {
+            const active = settingsSection === id;
+            return (
+              <button key={id} type="button" aria-current={active || undefined} onClick={() => setSettingsSection(id)} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${active ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:bg-slate-200/50 hover:text-slate-900'}`}>
+                <Icon size={18} className={`shrink-0 ${active ? 'text-laurel-600' : 'text-slate-500'}`} aria-hidden />
+                <span><span className="block whitespace-nowrap text-sm font-semibold">{label}</span><span className="hidden text-xs text-slate-500 lg:block">{hint}</span></span>
+              </button>
+            );
+          })}
+        </nav>
+        <div className="min-w-0 space-y-5">
+        <div hidden={settingsSection !== 'connection'} className="space-y-5">
         <EnvironmentSwitch
           current={persistedEnvironment}
           status={sbzStatus as any}
@@ -4926,18 +4252,14 @@ export default function LegalDocumentsPage({
         <SbzSettings currentEnvironment={persistedEnvironment} />
 
         <SettingsCard
-          icon={Search}
-          tone="indigo"
           title="Επίσημος έλεγχος Μητρώου ΑΦΜ"
           subtitle="Ξεχωριστή υπηρεσία από το myDATA. Ελέγχει ΑΦΜ, επωνυμία, ΔΟΥ και έδρα μόνο όταν το ζητήσετε."
-          action={<SettingsStatusBadge tone={registryStatusTone}>{registryStatusLabel}</SettingsStatusBadge>}
+          action={<StatusPill tone={registryStatusTone}>{registryStatusLabel}</StatusPill>}
         >
           {missingRegistryCredentials.length > 0 && (
             <div className="mb-4 flex flex-wrap gap-2">
               {missingRegistryCredentials.map((name) => (
-                <span key={name} className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-bold text-amber-800">
-                  {credentialSecretLabel(name)}
-                </span>
+                <StatusPill key={name} tone="warning" className="h-auto min-h-6 whitespace-normal">{credentialSecretLabel(name)}</StatusPill>
               ))}
             </div>
           )}
@@ -4958,11 +4280,12 @@ export default function LegalDocumentsPage({
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
             <ActionButton
+              variant="secondary"
               onClick={handleSaveAadeRegistryCredentials}
               disabled={saveAadeRegistryCredentials.isPending}
             >
               {saveAadeRegistryCredentials.isPending
-                ? <Loader2 size={16} className="animate-spin" />
+                ? <Spinner size={16} />
                 : <Save size={16} />}
               Αποθήκευση
             </ActionButton>
@@ -4977,10 +4300,10 @@ export default function LegalDocumentsPage({
             </ActionButton>
           </div>
           {registryConnectionStatus.message && (
-            <div className={`mt-4 rounded-xl border px-3 py-2 text-xs font-bold ${
+            <div role="status" className={`mt-4 rounded-xl px-3 py-2 text-sm font-medium ${
               registryConnectionStatus.verified
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                : 'border-amber-200 bg-amber-50 text-amber-800'
+                ? 'bg-emerald-50 text-emerald-800'
+                : 'bg-amber-50 text-amber-900'
             }`}>
               {registryConnectionStatus.message}
               {registryConnectionStatus.verifiedAt
@@ -4990,12 +4313,12 @@ export default function LegalDocumentsPage({
           )}
         </SettingsCard>
 
+        </div>
+        <div hidden={settingsSection !== 'issuer'} className="space-y-5">
         <SettingsCard
-          icon={Building2}
-          tone="emerald"
           title="Εκδότης / ΑΑΔΕ"
           subtitle="Στοιχεία επιχείρησης που εκτυπώνονται και διαβιβάζονται στα παραστατικά."
-          action={<SettingsStatusBadge tone={settingsDraft.environment === 'prod' ? 'emerald' : 'amber'}>{environmentLabel}</SettingsStatusBadge>}
+          action={<StatusPill tone={settingsDraft.environment === 'prod' ? 'success' : 'warning'}>{environmentLabel}</StatusPill>}
         >
           <div className="space-y-6">
             <SettingsGroup title="Ταυτότητα επιχείρησης">
@@ -5058,8 +4381,8 @@ export default function LegalDocumentsPage({
                     {incomeTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </SelectInput>
                 </div>
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium leading-relaxed text-amber-950">
-                  <strong>Αυτόματος κανόνας:</strong> μόνο ο ακριβής κωδικός <span className="font-mono">000</span> χαρακτηρίζεται ως υπηρεσία. Κάθε γραμμή μπορεί να αλλάξει ρητά πριν από τη διαβίβαση.
+                <div className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950">
+                  <strong className="font-semibold">Αυτόματος κανόνας:</strong> μόνο ο ακριβής κωδικός <span className="font-mono">000</span> χαρακτηρίζεται ως υπηρεσία. Κάθε γραμμή μπορεί να αλλάξει ρητά πριν από τη διαβίβαση.
                 </div>
                 <VatExemptionCategorySelect
                   label="Προεπιλογή αιτίας απαλλαγής ΦΠΑ"
@@ -5070,27 +4393,26 @@ export default function LegalDocumentsPage({
             </div>
           </div>
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-            <p className="text-xs font-medium text-slate-500">Οι αλλαγές εφαρμόζονται στα νέα και στα πρόχειρα παραστατικά μετά την αποθήκευση. Τα ήδη εκδοθέντα παραμένουν ως εκδόθηκαν.</p>
+            <p className="max-w-2xl text-sm text-slate-500">Οι αλλαγές εφαρμόζονται στα νέα και στα πρόχειρα παραστατικά μετά την αποθήκευση. Τα ήδη εκδοθέντα παραμένουν ως εκδόθηκαν.</p>
             <ActionButton onClick={handleSaveSettings} disabled={saveSettings.isPending}>
-              {saveSettings.isPending ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Αποθήκευση ρυθμίσεων
+              {saveSettings.isPending ? <Spinner size={16} /> : <Save size={16} />} Αποθήκευση ρυθμίσεων
             </ActionButton>
           </div>
         </SettingsCard>
 
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(20rem,1fr)] xl:items-start">
+        {!isInspectionPresentation && <EvidenceSourcesEditor value={settingsDraft.inspection_evidence_sources || []}
+          onChange={(inspection_evidence_sources) => setSettingsDraft((current) => ({ ...current, inspection_evidence_sources }))} />}
+        </div>
+        <div hidden={settingsSection !== 'sequences'}>
           <SettingsCard
-            icon={Hash}
-            tone="sky"
             title="Σειρές και αρίθμηση"
             subtitle="Ο επόμενος αριθμός ελέγχεται αυτόματα κατά την έκδοση. Η παραγωγική αρίθμηση δεν μηδενίζεται."
-            action={<SettingsStatusBadge tone={settingsDraft.environment === 'prod' ? 'emerald' : 'amber'}>{environmentLabel}</SettingsStatusBadge>}
+            action={<StatusPill tone={settingsDraft.environment === 'prod' ? 'success' : 'warning'}>{environmentLabel}</StatusPill>}
           >
             {environmentSequences.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-sm font-medium text-slate-500">
-                Δεν υπάρχουν σειρές για το περιβάλλον {environmentLabel}.
-              </div>
+              <EmptyState variant="plain" size="compact" icon={Hash} title={`Δεν υπάρχουν σειρές για το περιβάλλον ${environmentLabel}.`} />
             ) : (
-              <div className="space-y-3">
+              <div className="-my-4 divide-y divide-slate-100">
                 {environmentSequences.map((sequence) => {
                   const draft = sequenceDrafts[sequence.id] || sequence;
                   const hasHistory = sequence.next_aa > 1 || visibleLegalDocuments.some((document) =>
@@ -5101,29 +4423,31 @@ export default function LegalDocumentsPage({
                   );
                   const changed = JSON.stringify(draft) !== JSON.stringify(sequence);
                   return (
-                    <div key={sequence.id} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
-                      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+                    <div key={sequence.id} className="grid gap-3 py-4 xl:grid-cols-[17rem_minmax(0,1fr)] xl:items-end xl:gap-6">
+                      <div className="flex flex-wrap items-start justify-between gap-3 xl:flex-nowrap">
                         <div className="min-w-0">
-                          <div className="font-black text-slate-900">{getLegalDocumentKindLabel(sequence.document_kind, sequence.aade_document_type)}</div>
-                          <div className="mt-1 flex flex-wrap items-center gap-2">
-                            <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-slate-500">
+                          <div className="text-sm font-semibold text-slate-900">{getLegalDocumentKindLabel(sequence.document_kind, sequence.aade_document_type)}</div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                            <span className="inline-flex items-center gap-1 text-slate-500">
                               ΑΑΔΕ {sequence.aade_document_type}
                               <InfoTip text="Ο επίσημος τύπος παραστατικού myDATA για αυτή τη σειρά." />
                             </span>
                             {hasHistory && (
-                              <span className="text-[11px] font-bold text-amber-700">Η ονομασία έχει κλειδωθεί</span>
+                              <span className="font-medium text-amber-800">Η ονομασία έχει κλειδωθεί</span>
                             )}
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => updateSequenceDraft(sequence.id, { is_active: !draft.is_active })}
-                          className={`rounded-full border px-3 py-1 text-[11px] font-black transition ${
+                          aria-pressed={draft.is_active}
+                          className={`inline-flex h-11 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors sm:h-8 ${
                             draft.is_active
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                              : 'border-slate-200 bg-white text-slate-500'
+                              ? 'border-slate-200 bg-white text-slate-900 hover:bg-slate-50'
+                              : 'border-slate-200 bg-slate-100 text-slate-500 hover:bg-slate-200/60'
                           }`}
                         >
+                          <span className={`h-1.5 w-1.5 rounded-full ${draft.is_active ? 'bg-emerald-600' : 'bg-slate-400'}`} aria-hidden />
                           {draft.is_active ? 'Ενεργή' : 'Ανενεργή'}
                         </button>
                       </div>
@@ -5151,7 +4475,7 @@ export default function LegalDocumentsPage({
                           onClick={() => void handleSaveSequenceDraft(draft)}
                           title="Η βάση απορρίπτει κάθε μείωση του επόμενου αριθμού."
                         >
-                          {saveSequence.isPending ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                          {saveSequence.isPending ? <Spinner size={16} /> : <Save size={16} />}
                           Αποθήκευση
                         </ActionButton>
                       </div>
@@ -5162,12 +4486,12 @@ export default function LegalDocumentsPage({
             )}
           </SettingsCard>
 
+        </div>
+        <div hidden={settingsSection !== 'items'}>
           <SettingsCard
-            icon={Hash}
-            tone="amber"
             title="Συστημικοί κωδικοί"
             subtitle="Δικοί σας κωδικοί ειδών για παραστατικά (π.χ. ΑΦΟΣ, ΜΠΟΚ για το χυτήριο), με δική τους μονάδα μέτρησης. Εμφανίζονται στην επιλογή ειδών κάθε γραμμής."
-            action={<SettingsStatusBadge tone="slate">{formatNumber((settingsDraft.system_items || []).length)}</SettingsStatusBadge>}
+            action={<StatusPill>{formatNumber((settingsDraft.system_items || []).length)}</StatusPill>}
           >
             <SystemItemsSettings
               items={settingsDraft.system_items || []}
@@ -5182,41 +4506,21 @@ export default function LegalDocumentsPage({
             />
           </SettingsCard>
 
+        </div>
+        <div hidden={settingsSection !== 'carriers'}>
           <SettingsCard
-            icon={Truck}
-            tone="slate"
             title="Μεταφορείς"
             subtitle="Για δελτία διακίνησης: καταχωρήστε κάθε μεταφορική ή courier με τον ΑΦΜ της. Για «Ίδια μέσα» δεν χρειάζεται εγγραφή."
-            action={<SettingsStatusBadge tone="slate">{formatNumber(carriers.length)}</SettingsStatusBadge>}
+            action={<StatusPill>{formatNumber(carriers.length)}</StatusPill>}
           >
-            {carriers.length === 0 && !newCarrier.name ? (
-              <button
-                type="button"
-                onClick={prefillAcsCarrier}
-                className="mb-3 inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-800 transition hover:bg-emerald-100"
-              >
-                <Plus size={13} /> Συμπλήρωση για ACS Courier
-              </button>
-            ) : null}
-            <CarrierForm
-              value={newCarrier}
-              onChange={setNewCarrier}
-              suppliers={suppliers}
-              busy={saveCarrier.isPending}
-              submitLabel="Προσθήκη μεταφορέα"
-              onSubmit={() => void handleAddCarrier()}
-              onCancel={newCarrier.name || newCarrier.supplier_id ? () => setNewCarrier(EMPTY_CARRIER_DRAFT) : undefined}
-            />
-            <div className="mt-5 space-y-2">
+            <div className="-mt-4 divide-y divide-slate-100">
               {carriers.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm font-medium text-slate-500">
-                  Δεν έχουν καταχωρηθεί μεταφορείς.
-                </div>
+                <EmptyState variant="plain" size="compact" icon={Truck} title="Δεν έχουν καταχωρηθεί μεταφορείς." />
               ) : carriers.map((carrier) => {
                 const partner = linkedSupplier(suppliers, carrier);
                 if (editingCarrier?.id === carrier.id) {
                   return (
-                    <div key={carrier.id} className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
+                    <div key={carrier.id} className="py-4">
                       <CarrierForm
                         value={editingCarrier.draft}
                         onChange={(draft) => setEditingCarrier({ id: carrier.id, draft })}
@@ -5230,34 +4534,34 @@ export default function LegalDocumentsPage({
                   );
                 }
                 return (
-                  <div key={carrier.id} className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-3">
+                  <div key={carrier.id} className="flex flex-wrap items-start gap-3 py-3">
                     <SupplierAvatar name={partner?.name || carrier.name} logoUrl={partner?.logo_url} size="sm" />
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 basis-40">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-black text-slate-900">{carrier.name}</span>
+                        <span className="text-sm font-semibold text-slate-900">{carrier.name}</span>
                         {carrier.is_default ? (
-                          <Chip tone="emerald">Προεπιλογή</Chip>
+                          <StatusPill tone="brand">Προεπιλογή</StatusPill>
                         ) : (
                           <button
                             type="button"
                             onClick={() => void handleMakeDefaultCarrier(carrier)}
                             disabled={saveCarrier.isPending}
-                            className="rounded-md px-1.5 py-0.5 text-[11px] font-black text-slate-400 transition hover:bg-white hover:text-emerald-700 disabled:opacity-50"
+                            className="inline-flex min-h-8 items-center rounded-md text-xs font-semibold text-slate-500 underline-offset-4 transition-colors hover:text-slate-900 hover:underline disabled:opacity-50"
                           >
                             Ορισμός ως προεπιλογή
                           </button>
                         )}
                       </div>
-                      <div className="mt-1 flex flex-wrap gap-1.5">
-                        <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-bold text-slate-500">ΑΦΜ {carrier.vat_number || '—'}</span>
-                        <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-bold text-slate-500">Όχημα {carrier.vehicle_number || '—'}</span>
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                        <span>ΑΦΜ {carrier.vat_number || '—'}</span>
+                        <span>Όχημα {carrier.vehicle_number || '—'}</span>
                         {carrier.phone && (
-                          <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-bold text-slate-500">{carrier.phone}</span>
+                          <span>{carrier.phone}</span>
                         )}
                         {partner ? (
-                          <span className="rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold text-indigo-700">Συνεργάτης: {partner.name}</span>
+                          <span>Συνεργάτης: {partner.name}</span>
                         ) : carrier.supplier_id ? (
-                          <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-800">Ο συνδεδεμένος συνεργάτης δεν βρέθηκε</span>
+                          <span className="font-medium text-amber-800">Ο συνδεδεμένος συνεργάτης δεν βρέθηκε</span>
                         ) : null}
                       </div>
                     </div>
@@ -5268,16 +4572,36 @@ export default function LegalDocumentsPage({
                 );
               })}
             </div>
+            <div className="mt-2 border-t border-slate-200 pt-4">
+              {carriers.length > 0 && !addingCarrier ? (
+                <ActionButton variant="secondary" onClick={() => setAddingCarrier(true)}><Plus size={15} /> Νέος μεταφορέας</ActionButton>
+              ) : (
+                <>
+                  {carriers.length === 0 && !newCarrier.name ? (
+                    <div className="mb-3">
+                      <ActionButton variant="secondary" onClick={prefillAcsCarrier}><Plus size={15} /> Συμπλήρωση για ACS Courier</ActionButton>
+                    </div>
+                  ) : null}
+                  <CarrierForm
+                    value={newCarrier}
+                    onChange={setNewCarrier}
+                    suppliers={suppliers}
+                    busy={saveCarrier.isPending}
+                    submitLabel="Προσθήκη μεταφορέα"
+                    onSubmit={() => void handleAddCarrier()}
+                    onCancel={carriers.length > 0 || newCarrier.name || newCarrier.supplier_id ? () => { setNewCarrier(EMPTY_CARRIER_DRAFT); setAddingCarrier(false); } : undefined}
+                  />
+                </>
+              )}
+            </div>
           </SettingsCard>
         </div>
 
         {showInspectionPinSection && !isInspectionModeActive() && (
           <SettingsCard
-            icon={KeyRound}
-            tone="amber"
             title="Κωδικός εξόδου λειτουργίας ελέγχου"
             subtitle="Χρησιμοποιείται για επιστροφή στην πλήρη λειτουργία ERP μετά από κλείδωμα σε λειτουργία παραστατικών μόνο."
-            action={<SettingsStatusBadge tone={inspectionPinConfigured ? 'emerald' : 'amber'}>{inspectionPinConfigured ? 'Ορισμένος' : 'Μη ορισμένος'}</SettingsStatusBadge>}
+            action={<StatusPill tone={inspectionPinConfigured ? 'success' : 'warning'}>{inspectionPinConfigured ? 'Ορισμένος' : 'Μη ορισμένος'}</StatusPill>}
           >
             <div className="grid gap-4 md:grid-cols-2">
               <TextInput
@@ -5299,7 +4623,7 @@ export default function LegalDocumentsPage({
                 onClick={() => void handleSaveInspectionPin()}
                 disabled={setInspectionExitPin.isPending || !inspectionPinDraft.trim()}
               >
-                {setInspectionExitPin.isPending ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                {setInspectionExitPin.isPending ? <Spinner size={16} /> : <Save size={16} />}
                 Αποθήκευση κωδικού
               </ActionButton>
             </div>
@@ -5307,52 +4631,43 @@ export default function LegalDocumentsPage({
         )}
 
         {legalSettingsRestart.dirty && !isInspectionPresentation && (
-          <div className="z-20 flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/95 px-4 py-3 shadow-lg shadow-amber-900/5 backdrop-blur-sm sm:flex-row sm:items-center sm:justify-between md:sticky md:bottom-4">
-            <div className="flex items-center gap-2 text-sm font-bold text-amber-950">
+          <div className="z-20 flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 shadow-lg sm:flex-row sm:items-center sm:justify-between md:sticky md:bottom-4">
+            <div className="flex items-center gap-2 text-sm font-semibold text-amber-950">
               <AlertTriangle size={16} className="shrink-0" /> Υπάρχουν μη αποθηκευμένες αλλαγές στις ρυθμίσεις παραστατικών.
             </div>
             <ActionButton onClick={handleSaveSettings} disabled={saveSettings.isPending}>
-              {saveSettings.isPending ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Αποθήκευση ρυθμίσεων
+              {saveSettings.isPending ? <Spinner size={16} /> : <Save size={16} />} Αποθήκευση ρυθμίσεων
             </ActionButton>
           </div>
         )}
+        </div>
       </div>
     );
   };
 
   const statsEnvironmentLabel = (isInspectionPresentation && activeTab === 'archive' ? inspectionSnapshot?.filters.environment : settingsDraft.environment) === 'dev' ? 'Δοκιμές' : 'Παραγωγή';
-  const kpis: Array<{ label: string; value: string; icon: LucideIcon; tone: Tone }> = [
-    { label: 'Αποδεκτά', value: formatNumber(stats.issued), icon: BadgeCheck, tone: 'emerald' },
-    { label: 'Σφάλματα', value: formatNumber(stats.failed), icon: AlertTriangle, tone: stats.failed ? 'red' : 'slate' },
-    { label: 'Εκτυπώσιμα', value: formatNumber(stats.printable), icon: Printer, tone: 'slate' },
-    { label: 'Προτιμολόγια', value: formatNumber(stats.proformas), icon: FileText, tone: 'sky' },
-    { label: 'Περιβάλλον', value: statsEnvironmentLabel, icon: ShieldCheck, tone: statsEnvironmentLabel === 'Δοκιμές' ? 'amber' : 'emerald' },
+  const kpis: Array<{ id: string; label: string; value: string; tone: KitTone }> = [
+    { id: 'issued', label: 'Αποδεκτά', value: formatNumber(stats.issued), tone: 'neutral' },
+    { id: 'failed', label: 'Σφάλματα', value: formatNumber(stats.failed), tone: stats.failed ? 'danger' : 'neutral' },
+    { id: 'printable', label: 'Εκτυπώσιμα', value: formatNumber(stats.printable), tone: 'neutral' },
+    { id: 'proformas', label: 'Προτιμολόγια', value: formatNumber(stats.proformas), tone: 'neutral' },
+    { id: 'environment', label: 'Περιβάλλον', value: statsEnvironmentLabel, tone: statsEnvironmentLabel === 'Δοκιμές' ? 'warning' : 'neutral' },
   ];
-  const renderStats = (layout: 'chip' | 'tile') => (
-    <div className={layout === 'chip' ? 'flex min-w-0 max-w-full flex-wrap items-center rounded-xl lg:justify-end border border-slate-200/80 bg-white/80 shadow-xs backdrop-blur-sm' : 'grid grid-cols-2 gap-2 md:grid-cols-5'}>
-      {(layout === 'chip' ? kpis.filter((kpi) => kpi.value !== '0') : kpis).map((kpi) => <KpiTile key={kpi.label} layout={layout} {...kpi} />)}
-    </div>
-  );
 
   const workspaceInProgress = Boolean(draftBundle || proformaBundle);
-  const countBadge = (count: number, tone: 'red' | 'slate') => count > 0 ? (
-    <span className={`min-w-5 rounded-full px-1.5 py-0.5 text-center text-[10px] font-black leading-none ${tone === 'red' ? 'bg-red-500 text-white' : 'bg-slate-200 text-slate-600'}`}>{formatNumber(count)}</span>
-  ) : null;
-  const pageTabs: Array<{ id: LegalTab; label: string; icon: LucideIcon; onClick: () => void; badge?: React.ReactNode; title?: string }> = [
-    {
-      id: 'new',
-      label: 'Δημιουργία',
-      icon: FileCheck2,
-      onClick: () => setActiveTab('new'),
-      badge: workspaceInProgress ? <span className="h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-emerald-100" aria-label="Πρόχειρο σε επεξεργασία" /> : null,
-    },
-    { id: 'archive', label: 'Αρχείο', icon: Archive, onClick: () => { setArchiveSearch(''); setActiveTab('archive'); }, badge: countBadge(stats.failed, 'red'), title: stats.failed ? `${formatNumber(stats.failed)} παραστατικά χρειάζονται διόρθωση` : undefined },
+  const selectTab = (tab: LegalTab) => {
+    if (tab === 'settings') { handleSettingsTabClick(); return; }
+    if (tab === 'archive') setArchiveSearch('');
+    setActiveTab(tab);
+  };
+  const pageTabs: Array<{ value: LegalTab; label: string; icon: LucideIcon; count?: number }> = [
+    { value: 'new', label: workspaceInProgress ? 'Δημιουργία · σε επεξεργασία' : 'Δημιουργία', icon: FileCheck2 },
+    { value: 'archive', label: stats.failed ? `Αρχείο · ${formatNumber(stats.failed)} για διόρθωση` : 'Αρχείο', icon: Archive },
     ...secondaryTabItems.map((tab) => ({
-      id: tab.id,
+      value: tab.id,
       label: tab.label,
       icon: tab.icon,
-      onClick: () => (tab.id === 'settings' ? handleSettingsTabClick() : setActiveTab(tab.id)),
-      badge: tab.id === 'delivery' ? countBadge(deliveryDocuments.length, 'slate') : null,
+      count: tab.id === 'delivery' && deliveryDocuments.length > 0 ? deliveryDocuments.length : undefined,
     })),
   ];
 
@@ -5360,43 +4675,23 @@ export default function LegalDocumentsPage({
     <div className="space-y-5">
       {(documentsError || linesError) && <Notice role="alert" tone="amber" icon={AlertTriangle}>Δεν έχουν ανακτηθεί όλα τα στοιχεία υποστήριξης έκδοσης. Η πληρότητα του αρχείου και των διαθέσιμων πιστώσεων χρειάζεται επιβεβαίωση.</Notice>}
       {isInspectionPresentation && !!inspectionSnapshot?.tables.legal_documents.some((row) => !row.environment) && <Notice tone="amber" icon={AlertTriangle}>Υπάρχουν παραστατικά άγνωστου περιβάλλοντος. Παραμένουν ορατά για διερεύνηση και δεν τεκμηριώνουν παραγωγική έκδοση μέχρι την επιβεβαίωσή τους.</Notice>}
-      {isInspectionPresentation && activeTab === 'archive' && visibleLegalDocuments.some(row => !row.environment) && <details className="rounded-xl border border-amber-200 bg-white p-3 text-sm"><summary className="cursor-pointer font-bold">Εκκρεμότητα περιβάλλοντος · {visibleLegalDocuments.filter(row => !row.environment).length} παραστατικά εκτός των μετρήσεων του περιβάλλοντος</summary><ul className="mt-2 space-y-1">{visibleLegalDocuments.filter(row => !row.environment).map(row => <li key={row.id}>{row.issue_date} · {getLegalDocumentDisplayNumber(row)} · MARK {row.aade_mark || 'Μη διαθέσιμο'}</li>)}</ul></details>}
+      {isInspectionPresentation && activeTab === 'archive' && visibleLegalDocuments.some(row => !row.environment) && <details className="rounded-xl border border-amber-200 bg-white p-3 text-sm"><summary className="cursor-pointer font-semibold">Εκκρεμότητα περιβάλλοντος · {visibleLegalDocuments.filter(row => !row.environment).length} παραστατικά εκτός των μετρήσεων του περιβάλλοντος</summary><ul className="mt-2 space-y-1">{visibleLegalDocuments.filter(row => !row.environment).map(row => <li key={row.id}>{row.issue_date} · {getLegalDocumentDisplayNumber(row)} · MARK {row.aade_mark || 'Μη διαθέσιμο'}</li>)}</ul></details>}
       {isInspectionPresentation ? (
-        renderStats('tile')
+        <MetricStrip label="Σύνοψη παραστατικών" items={kpis} />
       ) : (
         <DesktopPageHeader
           icon={FileCheck2}
           title="Παραστατικά"
-          subtitle="Τιμολόγηση χονδρικής μέσω SBZ, πιστωτικά και αρχείο"
-          roundedClassName="rounded-2xl"
-          tailClassName="flex w-full min-w-0 flex-wrap items-center gap-3 lg:ml-auto lg:flex-1 lg:flex-nowrap lg:justify-end"
-          tail={(
-            <>
-              {renderStats('chip')}
-              <HeaderPrimaryButton icon={Plus} onClick={() => void requestFreshWorkspace()}>Νέο παραστατικό</HeaderPrimaryButton>
-            </>
-          )}
-          below={(
-            <div className="inline-flex max-w-full gap-1 ilios-no-scrollbar overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1.5 shadow-xs">
-              {pageTabs.map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={tab.onClick}
-                    title={tab.title}
-                    aria-current={active ? 'page' : undefined}
-                    className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-bold transition-all duration-200 sm:px-5 ${active ? 'bg-white text-[#060b00] shadow-xs ring-1 ring-slate-200/90' : 'text-slate-500 hover:bg-white/70 hover:text-slate-700'}`}
-                  >
-                    <Icon size={16} /> {tab.label} {tab.badge}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          tail={persistedEnvironment === 'dev' ? undefined : <StatusPill tone="success" icon={ShieldCheck}>Περιβάλλον: Παραγωγή</StatusPill>}
+          below={<PageTabs label="Ενότητες παραστατικών" value={activeTab} options={pageTabs} onChange={selectTab} />}
         />
+      )}
+      {persistedEnvironment === 'dev' && !isInspectionPresentation && (
+        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-amber-400 bg-amber-100 px-3.5 py-2 text-sm text-amber-950">
+          <span className="inline-flex items-center gap-2 font-semibold"><FlaskConical size={16} aria-hidden /> Δοκιμαστικό περιβάλλον</span>
+          <span className="min-w-0 flex-1 basis-72">Τα νέα παραστατικά εκδίδονται στις Δοκιμές της SBZ, με ξεχωριστή αρίθμηση και χωρίς φορολογική ισχύ.</span>
+          {activeTab !== 'settings' ? <button type="button" className="inline-flex min-h-8 items-center font-semibold underline underline-offset-4 hover:no-underline" onClick={() => { setSettingsSection('connection'); setActiveTab('settings'); }}>Αλλαγή περιβάλλοντος</button> : null}
+        </div>
       )}
       {activeTab === 'new' && !catalogReady && !issuingDocument && !outcomeDocument && (
         <Notice
@@ -5405,7 +4700,7 @@ export default function LegalDocumentsPage({
           icon={catalogQuery.isFetching && canRefreshCatalog ? RefreshCw : AlertTriangle}
           action={canRefreshCatalog ? (
             <ActionButton variant="secondary" disabled={catalogQuery.isFetching} onClick={() => void catalogQuery.refetch({ cancelRefetch: false })}>
-              {catalogQuery.isFetching ? <><Loader2 size={16} className="animate-spin" /> Ενημέρωση…</> : 'Ανανέωση καταλόγου'}
+              {catalogQuery.isFetching ? <><Spinner size={16} /> Ενημέρωση…</> : 'Ανανέωση καταλόγου'}
             </ActionButton>
           ) : undefined}
         >
@@ -5427,25 +4722,14 @@ export default function LegalDocumentsPage({
           onCancel={() => closeIssueConfirm(false)}
         />
       )}
-      {persistedEnvironment === 'dev' && !isInspectionPresentation && (
-        <Notice
-          tone="amber"
-          icon={FlaskConical}
-          title="Δοκιμαστικό περιβάλλον"
-          action={activeTab !== 'settings' ? <button type="button" className="rounded-lg bg-white px-3 py-1.5 text-xs font-black text-amber-900 ring-1 ring-amber-200 transition hover:bg-amber-100" onClick={() => setActiveTab('settings')}>Αλλαγή περιβάλλοντος</button> : undefined}
-        >
-          Τα νέα παραστατικά εκδίδονται στις Δοκιμές της SBZ, με ξεχωριστή αρίθμηση και χωρίς φορολογική ισχύ. Επιστρέψτε στην Παραγωγή μετά τις δοκιμές.
-        </Notice>
-      )}
-
-      <div key={activeTab} className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+      <div key={activeTab} className="animate-in fade-in duration-200">
         {activeTab === 'new' && (catalogReady || issuingDocument || outcomeDocument) && renderNewTab()}
         {activeTab === 'archive' && (isInspectionPresentation && !inspectionSnapshot
-          ? <p className="rounded-xl border bg-white p-5">{inspectionSnapshotPending ? 'Ανάκτηση στιγμιότυπου αρχείου…' : 'Δεν ανακτήθηκε το αρχείο. Χρησιμοποιήστε την Ανανέωση στοιχείων.'}</p>
+          ? <p className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">{inspectionSnapshotPending ? 'Ανάκτηση στιγμιότυπου αρχείου…' : 'Δεν ανακτήθηκε το αρχείο. Χρησιμοποιήστε την Ανανέωση στοιχείων.'}</p>
           : renderArchiveTab())}
         {activeTab === 'sync' && renderSyncTab()}
-        {activeTab === 'delivery' && renderDeliveryTab()}
-        {activeTab === 'settings' && <fieldset disabled={isInspectionPresentation} className="min-w-0">{isInspectionPresentation && <p className="mb-3 text-sm font-bold text-slate-500">Στοιχεία εκδότη και σύνδεσης · μόνο ανάγνωση. Οι αλλαγές γίνονται μετά από έξοδο με PIN.</p>}{renderSettingsTab()}</fieldset>}
+        {activeTab === 'delivery' && <DeliveryLedger documents={deliveryDocuments} />}
+        {activeTab === 'settings' && <fieldset disabled={isInspectionPresentation} className="min-w-0">{isInspectionPresentation && <p className="mb-3 text-sm font-medium text-slate-600">Στοιχεία εκδότη και σύνδεσης · μόνο ανάγνωση. Οι αλλαγές γίνονται μετά από έξοδο με PIN.</p>}{renderSettingsTab()}</fieldset>}
       </div>
 
       {creditSource && <CreditDocumentModal original={creditSource.document} lines={creditSource.lines} available={creditSource.available} reservedLines={creditSource.reservedLines} onClose={() => setCreditSource(null)} onCreate={async bundle => { await saveDraft.mutateAsync(bundle); setCreditSource(null); setDraftBundle(bundle); setActiveTab('new'); showToast('Το πιστωτικό αποθηκεύτηκε ως προσχέδιο. Ελέγξτε το πριν την έκδοση.', 'success'); }} />}

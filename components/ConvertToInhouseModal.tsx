@@ -15,7 +15,9 @@ import {
 import {
     computeAutoLaborCosts,
 } from '../utils/laborFormula';
-import { AlertTriangle, X, ArrowRight, CheckCircle, Info, Hammer, Coins, Gem, Box, Activity, Flame, Sparkles } from 'lucide-react';
+import { AlertTriangle, Hammer } from 'lucide-react';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { Button, DIALOG, DialogFooter, DialogHeader, OVERLAY } from './ui/kit';
 
 interface Props {
     product: Product;
@@ -101,50 +103,52 @@ export function computeInhouseConversion(
     return { newProduct, oldCost, newCost, oldIlios, newIlios };
 }
 
-const DiffValue = ({ oldVal, newVal }: { oldVal: number; newVal: number }) => {
+/** New amount with its difference underneath the same column. */
+const NewAmount = ({ oldVal, newVal, strong }: { oldVal: number; newVal: number; strong?: boolean }) => {
     const diff = newVal - oldVal;
-    const isZero = Math.abs(diff) < 0.005;
     return (
-        <span className={`text-xs font-semibold ml-1 ${isZero ? 'text-slate-400' : diff > 0 ? 'text-red-500' : 'text-emerald-600'}`}>
-            {isZero ? '' : diff > 0 ? `+${formatDecimal(diff)}€` : `${formatDecimal(diff)}€`}
+        <span className="w-24 text-right">
+            <span className={`block font-semibold tabular-nums text-slate-900 ${strong ? 'text-lg leading-tight' : 'text-sm'}`}>{formatCurrency(newVal)}</span>
+            {Math.abs(diff) > 0.005 && (
+                <span className={`block text-xs font-semibold tabular-nums ${diff > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                    {diff > 0 ? '+' : ''}{formatDecimal(diff)}€
+                </span>
+            )}
         </span>
     );
 };
+
+const OldAmount = ({ value }: { value: number }) => (
+    <span className="w-20 pt-0.5 text-right text-sm tabular-nums text-slate-500 line-through">{formatCurrency(value)}</span>
+);
 
 interface CostRowProps {
     label: string;
     oldVal: number;
     newVal: number;
     sub?: string;
-    highlight?: boolean;
-    isIlios?: boolean;
-    details?: React.ReactNode;
+    strong?: boolean;
+    nested?: boolean;
 }
 
-const CostRow = ({ label, oldVal, newVal, sub, highlight, isIlios, details }: CostRowProps) => {
-    const diff = newVal - oldVal;
-    const hasDiff = Math.abs(diff) > 0.005;
-    return (
-        <div className={`grid grid-cols-[1fr_auto_auto] gap-3 py-2 px-3 rounded-xl ${highlight ? 'bg-emerald-50 border border-emerald-200/70' : isIlios ? 'bg-blue-50 border border-blue-200/70' : 'bg-slate-50/60'}`}>
-            <div className="min-w-0">
-                <span className={`text-sm font-semibold ${highlight || isIlios ? 'text-slate-800' : 'text-slate-600'}`}>{label}</span>
-                {sub && <span className="text-xs text-slate-400 ml-1.5">{sub}</span>}
-                {details && <div className="mt-2">{details}</div>}
-            </div>
-            <div className="text-right min-w-[72px] pt-0.5">
-                <span className="font-mono text-sm text-slate-500 line-through decoration-slate-400">{formatCurrency(oldVal)}</span>
-            </div>
-            <div className="text-right min-w-[88px] flex items-start justify-end gap-1 pt-0.5">
-                <span className={`font-mono font-bold text-sm ${highlight ? 'text-emerald-700' : isIlios ? 'text-blue-700' : 'text-slate-800'}`}>{formatCurrency(newVal)}</span>
-                {hasDiff && (
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${diff > 0 ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-600'}`}>
-                        {diff > 0 ? '+' : ''}{formatDecimal(diff)}€
-                    </span>
-                )}
-            </div>
+const CostRow = ({ label, oldVal, newVal, sub, strong, nested }: CostRowProps) => (
+    <div className={`grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 border-b border-slate-100 py-2 last:border-b-0 ${nested ? 'pl-4' : ''}`}>
+        <div className="min-w-0">
+            <span className={`text-sm ${strong ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>{label}</span>
+            {sub && <span className="block text-xs text-slate-500">{sub}</span>}
         </div>
-    );
-};
+        <OldAmount value={oldVal} />
+        <NewAmount oldVal={oldVal} newVal={newVal} strong={strong} />
+    </div>
+);
+
+const ColumnHeads = ({ first, before, after }: { first: string; before: string; after: string }) => (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 border-b border-slate-200 pb-2 text-xs font-semibold text-slate-500">
+        <span>{first}</span>
+        <span className="w-20 text-right">{before}</span>
+        <span className="w-24 text-right">{after}</span>
+    </div>
+);
 
 export default function ConvertToInhouseModal({ product, settings, allMaterials, allProducts, onConfirm, onClose }: Props) {
     const { newProduct, oldCost, newCost, oldIlios, newIlios } = useMemo(
@@ -220,221 +224,132 @@ export default function ConvertToInhouseModal({ product, settings, allMaterials,
         [newDPlating, oldDPlating, product.plating_type, variantPreviews]
     );
 
+    useEscapeToClose(onClose);
+
     const handleConfirm = () => {
         onConfirm(newProduct);
     };
 
     return createPortal(
         <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-9999 p-4"
+            className={`fixed inset-0 z-9999 flex items-center justify-center p-4 ${OVERLAY}`}
             onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
         >
-            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+            <div role="dialog" aria-modal="true" aria-labelledby="convert-inhouse-title" className={`${DIALOG} w-full max-w-2xl`}>
+                <DialogHeader
+                    icon={Hammer}
+                    title="Μετατροπή σε Ιδιοπαραγωγή"
+                    titleId="convert-inhouse-title"
+                    description={<>
+                        <span className="font-mono font-semibold">{product.sku}</span> — {formatNumber(product.weight_g)}g
+                        {(product.secondary_weight_g || 0) > 0 && ` + ${formatNumber(product.secondary_weight_g)}g`}
+                    </>}
+                    onClose={onClose}
+                />
 
-                {/* ── Header ── */}
-                <div className="bg-linear-to-r from-orange-500 to-amber-500 p-5 flex items-start justify-between">
-                    <div className="flex items-center gap-3">
-                        <div className="p-2.5 bg-white/20 rounded-xl">
-                            <Flame size={22} className="text-white" />
-                        </div>
-                        <div>
-                            <h2 className="font-black text-white text-lg">Μετατροπή σε Ιδιοπαραγωγή</h2>
-                            <p className="text-orange-100 text-sm font-medium mt-0.5">
-                                {product.sku} — {formatNumber(product.weight_g)}g
-                                {(product.secondary_weight_g || 0) > 0 && ` + ${formatNumber(product.secondary_weight_g)}g`}
-                            </p>
-                        </div>
-                    </div>
-                    <button onClick={onClose} className="p-2 bg-white/20 hover:bg-white/30 rounded-xl text-white transition-colors">
-                        <X size={18} />
-                    </button>
-                </div>
-
-                {/* ── Scrollable Body ── */}
-                <div className="flex-1 overflow-y-auto p-5 space-y-4">
-
-                    {/* ── Supplier cleared notice ── */}
+                <div className="flex-1 space-y-6 overflow-y-auto p-5">
                     {(supplierName || product.supplier_sku || (product.supplier_cost || 0) > 0) && (
-                        <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-start gap-3">
-                            <div className="p-1.5 bg-red-100 rounded-lg mt-0.5">
-                                <X size={14} className="text-red-600" />
-                            </div>
+                        <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4">
+                            <AlertTriangle size={18} className="mt-0.5 shrink-0 text-red-700" aria-hidden />
                             <div>
-                                <p className="font-bold text-red-700 text-sm">Στοιχεία Προμηθευτή — θα διαγραφούν</p>
-                                <div className="mt-1 text-xs text-red-600 space-y-0.5">
-                                    {supplierName && <div>• Προμηθευτής: <strong>{supplierName}</strong></div>}
-                                    {product.supplier_sku && <div>• Κωδικός Προμηθευτή: <strong>{product.supplier_sku}</strong></div>}
-                                    {(product.supplier_cost || 0) > 0 && <div>• Κόστος Προμηθευτή: <strong>{formatCurrency(product.supplier_cost)}</strong></div>}
+                                <p className="text-sm font-semibold text-red-800">Στοιχεία Προμηθευτή — θα διαγραφούν</p>
+                                <div className="mt-1 space-y-0.5 text-sm text-red-700">
+                                    {supplierName && <div>Προμηθευτής: <strong>{supplierName}</strong></div>}
+                                    {product.supplier_sku && <div>Κωδικός Προμηθευτή: <strong>{product.supplier_sku}</strong></div>}
+                                    {(product.supplier_cost || 0) > 0 && <div>Κόστος Προμηθευτή: <strong>{formatCurrency(product.supplier_cost)}</strong></div>}
                                 </div>
                             </div>
                         </div>
                     )}
 
-                    {/* ── Cost Comparison Table ── */}
-                    <div className="bg-slate-50/50 rounded-2xl border border-slate-200/80 p-4">
-                        <h3 className="font-bold text-slate-700 text-xs uppercase tracking-wider flex items-center gap-2 mb-3">
-                            <div className="p-1.5 bg-indigo-100 rounded-lg"><Activity size={12} className="text-indigo-600" /></div>
-                            Ανάλυση Κόστους — Παλιό vs Νέο
-                        </h3>
-                        <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wide grid grid-cols-[1fr_auto_auto] gap-3 px-3 mb-2">
-                            <span>Στοιχείο</span>
-                            <span className="min-w-[72px] text-right">Εισαγωγή</span>
-                            <span className="min-w-[88px] text-right">Ιδιοπαραγωγή</span>
-                        </div>
-                        <div className="space-y-1.5">
-                            <CostRow label="Ασήμι" oldVal={oldSilver} newVal={newSilver} sub={`${formatDecimal(product.weight_g + (product.secondary_weight_g || 0))}g`} />
-                            <CostRow label="Χύτευση" oldVal={oldCasting} newVal={newCasting} sub={`${formatDecimal(totalWeight)}g × ${formatDecimal(getPricingRules(settings).casting_rate)}`} />
-                            <CostRow label="Τεχνίτης" oldVal={oldTech} newVal={newTech} sub={`${formatDecimal(totalWeight)}g · κλιμακωτή χρέωση`} />
-                            <CostRow label="Καρφωτικά" oldVal={oldStone} newVal={0} sub="→ 0 (Ιδιοπαραγωγή)" />
-                            <CostRow label="Τεχνίτης Καρφ." oldVal={oldSetter} newVal={newSetter} sub="Προσθήκη από καρτέλα Εργατικά" />
-                            <CostRow
-                                label="Επιμετάλλωση (λουστρέ/P)"
-                                oldVal={oldPlating}
-                                newVal={newPlating}
-                                sub="Ίδιο το master SKU"
-                                details={
-                                    (hasXHPreview || hasDPreview) ? (
-                                        <div className="space-y-1.5">
-                                            {hasXHPreview && (
-                                                <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-200/70 bg-amber-50/70 px-2.5 py-2">
-                                                    <div className="min-w-0">
-                                                        <div className="text-xs font-bold text-amber-800">Επιμετάλλωση Χ/Η</div>
-                                                        <div className="text-[11px] text-amber-700/80">
-                                                            Εισαγωγή: {formatDecimal(totalWeight)}g × {formatDecimal(product.labor.plating_cost_x || 0)} • Ιδιοπαραγωγή: {formatDecimal(product.weight_g)}g × {formatDecimal(getPricingRules(settings).plating_rate)}
-                                                        </div>
-                                                    </div>
-                                                    <div className="shrink-0 text-right">
-                                                        <div className="font-mono text-[11px] text-slate-500 line-through decoration-slate-400">{formatCurrency(oldXHPlating)}</div>
-                                                        <div className="font-mono font-bold text-xs text-amber-800">{formatCurrency(newXHPlating)}</div>
-                                                    </div>
-                                                </div>
-                                            )}
-                                            {hasDPreview && (
-                                                <div className="flex items-center justify-between gap-3 rounded-lg border border-purple-200/70 bg-purple-50/70 px-2.5 py-2">
-                                                    <div className="min-w-0">
-                                                        <div className="text-xs font-bold text-purple-800">Επιμετάλλωση D</div>
-                                                        <div className="text-[11px] text-purple-700/80">
-                                                            Εισαγωγή: αποθηκευμένο συνολικό κόστος • Ιδιοπαραγωγή: {formatDecimal(product.secondary_weight_g || 0)}g × {formatDecimal(getPricingRules(settings).plating_rate)}
-                                                        </div>
-                                                    </div>
-                                                    <div className="shrink-0 text-right">
-                                                        <div className="font-mono text-[11px] text-slate-500 line-through decoration-slate-400">{formatCurrency(oldDPlating)}</div>
-                                                        <div className="font-mono font-bold text-xs text-purple-800">{formatCurrency(newDPlating)}</div>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    ) : undefined
-                                }
-                            />
-                            {(oldSubcontract > 0 || newSubcontract > 0) && (
-                                <CostRow label="Υπεργολαβία" oldVal={oldSubcontract} newVal={newSubcontract} />
-                            )}
-                        </div>
-                        <div className="mt-3 pt-3 border-t border-slate-200 space-y-1.5">
-                            <CostRow label="Σύνολο Κόστους" oldVal={oldCost.total} newVal={newCost.total} highlight />
-                            <CostRow label="Τιμή Ilios (Προτεινόμενη)" oldVal={oldIlios} newVal={newIlios} isIlios />
-                        </div>
-                    </div>
-
-                    {/* ── Variant changes ── */}
-                    {hasVariants && (
-                        <div className="bg-slate-50/50 rounded-2xl border border-slate-200/80 p-4">
-                            <h3 className="font-bold text-slate-700 text-xs uppercase tracking-wider flex items-center gap-2 mb-3">
-                                <div className="p-1.5 bg-purple-100 rounded-lg"><Sparkles size={12} className="text-purple-600" /></div>
-                                Κόστος Παραλλαγών
-                            </h3>
-                            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wide grid grid-cols-[auto_1fr_auto_auto] gap-3 px-3 mb-2">
-                                <span>Παραλλαγή</span>
-                                <span></span>
-                                <span className="min-w-[72px] text-right">Παλιό</span>
-                                <span className="min-w-[88px] text-right">Νέο</span>
-                            </div>
-                            <div className="space-y-1.5">
-                                {variantPreviews.map((v) => {
-                                    const oldVariantCost = v.oldVariantCost;
-                                    const newVariantCost = v.newVariantCost;
-                                    const diff = newVariantCost - oldVariantCost;
-                                    const hasDiff = Math.abs(diff) > 0.005;
-                                    return (
-                                        <div key={v.suffix} className="grid grid-cols-[auto_1fr_auto_auto] items-center gap-3 py-2 px-3 rounded-xl bg-slate-50/60">
-                                            <span className="font-mono font-bold text-slate-700 text-sm bg-slate-200/60 px-2 py-0.5 rounded-lg min-w-[36px] text-center">{v.suffix || 'Lustre'}</span>
-                                            <div className="min-w-0">
-                                                <div className="text-xs text-slate-500 truncate">{v.description}</div>
-                                                <div className="text-[11px] text-slate-400 truncate">
-                                                    {v.finishName} · Επιμετάλλωση {formatCurrency(v.oldPlatingCost)} → {formatCurrency(v.newPlatingCost)}
-                                                </div>
-                                            </div>
-                                            <span className="font-mono text-sm text-slate-500 line-through decoration-slate-400 min-w-[72px] text-right">{formatCurrency(oldVariantCost)}</span>
-                                            <div className="min-w-[88px] text-right flex items-center justify-end gap-1">
-                                                <span className="font-mono font-bold text-sm text-slate-800">{formatCurrency(newVariantCost)}</span>
-                                                {hasDiff && (
-                                                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${diff > 0 ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-600'}`}>
-                                                        {diff > 0 ? '+' : ''}{formatDecimal(diff)}€
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    )}
-
-                    {/* ── Warning: recipe & molds empty ── */}
-                    <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3">
-                        <div className="p-1.5 bg-amber-100 rounded-lg mt-0.5">
-                            <AlertTriangle size={14} className="text-amber-600" />
-                        </div>
+                    <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                        <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-700" aria-hidden />
                         <div>
-                            <p className="font-bold text-amber-800 text-sm">Συνταγή & Φόρμες — χρειάζονται συμπλήρωση</p>
-                            <p className="text-xs text-amber-700 mt-1">
+                            <p className="text-sm font-semibold text-amber-900">Συνταγή & Φόρμες — χρειάζονται συμπλήρωση</p>
+                            <p className="mt-0.5 text-sm text-amber-800">
                                 Μετά τη μετατροπή, η συνταγή υλικών (καρτέλα <strong>Συνταγή</strong>) και οι φόρμες χύτευσης (καρτέλα <strong>Στοιχεία</strong>) θα είναι κενές.
                                 Πρέπει να προστεθούν χειροκίνητα ώστε το κόστος να υπολογίζεται πλήρως.
                             </p>
                         </div>
                     </div>
 
-                    {/* ── InHouse after conversion info ── */}
-                    <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-start gap-3">
-                        <div className="p-1.5 bg-emerald-100 rounded-lg mt-0.5">
-                            <CheckCircle size={14} className="text-emerald-600" />
+                    <section>
+                        <h3 className="mb-3 text-base font-semibold text-slate-900">Ανάλυση Κόστους — Παλιό vs Νέο</h3>
+                        <ColumnHeads first="Στοιχείο" before="Εισαγωγή" after="Ιδιοπαραγωγή" />
+                        <CostRow label="Ασήμι" oldVal={oldSilver} newVal={newSilver} sub={`${formatDecimal(product.weight_g + (product.secondary_weight_g || 0))}g`} />
+                        <CostRow label="Χύτευση" oldVal={oldCasting} newVal={newCasting} sub={`${formatDecimal(totalWeight)}g × ${formatDecimal(getPricingRules(settings).casting_rate)}`} />
+                        <CostRow label="Τεχνίτης" oldVal={oldTech} newVal={newTech} sub={`${formatDecimal(totalWeight)}g · κλιμακωτή χρέωση`} />
+                        <CostRow label="Καρφωτικά" oldVal={oldStone} newVal={0} sub="→ 0 (Ιδιοπαραγωγή)" />
+                        <CostRow label="Τεχνίτης Καρφ." oldVal={oldSetter} newVal={newSetter} sub="Προσθήκη από καρτέλα Εργατικά" />
+                        <CostRow label="Επιμετάλλωση (λουστρέ/P)" oldVal={oldPlating} newVal={newPlating} sub="Ίδιο το master SKU" />
+                        {hasXHPreview && (
+                            <CostRow
+                                nested
+                                label="Επιμετάλλωση Χ/Η"
+                                oldVal={oldXHPlating}
+                                newVal={newXHPlating}
+                                sub={`Εισαγωγή: ${formatDecimal(totalWeight)}g × ${formatDecimal(product.labor.plating_cost_x || 0)} · Ιδιοπαραγωγή: ${formatDecimal(product.weight_g)}g × ${formatDecimal(getPricingRules(settings).plating_rate)}`}
+                            />
+                        )}
+                        {hasDPreview && (
+                            <CostRow
+                                nested
+                                label="Επιμετάλλωση D"
+                                oldVal={oldDPlating}
+                                newVal={newDPlating}
+                                sub={`Εισαγωγή: αποθηκευμένο συνολικό κόστος · Ιδιοπαραγωγή: ${formatDecimal(product.secondary_weight_g || 0)}g × ${formatDecimal(getPricingRules(settings).plating_rate)}`}
+                            />
+                        )}
+                        {(oldSubcontract > 0 || newSubcontract > 0) && (
+                            <CostRow label="Υπεργολαβία" oldVal={oldSubcontract} newVal={newSubcontract} />
+                        )}
+                        <div className="border-t border-slate-300">
+                            <CostRow label="Σύνολο Κόστους" oldVal={oldCost.total} newVal={newCost.total} strong />
+                            <CostRow label="Τιμή Ilios (Προτεινόμενη)" oldVal={oldIlios} newVal={newIlios} />
                         </div>
-                        <div>
-                            <p className="font-bold text-emerald-800 text-sm">Τι αλλάζει μετά τη μετατροπή</p>
-                            <ul className="text-xs text-emerald-700 mt-1 space-y-0.5 list-disc list-inside">
-                                <li>Ο τύπος γίνεται <strong>Ιδιοπαραγωγή</strong> — εμφανίζονται οι καρτέλες Συνταγή & Εργατικά</li>
-                                <li>Εργατικά τεχνίτη υπολογίζονται αυτόματα με κλιμακωτή χρέωση βάσει βάρους</li>
-                                <li>Χύτευση: <strong>{formatDecimal(totalWeight)}g × {formatDecimal(getPricingRules(settings).casting_rate)} = {formatCurrency(newCasting)}</strong></li>
-                                <li>Καρφωτικά μηδενίζονται — προσθέστε χειροκίνητα από καρτέλα <strong>Εργατικά</strong></li>
-                                <li>Η αλλαγή δεν αποθηκεύεται μέχρι να πατήσετε <strong>Αποθήκευση</strong></li>
-                            </ul>
-                        </div>
-                    </div>
+                    </section>
+
+                    {hasVariants && (
+                        <section>
+                            <h3 className="mb-3 text-base font-semibold text-slate-900">Κόστος Παραλλαγών</h3>
+                            <ColumnHeads first="Παραλλαγή" before="Παλιό" after="Νέο" />
+                            {variantPreviews.map((v) => (
+                                <div key={v.suffix} className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 border-b border-slate-100 py-2 last:border-b-0">
+                                    <div className="flex min-w-0 items-start gap-3">
+                                        <span className="min-w-12 shrink-0 font-mono text-sm font-semibold text-slate-900">{v.suffix || 'Lustre'}</span>
+                                        <div className="min-w-0">
+                                            <div className="truncate text-sm text-slate-700">{v.description}</div>
+                                            <div className="truncate text-xs text-slate-500">
+                                                {v.finishName} · Επιμετάλλωση {formatCurrency(v.oldPlatingCost)} → {formatCurrency(v.newPlatingCost)}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <OldAmount value={v.oldVariantCost} />
+                                    <NewAmount oldVal={v.oldVariantCost} newVal={v.newVariantCost} />
+                                </div>
+                            ))}
+                        </section>
+                    )}
+
+                    <section className="border-t border-slate-200 pt-4">
+                        <h3 className="text-base font-semibold text-slate-900">Τι αλλάζει μετά τη μετατροπή</h3>
+                        <ul className="mt-2 list-outside list-disc space-y-1 pl-5 text-sm text-slate-700">
+                            <li>Ο τύπος γίνεται <strong>Ιδιοπαραγωγή</strong> — εμφανίζονται οι καρτέλες Συνταγή & Εργατικά</li>
+                            <li>Εργατικά τεχνίτη υπολογίζονται αυτόματα με κλιμακωτή χρέωση βάσει βάρους</li>
+                            <li>Χύτευση: <strong>{formatDecimal(totalWeight)}g × {formatDecimal(getPricingRules(settings).casting_rate)} = {formatCurrency(newCasting)}</strong></li>
+                            <li>Καρφωτικά μηδενίζονται — προσθέστε χειροκίνητα από καρτέλα <strong>Εργατικά</strong></li>
+                            <li>Η αλλαγή δεν αποθηκεύεται μέχρι να πατήσετε <strong>Αποθήκευση</strong></li>
+                        </ul>
+                    </section>
                 </div>
 
-                {/* ── Footer ── */}
-                <div className="border-t border-slate-100 p-4 flex items-center justify-between gap-3 bg-slate-50/50">
-                    <button
-                        onClick={onClose}
-                        className="px-5 py-2.5 rounded-xl font-bold text-sm text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 active:bg-slate-100 transition-colors shadow-xs"
-                    >
-                        Ακύρωση
-                    </button>
-                    <div className="flex items-center gap-3">
-                        <div className="text-right">
-                            <div className="text-[10px] font-bold text-slate-400 uppercase">Νέο Κόστος</div>
-                            <div className="font-mono font-black text-lg text-emerald-700">{formatCurrency(newCost.total)}</div>
-                        </div>
-                        <button
-                            onClick={handleConfirm}
-                            className="flex items-center gap-2 px-6 py-2.5 bg-orange-600 hover:bg-orange-700 active:bg-orange-800 text-white rounded-xl font-bold text-sm transition-colors shadow-xs"
-                        >
-                            <Flame size={16} />
-                            Εφαρμογή Μετατροπής
-                        </button>
-                    </div>
-                </div>
+                <DialogFooter>
+                    <span className="mr-auto flex items-baseline gap-2 text-sm text-slate-600">
+                        Νέο Κόστος <span className="text-lg font-semibold tabular-nums text-slate-900">{formatCurrency(newCost.total)}</span>
+                    </span>
+                    <Button onClick={onClose}>Ακύρωση</Button>
+                    <Button variant="primary" icon={Hammer} onClick={handleConfirm}>Εφαρμογή Μετατροπής</Button>
+                </DialogFooter>
             </div>
         </div>,
         document.body

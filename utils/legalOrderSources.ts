@@ -1,7 +1,8 @@
-import { Order, OrderItem, OrderShipment, OrderShipmentItem } from '../types';
+import { Customer, Order, OrderItem, OrderShipment, OrderShipmentItem } from '../types';
 import { RETAIL_CUSTOMER_ID, RETAIL_CUSTOMER_NAME } from '../lib/supabase';
 import { buildOrderItemIdentityKey } from '../features/orders/printHelpers';
-import { computeShipmentValue, getRemainingOrderItems } from './shipmentUtils';
+import { getRemainingOrderItems } from './shipmentUtils';
+import { computeLegalLineAmounts, resolveLegalVatRate } from './legalDocuments';
 import { formatOrderId } from './orderUtils';
 import { isInternalOrder } from './orderCustomer';
 
@@ -135,6 +136,8 @@ export interface LegalLineSourceOption {
   label: string;
   description: string;
   group: 'base' | 'shipment';
+  /** With VAT, exactly as the document will come out. */
+  total: number;
 }
 
 function sortShipmentsNewestFirst(shipments: OrderShipment[]): OrderShipment[] {
@@ -174,18 +177,24 @@ export function buildLegalLineSourceOptions(params: {
   order: Order;
   shipments: OrderShipment[];
   shipmentItems: OrderShipmentItem[];
+  customer?: Pick<Customer, 'vat_rate'> | null;
 }): LegalLineSourceOption[] {
   const { order, shipments, shipmentItems } = params;
-  const vatRate = order.vat_rate ?? 0.24;
+  const vatRate = resolveLegalVatRate(order, params.customer);
   const discountPercent = order.discount_percent ?? 0;
+  const documentTotal = (items: Array<{ price_at_order: number; quantity: number }>) => roundMoney(
+    items.reduce((sum, item) => sum + computeLegalLineAmounts(item.price_at_order || 0, item.quantity || 0, discountPercent, vatRate).gross, 0),
+  );
   const options: LegalLineSourceOption[] = [];
 
   const fullQty = getOrderItemQuantityTotal(order);
-  const fullTotal = computeOrderGrandTotal(order);
+  // Consignment pieces are invoiced from their own settlement, not with the order.
+  const fullTotal = documentTotal((order.items || []).filter((item) => item.fulfillment_mode !== 'consignment'));
   const hasConsignment = (order.items || []).some((item) => item.fulfillment_mode === 'consignment');
   options.push({
     value: '',
     group: 'base',
+    total: fullTotal,
     label: `Όλη η παραγγελία — ${fullQty} τεμ. · ${formatLegalOrderMoney(fullTotal)}`,
     description: hasConsignment
       ? 'Τα είδη παρακαταθήκης μπαίνουν μόνο σε δελτίο αποστολής. Τιμολογούνται από την εκκαθάρισή τους.'
@@ -195,10 +204,11 @@ export function buildLegalLineSourceOptions(params: {
   if (shouldOfferLegalRemainingSource(order, shipments, shipmentItems)) {
     const remaining = getRemainingOrderItems(order, shipmentItems);
     const remainingQty = remaining.reduce((sum, item) => sum + item.quantity, 0);
-    const remainingTotal = computeShipmentValue(remaining, vatRate, discountPercent).grandTotal;
+    const remainingTotal = documentTotal(remaining);
     options.push({
       value: LEGAL_REMAINING_SOURCE_VALUE,
       group: 'base',
+      total: remainingTotal,
       label: `Υπόλειπα είδη — ${remainingQty} τεμ. · ${formatLegalOrderMoney(remainingTotal)}`,
       description: 'Μόνο όσα δεν έχουν αποσταλεί ακόμα',
     });
@@ -207,11 +217,12 @@ export function buildLegalLineSourceOptions(params: {
   for (const shipment of sortShipmentsNewestFirst(shipments)) {
     const items = shipmentItems.filter((item) => item.shipment_id === shipment.id);
     const qty = items.reduce((sum, item) => sum + item.quantity, 0);
-    const total = computeShipmentValue(items, vatRate, discountPercent).grandTotal;
+    const total = documentTotal(items);
     const shippedAt = new Date(shipment.shipped_at).toLocaleDateString('el-GR');
     options.push({
       value: shipment.id,
       group: 'shipment',
+      total,
       label: `ΔΑ #${shipment.shipment_number} — ${qty} τεμ. · ${formatLegalOrderMoney(total)} | ${shippedAt}`,
       description: shipment.shipped_by ? `Αποστολή από ${shipment.shipped_by}` : 'Καταχωρημένη μερική αποστολή',
     });

@@ -1,73 +1,97 @@
-import React from 'react';
-import { APP_ICON_ONLY } from '../../constants';
+import React, { useState } from 'react';
+import BrandMark from './BrandMark';
+import Spinner from './Spinner';
 
-type IliosLoaderVariant = 'screen' | 'section';
+/** What is about to appear: rows, photo cards, columns of work, or an action being carried out. */
+export type LoaderShape = 'list' | 'cards' | 'board' | 'busy';
 
 interface IliosLoaderProps {
-  variant?: IliosLoaderVariant;
+  variant?: 'screen' | 'section';
+  shape?: LoaderShape;
+  /** The page title is loading too, not only the content under it. */
+  withHeader?: boolean;
   className?: string;
   label?: string;
   detail?: string;
 }
 
-export default function IliosLoader({
-  variant = 'section',
-  className = '',
-  label,
-  detail,
-}: IliosLoaderProps) {
-  const isScreen = variant === 'screen';
-  const wrapperClass = isScreen
-    ? 'h-screen w-full bg-slate-50'
-    : 'min-h-[320px] w-full';
-  const stageSize = isScreen ? 'h-52 w-52' : 'h-28 w-28';
-  const orbitSize = isScreen ? 'h-28 w-28' : 'h-[72px] w-[72px]';
-  const iconSize = isScreen ? 'h-16 w-16' : 'h-10 w-10';
-  const glowSize = isScreen ? 'h-40 w-40' : 'h-24 w-24';
-  const sparkSize = isScreen ? 'h-3 w-3' : 'h-2.5 w-2.5';
-  const loaderLabel = label ?? (isScreen ? 'Φόρτωση Ilios' : 'Φόρτωση');
-  const loaderDetail = detail ?? (isScreen ? 'Προετοιμασία εργαστηρίου' : undefined);
+const Bone = ({ className = '', style }: { className?: string; style?: React.CSSProperties }) => <span className={`ilios-bone block ${className}`} style={style} />;
+const ROW_WIDTHS = ['46%', '62%', '38%', '54%', '42%', '58%', '48%'];
+
+const ListBones = () => (
+  <span className="block divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    {ROW_WIDTHS.map((width, index) => (
+      <span key={index} className="flex h-16 items-center gap-3 px-4">
+        <Bone className="h-10 w-10 shrink-0 rounded-xl" />
+        <span className="min-w-0 flex-1 space-y-2"><Bone className="h-3 rounded-full" style={{ width }} /><Bone className="h-2.5 w-1/4 rounded-full" /></span>
+        <Bone className="h-3 w-16 shrink-0 rounded-full" />
+      </span>
+    ))}
+  </span>
+);
+
+const CardBones = () => (
+  <span className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 lg:grid-cols-5 lg:gap-x-5">
+    {Array.from({ length: 10 }, (_, index) => (
+      <span key={index} className={`block ${index > 5 ? 'max-lg:hidden' : ''}`}>
+        <Bone className="aspect-square w-full rounded-2xl" />
+        <span className="flex justify-between px-0.5 pt-3"><Bone className="h-3 w-2/5 rounded-full" /><Bone className="h-3 w-1/4 rounded-full" /></span>
+      </span>
+    ))}
+  </span>
+);
+
+const BoardBones = () => (
+  <span className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    {[3, 2, 4, 1].map((cards, column) => (
+      <span key={column} className={`block space-y-3 rounded-2xl bg-slate-100 p-3 ${column > 1 ? 'max-lg:hidden' : ''}`}>
+        <Bone className="h-3 w-1/2 rounded-full" />
+        {Array.from({ length: cards }, (_, index) => <span key={index} className="block space-y-2 rounded-xl bg-white p-3"><Bone className="h-3 w-3/4 rounded-full" /><Bone className="h-2.5 w-1/2 rounded-full" /></span>)}
+      </span>
+    ))}
+  </span>
+);
+
+/**
+ * `screen` is the opening of the app and matches the markup in index.html, so the two read as one.
+ * `section` draws the outline of what is coming; an action in progress (`busy`) says what it is.
+ */
+export default function IliosLoader({ variant = 'section', shape, withHeader = false, className = '', label, detail }: IliosLoaderProps) {
+  // Several openings follow each other while the app starts: each picks the movement up where it was.
+  const [phase] = useState(() => ({ '--splash-phase': `-${Math.round(performance.now())}ms` }) as React.CSSProperties);
+  const spoken = [label ?? 'Φόρτωση', detail].filter(Boolean).join(' - ');
+
+  if (variant === 'screen') {
+    return (
+      <div className={`ilios-splash ${className}`} role="status" aria-label={spoken} style={phase}>
+        <span className="ilios-splash-sun"><BrandMark size={72} /></span>
+        <span className="ilios-splash-name">Ilios Kosmima</span>
+        <span className="ilios-splash-bar" aria-hidden="true" />
+        {/* Only a slow start needs words. */}
+        {detail ? <span className="ilios-splash-detail">{detail}…</span> : null}
+      </div>
+    );
+  }
+
+  const kind = shape ?? (label ? 'busy' : 'list');
+  if (kind === 'busy') {
+    return (
+      <div className={`flex min-h-[320px] w-full flex-col items-center justify-center gap-3 text-center ${className}`} role="status" aria-label={spoken}>
+        <Spinner size={28} className="text-laurel-600" />
+        <p className="text-sm font-medium text-slate-600">{label ?? detail ?? 'Φόρτωση…'}</p>
+      </div>
+    );
+  }
 
   return (
-    <div className={`${wrapperClass} flex items-center justify-center text-slate-500 ${className}`}>
-      <div
-        className="flex flex-col items-center justify-center text-center"
-        role="status"
-        aria-label={`${loaderLabel}${loaderDetail ? ` - ${loaderDetail}` : ''}`}
-      >
-        <div className={`${stageSize} relative flex items-center justify-center`}>
-          {isScreen && (
-            <>
-              <div className="absolute h-52 w-52 rounded-full bg-linear-to-br from-amber-300/25 via-yellow-200/10 to-transparent blur-3xl animate-pulse" />
-              <div className="absolute h-36 w-36 rounded-full border border-amber-200/40 shadow-[0_0_50px_rgba(245,158,11,0.14)]" />
-            </>
-          )}
-          <div className={`absolute ${glowSize} rounded-full bg-amber-400/15 blur-2xl animate-pulse`} />
-          <div className={`absolute ${orbitSize} rounded-full border border-amber-200/70 shadow-[inset_0_0_20px_rgba(251,191,36,0.14)]`} />
-          <div className={`absolute ${orbitSize} animate-[spin_2s_linear_infinite]`}>
-            <div className={`absolute -top-1 left-1/2 ${sparkSize} -translate-x-1/2 rounded-full bg-amber-500 shadow-[0_0_14px_rgba(245,158,11,0.95)]`} />
-          </div>
-          {isScreen && (
-            <div className="absolute h-20 w-20 animate-[spin_5s_linear_infinite_reverse] rounded-full border border-transparent border-b-amber-300/60 border-l-amber-200/40" />
-          )}
-          <img
-            src={APP_ICON_ONLY}
-            alt="Ilios"
-            className={`${iconSize} relative object-contain drop-shadow-[0_0_18px_rgba(245,158,11,0.35)] animate-pulse`}
-            style={{ mixBlendMode: 'multiply' }}
-          />
-        </div>
-        <div className={isScreen ? '-mt-2' : '-mt-3'}>
-          <p className={`${isScreen ? 'text-sm md:text-base' : 'text-xs'} font-black uppercase tracking-[0.24em] text-slate-700`}>
-            {loaderLabel}
-          </p>
-          {loaderDetail && (
-            <p className={`${isScreen ? 'mt-2 text-sm' : 'mt-1 text-xs'} font-semibold text-slate-400`}>
-              {loaderDetail}
-            </p>
-          )}
-        </div>
-      </div>
+    <div className={`ilios-bones w-full overflow-hidden ${withHeader ? 'max-lg:p-4' : 'py-3'} ${className}`} role="status" aria-label={spoken}>
+      {withHeader ? (
+        <span className="mb-5 block" aria-hidden>
+          <span className="flex h-11 items-center gap-3"><Bone className="h-10 w-10 rounded-xl" /><Bone className="h-4 w-40 rounded-full" /></span>
+          <Bone className="mt-3 h-11 w-full rounded-xl" />
+        </span>
+      ) : null}
+      <span className="block" aria-hidden>{kind === 'cards' ? <CardBones /> : kind === 'board' ? <BoardBones /> : <ListBones />}</span>
     </div>
   );
 }

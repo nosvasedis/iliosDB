@@ -1,3 +1,4 @@
+import Spinner from './ui/Spinner';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { getOrderCustomerName } from '../utils/orderCustomer';
 import OrderCustomerName, { CustomerNameLabel } from './orders/OrderCustomerName';
@@ -6,10 +7,14 @@ import { formatCount, formatNumber } from '../utils/numberFormat';
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ProductionBatch, ProductionStage, Product, Material, MaterialType, Mold, ProductionType, Gender, ProductVariant, Order, OrderStatus, AssemblyPrintData, AssemblyPrintRow, StageBatchPrintData, OrderShipment, OrderShipmentItem } from '../types';
-import { Factory, Flame, Gem, Hammer, Tag, Package, ChevronRight, Clock, Siren, CheckCircle, ImageIcon, Printer, FileText, Layers, ChevronDown, RefreshCcw, ArrowRight, ArrowUp, ArrowDown, X, Loader2, Globe, BookOpen, Truck, AlertTriangle, ChevronUp, MoveRight, Activity, Search, User, Users, StickyNote, Hash, Save, Edit, Palette, PauseCircle, PlayCircle, Calendar, CheckSquare, Square, Check, Trash2, ClipboardList, Grid, Maximize2, Minimize2, Wrench, HandHeart } from 'lucide-react';
+import { ProductionBatch, ProductionStage, Product, Material, MaterialType, Mold, ProductionType, Gender, ProductVariant, Order, AssemblyPrintData, AssemblyPrintRow, StageBatchPrintData } from '../types';
+import { Factory, Flame, Gem, Hammer, Tag, Package, ChevronRight, Clock, CheckCircle, ImageIcon, Printer, FileText, Layers, ChevronDown, ArrowRight, X, Globe, BookOpen, Truck, AlertTriangle, MoveRight, StickyNote, Save, PauseCircle, CheckSquare, Square, Check, ClipboardList, Grid, Wrench, type LucideIcon } from 'lucide-react';
 import { useUI } from './UIProvider';
-import DesktopPageHeader from './DesktopPageHeader';
+import DesktopPageHeader, { HeaderPrimaryButton } from './DesktopPageHeader';
+import { Button, Field, FilterChip, IconButton, INPUT, PageTabs, SearchField, SegmentedControl } from './ui/kit';
+import ToolbarMenu from './production/ToolbarMenu';
+import ProductionDialog, { SelectionBox } from './production/ProductionDialog';
+import EmptyState from './ui/EmptyState';
 import IliosLoader from './ui/IliosLoader';
 import { useAuth } from './AuthContext';
 import SkuColorizedText from './SkuColorizedText';
@@ -27,16 +32,14 @@ import { EnhancedProductionBatch } from '../types';
 import { requiresAssemblyStage } from '../constants';
 import { isSpecialCreationSku } from '../utils/specialCreationSku';
 import ProductionMoldRequirementsModal from './ProductionMoldRequirementsModal';
-import { invalidateOrdersAndBatches, invalidateProductionBatches, invalidateAndRefetchAfterShipmentChange, invalidateCustomerService } from '../lib/queryInvalidation';
-import { PRODUCTION_STAGES, getProductionStageLabel, getProductionStageShortLabel, getPolishingSubStageLabel } from '../utils/productionStages';
-import RepairBadge from './customerService/RepairBadge';
-import { StageOnHoldMiniStrip } from './production/StageOnHoldMiniStrip';
+import { invalidateOrdersAndBatches, invalidateProductionBatches, invalidateAndRefetchAfterShipmentChange, invalidateRepairs } from '../lib/queryInvalidation';
+import { PRODUCTION_STAGES, getPolishingSubStageLabel } from '../utils/productionStages';
+import RepairBadge from './repairs/RepairBadge';
 import ProductionBatchFinder from './production/ProductionBatchFinder';
-import FinderBatchStageSelector from './production/FinderBatchStageSelector';
-import VirtualizedProductionBatchGroups from './production/VirtualizedProductionBatchGroups';
+import DesktopFinderBatchStageSelector from './production/DesktopFinderBatchStageSelector';
+import ProductionBoard, { type ProductionLane } from './production/ProductionBoard';
 import {
     getMovementProgressPercent,
-    getMovementStageSurfaceClass,
     getMovementSurfaceClass,
     MOVEMENT_BADGE_CLASS,
     MOVEMENT_FEEDBACK_LABEL,
@@ -50,9 +53,10 @@ import {
 } from '../features/production/selectors';
 import { useCollections } from '../hooks/api/useCollections';
 import { useCustomers, useProductionBoardOrders } from '../hooks/api/useOrders';
-import { useCustomerServiceWorkspace } from '../hooks/api/useCustomerService';
-import { customerServiceRepository } from '../features/customerService/repository';
-import { isRepairProductionBatch, REPAIR_READY_CONFIRM, repairReadyConfirmMessage } from '../features/customerService';
+import { useConsignmentData } from '../hooks/api/useConsignments';
+import { useRepairData } from '../hooks/api/useRepairs';
+import { repairRepository } from '../features/repairs/repository';
+import { isRepairProductionBatch, REPAIR_READY_CONFIRM, repairReadyConfirmMessage } from '../features/repairs';
 import { ordersRepository } from '../features/orders';
 import { useProductionBoardBatches, useProductionBoardBatchStageHistoryEntries } from '../hooks/api/useProductionBatches';
 import { productionKeys, productionRepository } from '../features/production';
@@ -117,37 +121,24 @@ const STAGES = PRODUCTION_STAGES.map((stage) => ({
     color: stage.colorKey
 }));
 
-const STAGE_COLORS = {
-    indigo: { bg: 'bg-indigo-100/40', text: 'text-indigo-700', border: 'border-indigo-200', ring: 'ring-indigo-100', header: 'bg-indigo-100/50' },
-    slate: { bg: 'bg-slate-100/40', text: 'text-slate-700', border: 'border-slate-200', ring: 'ring-slate-100', header: 'bg-slate-100/50' },
-    orange: { bg: 'bg-orange-100/40', text: 'text-orange-700', border: 'border-orange-200', ring: 'ring-orange-100', header: 'bg-orange-100/50' },
-    purple: { bg: 'bg-purple-100/40', text: 'text-purple-700', border: 'border-purple-200', ring: 'ring-purple-100', header: 'bg-purple-100/50' },
-    blue: { bg: 'bg-blue-100/40', text: 'text-blue-700', border: 'border-blue-200', ring: 'ring-blue-100', header: 'bg-blue-100/50' },
-    pink: { bg: 'bg-pink-100/40', text: 'text-pink-700', border: 'border-pink-200', ring: 'ring-pink-100', header: 'bg-pink-100/50' },
-    yellow: { bg: 'bg-yellow-100/40', text: 'text-yellow-700', border: 'border-yellow-200', ring: 'ring-yellow-100', header: 'bg-yellow-100/50' },
-    emerald: { bg: 'bg-emerald-100/40', text: 'text-emerald-700', border: 'border-emerald-200', ring: 'ring-emerald-100', header: 'bg-emerald-100/50' },
-};
+const VIEW_SELECT = `${INPUT} h-8 w-auto! cursor-pointer rounded-lg! py-0! pl-2.5! text-xs! font-semibold`;
 
 // Gender Display Config
 const GENDER_CONFIG: Record<string, { label: string, style: string }> = {
     [Gender.Women]: { label: 'Γυναικεία', style: 'bg-pink-50 text-pink-700 border-pink-200 ring-pink-100' },
     [Gender.Men]: { label: 'Ανδρικά', style: 'bg-blue-50 text-blue-700 border-blue-200 ring-blue-100' },
-    [Gender.Unisex]: { label: 'Ουδέτερα / Άλλα', style: 'bg-slate-100 text-slate-600 border-slate-200 ring-slate-100' },
+    [Gender.Unisex]: { label: 'Unisex / Άλλα', style: 'bg-slate-100 text-slate-600 border-slate-200 ring-slate-100' },
     'Unknown': { label: 'Ακατηγοριοποίητα', style: 'bg-gray-50 text-gray-600 border-gray-200 ring-gray-100' }
 };
 
 const MovementSkeletonStack: React.FC<{ count?: number }> = ({ count = 3 }) => (
     <div className="space-y-2" aria-hidden="true">
         {Array.from({ length: count }).map((_, index) => (
-            <div key={index} className="rounded-2xl border border-emerald-100 bg-white/75 p-3 shadow-xs overflow-hidden relative">
-                <div className={MOVEMENT_PROGRESS_BAR_CLASS} />
-                <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-xl bg-emerald-100/70 animate-pulse" />
-                    <div className="min-w-0 flex-1 space-y-2">
-                        <div className="h-3 w-2/3 rounded-full bg-slate-200 animate-pulse" />
-                        <div className="h-2.5 w-1/2 rounded-full bg-slate-100 animate-pulse" />
-                    </div>
-                    <div className="h-6 w-10 rounded-full bg-emerald-100 animate-pulse" />
+            <div key={index} className="flex gap-3 rounded-xl border border-slate-200 bg-white p-2.5">
+                <div className="h-16 w-16 shrink-0 animate-pulse rounded-lg bg-slate-100" />
+                <div className="min-w-0 flex-1 space-y-2 pt-1">
+                    <div className="h-3 w-2/3 animate-pulse rounded-full bg-slate-200" />
+                    <div className="h-2.5 w-1/2 animate-pulse rounded-full bg-slate-100" />
                 </div>
             </div>
         ))}
@@ -261,128 +252,88 @@ const DesktopSettingStoneModal: React.FC<{
     const selectedOrderInfo = orderList.find(o => o.key === selectedOrderKey);
 
     return (
-        <div className="fixed inset-0 z-200 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-6 animate-in fade-in" onClick={onClose}>
-            <div
-                className="bg-white w-full max-w-4xl max-h-[85vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95"
-                onClick={e => e.stopPropagation()}
-            >
-                {/* Header */}
-                <div className="shrink-0 px-6 py-4 border-b border-slate-100 bg-purple-50/60 flex items-center justify-between rounded-t-3xl">
-                    <div className="flex items-center gap-3">
-                        <div className="p-2 bg-purple-100 rounded-xl">
-                            <Gem size={20} className="text-purple-700" />
-                        </div>
-                        <div>
-                            <h3 className="font-black text-slate-900 text-lg">Πέτρες Καρφωτή</h3>
-                            <p className="text-xs text-slate-500 font-medium">{formatCount(settingBatches.length, 'παρτίδα', 'παρτίδες')} στο στάδιο Καρφωτής</p>
-                        </div>
-                    </div>
-                    <button onClick={onClose} className="p-2 hover:bg-slate-200 rounded-full text-slate-400 transition-colors">
-                        <X size={20} />
-                    </button>
+        <ProductionDialog
+            layer="z-200"
+            size="h-[80vh] max-w-4xl"
+            icon={Gem}
+            title="Πέτρες Καρφωτή"
+            description={`${formatCount(settingBatches.length, 'παρτίδα', 'παρτίδες')} στο στάδιο Καρφωτής`}
+            onClose={onClose}
+            closeOnBackdrop
+        >
+            <div className="flex min-h-0 flex-1">
+                <div role="group" aria-label="Παραγγελίες" className="custom-scrollbar w-64 shrink-0 overflow-y-auto border-r border-slate-200 bg-slate-50 p-2">
+                    {orderList.map(order => {
+                        const active = selectedOrderKey === order.key;
+                        return (
+                            <button
+                                key={order.key}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => setSelectedOrderKey(order.key)}
+                                className={`w-full rounded-xl border-l-2 px-3 py-2.5 text-left transition-colors ${active ? 'border-laurel-500 bg-white' : 'border-transparent hover:bg-slate-200/50'}`}
+                            >
+                                <span className="block text-sm font-semibold leading-tight text-slate-900">{order.customerName}</span>
+                                <span className="mt-0.5 flex justify-between gap-2 text-xs text-slate-500">
+                                    <span className="font-mono">{order.orderId ? `#${formatOrderId(order.orderId)}` : ''}</span>
+                                    <span className="tabular-nums">{formatCount(order.batchCount, 'παρτίδα', 'παρτίδες')}</span>
+                                </span>
+                            </button>
+                        );
+                    })}
+                    {orderList.length === 0 && (
+                        <p className="px-3 py-8 text-center text-sm text-slate-500">Κανένα στάδιο Καρφωτή</p>
+                    )}
                 </div>
 
-                {/* Body: Two-column layout */}
-                <div className="flex flex-1 min-h-0">
-                    {/* Left: Order List */}
-                    <div className="w-64 shrink-0 border-r border-slate-100 flex flex-col bg-slate-50/50">
-                        <div className="px-4 py-3 border-b border-slate-100">
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Παραγγελίες</p>
-                        </div>
-                        <div className="flex-1 overflow-y-auto p-3 space-y-1.5 custom-scrollbar">
-                            {orderList.map(order => (
-                                <button
-                                    key={order.key}
-                                    onClick={() => setSelectedOrderKey(order.key)}
-                                    className={`w-full text-left rounded-xl px-3 py-3 border transition-all ${
-                                        selectedOrderKey === order.key
-                                            ? 'bg-purple-50 border-purple-300 shadow-xs'
-                                            : 'bg-white border-slate-200 hover:border-purple-200 hover:bg-purple-50/30'
-                                    }`}
-                                >
-                                    <div className={`font-bold text-sm leading-tight ${
-                                        selectedOrderKey === order.key ? 'text-purple-900' : 'text-slate-800'
-                                    }`}>{order.customerName}</div>
-                                    {order.orderId && (
-                                        <div className="text-[10px] text-slate-400 font-mono mt-0.5">#{formatOrderId(order.orderId)}</div>
-                                    )}
-                                    <div className={`text-[10px] font-black mt-1 ${
-                                        selectedOrderKey === order.key ? 'text-purple-600' : 'text-slate-400'
-                                    }`}>{formatCount(order.batchCount, 'παρτίδα', 'παρτίδες')}</div>
-                                </button>
-                            ))}
-                            {orderList.length === 0 && (
-                                <p className="text-center text-xs text-slate-400 italic py-8">Κανένα στάδιο Καρφωτή</p>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Right: Stone Details */}
-                    <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
-                        {!selectedOrderKey ? (
-                            <div className="h-full flex flex-col items-center justify-center text-slate-400/60 py-12">
-                                <Gem size={44} className="mb-3 text-purple-200" />
-                                <p className="font-bold text-sm text-slate-400">Επιλέξτε παραγγελία για να δείτε τις πέτρες</p>
-                            </div>
-                        ) : (
-                            <div className="space-y-6">
-                                {/* Order Info */}
-                                <div>
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">
-                                        Παρτίδες — {selectedOrderInfo?.customerName}
-                                        {selectedOrderInfo?.orderId && (
-                                            <span className="text-slate-300 ml-1">#{formatOrderId(selectedOrderInfo.orderId)}</span>
-                                        )}
-                                    </p>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        {selectedBatches.map(b => (
-                                            <div key={b.id} className="bg-slate-50 rounded-xl px-3 py-2.5 flex items-center justify-between border border-slate-100">
-                                                <div className="flex items-center gap-2 min-w-0">
-                                                    <SkuColorizedText sku={b.sku} suffix={b.variant_suffix || ''} gender={(b as any).product_details?.gender} className="font-black text-lg" masterClassName="text-slate-800" />
-                                                    {b.size_info && (
-                                                        <span className="text-[9px] bg-slate-200 px-1.5 rounded-md font-bold text-slate-600 shrink-0">{b.size_info}</span>
-                                                    )}
+                <div className="custom-scrollbar min-w-0 flex-1 overflow-y-auto p-5">
+                    {!selectedOrderKey ? (
+                        <EmptyState icon={Gem} variant="plain" title="Επιλέξτε παραγγελία για να δείτε τις πέτρες" className="h-full" />
+                    ) : (
+                        <div className="space-y-6">
+                            <section>
+                                <h3 className="text-sm font-semibold text-slate-900">Απαιτούμενες πέτρες</h3>
+                                {stones.length > 0 ? (
+                                    <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-100">
+                                        {stones.map((stone, i) => (
+                                            <li key={i} className="flex items-center justify-between gap-4 py-2.5">
+                                                <div className="min-w-0">
+                                                    <p className="text-sm font-medium text-slate-900">{stone.name}</p>
+                                                    {stone.description && <p className="text-xs text-slate-500">{stone.description}</p>}
                                                 </div>
-                                                <span className="text-sm font-black text-slate-700 bg-white border border-slate-100 px-2.5 py-0.5 rounded-xl shadow-xs shrink-0">
-                                                    {formatNumber(b.quantity)} τμχ
-                                                </span>
-                                            </div>
+                                                <p className="shrink-0 text-2xl font-semibold leading-none tabular-nums text-slate-900">
+                                                    {formatNumber(stone.quantity)} <span className="text-xs font-medium text-slate-500">{stone.unit}</span>
+                                                </p>
+                                            </li>
                                         ))}
-                                    </div>
-                                </div>
-
-                                {/* Stones */}
-                                <div>
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Απαιτούμενες Πέτρες</p>
-                                    {stones.length > 0 ? (
-                                        <div className="grid grid-cols-2 gap-3">
-                                            {stones.map((stone, i) => (
-                                                <div key={i} className="bg-white border border-purple-100 rounded-2xl p-4 flex items-center justify-between shadow-xs ring-1 ring-purple-50">
-                                                    <div className="flex-1 min-w-0 pr-4">
-                                                        <div className="font-black text-slate-800 text-sm leading-tight">{stone.name}</div>
-                                                        {stone.description && (
-                                                            <div className="text-xs text-slate-500 font-medium mt-0.5">{stone.description}</div>
-                                                        )}
-                                                    </div>
-                                                    <div className="text-right shrink-0">
-                                                        <div className="text-4xl font-black text-purple-700 leading-none">{formatNumber(stone.quantity)}</div>
-                                                        <div className="text-[10px] text-slate-400 font-bold mt-0.5">{stone.unit}</div>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    ) : (
-                                        <div className="bg-amber-50 border border-amber-100 rounded-2xl p-5 text-amber-700 text-sm font-bold text-center">
-                                            Δεν βρέθηκαν πέτρες στη Λίστα Υλικών για αυτή την παραγγελία.
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        )}
-                    </div>
+                                    </ul>
+                                ) : (
+                                    <p className="mt-2 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
+                                        Δεν βρέθηκαν πέτρες στη Λίστα Υλικών για αυτή την παραγγελία.
+                                    </p>
+                                )}
+                            </section>
+                            <section>
+                                <h3 className="text-sm font-semibold text-slate-900">
+                                    Παρτίδες <span className="font-normal text-slate-500">{selectedOrderInfo?.customerName}</span>
+                                </h3>
+                                <ul className="mt-2 grid grid-cols-1 gap-x-6 md:grid-cols-2">
+                                    {selectedBatches.map(b => (
+                                        <li key={b.id} className="flex items-center justify-between gap-3 border-b border-slate-100 py-2">
+                                            <span className="flex min-w-0 items-baseline gap-2">
+                                                <SkuColorizedText sku={b.sku} suffix={b.variant_suffix || ''} gender={(b as any).product_details?.gender} className="text-sm" masterClassName="text-slate-900" />
+                                                {b.size_info && <span className="shrink-0 text-xs text-slate-500">{b.size_info}</span>}
+                                            </span>
+                                            <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-700">{formatNumber(b.quantity)} τμχ</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </section>
+                        </div>
+                    )}
                 </div>
             </div>
-        </div>
+        </ProductionDialog>
     );
 };
 
@@ -527,431 +478,131 @@ const PrintSelectorModal = ({ isOpen, onClose, onConfirm, batches, title, type, 
 
     if (!isOpen) return null;
 
-    const theme = (() => {
-        const base = {
-            headerGradient: 'from-slate-50 to-white',
-            iconText: 'text-slate-700',
-            ring: 'ring-slate-100',
-            focusRing: 'focus:ring-slate-500/20 focus:border-slate-300',
-            groupSelectedBorder: 'border-slate-300 ring-1 ring-slate-100',
-            groupHoverBorder: 'hover:border-slate-300',
-            itemSelectedBg: 'bg-slate-50 hover:bg-slate-100',
-            itemHoverBg: 'hover:bg-slate-50',
-            checkboxSelected: 'bg-slate-700 border-slate-700',
-            checkboxSelectedItem: 'bg-slate-600 border-slate-600',
-            primaryBtn: 'bg-slate-900 hover:bg-slate-950',
-            metaText: 'text-slate-500',
-        };
-
-        if (type === 'labels') {
-            return {
-                ...base,
-                headerGradient: 'from-emerald-50 to-white',
-                iconText: 'text-emerald-700',
-                ring: 'ring-emerald-100',
-                focusRing: 'focus:ring-emerald-500/20 focus:border-emerald-300',
-                groupSelectedBorder: 'border-emerald-300 ring-1 ring-emerald-100',
-                groupHoverBorder: 'hover:border-emerald-200',
-                itemSelectedBg: 'bg-emerald-50 hover:bg-emerald-100',
-                checkboxSelected: 'bg-emerald-600 border-emerald-600',
-                checkboxSelectedItem: 'bg-emerald-600 border-emerald-600',
-                primaryBtn: 'bg-emerald-600 hover:bg-emerald-700',
-                metaText: 'text-emerald-700',
-            };
-        }
-        if (type === 'preparation') {
-            return {
-                ...base,
-                headerGradient: 'from-amber-50 to-white',
-                iconText: 'text-amber-700',
-                ring: 'ring-amber-100',
-                focusRing: 'focus:ring-amber-500/20 focus:border-amber-300',
-                groupSelectedBorder: 'border-amber-300 ring-1 ring-amber-100',
-                groupHoverBorder: 'hover:border-amber-200',
-                itemSelectedBg: 'bg-amber-50 hover:bg-amber-100',
-                checkboxSelected: 'bg-amber-600 border-amber-600',
-                checkboxSelectedItem: 'bg-amber-600 border-amber-600',
-                primaryBtn: 'bg-amber-600 hover:bg-amber-700',
-                metaText: 'text-amber-700',
-            };
-        }
-        if (type === 'technician') {
-            return {
-                ...base,
-                headerGradient: 'from-blue-50 to-white',
-                iconText: 'text-blue-700',
-                ring: 'ring-blue-100',
-                focusRing: 'focus:ring-blue-500/20 focus:border-blue-300',
-                groupSelectedBorder: 'border-blue-300 ring-1 ring-blue-100',
-                groupHoverBorder: 'hover:border-blue-200',
-                itemSelectedBg: 'bg-blue-50 hover:bg-blue-100',
-                checkboxSelected: 'bg-blue-600 border-blue-600',
-                checkboxSelectedItem: 'bg-blue-500 border-blue-500',
-                primaryBtn: 'bg-blue-600 hover:bg-blue-700',
-                metaText: 'text-blue-600',
-            };
-        }
-        if (type === 'aggregated') {
-            return {
-                ...base,
-                headerGradient: 'from-indigo-50 to-white',
-                iconText: 'text-indigo-700',
-                ring: 'ring-indigo-100',
-                focusRing: 'focus:ring-indigo-500/20 focus:border-indigo-300',
-                groupSelectedBorder: 'border-indigo-300 ring-1 ring-indigo-100',
-                groupHoverBorder: 'hover:border-indigo-200',
-                itemSelectedBg: 'bg-indigo-50 hover:bg-indigo-100',
-                checkboxSelected: 'bg-indigo-600 border-indigo-600',
-                checkboxSelectedItem: 'bg-indigo-500 border-indigo-500',
-                primaryBtn: 'bg-indigo-600 hover:bg-indigo-700',
-                metaText: 'text-indigo-700',
-            };
-        }
-        if (type === 'stagePdf') {
-            // Make stage PDFs follow the stage's general color family.
-            switch (stageMeta?.stageId) {
-                case ProductionStage.AwaitingDelivery:
-                    return { ...base, headerGradient: 'from-indigo-50 to-white', iconText: 'text-indigo-700', ring: 'ring-indigo-100', focusRing: 'focus:ring-indigo-500/20 focus:border-indigo-300', groupSelectedBorder: 'border-indigo-300 ring-1 ring-indigo-100', groupHoverBorder: 'hover:border-indigo-200', itemSelectedBg: 'bg-indigo-50 hover:bg-indigo-100', checkboxSelected: 'bg-indigo-600 border-indigo-600', checkboxSelectedItem: 'bg-indigo-500 border-indigo-500', primaryBtn: 'bg-indigo-600 hover:bg-indigo-700', metaText: 'text-indigo-700' };
-                case ProductionStage.Casting:
-                    return { ...base, headerGradient: 'from-orange-50 to-white', iconText: 'text-orange-700', ring: 'ring-orange-100', focusRing: 'focus:ring-orange-500/20 focus:border-orange-300', groupSelectedBorder: 'border-orange-300 ring-1 ring-orange-100', groupHoverBorder: 'hover:border-orange-200', itemSelectedBg: 'bg-orange-50 hover:bg-orange-100', checkboxSelected: 'bg-orange-600 border-orange-600', checkboxSelectedItem: 'bg-orange-500 border-orange-500', primaryBtn: 'bg-orange-600 hover:bg-orange-700', metaText: 'text-orange-700' };
-                case ProductionStage.Setting:
-                    return { ...base, headerGradient: 'from-purple-50 to-white', iconText: 'text-purple-700', ring: 'ring-purple-100', focusRing: 'focus:ring-purple-500/20 focus:border-purple-300', groupSelectedBorder: 'border-purple-300 ring-1 ring-purple-100', groupHoverBorder: 'hover:border-purple-200', itemSelectedBg: 'bg-purple-50 hover:bg-purple-100', checkboxSelected: 'bg-purple-600 border-purple-600', checkboxSelectedItem: 'bg-purple-500 border-purple-500', primaryBtn: 'bg-purple-600 hover:bg-purple-700', metaText: 'text-purple-700' };
-                case ProductionStage.Assembly:
-                    return { ...base, headerGradient: 'from-pink-50 to-white', iconText: 'text-pink-700', ring: 'ring-pink-100', focusRing: 'focus:ring-pink-500/20 focus:border-pink-300', groupSelectedBorder: 'border-pink-300 ring-1 ring-pink-100', groupHoverBorder: 'hover:border-pink-200', itemSelectedBg: 'bg-pink-50 hover:bg-pink-100', checkboxSelected: 'bg-pink-600 border-pink-600', checkboxSelectedItem: 'bg-pink-500 border-pink-500', primaryBtn: 'bg-pink-600 hover:bg-pink-700', metaText: 'text-pink-700' };
-                case ProductionStage.Labeling:
-                    return { ...base, headerGradient: 'from-yellow-50 to-white', iconText: 'text-yellow-700', ring: 'ring-yellow-100', focusRing: 'focus:ring-yellow-500/20 focus:border-yellow-300', groupSelectedBorder: 'border-yellow-300 ring-1 ring-yellow-100', groupHoverBorder: 'hover:border-yellow-200', itemSelectedBg: 'bg-yellow-50 hover:bg-yellow-100', checkboxSelected: 'bg-yellow-600 border-yellow-600', checkboxSelectedItem: 'bg-yellow-500 border-yellow-500', primaryBtn: 'bg-yellow-600 hover:bg-yellow-700', metaText: 'text-yellow-700' };
-                case ProductionStage.Ready:
-                    return { ...base, headerGradient: 'from-emerald-50 to-white', iconText: 'text-emerald-700', ring: 'ring-emerald-100', focusRing: 'focus:ring-emerald-500/20 focus:border-emerald-300', groupSelectedBorder: 'border-emerald-300 ring-1 ring-emerald-100', groupHoverBorder: 'hover:border-emerald-200', itemSelectedBg: 'bg-emerald-50 hover:bg-emerald-100', checkboxSelected: 'bg-emerald-600 border-emerald-600', checkboxSelectedItem: 'bg-emerald-600 border-emerald-600', primaryBtn: 'bg-emerald-600 hover:bg-emerald-700', metaText: 'text-emerald-700' };
-                default:
-                    return {
-                        ...base,
-                        headerGradient: 'from-slate-50 to-white',
-                        iconText: 'text-slate-700',
-                        ring: 'ring-slate-100',
-                        focusRing: 'focus:ring-slate-500/20 focus:border-slate-300',
-                        groupSelectedBorder: 'border-slate-300 ring-1 ring-slate-100',
-                        groupHoverBorder: 'hover:border-slate-300',
-                        itemSelectedBg: 'bg-slate-50 hover:bg-slate-100',
-                        checkboxSelected: 'bg-slate-800 border-slate-800',
-                        checkboxSelectedItem: 'bg-slate-700 border-slate-700',
-                        primaryBtn: 'bg-slate-900 hover:bg-slate-950',
-                        metaText: 'text-slate-600',
-                    };
-            }
-        }
-
-        // Default remains "blue-ish" for legacy cases
-        return {
-            ...base,
-            headerGradient: 'from-blue-50 to-white',
-            iconText: 'text-blue-700',
-            ring: 'ring-blue-100',
-            focusRing: 'focus:ring-blue-500/20 focus:border-blue-300',
-            groupSelectedBorder: 'border-blue-300 ring-1 ring-blue-100',
-            groupHoverBorder: 'hover:border-blue-200',
-            itemSelectedBg: 'bg-blue-50 hover:bg-blue-100',
-            checkboxSelected: 'bg-blue-600 border-blue-600',
-            checkboxSelectedItem: 'bg-blue-500 border-blue-500',
-            primaryBtn: 'bg-blue-600 hover:bg-blue-700',
-            metaText: 'text-blue-600',
-        };
-    })();
+    const allVisibleSelected = selectedIds.size === visibleBatches.length && visibleBatches.length > 0;
 
     return (
-        <div className="fixed inset-0 z-230 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
-            <div className="bg-white w-full max-w-2xl max-h-[92vh] rounded-3xl shadow-2xl border border-slate-100 flex flex-col overflow-hidden animate-in zoom-in-95">
-
-                {/* ── Header ── */}
-                <div className={`p-5 border-b border-slate-100 flex items-center justify-between bg-linear-to-r ${theme.headerGradient}`}>
-                    <div>
-                        <h3 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
-                            <Printer size={18} className={theme.iconText} /> {title}
-                        </h3>
-                        <p className="text-xs text-slate-500 mt-1">
-                            Επιλέξτε παρτίδες για εκτύπωση
-                            <span className={`ml-2 font-black ${theme.metaText}`}>· {selectedIds.size}/{formatNumber(visibleBatches.length)}</span>
-                        </p>
-                    </div>
-                    <button onClick={onClose} className="p-2 rounded-full text-slate-400 hover:bg-slate-200 transition-colors"><X size={20} /></button>
+        <ProductionDialog
+            layer="z-230"
+            size="h-[88vh] max-w-2xl"
+            icon={Printer}
+            title={title}
+            description="Επιλέξτε παρτίδες για εκτύπωση"
+            onClose={onClose}
+            footer={(
+                <>
+                    <span className="mr-auto text-sm tabular-nums text-slate-600">
+                        {selectedIds.size} / {formatCount(visibleBatches.length, 'παρτίδα', 'παρτίδες')} επιλεγμένες
+                    </span>
+                    <Button onClick={onClose}>Ακύρωση</Button>
+                    <Button variant="primary" icon={Printer} onClick={handleConfirm} disabled={selectedIds.size === 0}>
+                        Εκτύπωση ({selectedIds.size})
+                    </Button>
+                </>
+            )}
+        >
+            <div className="shrink-0 space-y-3 border-b border-slate-200 px-5 py-3">
+                <div className="flex items-center gap-2">
+                    <SearchField value={searchTerm} onChange={setSearchTerm} label="Αναζήτηση παρτίδων" placeholder="Εντολή, πελάτης ή SKU" className="flex-1" />
+                    <Button icon={allVisibleSelected ? Square : CheckSquare} onClick={toggleAll}>
+                        {allVisibleSelected ? 'Αποεπιλογή' : 'Επιλογή όλων'}
+                    </Button>
                 </div>
 
-                {/* ── Polishing sub-stage filter (Τεχνίτης only) ── */}
+                {/* Polishing sub-stage filter (Τεχνίτης only) */}
                 {showPolishingSubstages && (
-                    <div className="px-4 pt-3 pb-2 border-b border-slate-100 bg-slate-50/60">
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Φίλτρο Υπο-σταδίου</p>
-                        <div className="flex flex-wrap gap-1.5 items-center">
-                            {/* "Όλα" */}
-                            <button
-                                type="button"
-                                onClick={() => applySubstageFilter('all')}
-                                className={`px-3 py-1 rounded-full text-xs font-black border transition-all ${
-                                    substageFilter === 'all'
-                                        ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                                        : 'bg-white text-slate-600 border-slate-300 hover:border-slate-500'
-                                }`}
-                                title="Εμφάνιση και επιλογή όλων των παρτίδων Τεχνίτη"
-                            >
-                                Όλα <span className="font-mono text-[10px] opacity-70">({formatNumber(batches.length)})</span>
-                            </button>
-
-                            {/* Pending dispatch */}
-                            {pendingCount > 0 && (
-                                <button
-                                    type="button"
-                                    onClick={() => applySubstageFilter('pending')}
-                                    className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black border transition-all ${
-                                        substageFilter === 'pending'
-                                            ? 'bg-amber-500 text-white border-transparent shadow-xs'
-                                            : 'bg-amber-50 text-amber-700 border-amber-200 hover:border-amber-400'
-                                    }`}
-                                    title="Μόνο παρτίδες που εκκρεμεί αποστολή"
-                                >
-                                    <span className={`w-2 h-2 rounded-full ${substageFilter === 'pending' ? 'bg-white/70' : 'bg-amber-400'}`} />
-                                    Εκκρεμεί
-                                    <span className={`font-mono text-[10px] ${substageFilter === 'pending' ? 'opacity-80' : 'opacity-60'}`}>({formatNumber(pendingCount)})</span>
-                                </button>
-                            )}
-
-                            {/* Active with technician */}
-                            {activeCount > 0 && (
-                                <button
-                                    type="button"
-                                    onClick={() => applySubstageFilter('active')}
-                                    className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black border transition-all ${
-                                        substageFilter === 'active'
-                                            ? 'bg-blue-600 text-white border-transparent shadow-xs'
-                                            : 'bg-blue-50 text-blue-700 border-blue-200 hover:border-blue-400'
-                                    }`}
-                                    title="Μόνο παρτίδες που είναι ενεργά στον Τεχνίτη"
-                                >
-                                    <span className={`w-2 h-2 rounded-full ${substageFilter === 'active' ? 'bg-white/70' : 'bg-blue-400'}`} />
-                                    Στον Τεχνίτη
-                                    <span className={`font-mono text-[10px] ${substageFilter === 'active' ? 'opacity-80' : 'opacity-60'}`}>({formatNumber(activeCount)})</span>
-                                </button>
-                            )}
-                        </div>
-
-                        {/* Helper line */}
-                        {substageFilter !== 'all' ? (
-                            <p className="text-[10px] text-slate-400 mt-1.5 font-medium">
-                                Εμφάνιση μόνο παρτίδων στο επιλεγμένο υπο-στάδιο ·{' '}
-                                <button onClick={() => applySubstageFilter('all')} className="text-blue-600 hover:underline font-bold">
-                                    Εκκαθάριση φίλτρου
-                                </button>
-                            </p>
-                        ) : (
-                            <p className="text-[10px] text-slate-400 mt-1.5 font-medium">
-                                Εμφάνιση όλων των παρτίδων Τεχνίτη (εκκρεμείς + ενεργές)
-                            </p>
-                        )}
-                    </div>
+                    <SegmentedControl
+                        size="sm"
+                        label="Φίλτρο υπο-σταδίου"
+                        value={substageFilter}
+                        onChange={applySubstageFilter}
+                        options={[
+                            { value: 'all' as const, label: 'Όλα', count: batches.length },
+                            ...(pendingCount > 0 ? [{ value: 'pending' as const, label: 'Εκκρεμεί αποστολή', count: pendingCount }] : []),
+                            ...(activeCount > 0 ? [{ value: 'active' as const, label: 'Στον Τεχνίτη', count: activeCount }] : []),
+                        ]}
+                    />
                 )}
 
-                {/* ── Order scope filter (Συγκεντρωτική / Προετοιμασία) ── */}
+                {/* Order scope filter (Συγκεντρωτική / Προετοιμασία) */}
                 {showOrderScopeFilters && (
-                    <div className="px-4 pt-3 pb-2 border-b border-slate-100 bg-slate-50/60">
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Φίλτρο Εντολής</p>
-                        <div className="flex flex-wrap gap-1.5 items-center">
-                            <button
-                                type="button"
-                                onClick={() => applyOrderScopeFilter('all')}
-                                className={`px-3 py-1 rounded-full text-xs font-black border transition-all ${
-                                    orderScopeFilter === 'all'
-                                        ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                                        : 'bg-white text-slate-600 border-slate-300 hover:border-slate-500'
-                                }`}
-                                title="Εμφάνιση και επιλογή όλων των παρτίδων"
-                            >
-                                Όλες <span className="font-mono text-[10px] opacity-70">({formatNumber(batches.length)})</span>
-                            </button>
-
-                            {withOrderCount > 0 && (
-                                <button
-                                    type="button"
-                                    onClick={() => applyOrderScopeFilter('withOrder')}
-                                    className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black border transition-all ${
-                                        orderScopeFilter === 'withOrder'
-                                            ? 'bg-indigo-600 text-white border-transparent shadow-xs'
-                                            : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:border-indigo-400'
-                                    }`}
-                                    title="Μόνο παρτίδες που ανήκουν σε εντολή"
-                                >
-                                    <span className={`w-2 h-2 rounded-full ${orderScopeFilter === 'withOrder' ? 'bg-white/70' : 'bg-indigo-400'}`} />
-                                    Με εντολή
-                                    <span className={`font-mono text-[10px] ${orderScopeFilter === 'withOrder' ? 'opacity-80' : 'opacity-60'}`}>({formatNumber(withOrderCount)})</span>
-                                </button>
-                            )}
-
-                            {noOrderCount > 0 && (
-                                <button
-                                    type="button"
-                                    onClick={() => applyOrderScopeFilter('noOrder')}
-                                    className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black border transition-all ${
-                                        orderScopeFilter === 'noOrder'
-                                            ? 'bg-slate-700 text-white border-transparent shadow-xs'
-                                            : 'bg-slate-100 text-slate-700 border-slate-200 hover:border-slate-400'
-                                    }`}
-                                    title="Μόνο παρτίδες χωρίς εντολή"
-                                >
-                                    <span className={`w-2 h-2 rounded-full ${orderScopeFilter === 'noOrder' ? 'bg-white/70' : 'bg-slate-400'}`} />
-                                    Χωρίς εντολή
-                                    <span className={`font-mono text-[10px] ${orderScopeFilter === 'noOrder' ? 'opacity-80' : 'opacity-60'}`}>({formatNumber(noOrderCount)})</span>
-                                </button>
-                            )}
-                        </div>
-
-                        {orderScopeFilter !== 'all' ? (
-                            <p className="text-[10px] text-slate-400 mt-1.5 font-medium">
-                                Εμφάνιση μόνο παρτίδων: {orderScopeFilter === 'withOrder' ? 'με εντολή' : 'χωρίς εντολή'} ·{' '}
-                                <button onClick={() => applyOrderScopeFilter('all')} className="text-indigo-700 hover:underline font-bold">
-                                    Εκκαθάριση φίλτρου
-                                </button>
-                            </p>
-                        ) : (
-                            <p className="text-[10px] text-slate-400 mt-1.5 font-medium">
-                                Εμφάνιση όλων των παρτίδων (με/χωρίς εντολή)
-                            </p>
-                        )}
-                    </div>
+                    <SegmentedControl
+                        size="sm"
+                        label="Φίλτρο εντολής"
+                        value={orderScopeFilter}
+                        onChange={applyOrderScopeFilter}
+                        options={[
+                            { value: 'all' as const, label: 'Όλες', count: batches.length },
+                            ...(withOrderCount > 0 ? [{ value: 'withOrder' as const, label: 'Με εντολή', count: withOrderCount }] : []),
+                            ...(noOrderCount > 0 ? [{ value: 'noOrder' as const, label: 'Χωρίς εντολή', count: noOrderCount }] : []),
+                        ]}
+                    />
                 )}
 
-                {/* ── Search + Select all ── */}
-                <div className="p-4 border-b border-slate-100 bg-white flex items-center gap-3">
-                    <div className="relative flex-1">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-                        <input
-                            type="text"
-                            placeholder="Αναζήτηση εντολής, πελάτη ή SKU..."
-                            value={searchTerm}
-                            onChange={e => setSearchTerm(e.target.value)}
-                            className={`w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-hidden focus:ring-2 text-sm font-medium ${theme.focusRing}`}
+                {/* Label sort mode (only for label print) */}
+                {labelSortMode && onLabelSortModeChange && (
+                    <div className="flex flex-wrap items-center gap-3">
+                        <span className="text-xs font-medium text-slate-600">Σειρά ετικετών</span>
+                        <SegmentedControl
+                            size="sm"
+                            label="Τρόπος εκτύπωσης ετικετών"
+                            value={labelSortMode}
+                            onChange={(mode) => onLabelSortModeChange(mode)}
+                            options={[
+                                { value: 'as_sent', label: 'Όπως στάλθηκαν' },
+                                { value: 'customer', label: 'Ανά πελάτη' },
+                            ]}
                         />
                     </div>
-                    <button
-                        onClick={toggleAll}
-                        className="px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 flex items-center gap-2 shrink-0"
-                    >
-                        {selectedIds.size === visibleBatches.length && visibleBatches.length > 0 ? (
-                            <><Square size={14} /> Αποεπιλογή</>
-                        ) : (
-                            <><CheckSquare size={14} /> Επιλογή Όλων</>
-                        )}
-                    </button>
-                </div>
-
-                {/* ── Label sort mode (only for label print) ── */}
-                {labelSortMode && onLabelSortModeChange && (
-                    <div className="px-4 pb-3 pt-3 border-b border-slate-100 bg-white">
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Τρόπος Εκτύπωσης Ετικετών</p>
-                        <div className="flex gap-2">
-                            <button
-                                onClick={() => onLabelSortModeChange('as_sent')}
-                                className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-1.5 ${labelSortMode === 'as_sent' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'}`}
-                            >
-                                <Clock size={13} /> Όπως Στάλθηκαν
-                            </button>
-                            <button
-                                onClick={() => onLabelSortModeChange('customer')}
-                                className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-1.5 ${labelSortMode === 'customer' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'}`}
-                            >
-                                <Users size={13} /> Ανά Πελάτη
-                            </button>
-                        </div>
-                    </div>
                 )}
-
-                {/* ── Batch groups ── */}
-                <div className="flex-1 overflow-y-auto p-4 custom-scrollbar space-y-3 bg-slate-50/30">
-                    {groupedBatches.map(([key, group]) => {
-                        const allSelected = group.items.every(b => selectedIds.has(b.id));
-                        const someSelected = group.items.some(b => selectedIds.has(b.id));
-
-                        return (
-                            <div
-                                key={key}
-                                className={`bg-white rounded-2xl border transition-all shadow-xs ${allSelected ? theme.groupSelectedBorder : `border-slate-200 ${theme.groupHoverBorder}`}`}
-                            >
-                                {/* Group header */}
-                                <div
-                                    className="px-4 py-3 border-b border-slate-100 flex items-center gap-3 cursor-pointer hover:bg-slate-50 rounded-t-2xl transition-colors"
-                                    onClick={() => toggleGroup(group.items.map(b => b.id))}
-                                >
-                                    <div className={`w-5 h-5 rounded border flex items-center justify-center transition-colors shrink-0 ${
-                                        allSelected
-                                            ? theme.checkboxSelected
-                                            : someSelected
-                                                ? 'bg-slate-100 border-slate-300'
-                                                : 'bg-white border-slate-300'
-                                    }`}>
-                                        {allSelected && <Check size={13} className="text-white" />}
-                                        {someSelected && !allSelected && <div className={`w-2 h-2 rounded-xs ${type === 'labels' ? 'bg-emerald-500' : type === 'preparation' ? 'bg-amber-500' : type === 'aggregated' ? 'bg-indigo-500' : type === 'stagePdf' ? 'bg-slate-500' : 'bg-blue-500'}`} />}
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                        <div className="font-black text-slate-900 text-sm truncate">{group.name}</div>
-                                        <div className="text-[10px] text-slate-400 font-medium mt-0.5">{formatCount(group.items.length, 'παρτίδα', 'παρτίδες')} · {formatCount(group.items.reduce((s, b) => s + b.quantity, 0), 'τεμάχιο', 'τεμάχια')}</div>
-                                    </div>
-                                </div>
-                                {/* Batch items */}
-                                <div className="p-2 space-y-0.5">
-                                    {group.items.map(item => (
-                                        <div
-                                            key={item.id}
-                                            onClick={() => toggleBatch(item.id)}
-                                            className={`flex items-center gap-3 px-3 py-2 rounded-xl cursor-pointer transition-colors ${selectedIds.has(item.id) ? theme.itemSelectedBg : theme.itemHoverBg}`}
-                                        >
-                                            <div className={`w-4 h-4 rounded-sm border flex items-center justify-center transition-colors shrink-0 ${selectedIds.has(item.id) ? theme.checkboxSelectedItem : 'bg-white border-slate-300'}`}>
-                                                {selectedIds.has(item.id) && <Check size={11} className="text-white" />}
-                                            </div>
-                                            <div className="flex-1 flex justify-between items-center min-w-0">
-                                                <div className="flex items-center gap-1.5 min-w-0">
-                                                    <span className="font-mono font-black text-sm text-slate-800">{item.sku}{item.variant_suffix}</span>
-                                                    {item.size_info && <span className="text-[9px] bg-slate-100 px-1.5 py-0.5 rounded-sm border border-slate-200 font-bold text-slate-500 shrink-0">{item.size_info}</span>}
-                                                    {showPolishingSubstages && (
-                                                        item.pending_dispatch
-                                                            ? <span className="text-[9px] bg-amber-50 text-amber-700 border border-amber-200 px-1.5 py-0.5 rounded-full font-black shrink-0">Εκκρεμεί</span>
-                                                            : <span className="text-[9px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded-full font-black shrink-0">Στον Τεχνίτη</span>
-                                                    )}
-                                                </div>
-                                                <span className="text-xs font-black bg-slate-100 text-slate-600 px-2 py-0.5 rounded-lg shrink-0">
-                                                    ×{formatNumber(item.quantity)}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        );
-                    })}
-                    {groupedBatches.length === 0 && (
-                        <div className="text-center py-12 text-slate-400 italic text-sm">Δεν βρέθηκαν παρτίδες.</div>
-                    )}
-                </div>
-
-                {/* ── Footer ── */}
-                <div className="p-4 border-t border-slate-100 bg-white flex items-center justify-between gap-3">
-                    <div className="text-xs text-slate-400 font-medium">
-                        {selectedIds.size} / {formatCount(visibleBatches.length, 'παρτίδα', 'παρτίδες')} επιλεγμένες
-                        {showPolishingSubstages && substageFilter !== 'all' && (
-                            <span className="ml-1.5 text-[10px] font-black uppercase tracking-wide text-blue-500">
-                                · {substageFilter === 'pending' ? 'Εκκρεμεί Αποστολή' : 'Στον Τεχνίτη'}
-                            </span>
-                        )}
-                    </div>
-                    <div className="flex gap-3">
-                        <button onClick={onClose} className="px-5 py-2.5 rounded-xl text-slate-600 font-bold hover:bg-slate-100 transition-colors">
-                            Ακύρωση
-                        </button>
-                        <button
-                            onClick={handleConfirm}
-                            disabled={selectedIds.size === 0}
-                            className={`px-6 py-2.5 rounded-xl text-white font-bold transition-colors shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 ${theme.primaryBtn}`}
-                        >
-                            <Printer size={18} /> Εκτύπωση ({selectedIds.size})
-                        </button>
-                    </div>
-                </div>
             </div>
-        </div>
+
+            <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto pb-2">
+                {groupedBatches.map(([key, group]) => {
+                    const allSelected = group.items.every(b => selectedIds.has(b.id));
+                    const someSelected = group.items.some(b => selectedIds.has(b.id));
+
+                    return (
+                        <section key={key}>
+                            <button
+                                type="button"
+                                aria-pressed={allSelected}
+                                className="sticky top-0 z-10 flex w-full items-center gap-3 border-b border-slate-200 bg-slate-50 px-5 py-2.5 text-left transition-colors hover:bg-slate-100"
+                                onClick={() => toggleGroup(group.items.map(b => b.id))}
+                            >
+                                <SelectionBox checked={allSelected} partial={someSelected} />
+                                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">{group.name}</span>
+                                <span className="shrink-0 text-xs tabular-nums text-slate-500">
+                                    {formatCount(group.items.length, 'παρτίδα', 'παρτίδες')} · {formatCount(group.items.reduce((s, b) => s + b.quantity, 0), 'τεμάχιο', 'τεμάχια')}
+                                </span>
+                            </button>
+                            {group.items.map(item => {
+                                const selected = selectedIds.has(item.id);
+                                return (
+                                    <button
+                                        key={item.id}
+                                        type="button"
+                                        aria-pressed={selected}
+                                        onClick={() => toggleBatch(item.id)}
+                                        className="flex w-full items-center gap-3 border-b border-slate-100 py-2 pl-8 pr-5 text-left transition-colors last:border-b-0 hover:bg-slate-50"
+                                    >
+                                        <SelectionBox checked={selected} />
+                                        <span className="font-mono text-sm font-semibold text-slate-900">{item.sku}{item.variant_suffix}</span>
+                                        {item.size_info && <span className="shrink-0 text-xs text-slate-500">{item.size_info}</span>}
+                                        {showPolishingSubstages && (
+                                            <span className="shrink-0 text-xs text-slate-500">{item.pending_dispatch ? 'Εκκρεμεί αποστολή' : 'Στον Τεχνίτη'}</span>
+                                        )}
+                                        <span className="ml-auto shrink-0 text-sm font-semibold tabular-nums text-slate-700">×{formatNumber(item.quantity)}</span>
+                                    </button>
+                                );
+                            })}
+                        </section>
+                    );
+                })}
+                {groupedBatches.length === 0 && (
+                    <p className="px-5 py-12 text-center text-sm text-slate-500">Δεν βρέθηκαν παρτίδες.</p>
+                )}
+            </div>
+        </ProductionDialog>
     );
 };
 
@@ -981,197 +632,88 @@ const QuickProductionPickerModal = ({
         );
     }, [entries, searchTerm]);
 
-    // Stage display config with colors and short labels
-    const STAGE_DISPLAY: Record<string, { label: string; shortLabel: string; color: string; bgColor: string; borderColor: string }> = {
-        [ProductionStage.AwaitingDelivery]: { label: getProductionStageLabel(ProductionStage.AwaitingDelivery), shortLabel: getProductionStageShortLabel(ProductionStage.AwaitingDelivery), color: 'text-indigo-700', bgColor: 'bg-indigo-50', borderColor: 'border-indigo-200' },
-        [ProductionStage.Waxing]: { label: getProductionStageLabel(ProductionStage.Waxing), shortLabel: getProductionStageShortLabel(ProductionStage.Waxing), color: 'text-slate-700', bgColor: 'bg-slate-100', borderColor: 'border-slate-200' },
-        [ProductionStage.Casting]: { label: getProductionStageLabel(ProductionStage.Casting), shortLabel: getProductionStageShortLabel(ProductionStage.Casting), color: 'text-orange-700', bgColor: 'bg-orange-50', borderColor: 'border-orange-200' },
-        [ProductionStage.Setting]: { label: getProductionStageLabel(ProductionStage.Setting), shortLabel: getProductionStageShortLabel(ProductionStage.Setting), color: 'text-purple-700', bgColor: 'bg-purple-50', borderColor: 'border-purple-200' },
-        [ProductionStage.Polishing]: { label: getProductionStageLabel(ProductionStage.Polishing), shortLabel: getProductionStageShortLabel(ProductionStage.Polishing), color: 'text-blue-700', bgColor: 'bg-blue-50', borderColor: 'border-blue-200' },
-        [ProductionStage.Assembly]: { label: getProductionStageLabel(ProductionStage.Assembly), shortLabel: getProductionStageShortLabel(ProductionStage.Assembly), color: 'text-pink-700', bgColor: 'bg-pink-50', borderColor: 'border-pink-200' },
-        [ProductionStage.Labeling]: { label: getProductionStageLabel(ProductionStage.Labeling), shortLabel: getProductionStageShortLabel(ProductionStage.Labeling), color: 'text-yellow-700', bgColor: 'bg-yellow-50', borderColor: 'border-yellow-200' },
-        [ProductionStage.Ready]: { label: getProductionStageLabel(ProductionStage.Ready), shortLabel: getProductionStageShortLabel(ProductionStage.Ready), color: 'text-emerald-700', bgColor: 'bg-emerald-50', borderColor: 'border-emerald-200' },
-    };
-
-    const STAGE_ORDER = [
-        ProductionStage.AwaitingDelivery,
-        ProductionStage.Waxing,
-        ProductionStage.Casting,
-        ProductionStage.Setting,
-        ProductionStage.Polishing,
-        ProductionStage.Assembly,
-        ProductionStage.Labeling,
-        ProductionStage.Ready
-    ];
-
-    const STAGE_BAR_COLOR: Record<string, string> = {
-        [ProductionStage.AwaitingDelivery]: 'bg-indigo-400',
-        [ProductionStage.Waxing]: 'bg-slate-400',
-        [ProductionStage.Casting]: 'bg-orange-400',
-        [ProductionStage.Setting]: 'bg-purple-400',
-        [ProductionStage.Polishing]: 'bg-blue-400',
-        [ProductionStage.Assembly]: 'bg-pink-400',
-        [ProductionStage.Labeling]: 'bg-yellow-400',
-        [ProductionStage.Ready]: 'bg-emerald-500',
-    };
-
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-220 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
-            <div className="bg-white w-full max-w-3xl max-h-[88vh] rounded-3xl shadow-2xl border border-slate-100 flex flex-col overflow-hidden animate-in zoom-in-95">
-                <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
-                    <div>
-                        <h3 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
-                            <Factory size={18} className="text-emerald-600" /> Γρήγορη Διαχείριση Παραγωγής
-                        </h3>
-                        <p className="text-xs text-slate-500 mt-1">Επίλεξε εντολή για να δεις τις παρτίδες ανά στάδιο.</p>
-                    </div>
-                    <button onClick={onClose} className="p-2 rounded-full text-slate-400 hover:bg-slate-200 transition-colors">
-                        <X size={20} />
-                    </button>
-                </div>
-
-                <div className="p-4 border-b border-slate-100">
-                    <div className="relative">
-                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                        <input
-                            type="text"
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            placeholder="Αναζήτηση πελάτη ή εντολής..."
-                            className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400"
-                        />
-                    </div>
-                </div>
-
-                <div className="flex-1 overflow-y-auto p-4 custom-scrollbar space-y-3 bg-slate-50/30">
-                    {filteredEntries.length > 0 ? (
-                        filteredEntries.map(entry => {
-                            // Get stages that have items
-                            const activeStages = STAGE_ORDER.filter(stage => entry.stageBreakdown[stage] > 0);
-                            
-                            return (
-                                <button
-                                    key={entry.order.id}
-                                    onClick={() => {
-                                        onSelect(entry.order);
-                                    }}
-                                    className="w-full text-left p-4 bg-white border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/30 rounded-2xl transition-all"
-                                >
-                                    <div className="flex items-start justify-between gap-3 mb-3">
-                                        <div className="min-w-0">
-                                            <div className="text-sm font-black text-slate-900 wrap-break-word"><OrderCustomerName order={entry.order} /></div>
-                                            <div className="text-xs text-slate-500 font-mono mt-0.5">#{formatOrderId(entry.order.id)}</div>
-                                        </div>
-                                        <div className="flex items-center gap-2 shrink-0">
-                                            <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-1 rounded-sm border border-slate-200">
-                                                {formatCount(entry.batchesCount, 'παρτίδα', 'παρτίδες')}
-                                            </span>
-                                        </div>
-                                    </div>
-                                    
-                                    {/* Stage breakdown visual */}
-                                    <div className="space-y-2">
-                                        <div className="flex items-center gap-1 flex-wrap">
-                                            {activeStages.map(stage => {
-                                                const config = STAGE_DISPLAY[stage];
-                                                const qty = entry.stageBreakdown[stage];
-                                                const onHoldChip = entry.onHoldByStage[stage] || 0;
-                                                const isReady = stage === ProductionStage.Ready;
-                                                const chipTitle =
-                                                    onHoldChip > 0
-                                                        ? `${config.label}: ${formatNumber(qty)} τμχ (${formatNumber(onHoldChip)} σε αναμονή)`
-                                                        : config.label;
-
-                                                return (
-                                                    <div
-                                                        key={stage}
-                                                        className={`flex flex-col gap-0.5 px-2 py-1 rounded-lg border text-[10px] font-bold min-w-0 ${config.bgColor} ${config.color} ${config.borderColor} ${isReady ? 'ring-2 ring-emerald-300/50' : ''}`}
-                                                        title={chipTitle}
-                                                    >
-                                                        <div className="flex items-center gap-1 shrink-0">
-                                                            <span className="opacity-70">{config.shortLabel}</span>
-                                                            <span>{formatNumber(qty)}</span>
-                                                        </div>
-                                                        <StageOnHoldMiniStrip
-                                                            totalQty={qty}
-                                                            onHoldQty={onHoldChip}
-                                                            activeClass={STAGE_BAR_COLOR[stage]}
-                                                        />
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                        
-                                        {/* Stage progress bar */}
-                                        {entry.totalQty > 0 && (
-                                            <div
-                                                className="h-2.5 rounded-full overflow-hidden bg-slate-100 flex border border-slate-200"
-                                                title="Κατανομή ποσοτήτων ανά στάδιο παραγωγής"
-                                            >
-                                                {STAGE_ORDER.map(stage => {
-                                                    const qty = entry.stageBreakdown[stage] || 0;
-                                                    if (!qty) return null;
-                                                    const pct = (qty / entry.totalQty) * 100;
-                                                    const onHoldQty = entry.onHoldByStage[stage] || 0;
-                                                    const activeQty = Math.max(0, qty - onHoldQty);
-                                                    const stageTitle =
-                                                        onHoldQty > 0
-                                                            ? `${STAGE_DISPLAY[stage].label}: ${formatNumber(qty)} τμχ (${formatNumber(Math.round(pct))}%) — ${formatNumber(onHoldQty)} σε αναμονή`
-                                                            : `${STAGE_DISPLAY[stage].label}: ${formatNumber(qty)} τμχ (${formatNumber(Math.round(pct))}%)`;
-                                                    return (
-                                                        <div
-                                                            key={stage}
-                                                            className="h-full flex flex-row min-w-0 border-r border-white/40 last:border-r-0 transition-[width] duration-300"
-                                                            style={{ width: `${pct}%` }}
-                                                            title={stageTitle}
-                                                        >
-                                                            {activeQty > 0 && (
-                                                                <div
-                                                                    className={`h-full min-w-0 ${STAGE_BAR_COLOR[stage]}`}
-                                                                    style={{ flex: `${activeQty} 1 0%` }}
-                                                                    title={`${STAGE_DISPLAY[stage].label} (ενεργά): ${formatNumber(activeQty)} τμχ`}
-                                                                />
-                                                            )}
-                                                            {onHoldQty > 0 && (
-                                                                <div
-                                                                    className="h-full min-w-0 bg-amber-400"
-                                                                    style={{ flex: `${onHoldQty} 1 0%` }}
-                                                                    title={`Σε Αναμονή: ${formatNumber(onHoldQty)} τμχ @ ${STAGE_DISPLAY[stage].label}`}
-                                                                />
-                                                            )}
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
-                                        )}
-
-                                        {/* Summary bar */}
-                                        <div className="flex items-center gap-2 text-[10px]">
-                                            <span className="text-slate-500 font-medium">Σύνολο:</span>
-                                            <span className="font-bold text-slate-700">{formatNumber(entry.totalQty)} τμχ</span>
-                                            <span className="text-slate-300">|</span>
-                                            <span className="text-blue-600 font-bold">{formatNumber(entry.inProgressQty)} σε ροή</span>
-                                            {entry.readyQty > 0 && (
-                                                <>
-                                                    <span className="text-slate-300">|</span>
-                                                    <span className="text-emerald-600 font-bold">{formatNumber(entry.readyQty)} έτοιμα ✓</span>
-                                                </>
-                                            )}
-                                        </div>
-                                    </div>
-                                </button>
-                            );
-                        })
-                    ) : (
-                        <div className="text-center py-12 text-slate-400 italic text-sm">
-                            Δεν βρέθηκαν πελάτες σε παραγωγή.
-                        </div>
-                    )}
-                </div>
+        <ProductionDialog
+            layer="z-220"
+            size="h-[85vh] max-w-3xl"
+            icon={Factory}
+            title="Γρήγορη διαχείριση παραγωγής"
+            description="Επιλέξτε εντολή για να δείτε τις παρτίδες ανά στάδιο."
+            onClose={onClose}
+        >
+            <div className="shrink-0 border-b border-slate-200 px-5 py-3">
+                <SearchField value={searchTerm} onChange={setSearchTerm} label="Αναζήτηση εντολής" placeholder="Πελάτης ή αριθμός εντολής" autoFocus />
             </div>
-        </div>
+
+            <div className="custom-scrollbar min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto">
+                {filteredEntries.map(entry => {
+                    const activeStages = STAGES.filter(stage => entry.stageBreakdown[stage.id] > 0);
+                    return (
+                        <button
+                            key={entry.order.id}
+                            type="button"
+                            onClick={() => {
+                                onSelect(entry.order);
+                            }}
+                            className="group flex w-full items-center gap-4 px-5 py-3.5 text-left transition-colors hover:bg-slate-50"
+                        >
+                            <span className="min-w-0 flex-1">
+                                <span className="flex items-baseline justify-between gap-3">
+                                    <span className="min-w-0 wrap-break-word text-sm font-semibold text-slate-900"><OrderCustomerName order={entry.order} /></span>
+                                    <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">{formatNumber(entry.totalQty)} τμχ</span>
+                                </span>
+                                <span className="mt-0.5 flex items-baseline justify-between gap-3 text-xs text-slate-500">
+                                    <span className="font-mono">#{formatOrderId(entry.order.id)}</span>
+                                    <span className="tabular-nums">
+                                        {formatCount(entry.batchesCount, 'παρτίδα', 'παρτίδες')} · {formatNumber(entry.inProgressQty)} σε ροή
+                                        {entry.readyQty > 0 && <span className="font-medium text-emerald-700"> · {formatNumber(entry.readyQty)} έτοιμα</span>}
+                                    </span>
+                                </span>
+
+                                {entry.totalQty > 0 && (
+                                    <span className="mt-2.5 flex h-2 overflow-hidden rounded-full bg-slate-100" title="Κατανομή ποσοτήτων ανά στάδιο παραγωγής">
+                                        {activeStages.map(stage => {
+                                            const qty = entry.stageBreakdown[stage.id] || 0;
+                                            const pct = (qty / entry.totalQty) * 100;
+                                            const onHoldQty = entry.onHoldByStage[stage.id] || 0;
+                                            const activeQty = Math.max(0, qty - onHoldQty);
+                                            const stageTitle =
+                                                onHoldQty > 0
+                                                    ? `${stage.label}: ${formatNumber(qty)} τμχ (${formatNumber(Math.round(pct))}%) — ${formatNumber(onHoldQty)} σε αναμονή`
+                                                    : `${stage.label}: ${formatNumber(qty)} τμχ (${formatNumber(Math.round(pct))}%)`;
+                                            return (
+                                                <span key={stage.id} className="flex h-full min-w-0 border-r border-white last:border-r-0" style={{ width: `${pct}%` }} title={stageTitle}>
+                                                    {activeQty > 0 && <span className={`h-full min-w-0 bg-${stage.color}-500`} style={{ flex: `${activeQty} 1 0%` }} />}
+                                                    {onHoldQty > 0 && <span className="h-full min-w-0 bg-amber-400" style={{ flex: `${onHoldQty} 1 0%` }} />}
+                                                </span>
+                                            );
+                                        })}
+                                    </span>
+                                )}
+                                <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                                    {activeStages.map(stage => {
+                                        const onHoldQty = entry.onHoldByStage[stage.id] || 0;
+                                        return (
+                                            <span key={stage.id} className="inline-flex items-center gap-1.5">
+                                                <span className={`h-2 w-2 rounded-full bg-${stage.color}-500`} aria-hidden />
+                                                {stage.label} <span className="font-semibold tabular-nums text-slate-900">{formatNumber(entry.stageBreakdown[stage.id])}</span>
+                                                {onHoldQty > 0 && <span className="font-medium text-amber-800">({formatNumber(onHoldQty)} σε αναμονή)</span>}
+                                            </span>
+                                        );
+                                    })}
+                                </span>
+                            </span>
+                            <ChevronRight size={18} className="shrink-0 text-slate-400 transition-colors group-hover:text-slate-700" aria-hidden />
+                        </button>
+                    );
+                })}
+                {filteredEntries.length === 0 && (
+                    <p className="px-5 py-12 text-center text-sm text-slate-500">Δεν βρέθηκαν πελάτες σε παραγωγή.</p>
+                )}
+            </div>
+        </ProductionDialog>
     );
 };
 
@@ -1190,25 +732,15 @@ const AssemblyOrderSelectorModal = ({
         opts: { includeInProduction: boolean; includeNotInProduction: boolean }
     ) => void;
 }) => {
-    const ASSEMBLY_STAGE_CFG: Array<{
-        id: ProductionStage;
-        label: string;
-        shortLabel: string;
-        textColor: string;
-        bgColor: string;
-        borderColor: string;
-        activeBg: string;
-        activeText: string;
-        dotColor: string;
-    }> = [
-        { id: ProductionStage.AwaitingDelivery, label: 'Αναμονή Παραλαβής', shortLabel: 'Αναμονή', textColor: 'text-indigo-700', bgColor: 'bg-indigo-50', borderColor: 'border-indigo-200', activeBg: 'bg-indigo-600', activeText: 'text-white', dotColor: 'bg-indigo-400' },
-        { id: ProductionStage.Waxing,           label: 'Διαλογή',           shortLabel: 'Διαλογή',  textColor: 'text-slate-600',  bgColor: 'bg-slate-100', borderColor: 'border-slate-200', activeBg: 'bg-slate-600',  activeText: 'text-white', dotColor: 'bg-slate-400' },
-        { id: ProductionStage.Casting,          label: 'Χυτήριο',           shortLabel: 'Χυτήριο',  textColor: 'text-orange-700', bgColor: 'bg-orange-50', borderColor: 'border-orange-200', activeBg: 'bg-orange-500', activeText: 'text-white', dotColor: 'bg-orange-400' },
-        { id: ProductionStage.Setting,          label: 'Καρφωτής',          shortLabel: 'Καρφωτής', textColor: 'text-purple-700', bgColor: 'bg-purple-50', borderColor: 'border-purple-200', activeBg: 'bg-purple-600', activeText: 'text-white', dotColor: 'bg-purple-400' },
-        { id: ProductionStage.Polishing,        label: 'Τεχνίτης',          shortLabel: 'Τεχνίτης', textColor: 'text-blue-700',   bgColor: 'bg-blue-50',   borderColor: 'border-blue-200',   activeBg: 'bg-blue-600',   activeText: 'text-white', dotColor: 'bg-blue-400' },
-        { id: ProductionStage.Assembly,         label: 'Συναρμολόγηση',     shortLabel: 'Συναρμ.',  textColor: 'text-pink-700',   bgColor: 'bg-pink-50',   borderColor: 'border-pink-200',   activeBg: 'bg-pink-600',   activeText: 'text-white', dotColor: 'bg-pink-400' },
-        { id: ProductionStage.Labeling,         label: 'Καρτελάκια',        shortLabel: 'Καρτελ.',  textColor: 'text-yellow-700', bgColor: 'bg-yellow-50', borderColor: 'border-yellow-200', activeBg: 'bg-yellow-500', activeText: 'text-white', dotColor: 'bg-yellow-400' },
-        { id: ProductionStage.Ready,            label: 'Έτοιμα',            shortLabel: 'Έτοιμα',   textColor: 'text-emerald-700',bgColor: 'bg-emerald-50',borderColor: 'border-emerald-200',activeBg: 'bg-emerald-600',activeText: 'text-white', dotColor: 'bg-emerald-500' },
+    const ASSEMBLY_STAGE_CFG: Array<{ id: ProductionStage; shortLabel: string; dotColor: string }> = [
+        { id: ProductionStage.AwaitingDelivery, shortLabel: 'Αναμονή', dotColor: 'bg-indigo-500' },
+        { id: ProductionStage.Waxing, shortLabel: 'Διαλογή', dotColor: 'bg-slate-500' },
+        { id: ProductionStage.Casting, shortLabel: 'Χυτήριο', dotColor: 'bg-orange-500' },
+        { id: ProductionStage.Setting, shortLabel: 'Καρφωτής', dotColor: 'bg-purple-500' },
+        { id: ProductionStage.Polishing, shortLabel: 'Τεχνίτης', dotColor: 'bg-blue-500' },
+        { id: ProductionStage.Assembly, shortLabel: 'Συναρμολόγηση', dotColor: 'bg-pink-500' },
+        { id: ProductionStage.Labeling, shortLabel: 'Καρτελάκια', dotColor: 'bg-yellow-500' },
+        { id: ProductionStage.Ready, shortLabel: 'Έτοιμα', dotColor: 'bg-emerald-500' },
     ];
 
     const [searchTerm, setSearchTerm] = useState('');
@@ -1241,7 +773,6 @@ const AssemblyOrderSelectorModal = ({
 
     // Non-ready stages vs the special Ready opt-in pill
     const MAIN_STAGE_CFG = ASSEMBLY_STAGE_CFG.filter(c => c.id !== ProductionStage.Ready);
-    const READY_STAGE_CFG = ASSEMBLY_STAGE_CFG.find(c => c.id === ProductionStage.Ready)!
 
     const filteredCandidates = useMemo(() => {
         let result = candidates;
@@ -1293,286 +824,149 @@ const AssemblyOrderSelectorModal = ({
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-230 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
-            <div className="bg-white w-full max-w-3xl max-h-[92vh] rounded-3xl shadow-2xl border border-slate-100 flex flex-col overflow-hidden animate-in zoom-in-95">
-
-                {/* ── Header ── */}
-                <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-linear-to-r from-pink-50 to-white">
-                    <div>
-                        <h3 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
-                            <Layers size={18} className="text-pink-600" /> Εκτύπωση Συναρμολόγησης
-                        </h3>
-                        <p className="text-xs text-slate-500 mt-1">Επιλέξτε εντολές · φιλτράρετε ανά στάδιο παραγωγής</p>
-                    </div>
-                    <button onClick={onClose} className="p-2 rounded-full text-slate-400 hover:bg-slate-200 transition-colors">
-                        <X size={20} />
-                    </button>
-                </div>
-
-                {/* ── Stage filter bar ── */}
-                <div className="px-4 pt-3 pb-2 border-b border-slate-100 bg-slate-50/60">
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Φίλτρο Σταδίου</p>
-                    <div className="flex flex-wrap gap-1.5 items-center">
+        <ProductionDialog
+            layer="z-230"
+            size="h-[90vh] max-w-3xl"
+            icon={Layers}
+            title="Εκτύπωση συναρμολόγησης"
+            description="Επιλέξτε εντολές και, αν χρειάζεται, στάδια παραγωγής."
+            onClose={onClose}
+            footer={(
+                <>
+                    <span className="mr-auto text-sm tabular-nums text-slate-600">{formatNumber(selectedCount)} επιλεγμένες εντολές</span>
+                    <Button onClick={onClose}>Ακύρωση</Button>
+                    <Button
+                        variant="primary"
+                        icon={Printer}
+                        onClick={() => {
+                            onConfirm(
+                                Array.from(selectedOrderIds),
+                                stageFilterArray,
+                                { includeInProduction, includeNotInProduction }
+                            );
+                            onClose();
+                        }}
+                        disabled={selectedCount === 0 || (!includeInProduction && !includeNotInProduction)}
+                    >
+                        {activeStageFilter.size > 0 ? 'Εκτύπωση επιλεγμένων σταδίων' : 'Εκτύπωση'} ({formatNumber(selectedCount)})
+                    </Button>
+                </>
+            )}
+        >
+            <div className="shrink-0 space-y-3 border-b border-slate-200 px-5 py-3">
+                <div role="group" aria-label="Φίλτρο σταδίου">
+                    <div className="flex flex-wrap items-center gap-1.5">
                         {/* "Όλα" = all non-ready stages (ready is always opt-in) */}
-                        <button
-                            onClick={() => setActiveStageFilter(new Set())}
-                            className={`px-3 py-1 rounded-full text-xs font-black border transition-all ${
-                                activeStageFilter.size === 0
-                                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                                    : 'bg-white text-slate-600 border-slate-300 hover:border-slate-500'
-                            }`}
-                        >
-                            Όλα <span className="font-normal opacity-60 text-[10px]">(εκτός Έτοιμων)</span>
-                        </button>
-
-                        {/* Non-ready stage pills */}
+                        <FilterChip active={activeStageFilter.size === 0} onClick={() => setActiveStageFilter(new Set())}>Όλα εκτός Έτοιμων</FilterChip>
                         {MAIN_STAGE_CFG.map(cfg => {
                             const total = stageTotals[cfg.id] || 0;
                             if (total === 0) return null;
-                            const active = activeStageFilter.has(cfg.id);
                             return (
-                                <button
-                                    key={cfg.id}
-                                    onClick={() => toggleStageFilter(cfg.id)}
-                                    className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black border transition-all ${
-                                        active
-                                            ? `${cfg.activeBg} ${cfg.activeText} border-transparent shadow-xs`
-                                            : `${cfg.bgColor} ${cfg.textColor} ${cfg.borderColor} hover:opacity-80`
-                                    }`}
-                                >
-                                    <span className={`w-2 h-2 rounded-full ${active ? 'bg-white/70' : cfg.dotColor}`} />
+                                <FilterChip key={cfg.id} active={activeStageFilter.has(cfg.id)} dot={cfg.dotColor} count={total} onClick={() => toggleStageFilter(cfg.id)}>
                                     {cfg.shortLabel}
-                                    <span className={`font-mono text-[10px] ${active ? 'opacity-80' : 'opacity-60'}`}>{formatNumber(total)}</span>
-                                    {cfg.id === ProductionStage.Polishing && (
-                                        <span className={`text-[9px] ml-0.5 ${active ? 'opacity-70' : 'opacity-50'}`}>
-                                            (εκκρ./ενεργό)
-                                        </span>
-                                    )}
-                                </button>
+                                </FilterChip>
                             );
                         })}
-
-                        {/* Separator + Έτοιμα opt-in pill */}
-                        {(stageTotals[ProductionStage.Ready] || 0) > 0 && (() => {
-                            const total = stageTotals[ProductionStage.Ready]!;
-                            const active = activeStageFilter.has(ProductionStage.Ready);
-                            return (
-                                <>
-                                    <span className="text-slate-400 text-sm select-none">|</span>
-                                    <button
-                                        onClick={() => toggleStageFilter(ProductionStage.Ready)}
-                                        title={'Τα Έτοιμα δεν περιλαμβάνονται στο "Όλα" — επιλέξτε ρητά αν θέλετε να εκτυπωθούν'}
-                                        className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black border transition-all ${
-                                            active
-                                                ? `${READY_STAGE_CFG.activeBg} ${READY_STAGE_CFG.activeText} border-transparent shadow-xs`
-                                                : `bg-white text-emerald-700 border-dashed border-emerald-300 hover:border-emerald-500`
-                                        }`}
-                                    >
-                                        <span className={`w-2 h-2 rounded-full ${active ? 'bg-white/70' : 'bg-emerald-400'}`} />
-                                        Έτοιμα
-                                        <span className={`font-mono text-[10px] ${active ? 'opacity-80' : 'opacity-60'}`}>{formatNumber(total)}</span>
-                                        {!active && <span className="text-[9px] opacity-50 ml-0.5">(opt-in)</span>}
-                                    </button>
-                                </>
-                            );
-                        })()}
-                    </div>
-                    {activeStageFilter.size > 0 && (
-                        <p className="text-[10px] text-slate-400 mt-1.5 font-medium">
-                            Εκτύπωση μόνο παρτίδων στα επιλεγμένα στάδια ·{' '}
-                            <button onClick={() => setActiveStageFilter(new Set())} className="text-pink-600 hover:underline font-bold">
-                                Εκκαθάριση φίλτρου
-                            </button>
-                        </p>
-                    )}
-                    {activeStageFilter.size === 0 && (
-                        <p className="text-[10px] text-slate-400 mt-1.5 font-medium">
-                            Εκτύπωση: σύνολο παραγγελίας (μείον έτοιμα) · τα Έτοιμα εξαιρούνται από το «Όλα»
-                        </p>
-                    )}
-                </div>
-
-                {/* ── Search + Select all ── */}
-                <div className="p-4 border-b border-slate-100 bg-white space-y-3">
-                    {/* ── Content filter (in production vs not yet in production) ── */}
-                    <div className="flex flex-wrap gap-2 items-center justify-between">
-                        <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                            Περιεχόμενο Εκτύπωσης
-                        </div>
-                        <div className="flex gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setIncludeInProduction(v => !v)}
-                                className={`px-3 py-1 rounded-full text-xs font-black border transition-all ${
-                                    includeInProduction
-                                        ? 'bg-blue-600 text-white border-transparent shadow-xs'
-                                        : 'bg-white text-slate-500 border-slate-300 hover:border-slate-500'
-                                }`}
-                                title="Περιλαμβάνει ποσότητες που έχουν ήδη παρτίδες (σε στάδια εκτός Έτοιμων)"
-                            >
-                                Σε παραγωγή
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setIncludeNotInProduction(v => !v)}
-                                className={`px-3 py-1 rounded-full text-xs font-black border transition-all ${
-                                    includeNotInProduction
-                                        ? 'bg-purple-600 text-white border-transparent shadow-xs'
-                                        : 'bg-white text-slate-500 border-slate-300 hover:border-slate-500'
-                                }`}
-                                title="Περιλαμβάνει ποσότητες που υπάρχουν στην εντολή αλλά δεν έχουν ακόμη παρτίδες σε παραγωγή"
-                            >
-                                Εκτός παραγωγής
-                            </button>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                    <div className="relative flex-1">
-                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                        <input
-                            type="text"
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            placeholder="Αναζήτηση πελάτη ή εντολής..."
-                            className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-hidden focus:ring-2 focus:ring-pink-500/20 focus:border-pink-300"
-                        />
-                    </div>
-                    <button
-                        onClick={toggleAllVisible}
-                        className="px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 flex items-center gap-2 shrink-0"
-                    >
-                        {allVisibleSelected ? <><Square size={14} /> Αποεπιλογή</> : <><CheckSquare size={14} /> Επιλογή Όλων</>}
-                    </button>
-                    </div>
-                </div>
-
-                {/* ── Candidate list ── */}
-                <div className="flex-1 overflow-y-auto p-4 bg-slate-50/30 custom-scrollbar space-y-2">
-                    {filteredCandidates.length > 0 ? (
-                        filteredCandidates.map((candidate) => {
-                            const selected = selectedOrderIds.has(candidate.order.id);
-                            const activeStages = ASSEMBLY_STAGE_CFG.filter(cfg => (candidate.stageBreakdown[cfg.id] || 0) > 0);
-                            return (
-                                <button
-                                    key={candidate.order.id}
-                                    onClick={() => toggleOrder(candidate.order.id)}
-                                    className={`w-full text-left p-4 rounded-2xl border transition-all ${
-                                        selected
-                                            ? 'bg-pink-50 border-pink-300 ring-1 ring-pink-100 shadow-xs'
-                                            : 'bg-white border-slate-200 hover:border-pink-200 hover:shadow-xs'
-                                    }`}
+                        {(stageTotals[ProductionStage.Ready] || 0) > 0 && (
+                            <span title={'Τα Έτοιμα δεν περιλαμβάνονται στο "Όλα" — επιλέξτε ρητά αν θέλετε να εκτυπωθούν'}>
+                                <FilterChip
+                                    active={activeStageFilter.has(ProductionStage.Ready)}
+                                    dot="bg-emerald-500"
+                                    count={stageTotals[ProductionStage.Ready]}
+                                    onClick={() => toggleStageFilter(ProductionStage.Ready)}
+                                    className="border-dashed"
                                 >
-                                    {/* Row 1: customer / order ID / checkbox */}
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div className="min-w-0 flex-1">
-                                            <div className="text-sm font-black text-slate-900 wrap-break-word leading-snug"><OrderCustomerName order={candidate.order} /></div>
-                                            <div className="text-[11px] text-slate-400 font-mono mt-0.5">#{formatOrderId(candidate.order.id)}</div>
-                                        </div>
-                                        <div className={`w-5 h-5 rounded-sm border flex items-center justify-center transition-colors shrink-0 mt-0.5 ${selected ? 'bg-pink-600 border-pink-600' : 'bg-white border-slate-300'}`}>
-                                            {selected && <Check size={13} className="text-white" />}
-                                        </div>
-                                    </div>
-
-                                    {/* Row 2: stage breakdown pills */}
-                                    {activeStages.length > 0 && (
-                                        <div className="mt-3 flex flex-wrap gap-1.5">
-                                            {activeStages.map(cfg => {
-                                                const qty = candidate.stageBreakdown[cfg.id] || 0;
-                                                const isFilteredStage = activeStageFilter.size > 0 && activeStageFilter.has(cfg.id);
-                                                const isReady = cfg.id === ProductionStage.Ready;
-                                                // Ready pills are always shown as opt-in (dimmed when not explicitly selected)
-                                                return (
-                                                    <span
-                                                        key={cfg.id}
-                                                        className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black transition-all ${
-                                                            isFilteredStage
-                                                                ? `${cfg.activeBg} ${cfg.activeText} border border-transparent shadow-xs`
-                                                                : isReady
-                                                                    ? 'bg-white text-emerald-600 border border-dashed border-emerald-300 opacity-60'
-                                                                    : `${cfg.bgColor} ${cfg.textColor} border ${cfg.borderColor}`
-                                                        }`}
-                                                    >
-                                                        <span className={`w-1.5 h-1.5 rounded-full ${isFilteredStage ? 'bg-white/70' : cfg.dotColor}`} />
-                                                        {cfg.shortLabel}
-                                                        <span className="font-mono ml-0.5">{formatNumber(qty)} τμχ</span>
-                                                        {isReady && !isFilteredStage && (
-                                                            <span className="ml-1 text-[9px] opacity-70">(δεν εκτυπώνεται)</span>
-                                                        )}
-                                                        {/* Polishing sub-stages */}
-                                                        {cfg.id === ProductionStage.Polishing && (candidate.polishingPendingQty > 0 || candidate.polishingActiveQty > 0) && (
-                                                            <span className="ml-1 opacity-70 font-normal">
-                                                                (εκκρ.: {formatNumber(candidate.polishingPendingQty)} / ενεργό: {formatNumber(candidate.polishingActiveQty)})
-                                                            </span>
-                                                        )}
-                                                    </span>
-                                                );
-                                            })}
-                                        </div>
-                                    )}
-
-                                    {/* Row 3: assembly summary */}
-                                    <div className="mt-2.5 flex items-center gap-2 flex-wrap">
-                                        <span className="bg-slate-100 border border-slate-200 rounded-lg px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                                            {formatNumber(candidate.assemblySkuCount)} κωδ. συναρμ.
-                                        </span>
-                                        <span className="bg-pink-50 border border-pink-200 rounded-lg px-2 py-0.5 text-[10px] font-bold text-pink-700">
-                                            {formatNumber(candidate.totalAssemblyQty)} τεμ. (εκκρεμεί)
-                                        </span>
-                                        {activeStageFilter.size > 0 && (() => {
-                                            const filteredQty = Array.from(activeStageFilter).reduce((sum, s) => sum + (candidate.stageBreakdown[s] || 0), 0);
-                                            return filteredQty > 0 ? (
-                                                <span className="bg-indigo-50 border border-indigo-200 rounded-lg px-2 py-0.5 text-[10px] font-bold text-indigo-700">
-                                                    ↳ {formatNumber(filteredQty)} τμχ στα επιλεγμένα στάδια
-                                                </span>
-                                            ) : null;
-                                        })()}
-                                    </div>
-                                </button>
-                            );
-                        })
-                    ) : (
-                        <div className="text-center py-12 text-slate-400 italic text-sm">
-                            {activeStageFilter.size > 0
-                                ? 'Καμία εντολή με παρτίδες στα επιλεγμένα στάδια.'
-                                : 'Δεν βρέθηκαν επιλέξιμες εντολές.'}
-                        </div>
-                    )}
-                </div>
-
-                {/* ── Footer ── */}
-                <div className="p-4 border-t border-slate-100 bg-white flex items-center justify-between gap-3">
-                    <div className="text-xs text-slate-400 font-medium">
-                        {formatNumber(selectedCount)} επιλεγμένες εντολές
-                        {activeStageFilter.size > 0 && (
-                            <span className="ml-1.5 text-pink-600 font-bold">
-                                · φίλτρο: {Array.from(activeStageFilter).map(s => ASSEMBLY_STAGE_CFG.find(c => c.id === s)?.shortLabel).join(', ')}
+                                    Έτοιμα
+                                </FilterChip>
                             </span>
                         )}
                     </div>
-                    <div className="flex gap-3">
-                        <button onClick={onClose} className="px-5 py-2.5 rounded-xl text-slate-600 font-bold hover:bg-slate-100 transition-colors">
-                            Ακύρωση
-                        </button>
-                        <button
-                            onClick={() => {
-                                onConfirm(
-                                    Array.from(selectedOrderIds),
-                                    stageFilterArray,
-                                    { includeInProduction, includeNotInProduction }
-                                );
-                                onClose();
-                            }}
-                            disabled={selectedCount === 0 || (!includeInProduction && !includeNotInProduction)}
-                            className="px-6 py-2.5 rounded-xl bg-pink-600 text-white font-bold hover:bg-pink-700 transition-colors shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-                        >
-                            <Printer size={18} />
-                            {activeStageFilter.size > 0 ? 'Εκτύπωση επιλεγμένων σταδίων' : 'Εκτύπωση'} ({formatNumber(selectedCount)})
-                        </button>
-                    </div>
+                    <p className="mt-1.5 text-xs text-slate-500">
+                        {activeStageFilter.size > 0
+                            ? 'Εκτύπωση μόνο παρτίδων στα επιλεγμένα στάδια.'
+                            : 'Εκτυπώνεται το σύνολο της παραγγελίας μείον τα έτοιμα.'}
+                    </p>
+                </div>
+
+                <div role="group" aria-label="Περιεχόμενο εκτύπωσης" className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 text-xs font-medium text-slate-600">Περιλαμβάνει</span>
+                    <span title="Περιλαμβάνει ποσότητες που έχουν ήδη παρτίδες (σε στάδια εκτός Έτοιμων)">
+                        <FilterChip active={includeInProduction} onClick={() => setIncludeInProduction(v => !v)} icon={includeInProduction ? Check : undefined}>Σε παραγωγή</FilterChip>
+                    </span>
+                    <span title="Περιλαμβάνει ποσότητες που υπάρχουν στην εντολή αλλά δεν έχουν ακόμη παρτίδες σε παραγωγή">
+                        <FilterChip active={includeNotInProduction} onClick={() => setIncludeNotInProduction(v => !v)} icon={includeNotInProduction ? Check : undefined}>Εκτός παραγωγής</FilterChip>
+                    </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                    <SearchField value={searchTerm} onChange={setSearchTerm} label="Αναζήτηση εντολής" placeholder="Πελάτης ή αριθμός εντολής" className="flex-1" />
+                    <Button icon={allVisibleSelected ? Square : CheckSquare} onClick={toggleAllVisible}>
+                        {allVisibleSelected ? 'Αποεπιλογή' : 'Επιλογή όλων'}
+                    </Button>
                 </div>
             </div>
-        </div>
+
+            <div className="custom-scrollbar min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto">
+                {filteredCandidates.map((candidate) => {
+                    const selected = selectedOrderIds.has(candidate.order.id);
+                    const activeStages = ASSEMBLY_STAGE_CFG.filter(cfg => (candidate.stageBreakdown[cfg.id] || 0) > 0);
+                    const filteredQty = Array.from(activeStageFilter).reduce((sum, s) => sum + (candidate.stageBreakdown[s] || 0), 0);
+                    return (
+                        <button
+                            key={candidate.order.id}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => toggleOrder(candidate.order.id)}
+                            className={`flex w-full items-start gap-3 px-5 py-3.5 text-left transition-colors ${selected ? 'bg-laurel-50/60 hover:bg-laurel-50' : 'hover:bg-slate-50'}`}
+                        >
+                            <SelectionBox checked={selected} />
+                            <span className="min-w-0 flex-1">
+                                <span className="flex items-baseline justify-between gap-3">
+                                    <span className="min-w-0 wrap-break-word text-sm font-semibold text-slate-900"><OrderCustomerName order={candidate.order} /></span>
+                                    <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">{formatNumber(candidate.totalAssemblyQty)} τεμ. εκκρεμούν</span>
+                                </span>
+                                <span className="mt-0.5 flex items-baseline justify-between gap-3 text-xs text-slate-500">
+                                    <span className="font-mono">#{formatOrderId(candidate.order.id)}</span>
+                                    <span className="tabular-nums">
+                                        {formatNumber(candidate.assemblySkuCount)} κωδ. συναρμ.
+                                        {filteredQty > 0 && <span className="font-medium text-slate-700"> · {formatNumber(filteredQty)} τμχ στα επιλεγμένα στάδια</span>}
+                                    </span>
+                                </span>
+                                {activeStages.length > 0 && (
+                                    <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                                        {activeStages.map(cfg => {
+                                            const isFilteredStage = activeStageFilter.has(cfg.id);
+                                            const isReady = cfg.id === ProductionStage.Ready;
+                                            return (
+                                                <span key={cfg.id} className={`inline-flex items-center gap-1.5 ${isFilteredStage ? 'font-semibold text-slate-900' : ''}`}>
+                                                    <span className={`h-2 w-2 rounded-full ${cfg.dotColor}`} aria-hidden />
+                                                    {cfg.shortLabel}
+                                                    <span className="font-semibold tabular-nums text-slate-900">{formatNumber(candidate.stageBreakdown[cfg.id] || 0)}</span>
+                                                    {/* Ready is opt-in: say so when it is not explicitly selected */}
+                                                    {isReady && !isFilteredStage && <span className="text-slate-500">(δεν εκτυπώνεται)</span>}
+                                                    {cfg.id === ProductionStage.Polishing && (candidate.polishingPendingQty > 0 || candidate.polishingActiveQty > 0) && (
+                                                        <span className="font-normal text-slate-500">
+                                                            (εκκρεμεί {formatNumber(candidate.polishingPendingQty)}, ενεργό {formatNumber(candidate.polishingActiveQty)})
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            );
+                                        })}
+                                    </span>
+                                )}
+                            </span>
+                        </button>
+                    );
+                })}
+                {filteredCandidates.length === 0 && (
+                    <p className="px-5 py-12 text-center text-sm text-slate-500">
+                        {activeStageFilter.size > 0
+                            ? 'Καμία εντολή με παρτίδες στα επιλεγμένα στάδια.'
+                            : 'Δεν βρέθηκαν επιλέξιμες εντολές.'}
+                    </p>
+                )}
+            </div>
+        </ProductionDialog>
     );
 };
 
@@ -1580,40 +974,36 @@ const EditBatchNoteModal = ({ batch, onClose, onSave, isProcessing }: { batch: P
     const [note, setNote] = useState(batch.notes || '');
     useRestartDraft('Εργασία παραγωγής', { note }, { busy: isProcessing });
 
-
     return (
-        <div className="fixed inset-0 z-250 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95">
-                <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-amber-50/50">
-                    <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                        <StickyNote size={18} className="text-amber-500" /> Σημειώσεις Παρτίδας
-                    </h3>
-                    <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-full text-slate-400"><X size={20} /></button>
-                </div>
-                <div className="p-6">
-                    <div className="mb-4 text-xs text-slate-500">
-                        Προσθέστε οδηγίες ή παρατηρήσεις για την παρτίδα <strong>{batch.sku}</strong>.
-                    </div>
+        <ProductionDialog
+            layer="z-250"
+            size="max-w-md"
+            icon={StickyNote}
+            title="Σημειώσεις παρτίδας"
+            description={<span className="font-mono">{batch.sku}{batch.variant_suffix}</span>}
+            onClose={onClose}
+            dirty={isProcessing || note !== (batch.notes || '')}
+            footer={(
+                <>
+                    <Button onClick={onClose}>Άκυρο</Button>
+                    <Button variant="primary" icon={isProcessing ? undefined : Save} onClick={() => onSave(note)} disabled={isProcessing}>
+                        {isProcessing ? <Spinner size={16} /> : null} Αποθήκευση
+                    </Button>
+                </>
+            )}
+        >
+            <div className="p-5">
+                <Field label="Οδηγίες ή παρατηρήσεις">
                     <textarea
                         value={note}
                         onChange={(e) => setNote(e.target.value)}
-                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl outline-hidden focus:ring-2 focus:ring-amber-500/20 h-32 resize-none text-sm font-medium"
+                        className={`${INPUT} h-36 resize-none`}
                         placeholder="Γράψτε εδώ..."
                         autoFocus
                     />
-                </div>
-                <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
-                    <button onClick={onClose} className="px-5 py-2.5 rounded-xl text-slate-500 font-bold hover:bg-slate-200 transition-colors">Άκυρο</button>
-                    <button
-                        onClick={() => onSave(note)}
-                        disabled={isProcessing}
-                        className="px-6 py-2.5 rounded-xl bg-slate-900 text-white font-bold hover:bg-black transition-colors flex items-center gap-2 shadow-lg"
-                    >
-                        {isProcessing ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Αποθήκευση
-                    </button>
-                </div>
+                </Field>
             </div>
-        </div>
+        </ProductionDialog>
     );
 };
 
@@ -1621,40 +1011,40 @@ const BulkNoteModal = ({ count, onClose, onSave, isProcessing }: { count: number
     const [note, setNote] = useState('');
     useRestartDraft('Εργασία παραγωγής', { note }, { busy: isProcessing });
 
-
     return (
-        <div className="fixed inset-0 z-350 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95">
-                <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-amber-50/50">
-                    <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                        <StickyNote size={18} className="text-amber-500" /> Μαζική Σημείωση
-                    </h3>
-                    <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-full text-slate-400"><X size={20} /></button>
-                </div>
-                <div className="p-6">
-                    <div className="mb-4 text-xs text-slate-500">
-                        Η σημείωση θα εφαρμοστεί σε <strong>{formatNumber(count)} επιλεγμένες παρτίδες</strong>. Τυχόν υπάρχουσες σημειώσεις θα αντικατασταθούν.
-                    </div>
+        <ProductionDialog
+            layer="z-350"
+            size="max-w-md"
+            icon={StickyNote}
+            title="Μαζική σημείωση"
+            description={`Σε ${formatNumber(count)} επιλεγμένες παρτίδες`}
+            onClose={onClose}
+            dirty={isProcessing || note !== ''}
+            footer={(
+                <>
+                    <Button onClick={onClose}>Άκυρο</Button>
+                    <Button variant="primary" icon={isProcessing ? undefined : Save} onClick={() => onSave(note)} disabled={isProcessing}>
+                        {isProcessing ? <Spinner size={16} /> : null} Αποθήκευση
+                    </Button>
+                </>
+            )}
+        >
+            <div className="space-y-4 p-5">
+                <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+                    <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-700" aria-hidden />
+                    Τυχόν υπάρχουσες σημειώσεις θα αντικατασταθούν.
+                </p>
+                <Field label="Σημείωση">
                     <textarea
                         value={note}
                         onChange={(e) => setNote(e.target.value)}
-                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl outline-hidden focus:ring-2 focus:ring-amber-500/20 h-32 resize-none text-sm font-medium"
+                        className={`${INPUT} h-32 resize-none`}
                         placeholder="Γράψτε εδώ..."
                         autoFocus
                     />
-                </div>
-                <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
-                    <button onClick={onClose} className="px-5 py-2.5 rounded-xl text-slate-500 font-bold hover:bg-slate-200 transition-colors">Άκυρο</button>
-                    <button
-                        onClick={() => onSave(note)}
-                        disabled={isProcessing}
-                        className="px-6 py-2.5 rounded-xl bg-slate-900 text-white font-bold hover:bg-black transition-colors flex items-center gap-2 shadow-lg"
-                    >
-                        {isProcessing ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Αποθήκευση
-                    </button>
-                </div>
+                </Field>
             </div>
-        </div>
+        </ProductionDialog>
     );
 };
 
@@ -1662,53 +1052,38 @@ const HoldBatchModal = ({ batch, onClose, onConfirm, isProcessing }: { batch: Pr
     const [reason, setReason] = useState('');
     useRestartDraft('Εργασία παραγωγής', { reason });
 
-
     return (
-        <div className="fixed inset-0 z-160 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 border border-amber-200">
-                <div className="p-6 border-b border-amber-100 flex justify-between items-center bg-amber-50">
-                    <h3 className="text-lg font-black text-amber-800 flex items-center gap-2">
-                        <PauseCircle size={18} /> Θέση σε Αναμονή
-                    </h3>
-                    <button onClick={onClose} className="p-2 hover:bg-amber-100 rounded-full text-amber-500"><X size={20} /></button>
-                </div>
-                <div className="p-6">
-                    <p className="mb-4 text-sm text-slate-600 font-bold">
-                        Γιατί σταματάει η παραγωγή του {batch.sku};
-                    </p>
+        <ProductionDialog
+            // Above the lists it can be opened from (inspector 210, quick management 220).
+            layer="z-250"
+            size="max-w-md"
+            icon={PauseCircle}
+            title="Θέση σε αναμονή"
+            description={<span className="font-mono">{batch.sku}{batch.variant_suffix}</span>}
+            onClose={onClose}
+            dirty={isProcessing || reason !== ''}
+            footer={(
+                <>
+                    <Button onClick={onClose}>Άκυρο</Button>
+                    <Button variant="primary" icon={isProcessing ? undefined : PauseCircle} onClick={() => onConfirm(reason)} disabled={isProcessing || !reason.trim()}>
+                        {isProcessing ? <Spinner size={16} /> : null} Σε αναμονή
+                    </Button>
+                </>
+            )}
+        >
+            <div className="p-5">
+                <Field label={`Γιατί σταματάει η παραγωγή του ${batch.sku};`}>
                     <textarea
                         value={reason}
                         onChange={(e) => setReason(e.target.value)}
-                        className="w-full p-4 bg-white border-2 border-amber-100 rounded-xl outline-hidden focus:border-amber-400 focus:ring-4 focus:ring-amber-500/10 h-32 resize-none text-sm font-bold text-slate-800"
+                        className={`${INPUT} h-32 resize-none`}
                         placeholder="π.χ. Έλλειψη εξαρτήματος, Σπασμένο λάστιχο..."
                         autoFocus
                     />
-                </div>
-                <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
-                    <button onClick={onClose} className="px-5 py-2.5 rounded-xl text-slate-600 font-bold hover:bg-slate-200 transition-colors">Άκυρο</button>
-                    <button
-                        onClick={() => onConfirm(reason)}
-                        disabled={isProcessing || !reason.trim()}
-                        className="px-6 py-2.5 rounded-xl bg-amber-500 text-white font-bold hover:bg-amber-600 transition-colors flex items-center gap-2 shadow-lg disabled:opacity-50"
-                    >
-                        {isProcessing ? <Loader2 size={16} className="animate-spin" /> : <PauseCircle size={16} />} ΣΕ ΑΝΑΜΟΝΗ
-                    </button>
-                </div>
+                </Field>
             </div>
-        </div>
+        </ProductionDialog>
     );
-};
-
-// Hex colors for native <select> <option> elements (can't use Tailwind classes there)
-const STAGE_SELECT_COLORS: Record<string, { bg: string; color: string }> = {
-    [ProductionStage.AwaitingDelivery]: { bg: '#eef2ff', color: '#4338ca' },
-    [ProductionStage.Waxing]:            { bg: '#f8fafc', color: '#475569' },
-    [ProductionStage.Casting]:           { bg: '#fff7ed', color: '#c2410c' },
-    [ProductionStage.Setting]:           { bg: '#faf5ff', color: '#7e22ce' },
-    [ProductionStage.Polishing]:         { bg: '#eff6ff', color: '#1d4ed8' },
-    [ProductionStage.Assembly]:          { bg: '#fdf2f8', color: '#be185d' },
-    [ProductionStage.Labeling]:          { bg: '#fefce8', color: '#854d0e' },
-    [ProductionStage.Ready]:             { bg: '#ecfdf5', color: '#065f46' },
 };
 
 const SplitBatchModal = ({ state, onClose, onConfirm, isProcessing }: { state: { batch: ProductionBatch, targetStage: ProductionStage, isReceive?: boolean }, onClose: () => void, onConfirm: (qty: number, targetStage: ProductionStage) => void, isProcessing: boolean }) => {
@@ -1717,12 +1092,8 @@ const SplitBatchModal = ({ state, onClose, onConfirm, isProcessing }: { state: {
     const [selectedTarget, setSelectedTarget] = useState<ProductionStage>(targetStage);
     useRestartDraft('Εργασία παραγωγής', { quantity, selectedTarget });
 
-
     const sourceStageInfo = STAGES.find(s => s.id === batch.current_stage)!;
     const selectedTargetInfo = STAGES.find(s => s.id === selectedTarget)!;
-
-    const sourceColors = STAGE_COLORS[sourceStageInfo.color as keyof typeof STAGE_COLORS];
-    const targetColors = STAGE_COLORS[selectedTargetInfo.color as keyof typeof STAGE_COLORS];
 
     const handleConfirmClick = () => {
         if (quantity > 0 && quantity <= batch.quantity) {
@@ -1731,52 +1102,62 @@ const SplitBatchModal = ({ state, onClose, onConfirm, isProcessing }: { state: {
     };
 
     return (
-        <div className="fixed inset-0 z-150 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95">
-                <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-                    <div>
-                        <h2 className="text-xl font-bold text-slate-800">{isReceive ? 'Παραλαβή Τεμαχίων' : 'Μετακίνηση Παρτίδας'}</h2>
-                        <p className="text-sm text-slate-500 font-mono font-bold">{batch.sku}{batch.variant_suffix}</p>
+        <ProductionDialog
+            // Above the lists it can be opened from (inspector 210, quick management 220).
+            layer="z-240"
+            size="max-w-lg"
+            icon={MoveRight}
+            title={isReceive ? 'Παραλαβή τεμαχίων' : 'Μετακίνηση παρτίδας'}
+            description={<span className="font-mono">{batch.sku}{batch.variant_suffix}</span>}
+            onClose={onClose}
+            busy={isProcessing}
+            footer={(
+                <>
+                    <Button onClick={onClose} disabled={isProcessing}>Ακύρωση</Button>
+                    <Button variant="primary" icon={isProcessing ? undefined : CheckCircle} onClick={handleConfirmClick} disabled={isProcessing}>
+                        {isProcessing ? <Spinner size={16} /> : null}
+                        {isProcessing ? 'Μετακίνηση...' : 'Επιβεβαίωση'}
+                    </Button>
+                </>
+            )}
+        >
+            <div className="space-y-5 p-5">
+                <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-3">
+                    <div className="min-w-0">
+                        <p className="mb-1.5 text-xs font-semibold text-slate-600">Από</p>
+                        <p className="flex min-h-10 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700">
+                            <span className={`h-2 w-2 shrink-0 rounded-full bg-${sourceStageInfo.color}-500`} aria-hidden />
+                            {sourceStageInfo.label}
+                        </p>
                     </div>
-                    <button onClick={onClose} disabled={isProcessing} className="p-2 hover:bg-slate-200 rounded-full text-slate-500"><X size={20} /></button>
-                </div>
-                <div className="p-8 space-y-6">
-                    <div className="flex items-center justify-around text-center">
-                        <div className="flex flex-col items-center gap-2 opacity-60">
-                            <div className={`p-3 rounded-xl ${sourceColors.bg} ${sourceColors.text}`}>{sourceStageInfo.icon}</div>
-                            <span className="text-xs font-bold">{sourceStageInfo.label}</span>
-                        </div>
-                        <ArrowRight size={24} className="text-slate-300 mx-4 shrink-0" />
-
-                        {/* Target Selection Dropdown Trigger */}
-                        <div className="relative group">
-                            <div className="flex flex-col items-center gap-2 cursor-pointer">
-                                <div className={`p-3 rounded-xl border-2 ${targetColors.border} ${targetColors.bg} ${targetColors.text}`}>
-                                    {selectedTargetInfo.icon}
-                                </div>
-                                <div className={`flex items-center gap-1 text-slate-800 pb-0.5 ${isReceive ? '' : 'border-b border-dashed border-slate-400 hover:text-emerald-600'} transition-colors`}>
-                                    <span className="text-xs font-bold">{selectedTargetInfo.label}</span>
-                                    {!isReceive && <ChevronDown size={12} />}
-                                </div>
-                            </div>
-
-                            {/* Hidden Select for interaction — disabled when receiving */}
-                            {!isReceive && (
+                    <ArrowRight size={18} className="mb-3 text-slate-400" aria-hidden />
+                    <div className="min-w-0">
+                        <p className="mb-1.5 text-xs font-semibold text-slate-600">Προς</p>
+                        {/* The target is fixed when receiving from a supplier. */}
+                        {isReceive ? (
+                            <p className="flex min-h-10 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-sm font-medium text-slate-900">
+                                <span className={`h-2 w-2 shrink-0 rounded-full bg-${selectedTargetInfo.color}-500`} aria-hidden />
+                                {selectedTargetInfo.label}
+                            </p>
+                        ) : (
+                            <div className="relative">
+                                <span className={`pointer-events-none absolute left-3 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-${selectedTargetInfo.color}-500`} aria-hidden />
                                 <select
+                                    aria-label="Στάδιο προορισμού"
                                     value={selectedTarget}
                                     onChange={(e) => setSelectedTarget(e.target.value as ProductionStage)}
-                                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                    className={`${INPUT} h-10 cursor-pointer pl-7 font-medium`}
                                 >
                                     {STAGES.map(s => {
                                         // Check if stage is disabled for this batch
-                                        const isStageDisabled = 
+                                        const isStageDisabled =
                                             (s.id === ProductionStage.Setting && !batch.requires_setting) ||
                                             (s.id === ProductionStage.Assembly && !batch.requires_assembly);
-                                        
+
                                         return (
-                                            <option 
-                                                key={s.id} 
-                                                value={s.id} 
+                                            <option
+                                                key={s.id}
+                                                value={s.id}
                                                 disabled={s.id === batch.current_stage || isStageDisabled}
                                             >
                                                 {s.label}{isStageDisabled ? ' (παραλείπεται)' : ''}
@@ -1784,56 +1165,54 @@ const SplitBatchModal = ({ state, onClose, onConfirm, isProcessing }: { state: {
                                         );
                                     })}
                                 </select>
-                            )}
-                        </div>
+                            </div>
+                        )}
                     </div>
+                </div>
 
-                    <div className="bg-slate-100 p-6 rounded-2xl border border-slate-200 text-center">
-                        <label className="text-sm font-bold text-slate-600 block mb-2">
-                            {isReceive ? 'Ποσότητα παραληφθέντων' : 'Ποσότητα για μετακίνηση'}
-                        </label>
-                        <p className="text-xs text-slate-400 mb-3">
-                            {isReceive
-                                ? `Πόσα από τα ${formatNumber(batch.quantity)} τμχ παραδόθηκαν από τον προμηθευτή;`
-                                : `Διαθέσιμα σε αυτή την παρτίδα: ${formatNumber(batch.quantity)}`}
-                        </p>
-                        <input
-                            type="number"
-                            value={quantity}
-                            onChange={(e) => {
-                                const val = parseInt(e.target.value);
-                                if (isNaN(val)) setQuantity(1);
-                                else if (val > batch.quantity) setQuantity(batch.quantity);
-                                else if (val < 1) setQuantity(1);
-                                else setQuantity(val);
-                            }}
-                            className="w-48 p-4 text-center font-black text-3xl rounded-xl border-2 border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-hidden bg-white text-slate-800"
-                            autoFocus
-                            onKeyDown={(e) => e.key === 'Enter' && handleConfirmClick()}
-                        />
-                    </div>
-                </div>
-                <div className="p-6 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
-                    <button onClick={onClose} disabled={isProcessing} className="px-6 py-3 rounded-xl font-bold text-slate-600 hover:bg-slate-200 transition-colors">
-                        Ακύρωση
-                    </button>
-                    <button onClick={handleConfirmClick} disabled={isProcessing} className="px-8 py-3 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition-colors flex items-center gap-2 shadow-lg shadow-emerald-200">
-                        {isProcessing ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle size={18} />}
-                        {isProcessing ? 'Μετακίνηση...' : 'Επιβεβαίωση'}
-                    </button>
-                </div>
+                <Field
+                    label={isReceive ? 'Ποσότητα παραληφθέντων' : 'Ποσότητα για μετακίνηση'}
+                    hint={isReceive
+                        ? `Πόσα από τα ${formatNumber(batch.quantity)} τμχ παραδόθηκαν από τον προμηθευτή;`
+                        : `Διαθέσιμα σε αυτή την παρτίδα: ${formatNumber(batch.quantity)}`}
+                >
+                    <input
+                        type="number"
+                        value={quantity}
+                        onChange={(e) => {
+                            const val = parseInt(e.target.value);
+                            if (isNaN(val)) setQuantity(1);
+                            else if (val > batch.quantity) setQuantity(batch.quantity);
+                            else if (val < 1) setQuantity(1);
+                            else setQuantity(val);
+                        }}
+                        className={`${INPUT} h-14 text-center text-2xl font-semibold tabular-nums`}
+                        autoFocus
+                        onKeyDown={(e) => e.key === 'Enter' && handleConfirmClick()}
+                    />
+                </Field>
             </div>
-        </div>
+        </ProductionDialog>
     );
 };
 
-
 // ── StageInspectorModal ─────────────────────────────────────────────────────
-const TIMING_LEFT_BORDER_INSPECTOR: Record<string, string> = {
-    normal:    'border-l-emerald-400',
-    attention: 'border-l-amber-400',
-    delayed:   'border-l-orange-500',
-    critical:  'border-l-red-500',
+const TIMING_TEXT: Record<string, string> = {
+    normal: 'text-slate-500',
+    attention: 'text-amber-700',
+    delayed: 'text-red-700',
+    critical: 'font-semibold text-red-700',
+};
+
+const STAGE_LUCIDE: Record<ProductionStage, LucideIcon> = {
+    [ProductionStage.AwaitingDelivery]: Globe,
+    [ProductionStage.Waxing]: Package,
+    [ProductionStage.Casting]: Flame,
+    [ProductionStage.Setting]: Gem,
+    [ProductionStage.Polishing]: Hammer,
+    [ProductionStage.Assembly]: Layers,
+    [ProductionStage.Labeling]: Tag,
+    [ProductionStage.Ready]: CheckCircle,
 };
 
 const StageInspectorModal: React.FC<{
@@ -1852,7 +1231,6 @@ const StageInspectorModal: React.FC<{
     const [sortMode, setSortMode] = useState<'sku' | 'client' | 'oldest' | 'newest'>('sku');
     const [clientFilter, setClientFilter] = useState('');
     const [polishingTab, setPolishingTab] = useState<'pending' | 'dispatched'>(initialPolishingTab ?? 'pending');
-    const colors = STAGE_COLORS[stage.color as keyof typeof STAGE_COLORS];
     const isPolishing = stage.id === ProductionStage.Polishing;
 
     const filtered = useMemo(() => {
@@ -1903,7 +1281,6 @@ const StageInspectorModal: React.FC<{
 
     const totalQty = batches.reduce((s, b) => s + b.quantity, 0);
     const onHoldCount = batches.filter(b => b.on_hold).length;
-    const clientCount = new Set(filtered.map(batch => (batch.customer_name || 'Χωρίς Πελάτη').trim() || 'Χωρίς Πελάτη')).size;
     const orderCount = new Set(filtered.map(batch => batch.order_id).filter(Boolean)).size;
 
     // Polishing sub-tab counts (computed from full batches, not filtered)
@@ -1932,356 +1309,176 @@ const StageInspectorModal: React.FC<{
     const filteredOnHoldCount = filtered.filter(b => b.on_hold).length;
 
     return (
-        <div
-            className="fixed inset-0 z-210 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
-            onClick={onClose}
+        <ProductionDialog
+            layer="z-210"
+            size="h-[90vh] max-w-4xl"
+            icon={STAGE_LUCIDE[stage.id]}
+            title={stage.label}
+            description={(
+                <>
+                    {formatCount(filtered.length, 'παρτίδα', 'παρτίδες')} · {formatNumber(totalQty)} τεμ. συνολικά · {formatCount(orderCount, 'παραγγελία', 'παραγγελίες')}
+                    {onHoldCount > 0 && <span className="font-medium text-amber-800"> · {formatNumber(onHoldCount)} σε αναμονή</span>}
+                </>
+            )}
+            onClose={onClose}
+            closeOnBackdrop
+            headerActions={onOpenPdfBatchPicker && batches.length > 0 ? (
+                <Button size="sm" icon={Printer} title="Εκτύπωση PDF σταδίου (επιλογή παρτίδων)" onClick={(e) => { e.stopPropagation(); onOpenPdfBatchPicker(); }}>
+                    Εκτύπωση
+                </Button>
+            ) : undefined}
         >
-            <div
-                className="bg-white w-full max-w-2xl max-h-[92vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95"
-                onClick={e => e.stopPropagation()}
-            >
-                {/* Header */}
-                <div className={`shrink-0 px-6 py-5 border-b border-slate-100 ${colors.header} flex items-center justify-between gap-4 rounded-t-3xl`}>
-                    <div className="flex items-center gap-3">
-                        <div className={`p-2.5 bg-white rounded-xl shadow-xs ${colors.text}`}>
-                            {React.cloneElement(stage.icon as React.ReactElement<{ size?: number }>, { size: 22 })}
-                        </div>
-                        <div>
-                            <h3 className="font-black text-slate-900 text-xl">{stage.label}</h3>
-                            {onHoldCount > 0 && (
-                                <span className="text-xs font-bold text-amber-600 flex items-center gap-1 mt-0.5">
-                                    <PauseCircle size={11} /> {formatNumber(onHoldCount)} σε αναμονή
-                                </span>
-                            )}
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                        {onOpenPdfBatchPicker && batches.length > 0 && (
-                            <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); onOpenPdfBatchPicker(); }}
-                                className="p-2 rounded-xl bg-white/90 text-slate-600 hover:text-slate-900 hover:bg-white border border-slate-200/80 shadow-xs transition-colors"
-                                title="Εκτύπωση PDF σταδίου (επιλογή παρτίδων)"
-                            >
-                                <Printer size={20} />
-                            </button>
-                        )}
-                        <button onClick={onClose} className="p-2 hover:bg-white/70 rounded-full text-slate-400 transition-colors">
-                            <X size={20} />
-                        </button>
-                    </div>
-                </div>
-
-                {/* Stats + controls */}
-                <div className="shrink-0 px-5 py-4 border-b border-slate-100 bg-white space-y-3">
-                    {/* Stat pills */}
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Παρτίδες</span>
-                            <span className="text-sm font-black text-slate-900 ml-1">{formatNumber(filtered.length)}</span>
-                            <span className="text-[10px] text-slate-400 font-medium">/ {formatNumber(totalQty)} τεμ.</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Παραγγελίες</span>
-                            <span className="text-sm font-black text-slate-900 ml-1">{formatNumber(orderCount)}</span>
-                        </div>
-                        {onHoldCount > 0 && (
-                            <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                                <PauseCircle size={12} className="text-amber-500" />
-                                <span className="text-[10px] font-black text-amber-700 uppercase tracking-widest">{formatNumber(onHoldCount)} αναμονή</span>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Sort buttons */}
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Ταξινόμηση:</span>
-                        <button
-                            onClick={() => setSortMode('sku')}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${sortMode === 'sku' ? `${colors.header} ${colors.text} ${colors.border}` : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'}`}
-                        >
-                            <Hash size={12} /> Ανά Κωδικό
-                        </button>
-                        <button
-                            onClick={() => setSortMode('client')}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${sortMode === 'client' ? `${colors.header} ${colors.text} ${colors.border}` : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'}`}
-                        >
-                            <User size={12} /> Ανά Πελάτη
-                        </button>
-                        <button
-                            onClick={() => setSortMode('oldest')}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${sortMode === 'oldest' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'}`}
-                        >
-                            <ArrowUp size={12} /> Παλαιότερα
-                        </button>
-                        <button
-                            onClick={() => setSortMode('newest')}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${sortMode === 'newest' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'}`}
-                        >
-                            <ArrowDown size={12} /> Νεότερα
-                        </button>
-                    </div>
-
-                    {/* Search */}
-                    <div className="relative">
-                        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                        <input
-                            type="text"
-                            value={clientFilter}
-                            onChange={e => setClientFilter(e.target.value)}
-                            placeholder="Φιλτράρισμα ανά πελάτη ή SKU..."
-                            className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-300"
-                        />
-                    </div>
-                </div>
-
-                {/* Polishing sub-tabs */}
-                {isPolishing && (
-                    <div className="shrink-0 px-5 py-3 border-b border-slate-100 bg-white flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-1 bg-slate-100 rounded-xl p-1">
-                            <button
-                                onClick={() => setPolishingTab('pending')}
-                                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-black transition-all ${
-                                    polishingTab === 'pending'
-                                        ? 'bg-teal-600 text-white shadow-xs'
-                                        : 'text-slate-500 hover:text-slate-700 hover:bg-white/60'
-                                }`}
-                            >
-                                <Package size={13} />
-                                Αναμονή Αποστολής
-                                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${polishingTab === 'pending' ? 'bg-white/25 text-white' : 'bg-teal-100 text-teal-700'}`}>
-                                    {formatNumber(pendingCount)}
-                                </span>
-                                {pendingOnHoldCount > 0 && (
-                                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black flex items-center gap-0.5 animate-pulse ${polishingTab === 'pending' ? 'bg-amber-300/40 text-amber-100' : 'bg-amber-100 text-amber-700'}`}>
-                                        <PauseCircle size={9} className="fill-current shrink-0" />{formatNumber(pendingOnHoldCount)}
-                                    </span>
-                                )}
-                            </button>
-                            <button
-                                onClick={() => setPolishingTab('dispatched')}
-                                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-black transition-all ${
-                                    polishingTab === 'dispatched'
-                                        ? 'bg-blue-600 text-white shadow-xs'
-                                        : 'text-slate-500 hover:text-slate-700 hover:bg-white/60'
-                                }`}
-                            >
-                                <Hammer size={13} />
-                                Στον Τεχνίτη
-                                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${polishingTab === 'dispatched' ? 'bg-white/25 text-white' : 'bg-blue-100 text-blue-700'}`}>
-                                    {formatNumber(dispatchedCount)}
-                                </span>
-                                {dispatchedOnHoldCount > 0 && (
-                                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black flex items-center gap-0.5 animate-pulse ${polishingTab === 'dispatched' ? 'bg-amber-300/40 text-amber-100' : 'bg-amber-100 text-amber-700'}`}>
-                                        <PauseCircle size={9} className="fill-current shrink-0" />{formatNumber(dispatchedOnHoldCount)}
-                                    </span>
-                                )}
-                            </button>
-                        </div>
-                        {polishingTab === 'pending' && onDispatchBatches && filtered.length > 0 && (
-                            <button
-                                onClick={() => onDispatchBatches(filtered.map(b => b.id))}
-                                className="flex items-center gap-1 px-3 py-2 rounded-lg bg-teal-600 text-white text-[11px] font-bold hover:bg-teal-700 transition-colors shadow-xs"
-                                title="Αποστολή όλων στον Τεχνίτη"
-                            >
-                                <Truck size={12} />
-                                Αποστολή Όλων
-                            </button>
-                        )}
-                    </div>
+            {isPolishing && (
+                <PageTabs
+                    label="Υπο-στάδιο Τεχνίτη"
+                    className="shrink-0 px-5 pt-1"
+                    value={polishingTab}
+                    onChange={(value) => setPolishingTab(value)}
+                    options={[
+                        { value: 'pending', label: pendingOnHoldCount > 0 ? `Αναμονή αποστολής (${formatNumber(pendingOnHoldCount)} σε παύση)` : 'Αναμονή αποστολής', icon: Truck, count: pendingCount },
+                        { value: 'dispatched', label: dispatchedOnHoldCount > 0 ? `Στον τεχνίτη (${formatNumber(dispatchedOnHoldCount)} σε παύση)` : 'Στον τεχνίτη', icon: Hammer, count: dispatchedCount },
+                    ]}
+                />
+            )}
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-5 py-3">
+                <SearchField value={clientFilter} onChange={setClientFilter} label="Φιλτράρισμα παρτίδων" placeholder="Πελάτης, SKU ή εντολή" className="min-w-52 flex-1" />
+                <SegmentedControl
+                    size="sm"
+                    label="Ταξινόμηση"
+                    value={sortMode}
+                    onChange={(value) => setSortMode(value)}
+                    options={[
+                        { value: 'sku', label: 'Κωδικός' },
+                        { value: 'client', label: 'Πελάτης' },
+                        { value: 'oldest', label: 'Παλαιότερα' },
+                        { value: 'newest', label: 'Νεότερα' },
+                    ]}
+                />
+                {isPolishing && polishingTab === 'pending' && onDispatchBatches && filtered.length > 0 && (
+                    <Button icon={Truck} title="Αποστολή όλων στον Τεχνίτη" onClick={() => onDispatchBatches(filtered.map(b => b.id))}>
+                        Αποστολή όλων
+                    </Button>
                 )}
+            </div>
 
-                {/* Batch list */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-2 custom-scrollbar bg-slate-50/40">
-                    {filtered.length === 0 ? (
-                        <div className="text-center py-12 text-slate-400 italic text-sm">Δεν βρέθηκαν παρτίδες.</div>
-                    ) : (
-                        filtered.map((batch, index) => {
-                            const ageInfo = getBatchAgeInfo(batch);
-                            const timingStatus = batch.timingStatus || 'normal';
-                            const previousCustomer = index > 0 ? ((filtered[index - 1].customer_name || 'Χωρίς Πελάτη').trim() || 'Χωρίς Πελάτη') : null;
-                            const currentCustomer = (batch.customer_name || 'Χωρίς Πελάτη').trim() || 'Χωρίς Πελάτη';
-                            const showClientDivider = sortMode === 'client' && currentCustomer !== previousCustomer;
+            <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto">
+                {filtered.length === 0 ? (
+                    <EmptyState icon={Package} variant="plain" title="Δεν βρέθηκαν παρτίδες." />
+                ) : (
+                    filtered.map((batch, index) => {
+                        const ageInfo = getBatchAgeInfo(batch);
+                        const timingStatus = batch.timingStatus || 'normal';
+                        const previousCustomer = index > 0 ? ((filtered[index - 1].customer_name || 'Χωρίς Πελάτη').trim() || 'Χωρίς Πελάτη') : null;
+                        const currentCustomer = (batch.customer_name || 'Χωρίς Πελάτη').trim() || 'Χωρίς Πελάτη';
+                        const showClientDivider = sortMode === 'client' && currentCustomer !== previousCustomer;
 
-                            const variant = batch.product_details?.variants?.find(v => v.suffix === batch.variant_suffix);
-                            const descriptor = [variant?.description, batch.product_details?.description, batch.product_details?.category].filter(Boolean).join(' • ');
-                            const stageEnteredLabel = new Date(batch.stageEnteredAt || batch.created_at).toLocaleString('el-GR', {
-                                day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
-                            });
-                            const productionTypeLabel = batch.product_details?.production_type === ProductionType.Imported ? 'Εισαγωγής' : 'Παραγωγή';
-                            const leftBorder = batch.on_hold
-                                ? 'border-l-amber-400'
-                                : (TIMING_LEFT_BORDER_INSPECTOR[timingStatus] || 'border-l-emerald-400');
+                        const variant = batch.product_details?.variants?.find(v => v.suffix === batch.variant_suffix);
+                        const descriptor = [variant?.description, batch.product_details?.description, batch.product_details?.category].filter(Boolean).join(' • ');
+                        const stageEnteredLabel = new Date(batch.stageEnteredAt || batch.created_at).toLocaleString('el-GR', {
+                            day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+                        });
+                        const productionTypeLabel = batch.product_details?.production_type === ProductionType.Imported ? 'Εισαγωγής' : 'Παραγωγή';
+                        const rowMoving = movingBatchIds?.has(batch.id) ?? false;
 
-                            return (
-                                <React.Fragment key={batch.id}>
-                                    {/* Client divider */}
-                                    {showClientDivider && (
-                                        <div className={`flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border ${colors.border} ${colors.header} mt-1`}>
-                                            <div className="flex items-center gap-2 min-w-0">
-                                                <Users size={13} className={colors.text} />
-                                                <span className={`text-sm font-black truncate ${colors.text}`}>{currentCustomer}</span>
-                                            </div>
-                                            <span className="text-[11px] font-semibold text-slate-500 shrink-0">
-                                                {formatNumber(groupedByClient.get(currentCustomer)?.totalQty ?? batch.quantity)} τεμ.
-                                            </span>
+                        return (
+                            <React.Fragment key={batch.id}>
+                                {showClientDivider && (
+                                    <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-2">
+                                        <span className="min-w-0 truncate text-sm font-semibold text-slate-900">{currentCustomer}</span>
+                                        <span className="shrink-0 text-xs tabular-nums text-slate-500">
+                                            {formatNumber(groupedByClient.get(currentCustomer)?.totalQty ?? batch.quantity)} τεμ.
+                                        </span>
+                                    </div>
+                                )}
+
+                                {index === firstOnHoldIndex && firstOnHoldIndex > 0 && (
+                                    <div className="sticky top-0 z-30 flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2 text-sm font-semibold text-amber-900">
+                                        <PauseCircle size={15} aria-hidden />
+                                        Σε αναμονή
+                                        <span className="ml-auto text-xs font-medium tabular-nums">{formatNumber(filteredOnHoldCount)} παρτ.</span>
+                                    </div>
+                                )}
+
+                                <div
+                                    className={`relative border-b border-slate-100 px-5 py-3.5 ${batch.on_hold ? 'bg-amber-50/40' : ''} ${getMovementSurfaceClass(rowMoving)}`}
+                                    aria-busy={rowMoving || undefined}
+                                >
+                                    <div className="flex flex-wrap items-start gap-4 md:flex-nowrap">
+                                        <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                                            {batch.product_image ? (
+                                                <img src={batch.product_image} className="h-full w-full object-cover" alt="" loading="lazy" />
+                                            ) : (
+                                                <ImageIcon size={20} className="text-slate-300" />
+                                            )}
                                         </div>
-                                    )}
 
-                                    {/* On-hold section divider */}
-                                    {index === firstOnHoldIndex && firstOnHoldIndex > 0 && (
-                                        <div className="sticky top-0 z-10 flex items-center gap-2 px-4 py-2 rounded-xl border border-amber-200 bg-amber-50 mt-1 mb-0.5">
-                                            <PauseCircle size={12} className="text-amber-500 fill-current animate-pulse shrink-0" />
-                                            <span className="text-[11px] font-black uppercase tracking-widest text-amber-700">
-                                                Σε Αναμονή
-                                            </span>
-                                            <span className="ml-auto text-[11px] font-bold text-amber-600">
-                                                {formatNumber(filteredOnHoldCount)} παρτ.
-                                            </span>
-                                        </div>
-                                    )}
-
-                                    {/* Batch card */}
-                                    {(() => {
-                                        const rowMoving = movingBatchIds?.has(batch.id) ?? false;
-                                        return (
-                                    <div className={`relative bg-white rounded-2xl border shadow-xs overflow-hidden transition-shadow hover:shadow-md ${leftBorder}
-                                        ${batch.on_hold ? 'border-l-4 border-amber-200 bg-amber-50/30' : 'border-l-[3px] border-slate-200'}
-                                        ${getMovementSurfaceClass(rowMoving)}`}
-                                        aria-busy={rowMoving || undefined}
-                                    >
-                                        {/* Hold bar */}
-                                        {batch.on_hold && (
-                                            <div className="bg-amber-50 border-b border-amber-100 px-4 py-1.5 flex items-center gap-2">
-                                                <PauseCircle size={13} className="text-amber-500 shrink-0 animate-pulse" />
-                                                <span className="text-xs font-black text-amber-800">
-                                                    Σε Αναμονή{batch.on_hold_reason ? ` — ${batch.on_hold_reason}` : ''}
+                                        <div className="min-w-48 flex-1">
+                                            <div className="flex flex-wrap items-baseline gap-x-2">
+                                                <SkuColorizedText
+                                                    sku={batch.sku}
+                                                    suffix={batch.variant_suffix || ''}
+                                                    gender={batch.product_details?.gender}
+                                                    className="text-base"
+                                                    masterClassName="text-slate-900"
+                                                />
+                                                <span className="text-sm font-semibold tabular-nums text-slate-900">×{formatNumber(batch.quantity)}</span>
+                                                {batch.size_info && <span className="text-xs font-medium text-slate-600">{batch.size_info}</span>}
+                                                <span className={`ml-auto flex shrink-0 items-center gap-1 text-xs tabular-nums ${TIMING_TEXT[timingStatus] ?? TIMING_TEXT.normal}`} title={`Στο στάδιο από ${stageEnteredLabel}`}>
+                                                    <Clock size={12} aria-hidden /> {ageInfo.label}
                                                 </span>
                                             </div>
-                                        )}
-
-                                        <div className="p-4">
-                                            {/* Top row: image + SKU info + age */}
-                                            <div className="flex items-start gap-3">
-                                                {/* Product image */}
-                                                <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 border border-slate-100 bg-slate-50 flex items-center justify-center">
-                                                    {batch.product_image ? (
-                                                        <img src={batch.product_image} className="w-full h-full object-cover" alt={batch.sku} />
-                                                    ) : (
-                                                        <ImageIcon size={18} className="text-slate-300" />
-                                                    )}
-                                                </div>
-
-                                                {/* SKU + size + qty */}
-                                                <div className="flex-1 min-w-0">
-                                                    <div className="flex items-center gap-2 flex-wrap">
-                                                        <SkuColorizedText
-                                                            sku={batch.sku}
-                                                            suffix={batch.variant_suffix || ''}
-                                                            gender={batch.product_details?.gender}
-                                                            className="font-black text-base"
-                                                            masterClassName="text-slate-800"
-                                                        />
-                                                        {batch.size_info && (
-                                                            <span className="text-[10px] bg-slate-100 px-1.5 py-0.5 rounded-sm border border-slate-200 font-bold text-slate-500 shrink-0">
-                                                                {batch.size_info}
-                                                            </span>
-                                                        )}
-                                                        <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full text-[11px] font-black border border-slate-200 shrink-0">
-                                                            ×{formatNumber(batch.quantity)} τεμ
-                                                        </span>
-                                                    </div>
-                                                    {descriptor && (
-                                                        <p className="text-[11px] font-medium text-slate-500 mt-0.5 leading-relaxed">{descriptor}</p>
-                                                    )}
-                                                    <SpecialCreationNote sku={batch.sku} note={batch.notes} compact className="mt-1" />
-                                                </div>
-
-                                                {/* Age pill */}
-                                                <span className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border ${ageInfo.style}`}>
-                                                    {ageInfo.label}
-                                                </span>
-                                            </div>
-
-                                            {/* Metadata line (single row, no grid) */}
-                                            <div className="mt-3 flex items-center flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
-                                                <span className="flex items-center gap-1 font-semibold text-slate-700">
-                                                    <User size={11} className="text-slate-400 shrink-0" />
-                                                    {currentCustomer}
-                                                </span>
-                                                {batch.order_id && (
-                                                    <>
-                                                        <span className="text-slate-300">·</span>
-                                                        <span className="flex items-center gap-1 font-mono text-slate-500">
-                                                            <Hash size={10} className="text-slate-400 shrink-0" />
-                                                            {formatOrderId(batch.order_id)}
-                                                        </span>
-                                                    </>
-                                                )}
-                                                <span className="text-slate-300">·</span>
-                                                <span className="flex items-center gap-1 text-slate-500">
-                                                    <Calendar size={10} className="text-slate-400 shrink-0" />
-                                                    {stageEnteredLabel}
-                                                </span>
-                                                <span className="text-slate-300">·</span>
-                                                <span className="flex items-center gap-1 text-slate-500">
-                                                    <Package size={10} className="text-slate-400 shrink-0" />
-                                                    {productionTypeLabel}
-                                                </span>
-                                            </div>
-
-                                            {/* Notes (once, full text) — clickable to edit when onEditNote provided */}
-                                            <div
-                                                className={`mt-2.5 rounded-xl px-3 py-2 flex items-start gap-2 border transition-colors ${
-                                                    batch.notes
-                                                        ? onEditNote
-                                                            ? 'bg-amber-50 border-amber-100 cursor-pointer hover:bg-amber-100'
-                                                            : 'bg-amber-50 border-amber-100'
-                                                        : onEditNote
-                                                            ? 'bg-slate-50 border-slate-100 cursor-pointer hover:bg-slate-100'
-                                                            : 'hidden'
-                                                }`}
-                                                onClick={onEditNote ? (e) => { e.stopPropagation(); onEditNote(batch); } : undefined}
-                                                title={onEditNote ? 'Επεξεργασία σημείωσης' : undefined}
-                                            >
-                                                <StickyNote size={13} className={`shrink-0 mt-0.5 ${batch.notes ? 'text-amber-500' : 'text-slate-400'}`} />
-                                                <p className={`text-xs font-medium leading-relaxed whitespace-pre-wrap wrap-break-word ${batch.notes ? 'text-amber-800' : 'text-slate-400 italic'}`}>
-                                                    {batch.notes || 'Προσθήκη σημείωσης…'}
+                                            {descriptor && <p className="text-xs leading-relaxed text-slate-500">{descriptor}</p>}
+                                            <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-slate-500">
+                                                <span className="font-medium text-slate-700">{currentCustomer}</span>
+                                                {batch.order_id && <span className="font-mono">#{formatOrderId(batch.order_id)}</span>}
+                                                <span>Στο στάδιο από {stageEnteredLabel}</span>
+                                                <span>{productionTypeLabel}</span>
+                                            </p>
+                                            {batch.on_hold && (
+                                                <p className="mt-1.5 flex items-start gap-1.5 text-xs font-medium text-amber-900">
+                                                    <PauseCircle size={13} className="mt-px shrink-0" aria-hidden />
+                                                    Σε αναμονή{batch.on_hold_reason ? `: ${batch.on_hold_reason}` : ''}
                                                 </p>
-                                            </div>
-
-                                            {/* Hold + Move controls — hideNotes since we show notes above */}
-                                            <FinderBatchStageSelector
+                                            )}
+                                            <SpecialCreationNote sku={batch.sku} note={batch.notes} compact className="mt-1.5" />
+                                            {/* SP pieces show the same note above as their description. */}
+                                            {batch.notes && !isSpecialCreationSku(batch.sku) && (
+                                                <p className="mt-1.5 flex items-start gap-1.5 text-xs leading-relaxed text-slate-700">
+                                                    <StickyNote size={13} className="mt-0.5 shrink-0 text-amber-600" aria-hidden />
+                                                    <span className="whitespace-pre-wrap wrap-break-word">{batch.notes}</span>
+                                                </p>
+                                            )}
+                                        </div>
+                                        <div className="ml-auto">
+                                            <DesktopFinderBatchStageSelector
                                                 batch={batch}
                                                 onMoveToStage={onMoveBatch}
                                                 onToggleHold={onToggleHold}
-                                                hideNotes
+                                                onEditNote={onEditNote}
                                                 isMoving={rowMoving}
                                             />
                                         </div>
-                                        {rowMoving && (
-                                            <div
-                                                className={`${MOVEMENT_OVERLAY_CLASS} pt-3`}
-                                                onClick={(e) => { e.stopPropagation(); }}
-                                                aria-hidden="true"
-                                            >
-                                                <div className={MOVEMENT_BADGE_CLASS}>
-                                                    <Loader2 size={11} className="animate-spin" />
-                                                    <span>{MOVEMENT_FEEDBACK_LABEL}</span>
-                                                </div>
-                                                <div className={MOVEMENT_PROGRESS_BAR_CLASS} />
-                                            </div>
-                                        )}
                                     </div>
-                                        );
-                                    })()}
-                                </React.Fragment>
-                            );
-                        })
-                    )}
-                </div>
+                                    {rowMoving && (
+                                        <div
+                                            className={`${MOVEMENT_OVERLAY_CLASS} pt-3`}
+                                            onClick={(e) => { e.stopPropagation(); }}
+                                            aria-hidden="true"
+                                        >
+                                            <div className={MOVEMENT_BADGE_CLASS}>
+                                                <Spinner size={13} />
+                                                <span>{MOVEMENT_FEEDBACK_LABEL}</span>
+                                            </div>
+                                            <div className={MOVEMENT_PROGRESS_BAR_CLASS} />
+                                        </div>
+                                    )}
+                                </div>
+                            </React.Fragment>
+                        );
+                    })
+                )}
             </div>
-        </div>
+        </ProductionDialog>
     );
 };
 
@@ -2294,16 +1491,14 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
     const { data: batchStageHistoryEntries = [] } = useProductionBoardBatchStageHistoryEntries();
     const { data: orders } = useProductionBoardOrders();
     const { data: collections } = useCollections();
-    const { data: customerServiceData } = useCustomerServiceWorkspace();
+    const { data: consignmentData } = useConsignmentData();
+    const { data: repairData } = useRepairData();
     const { data: customers = [] } = useCustomers();
     const [timingNow, setTimingNow] = useState(() => Date.now());
     const [showRepairIntake, setShowRepairIntake] = useState(false);
     const [workflowFilter, setWorkflowFilter] = useState<'all' | 'repair' | 'consignment'>('all');
 
     const [draggedBatchId, setDraggedBatchId] = useState<string | null>(null);
-    const [dropTarget, setDropTarget] = useState<ProductionStage | null>(null);
-    const [polishingDropTarget, setPolishingDropTarget] = useState<'pending' | 'dispatched' | null>(null);
-    const [polishingFocus, setPolishingFocus] = useState<'equal' | 'pending' | 'dispatched'>('equal');
     const [isProcessingSplit, setIsProcessingSplit] = useState(false);
 
     // Per-batch "in-flight" tracking so the UI can show syncing overlays and
@@ -2335,7 +1530,6 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
     const [viewBuildBatch, setViewBuildBatch] = useState<ProductionBatch | null>(null);
 
     // Mobile Accordion State
-    const [expandedStageId, setExpandedStageId] = useState<string | null>(STAGES[1].id);
 
     // Overview Modal State
     const [overviewModal, setOverviewModal] = useState<{ isOpen: boolean, type: 'active' | 'delayed' | 'onHold' | 'ready' } | null>(null);
@@ -2388,9 +1582,9 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
     const batchHistoryLookup = useMemo(() => buildBatchStageHistoryMap(batchStageHistoryEntries), [batchStageHistoryEntries]);
 
     const customerNameById = useMemo(() => new Map(customers.map(customer => [customer.id, customer.full_name])), [customers]);
-    const repairById = useMemo(() => new Map((customerServiceData?.repairItems || []).map(item => [item.id, item])), [customerServiceData?.repairItems]);
-    const consignmentLineById = useMemo(() => new Map((customerServiceData?.consignmentLines || []).map(line => [line.id, line])), [customerServiceData?.consignmentLines]);
-    const consignmentById = useMemo(() => new Map((customerServiceData?.consignments || []).map(entry => [entry.id, entry])), [customerServiceData?.consignments]);
+    const repairById = useMemo(() => new Map((repairData?.repairItems || []).map(item => [item.id, item])), [repairData?.repairItems]);
+    const consignmentLineById = useMemo(() => new Map((consignmentData?.consignmentLines || []).map(line => [line.id, line])), [consignmentData?.consignmentLines]);
+    const consignmentById = useMemo(() => new Map((consignmentData?.consignments || []).map(entry => [entry.id, entry])), [consignmentData?.consignments]);
     const allEnhancedBatches = useMemo(() => {
         return enrichProductionBatchesForBoard(batches, productsMap, materialsMap, ordersMap).map(batch => {
             const repair = batch.repair_item_id ? repairById.get(batch.repair_item_id) : undefined;
@@ -2630,8 +1824,8 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
         await queryClient.cancelQueries({ queryKey: productionKeys.boardBatches() });
         const snapshot = applyOptimisticRemoveBatches(ids);
         try {
-            await Promise.all(repairs.map(batch => customerServiceRepository.completeRepairProduction(batch.repair_item_id!)));
-            await Promise.all([invalidateOrdersAndBatches(queryClient), invalidateCustomerService(queryClient)]);
+            await Promise.all(repairs.map(batch => repairRepository.completeRepairProduction(batch.repair_item_id!)));
+            await Promise.all([invalidateOrdersAndBatches(queryClient), invalidateRepairs(queryClient)]);
             showToast(
                 repairs.length === 1
                     ? 'Η Επισκευή μεταφέρθηκε σε Ποιοτικό έλεγχο και αφαιρέθηκε από την Παραγωγή.'
@@ -2662,8 +1856,6 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
 
     const handleDragEnd = () => {
         setDraggedBatchId(null);
-        setDropTarget(null);
-        setPolishingDropTarget(null);
     };
 
     const attemptMove = (batch: ProductionBatch, targetStage: ProductionStage, skipModal: boolean = false, pendingDispatch?: boolean) => {
@@ -2876,8 +2068,8 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
             });
             if (!yes) return;
             try {
-                await customerServiceRepository.deleteRepairItem(batch.repair_item_id, 'Διαγραφή από Παραγωγή');
-                await Promise.all([invalidateOrdersAndBatches(queryClient), invalidateCustomerService(queryClient)]);
+                await repairRepository.deleteRepairItem(batch.repair_item_id, 'Διαγραφή από Παραγωγή');
+                await Promise.all([invalidateOrdersAndBatches(queryClient), invalidateRepairs(queryClient)]);
                 showToast('Η Επισκευή διαγράφηκε.', 'success');
             } catch (error: any) {
                 showToast(error?.message || 'Σφάλμα κατά τη διαγραφή.', 'error');
@@ -2917,8 +2109,8 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
         });
         if (!yes) return;
         try {
-            await customerServiceRepository.archiveRepairItem(batch.repair_item_id, archive);
-            await Promise.all([invalidateOrdersAndBatches(queryClient), invalidateCustomerService(queryClient)]);
+            await repairRepository.archiveRepairItem(batch.repair_item_id, archive);
+            await Promise.all([invalidateOrdersAndBatches(queryClient), invalidateRepairs(queryClient)]);
             showToast(archive ? 'Η Επισκευή αρχειοθετήθηκε.' : 'Η Επισκευή ανακτήθηκε από το αρχείο.', 'success');
         } catch (error: any) {
             showToast(error?.message || 'Σφάλμα αρχειοθέτησης.', 'error');
@@ -2965,8 +2157,8 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
         if (isRepairProductionBatch(batch) && batch.repair_item_id) {
             if (batch.on_hold) {
                 try {
-                    await customerServiceRepository.setRepairExceptionState(batch.repair_item_id, 'in_production', 'Συνέχεια παραγωγής');
-                    await Promise.all([invalidateProductionBatches(queryClient), invalidateCustomerService(queryClient)]);
+                    await repairRepository.setRepairExceptionState(batch.repair_item_id, 'in_production', 'Συνέχεια παραγωγής');
+                    await Promise.all([invalidateProductionBatches(queryClient), invalidateRepairs(queryClient)]);
                     showToast('Η Επισκευή συνεχίζει την Παραγωγή.', 'success');
                     dispatchLiveActivity({ type: 'batch_hold_off', userName: profile?.full_name || 'Κάποιος', sku: batch.sku });
                 } catch (error: any) {
@@ -2994,8 +2186,8 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
         setIsSavingNote(true);
         try {
             if (isRepairProductionBatch(holdingBatch) && holdingBatch.repair_item_id) {
-                await customerServiceRepository.setRepairExceptionState(holdingBatch.repair_item_id, 'on_hold', reason);
-                await Promise.all([invalidateProductionBatches(queryClient), invalidateCustomerService(queryClient)]);
+                await repairRepository.setRepairExceptionState(holdingBatch.repair_item_id, 'on_hold', reason);
+                await Promise.all([invalidateProductionBatches(queryClient), invalidateRepairs(queryClient)]);
             } else {
                 await productionRepository.toggleBatchHold(holdingBatch.id, true, reason);
                 await invalidateProductionBatches(queryClient);
@@ -3623,7 +2815,77 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
         movingBatchIds,
     ]);
 
-    if (isLoading) return <IliosLoader variant="section" detail="Παραγωγή" />;
+    /** Τα βήματα της ροής με τη σειρά· ο Τεχνίτης χωρίζεται σε «προς» και «στον». */
+    const isDelayed = (batch: ProductionBatch) => !batch.on_hold && !!timingByBatchId.get(batch.id)?.isDelayed;
+    const lanes: ProductionLane[] = STAGES.flatMap((stage): ProductionLane[] => {
+        if (stage.id === ProductionStage.Polishing) {
+            const dispatching = polishingPendingBatches.some(batch => movingBatchIds.has(batch.id));
+            return [
+                {
+                    key: 'polishing-pending',
+                    stage: stage.id,
+                    pendingDispatch: true,
+                    label: 'Προς τεχνίτη',
+                    icon: <Truck size={20} />,
+                    bar: 'bg-teal-500',
+                    tint: 'text-teal-600',
+                    batches: polishingPendingBatches,
+                    grouped: groupedPolishingPending as ProductionLane['grouped'],
+                    late: polishingPendingBatches.filter(isDelayed).length,
+                    renderBatch: batch => renderBatchCard(batch),
+                    actions: (
+                        <Button size="sm" onClick={() => handleDispatchBatches(polishingPendingBatches.map(b => b.id))} disabled={dispatching} title="Αποστολή όλων στον Τεχνίτη">
+                            {dispatching ? <Spinner size={14} /> : null}
+                            Αποστολή όλων
+                        </Button>
+                    ),
+                },
+                {
+                    key: 'polishing-dispatched',
+                    stage: stage.id,
+                    pendingDispatch: false,
+                    label: 'Στον τεχνίτη',
+                    icon: stage.icon,
+                    bar: 'bg-blue-500',
+                    tint: 'text-blue-600',
+                    batches: polishingDispatchedBatches,
+                    grouped: groupedPolishingDispatched as ProductionLane['grouped'],
+                    late: polishingDispatchedBatches.filter(isDelayed).length,
+                    renderBatch: batch => renderBatchCard(batch, { onRecallDispatch: handleRecallOne }),
+                },
+            ];
+        }
+        const stageBatches = stageBatchesByStage[stage.id] || [];
+        const completing = stage.id === ProductionStage.Labeling && isCompletingAllLabeling;
+        return [{
+            key: stage.id,
+            stage: stage.id,
+            label: stage.label,
+            icon: stage.icon,
+            bar: `bg-${stage.color}-500`,
+            tint: `text-${stage.color}-600`,
+            batches: stageBatches,
+            grouped: (groupedStageBatches[stage.id] || {}) as ProductionLane['grouped'],
+            late: stageBatches.filter(isDelayed).length,
+            busy: completing,
+            renderBatch: batch => renderBatchCard(batch),
+            emptyState: completing ? <div className="p-1"><MovementSkeletonStack count={Math.min(3, Math.max(1, labelingBulkTotal))} /></div> : undefined,
+            actions: stage.id === ProductionStage.Setting ? (
+                <IconButton icon={ClipboardList} size="sm" label="Πέτρες Καρφωτή" onClick={() => setShowSettingStones(true)} />
+            ) : stage.id === ProductionStage.Labeling ? (
+                <>
+                    <Button size="sm" className="relative overflow-hidden" onClick={() => handleCompleteAllLabeling()} disabled={isBulkMoving || isProcessingSplit} aria-busy={isCompletingAllLabeling || undefined}>
+                        {isCompletingAllLabeling ? <Spinner size={14} /> : <CheckCircle size={14} className="text-emerald-700" />}
+                        Ολοκλήρωση όλων
+                        {isCompletingAllLabeling && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-emerald-500 transition-[width] duration-300" style={{ width: `${visibleLabelingBulkProgress}%` }} />}
+                    </Button>
+                    <IconButton icon={Tag} size="sm" label="Εκτύπωση Ετικετών Σταδίου" onClick={() => handlePrintStageLabels(stage.id)} />
+                </>
+            ) : undefined,
+        }];
+    });
+
+    if (isLoading) return <IliosLoader shape="board" withHeader variant="section" detail="Παραγωγή" />;
 
     if (batchesError) {
         return (
@@ -3643,226 +2905,157 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
                 padding="compact"
                 icon={Factory}
                 title="Παραγωγή"
-                tailClassName="flex w-full min-w-0 flex-1 flex-col gap-3 lg:flex-row lg:items-center lg:gap-4"
+                tailClassName="relative flex w-full min-w-0 flex-1 flex-wrap items-center gap-2"
                 tail={(
                     <>
-                        <div className="mx-4 flex w-full min-w-[260px] flex-1 gap-2">
-                    <div className="hidden lg:flex items-center gap-1 rounded-2xl border border-slate-200 bg-slate-50 p-1 shrink-0">
-                        <button
-                            onClick={() => setIsMoldModalOpen(true)}
-                            title="Υπολογισμός Λάστιχων"
-                            aria-label="Υπολογισμός Λάστιχων"
-                            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-xs transition-all hover:border-slate-300 hover:text-slate-800"
-                        >
-                            <Grid size={16} />
-                        </button>
-                        <button
-                            onClick={() => setQuickPickerOpen(true)}
-                            disabled={quickPickEntries.length === 0}
-                            title={quickPickEntries.length > 0 ? "Άμεση Διαχείριση Παραγωγής" : "Δεν υπάρχουν πελάτες σε παραγωγή"}
-                            aria-label="Άμεση Διαχείριση Παραγωγής"
-                            className={`flex h-9 w-9 items-center justify-center rounded-xl border shadow-xs transition-all ${quickPickEntries.length > 0 ? 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-800' : 'border-slate-100 bg-slate-100 text-slate-300 cursor-not-allowed'}`}
-                        >
-                            <ClipboardList size={16} />
-                        </button>
-
-                        <div className="w-px h-5 bg-slate-300 mx-0.5" />
-
-                        <button
-                            onClick={() => setGroupMode('gender')}
-                            title="Κατά Φύλο"
-                            aria-label="Κατά Φύλο"
-                            className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all ${groupMode === 'gender' ? 'border-slate-200 bg-white text-slate-800 shadow-xs' : 'border-transparent text-slate-400 hover:bg-white/70 hover:text-slate-600'}`}
-                        >
-                            <Palette size={15} />
-                        </button>
-                        <button
-                            onClick={() => setGroupMode('customer')}
-                            title="Ανά Πελάτη"
-                            aria-label="Ανά Πελάτη"
-                            className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all ${groupMode === 'customer' ? 'border-emerald-200 bg-white text-emerald-600 shadow-xs' : 'border-transparent text-slate-400 hover:bg-white/70 hover:text-slate-600'}`}
-                        >
-                            <Users size={15} />
-                        </button>
-
-                        <div className="w-px h-5 bg-slate-300 mx-0.5" />
-
-                        <button
-                            onClick={() => setSortOrder(sortOrder === 'newest' ? 'alpha' : 'newest')}
-                            title="Νεότερα Πρώτα"
-                            aria-label="Νεότερα Πρώτα"
-                            className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all ${sortOrder === 'newest' ? 'border-blue-500 bg-blue-500 text-white shadow-xs' : 'border-transparent text-slate-400 hover:bg-white/70 hover:text-slate-600'}`}
-                        >
-                            <ArrowDown size={15} />
-                        </button>
-                        <button
-                            onClick={() => setSortOrder(sortOrder === 'oldest' ? 'alpha' : 'oldest')}
-                            title="Παλαιότερα Πρώτα"
-                            aria-label="Παλαιότερα Πρώτα"
-                            className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all ${sortOrder === 'oldest' ? 'border-orange-500 bg-orange-500 text-white shadow-xs' : 'border-transparent text-slate-400 hover:bg-white/70 hover:text-slate-600'}`}
-                        >
-                            <ArrowUp size={15} />
-                        </button>
-                    </div>
-                    <ProductionBatchFinder
-                        batches={enhancedBatches}
-                        multiSelectIds={multiSelectIds}
-                        movingBatchIds={movingBatchIds}
-                        timingByBatchId={timingByBatchId}
-                        onToggleSelect={toggleBatchSelect}
-                        onToggleSelectAll={toggleFinderSelectAll}
-                        onViewBatch={setViewBuildBatch}
-                        onMoveToStage={handleFinderMoveToStage}
-                        onToggleHold={handleFinderToggleHold}
-                        onEditNote={setEditingNoteBatch}
-                    />
-                </div>
-
-            <div className="flex items-center gap-1 rounded-2xl border border-slate-200 bg-slate-50 p-1 shrink-0">
-                    <button
-                        onClick={() => setShowRepairIntake(value => !value)}
-                        title="Παραλαβή Επισκευών"
-                        aria-label="Παραλαβή Επισκευών"
-                        className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition-all shadow-xs ${showRepairIntake ? 'bg-blue-600 border-blue-600 text-white' : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'}`}
-                    >
-                        <Wrench size={15} />
-                        {pendingRepairBatches.length > 0 && (
-                            <span className={`absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-black ${showRepairIntake ? 'bg-white text-blue-700' : 'bg-blue-600 text-white'}`}>
-                                {formatNumber(pendingRepairBatches.length)}
-                            </span>
-                        )}
-                    </button>
-                    <button
-                        onClick={() => setWorkflowFilter(value => value === 'repair' ? 'all' : 'repair')}
-                        title="Μόνο Επισκευές"
-                        aria-label="Μόνο Επισκευές"
-                        className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all shadow-xs ${workflowFilter === 'repair' ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'}`}
-                    >
-                        <CheckSquare size={15} />
-                    </button>
-                    <button
-                        onClick={() => setWorkflowFilter(value => value === 'consignment' ? 'all' : 'consignment')}
-                        title="Μόνο Παρακαταθήκες"
-                        aria-label="Μόνο Παρακαταθήκες"
-                        className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition-all shadow-xs ${workflowFilter === 'consignment' ? 'bg-indigo-700 border-indigo-700 text-white' : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'}`}
-                    >
-                        <HandHeart size={15} />
-                        {consignmentBatchCount > 0 && (
-                            <span className={`absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-black ${workflowFilter === 'consignment' ? 'bg-white text-indigo-700' : 'bg-indigo-600 text-white'}`}>
-                                {formatNumber(consignmentBatchCount)}
-                            </span>
-                        )}
-                    </button>
-
-                    <div className="w-px h-5 bg-slate-300 mx-0.5" />
-
-                    <button
-                        onClick={() => setAssemblyOrderSelectorOpen(true)}
-                        disabled={assemblyOrderCandidates.length === 0}
-                        title="Συναρμολόγηση"
-                        aria-label="Συναρμολόγηση"
-                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-pink-200 bg-pink-50 text-pink-700 transition-all shadow-xs hover:bg-pink-100 disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                        <Layers size={15} />
-                    </button>
-                    <button
-                        onClick={() => handlePrintRequest(preparationBatches, 'preparation')}
-                        title="Εκτύπωση Προετοιμασίας"
-                        aria-label="Εκτύπωση Προετοιμασίας"
-                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-blue-700 transition-all shadow-xs hover:bg-blue-100 disabled:opacity-40"
-                    >
-                        <BookOpen size={15} />
-                    </button>
-                    <button
-                        onClick={() => handlePrintRequest(technicianBatches, 'technician')}
-                        title="Εκτύπωση Τεχνίτη"
-                        aria-label="Εκτύπωση Τεχνίτη"
-                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-purple-200 bg-purple-50 text-purple-700 transition-all shadow-xs hover:bg-purple-100 disabled:opacity-40"
-                    >
-                        <Hammer size={15} />
-                    </button>
-                    <button
-                        onClick={() => handlePrintRequest(enhancedBatches, 'aggregated')}
-                        title="Συγκεντρωτική Εκτύπωση"
-                        aria-label="Συγκεντρωτική Εκτύπωση"
-                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-slate-700 transition-all shadow-xs hover:bg-slate-200 disabled:opacity-40"
-                    >
-                        <FileText size={15} />
-                    </button>
-                </div>
+                        <div className="min-w-60 flex-1 lg:max-w-xl">
+                            <ProductionBatchFinder
+                                batches={enhancedBatches}
+                                multiSelectIds={multiSelectIds}
+                                movingBatchIds={movingBatchIds}
+                                timingByBatchId={timingByBatchId}
+                                onToggleSelect={toggleBatchSelect}
+                                onToggleSelectAll={toggleFinderSelectAll}
+                                onViewBatch={setViewBuildBatch}
+                                onMoveToStage={handleFinderMoveToStage}
+                                onToggleHold={handleFinderToggleHold}
+                                onEditNote={setEditingNoteBatch}
+                            />
+                        </div>
+                        <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+                            <ToolbarMenu
+                                label="Εκτυπώσεις & εργαλεία"
+                                icon={Printer}
+                                sections={[
+                                    {
+                                        title: 'Εκτυπώσεις',
+                                        items: [
+                                            { id: 'preparation', label: 'Εκτύπωση Προετοιμασίας', icon: BookOpen, onSelect: () => handlePrintRequest(preparationBatches, 'preparation') },
+                                            { id: 'technician', label: 'Εκτύπωση Τεχνίτη', icon: Hammer, onSelect: () => handlePrintRequest(technicianBatches, 'technician') },
+                                            { id: 'assembly', label: 'Συναρμολόγηση', icon: Layers, onSelect: () => setAssemblyOrderSelectorOpen(true), disabled: assemblyOrderCandidates.length === 0 },
+                                            { id: 'aggregated', label: 'Συγκεντρωτική Εκτύπωση', icon: FileText, onSelect: () => handlePrintRequest(enhancedBatches, 'aggregated') },
+                                        ],
+                                    },
+                                    {
+                                        title: 'Εργαλεία',
+                                        items: [
+                                            { id: 'molds', label: 'Υπολογισμός Λάστιχων', icon: Grid, onSelect: () => setIsMoldModalOpen(true) },
+                                            { id: 'stones', label: 'Πέτρες Καρφωτή', icon: Gem, onSelect: () => setShowSettingStones(true) },
+                                        ],
+                                    },
+                                ]}
+                            />
+                            <HeaderPrimaryButton
+                                icon={ClipboardList}
+                                onClick={() => setQuickPickerOpen(true)}
+                                disabled={quickPickEntries.length === 0}
+                                title={quickPickEntries.length > 0 ? 'Άμεση Διαχείριση Παραγωγής' : 'Δεν υπάρχουν πελάτες σε παραγωγή'}
+                            >
+                                Άμεση διαχείριση
+                            </HeaderPrimaryButton>
+                        </div>
                     </>
                 )}
-                belowClassName="mt-3 border-t border-slate-100 pt-3"
+                belowClassName="mt-3"
                 below={(
-                    <div className="space-y-3">
-                        <ProductionHealthPanel
-                            summary={productionHealthSummary}
-                            notes={activeProductionNotes}
-                            onFilterClick={(type) => setOverviewModal({ isOpen: true, type })}
-                        />
+                    <div className="space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                            <ProductionHealthPanel
+                                summary={productionHealthSummary}
+                                notes={activeProductionNotes}
+                                onFilterClick={(type) => setOverviewModal({ isOpen: true, type })}
+                            />
+                            {(pendingRepairBatches.length > 0 || showRepairIntake) && (
+                                <Button size="sm" icon={Wrench} aria-expanded={showRepairIntake} onClick={() => setShowRepairIntake(value => !value)} className={showRepairIntake ? 'border-slate-300 bg-slate-100' : ''}>
+                                    {pendingRepairBatches.length === 1 ? '1 επισκευή περιμένει στάδιο' : `${formatNumber(pendingRepairBatches.length)} επισκευές περιμένουν στάδιο`}
+                                    <ChevronDown size={14} className={`text-slate-400 transition-transform ${showRepairIntake ? 'rotate-180' : ''}`} aria-hidden />
+                                </Button>
+                            )}
+                            <div className="ml-auto flex flex-wrap items-center gap-2">
+                                <SegmentedControl
+                                    size="sm"
+                                    label="Ομαδοποίηση παρτίδων"
+                                    value={groupMode}
+                                    onChange={(value) => setGroupMode(value)}
+                                    options={[
+                                        { value: 'gender', label: 'Κατά φύλο' },
+                                        { value: 'customer', label: 'Ανά πελάτη' },
+                                    ]}
+                                />
+                                <select aria-label="Ταξινόμηση παρτίδων" value={sortOrder} onChange={(e) => setSortOrder(e.target.value as typeof sortOrder)} className={VIEW_SELECT}>
+                                    <option value="alpha">Αλφαβητικά</option>
+                                    <option value="newest">Νεότερα πρώτα</option>
+                                    <option value="oldest">Παλαιότερα πρώτα</option>
+                                </select>
+                                <select
+                                    aria-label="Εμφάνιση παρτίδων"
+                                    value={workflowFilter}
+                                    onChange={(e) => setWorkflowFilter(e.target.value as typeof workflowFilter)}
+                                    className={`${VIEW_SELECT} ${workflowFilter === 'all' ? '' : 'border-laurel-500! bg-laurel-50!'}`}
+                                >
+                                    <option value="all">Όλες οι παρτίδες</option>
+                                    <option value="repair">Μόνο επισκευές</option>
+                                    <option value="consignment">Μόνο παρακαταθήκες{consignmentBatchCount > 0 ? ` (${formatNumber(consignmentBatchCount)})` : ''}</option>
+                                </select>
+                            </div>
+                        </div>
                         {showRepairIntake && (
-                            <div className="rounded-2xl border border-blue-200/80 bg-white p-3 shadow-xs">
-                                <div className="mb-2 flex items-center justify-between gap-3">
+                            <div className="max-h-[45vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white">
+                                <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5">
                                     <div>
-                                        <h3 className="text-sm font-black text-slate-900">Νέες Επισκευές προς δρομολόγηση</h3>
-                                        <p className="text-[10px] text-slate-500">Επιλέξτε οποιοδήποτε υπάρχον στάδιο. Η καρτέλα Επισκευής ενημερώνεται αυτόματα.</p>
+                                        <h3 className="text-sm font-semibold text-slate-900">Νέες επισκευές προς δρομολόγηση</h3>
+                                        <p className="text-xs text-slate-500">Επιλέξτε στάδιο. Η καρτέλα Επισκευής ενημερώνεται αυτόματα.</p>
                                     </div>
-                                    <button onClick={() => setShowRepairIntake(false)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" aria-label="Κλείσιμο"><X size={15} /></button>
+                                    <IconButton icon={X} size="sm" label="Κλείσιμο" onClick={() => setShowRepairIntake(false)} />
                                 </div>
                                 {pendingRepairBatches.length === 0 ? (
-                                    <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs font-bold text-slate-500">Δεν υπάρχουν νέες Επισκευές προς δρομολόγηση.</div>
+                                    <p className="px-4 py-5 text-center text-sm text-slate-500">Δεν υπάρχουν νέες Επισκευές προς δρομολόγηση.</p>
                                 ) : (
-                                    <div className="flex gap-2 overflow-x-auto pb-1">
+                                    <div className="divide-y divide-slate-100">
                                         {pendingRepairBatches.map(batch => (
-                                            <div key={batch.id} className="min-w-[300px] rounded-xl border border-slate-100 bg-slate-50 p-3">
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <div className="flex min-w-0 items-start gap-2">
-                                                        {batch.product_image ? (
-                                                            <img src={batch.product_image} alt="" className="h-10 w-10 rounded-lg object-cover" />
-                                                        ) : (
-                                                            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><Wrench size={16} /></div>
-                                                        )}
-                                                        <div className="min-w-0">
-                                                            <RepairBadge compact code={batch.repair_code} />
-                                                            <div className="mt-1">
-                                                                <SkuColorizedText sku={batch.sku} suffix={batch.variant_suffix || ''} gender={batch.product_details?.gender} className="text-xs font-black" />
-                                                            </div>
-                                                            <div className="mt-0.5 text-[10px] font-bold text-slate-500"><CustomerNameLabel name={batch.customer_name || 'Χωρίς πελάτη'} retail={batch.customer_is_retail} /></div>
-                                                        </div>
+                                            <div key={batch.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+                                                {batch.product_image ? (
+                                                    <img src={batch.product_image} alt="" className="h-12 w-12 shrink-0 rounded-lg border border-slate-200 object-cover" />
+                                                ) : (
+                                                    <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500"><Wrench size={18} /></div>
+                                                )}
+                                                <div className="w-56 min-w-0">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <SkuColorizedText sku={batch.sku} suffix={batch.variant_suffix || ''} gender={batch.product_details?.gender} className="text-sm" />
+                                                        <span className="text-xs font-semibold tabular-nums text-slate-700">{formatNumber(batch.quantity)} τεμ.</span>
                                                     </div>
-                                                    <span className="rounded-full bg-white px-2 py-1 text-[9px] font-black text-slate-600 shadow-xs">{formatNumber(batch.quantity)} τεμ.</span>
+                                                    <div className="truncate text-xs text-slate-600"><CustomerNameLabel name={batch.customer_name || 'Χωρίς πελάτη'} retail={batch.customer_is_retail} /></div>
+                                                    <RepairBadge compact code={batch.repair_code} className="mt-0.5" />
                                                 </div>
-                                                <div className="mt-3 grid grid-cols-2 gap-1">
+                                                <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
                                                     {PRODUCTION_STAGES.filter(stage => stage.id !== ProductionStage.AwaitingDelivery && stage.id !== ProductionStage.Ready).flatMap(stage => {
-                                                        const colors = STAGE_COLORS[stage.colorKey];
                                                         if (stage.id !== ProductionStage.Polishing) {
                                                             return [
-                                                                <button
-                                                                    key={stage.id}
-                                                                    onClick={() => handleCardMoveToStage(batch, stage.id)}
-                                                                    className={`rounded-lg px-2 py-1.5 text-[9px] font-black ${colors.bg} ${colors.text} hover:opacity-80`}
-                                                                >
-                                                                    {stage.shortLabel}
-                                                                </button>,
+                                                                <Button key={stage.id} size="sm" onClick={() => handleCardMoveToStage(batch, stage.id)}>
+                                                                    <span className={`h-2 w-2 rounded-full bg-${stage.colorKey}-500`} aria-hidden />
+                                                                    {stage.label}
+                                                                </Button>,
                                                             ];
                                                         }
                                                         return [
-                                                            <button
+                                                            <Button
                                                                 key={`${stage.id}-pending`}
+                                                                size="sm"
                                                                 onClick={() => handleCardMoveToStage(batch, stage.id, { pendingDispatch: true })}
-                                                                className="rounded-lg border border-teal-200 bg-teal-50 px-2 py-1.5 text-[9px] font-black text-teal-700 hover:bg-teal-100"
                                                                 title={getPolishingSubStageLabel('pending')}
                                                             >
-                                                                Τεχνίτης σε Αναμονή
-                                                            </button>,
-                                                            <button
+                                                                <span className="h-2 w-2 rounded-full bg-teal-500" aria-hidden />
+                                                                Τεχνίτης σε αναμονή
+                                                            </Button>,
+                                                            <Button
                                                                 key={`${stage.id}-dispatched`}
+                                                                size="sm"
                                                                 onClick={() => handleCardMoveToStage(batch, stage.id, { pendingDispatch: false })}
-                                                                className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1.5 text-[9px] font-black text-blue-700 hover:bg-blue-100"
                                                                 title={getPolishingSubStageLabel('dispatched')}
                                                             >
-                                                                Τεχνίτης στον Τεχνίτη
-                                                            </button>,
+                                                                <span className="h-2 w-2 rounded-full bg-blue-500" aria-hidden />
+                                                                Στον τεχνίτη
+                                                            </Button>,
                                                         ];
                                                     })}
                                                 </div>
@@ -3876,277 +3069,30 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
                 )}
             />
 
-            <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto custom-scrollbar lg:overflow-y-hidden">
-                <div className="flex h-auto min-h-0 flex-col gap-4 lg:h-full lg:min-w-max lg:flex-row">
-                    {STAGES.map(stage => {
-                        const stageBatches = stageBatchesByStage[stage.id] || [];
-                        const groupedData = groupedStageBatches[stage.id] || {};
+            <ProductionBoard
+                lanes={lanes}
+                groupMode={groupMode}
+                sortOrder={sortOrder}
+                genderConfig={GENDER_CONFIG}
+                multiSelectIds={multiSelectIds}
+                movingBatchIds={movingBatchIds}
+                dragging={draggedBatchId !== null}
+                onToggleGroupSelect={handleGroupSelect}
+                onOpenList={(lane) => {
+                    if (lane.pendingDispatch !== undefined) setStageInspectorInitialPolishingTab(lane.pendingDispatch ? 'pending' : 'dispatched');
+                    setStageInspectorStage(lane.stage);
+                }}
+                onDrop={(lane) => { void handleDrop(lane.stage, lane.pendingDispatch); }}
+                onDragEnd={handleDragEnd}
+                emptyBoard={(
+                    <EmptyState
+                        icon={Factory}
+                        title={workflowFilter === 'all' ? 'Δεν υπάρχει τίποτα στην παραγωγή' : 'Καμία παρτίδα με αυτό το φίλτρο'}
+                        hint={workflowFilter === 'all' ? 'Στείλτε μια εντολή στην παραγωγή από τις Παραγγελίες και θα εμφανιστεί εδώ.' : 'Επιλέξτε «Όλες οι παρτίδες» για να δείτε τις υπόλοιπες.'}
+                    />
+                )}
+            />
 
-                        const colors = STAGE_COLORS[stage.color as keyof typeof STAGE_COLORS];
-                        const isTarget = dropTarget === stage.id;
-                        const isExpanded = expandedStageId === stage.id;
-                        const stageMovingCount = stageBatches.filter(batch => movingBatchIds.has(batch.id)).length;
-                        const isLabelingBulkSource = stage.id === ProductionStage.Labeling && isCompletingAllLabeling;
-                        const isStageMovementActive = stageMovingCount > 0 || isLabelingBulkSource;
-
-                        // ── Two separate Kanban panels for the Polishing (Τεχνίτης) sub-stages ──
-                        if (stage.id === ProductionStage.Polishing) {
-                            const pendingCollapsed = polishingFocus === 'dispatched';
-                            const dispatchedCollapsed = polishingFocus === 'pending';
-                            const pendingMovingCount = polishingPendingBatches.filter(batch => movingBatchIds.has(batch.id)).length;
-                            const dispatchedMovingCount = polishingDispatchedBatches.filter(batch => movingBatchIds.has(batch.id)).length;
-
-                            return (
-                                <div
-                                    key={stage.id}
-                                    className="flex min-h-0 flex-col gap-4 w-full lg:h-full lg:w-80"
-                                    onDragLeave={(e) => {
-                                        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                                            setDropTarget(null);
-                                            setPolishingDropTarget(null);
-                                        }
-                                    }}
-                                    onDragEnd={handleDragEnd}
-                                >
-                                    {/* ── Panel 1: Αναμονή Αποστολής (teal) ── */}
-                                    <div
-                                        onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDropTarget(ProductionStage.Polishing); setPolishingDropTarget('pending'); }}
-                                        onDrop={() => { void handleDrop(ProductionStage.Polishing, true); setPolishingDropTarget(null); }}
-                                        className={`relative flex flex-col rounded-3xl border transition-all duration-300 overflow-hidden w-full min-h-[180px] lg:min-h-0 ${pendingCollapsed ? 'lg:flex-none' : 'lg:flex-1'} ${polishingDropTarget === 'pending' ? 'bg-emerald-50 border-emerald-300 shadow-2xl scale-[1.01]' : 'bg-teal-50 border-teal-200'} ${getMovementStageSurfaceClass(pendingMovingCount > 0)}`}
-                                    >
-                                        <div className={`p-4 rounded-t-3xl flex justify-between items-center bg-teal-100/60 ${pendingCollapsed ? 'rounded-b-3xl' : 'border-b border-teal-200'}`}>
-                                            <div className="flex items-center gap-3">
-                                                <button
-                                                    onClick={() => { setStageInspectorInitialPolishingTab('pending'); setStageInspectorStage(ProductionStage.Polishing); }}
-                                                    className="p-2 rounded-lg bg-white shadow-xs text-teal-600 hover:bg-teal-50 transition-colors"
-                                                    title="Προβολή παρτίδων Τεχνίτη"
-                                                >
-                                                    <Truck size={20} />
-                                                </button>
-                                                <div>
-                                                    <h3 className="font-bold text-teal-800 text-sm leading-tight">Τεχνίτης</h3>
-                                                    <p className="text-[10px] text-teal-600 font-semibold uppercase tracking-wide leading-tight mt-0.5">Αναμονή Αποστολής</p>
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center gap-2">
-                                                {!pendingCollapsed && polishingPendingBatches.length > 0 && (() => {
-                                                    const anyDispatching = polishingPendingBatches.some(b => movingBatchIds.has(b.id));
-                                                    return (
-                                                    <button
-                                                        onClick={() => handleDispatchBatches(polishingPendingBatches.map(b => b.id))}
-                                                        disabled={anyDispatching}
-                                                        className="flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-600 text-white text-[10px] font-bold hover:bg-teal-700 transition-colors shadow-xs disabled:opacity-50"
-                                                        title="Αποστολή όλων στον Τεχνίτη"
-                                                    >
-                                                        {anyDispatching ? <Loader2 size={10} className="animate-spin" /> : <Truck size={10} />}
-                                                        <span className="hidden xl:inline">Αποστολή Όλων</span>
-                                                    </button>
-                                                    );
-                                                })()}
-                                                <span className="px-2 py-0.5 rounded-full text-xs font-black bg-white shadow-xs text-teal-700">{formatNumber(polishingPendingBatches.length)}</span>
-                                                <button
-                                                    onClick={() => setPolishingFocus(polishingFocus === 'pending' ? 'equal' : 'pending')}
-                                                    className="p-1.5 rounded-lg bg-white shadow-xs text-teal-500 hover:bg-teal-100 hover:text-teal-700 transition-colors"
-                                                    title={polishingFocus === 'pending' ? 'Ισόποση κατανομή' : 'Μεγέθυνση αυτής της στήλης'}
-                                                >
-                                                    {polishingFocus === 'pending' ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-                                                </button>
-                                            </div>
-                                        </div>
-                                        {pendingMovingCount > 0 && <div className={MOVEMENT_PROGRESS_BAR_CLASS} />}
-                                        {!pendingCollapsed && (
-                                            <VirtualizedProductionBatchGroups
-                                                groupedData={groupedPolishingPending as any}
-                                                groupMode={groupMode}
-                                                sortOrder={sortOrder}
-                                                genderConfig={GENDER_CONFIG}
-                                                multiSelectIds={multiSelectIds}
-                                                onToggleGroupSelect={handleGroupSelect}
-                                                renderBatch={(batch) => renderBatchCard(batch)}
-                                                className="flex-1 p-3 lg:min-h-0"
-                                                emptyState={(
-                                                    <div className="h-24 lg:h-full flex flex-col items-center justify-center text-teal-300/60 p-4 border-2 border-dashed border-teal-200/50 rounded-2xl">
-                                                        <Truck size={24} className="mb-2" />
-                                                        <p className="text-[10px] font-bold uppercase tracking-widest text-center">Τίποτα σε αναμονή</p>
-                                                    </div>
-                                                )}
-                                            />
-                                        )}
-                                    </div>
-
-                                    {/* ── Panel 2: Στον Τεχνίτη (blue) ── */}
-                                    <div
-                                        onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDropTarget(ProductionStage.Polishing); setPolishingDropTarget('dispatched'); }}
-                                        onDrop={() => { void handleDrop(ProductionStage.Polishing, false); setPolishingDropTarget(null); }}
-                                        className={`relative flex flex-col rounded-3xl border transition-all duration-300 overflow-hidden w-full min-h-[180px] lg:min-h-0 ${dispatchedCollapsed ? 'lg:flex-none' : 'lg:flex-1'} ${polishingDropTarget === 'dispatched' ? 'bg-emerald-50 border-emerald-300 shadow-2xl scale-[1.01]' : 'bg-blue-50 border-blue-200'} ${getMovementStageSurfaceClass(dispatchedMovingCount > 0)}`}
-                                    >
-                                        <div className={`p-4 rounded-t-3xl flex justify-between items-center bg-blue-100/60 ${dispatchedCollapsed ? 'rounded-b-3xl' : 'border-b border-blue-200'}`}>
-                                            <div className="flex items-center gap-3">
-                                                <button
-                                                    onClick={() => { setStageInspectorInitialPolishingTab('dispatched'); setStageInspectorStage(ProductionStage.Polishing); }}
-                                                    className="p-2 rounded-lg bg-white shadow-xs text-blue-600 hover:bg-blue-50 transition-colors"
-                                                    title="Προβολή παρτίδων Τεχνίτη"
-                                                >
-                                                    <Hammer size={20} />
-                                                </button>
-                                                <div>
-                                                    <h3 className="font-bold text-blue-800 text-sm leading-tight">Τεχνίτης</h3>
-                                                    <p className="text-[10px] text-blue-600 font-semibold uppercase tracking-wide leading-tight mt-0.5">Στον Τεχνίτη</p>
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center gap-2">
-                                                <span className="px-2 py-0.5 rounded-full text-xs font-black bg-white shadow-xs text-blue-700">{formatNumber(polishingDispatchedBatches.length)}</span>
-                                                <button
-                                                    onClick={() => setPolishingFocus(polishingFocus === 'dispatched' ? 'equal' : 'dispatched')}
-                                                    className="p-1.5 rounded-lg bg-white shadow-xs text-blue-500 hover:bg-blue-100 hover:text-blue-700 transition-colors"
-                                                    title={polishingFocus === 'dispatched' ? 'Ισόποση κατανομή' : 'Μεγέθυνση αυτής της στήλης'}
-                                                >
-                                                    {polishingFocus === 'dispatched' ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-                                                </button>
-                                            </div>
-                                        </div>
-                                        {dispatchedMovingCount > 0 && <div className={MOVEMENT_PROGRESS_BAR_CLASS} />}
-                                        {!dispatchedCollapsed && (
-                                            <VirtualizedProductionBatchGroups
-                                                groupedData={groupedPolishingDispatched as any}
-                                                groupMode={groupMode}
-                                                sortOrder={sortOrder}
-                                                genderConfig={GENDER_CONFIG}
-                                                multiSelectIds={multiSelectIds}
-                                                onToggleGroupSelect={handleGroupSelect}
-                                                renderBatch={(batch) => renderBatchCard(batch, { onRecallDispatch: handleRecallOne })}
-                                                className="flex-1 p-3 lg:min-h-0"
-                                                emptyState={(
-                                                    <div className="h-24 lg:h-full flex flex-col items-center justify-center text-blue-300/60 p-4 border-2 border-dashed border-blue-200/50 rounded-2xl">
-                                                        <Hammer size={24} className="mb-2" />
-                                                        <p className="text-[10px] font-bold uppercase tracking-widest text-center">Κανένα στον Τεχνίτη</p>
-                                                    </div>
-                                                )}
-                                            />
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        }
-
-                        return (
-                            <div
-                                key={stage.id}
-                                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDropTarget(stage.id); }}
-                                onDragLeave={() => setDropTarget(null)}
-                                onDragEnd={handleDragEnd}
-                                onDrop={() => handleDrop(stage.id)}
-                                className={`
-                                relative flex min-h-0 flex-col rounded-3xl border transition-all duration-300 overflow-hidden
-                                lg:h-full lg:w-80
-                                w-full
-                                ${isTarget ? 'bg-emerald-50 border-emerald-300 shadow-2xl scale-[1.02]' : `${colors.bg} border-slate-200`}
-                                ${getMovementStageSurfaceClass(isStageMovementActive)}
-                            `}
-                            >
-                                <div
-                                    className={`
-                                    p-4 rounded-t-3xl lg:rounded-t-3xl border-b ${colors.border} flex justify-between items-center cursor-pointer lg:cursor-default transition-colors ${colors.header}
-                                    ${!isExpanded ? 'rounded-b-3xl lg:rounded-b-none border-b-0 lg:border-b' : ''}
-                                `}
-                                    onClick={() => setExpandedStageId(isExpanded ? null : stage.id)}
-                                >
-                                    <div className="flex items-center gap-3">
-                                        <button
-                                            onClick={(e) => { e.stopPropagation(); setStageInspectorStage(stage.id); }}
-                                            className={`p-2 rounded-lg bg-white shadow-xs text-${stage.color}-600 hover:bg-${stage.color}-50 transition-colors`}
-                                            title={`Προβολή παρτίδων: ${stage.label}`}
-                                        >
-                                            {stage.icon}
-                                        </button>
-                                        <h3 className={`font-bold ${colors.text} text-sm`}>{stage.label}</h3>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        {stage.id === ProductionStage.Setting && (
-                                            <button
-                                                onClick={(e) => { e.stopPropagation(); setShowSettingStones(true); }}
-                                                className="p-1.5 bg-white rounded-lg hover:bg-purple-100 text-purple-500 hover:text-purple-700 transition-colors shadow-xs"
-                                                title="Πέτρες Καρφωτή"
-                                            >
-                                                <Gem size={14} />
-                                            </button>
-                                        )}
-                                        {stage.id === ProductionStage.Labeling && (
-                                            <>
-                                                <button
-                                                    onClick={(e) => { e.stopPropagation(); handleCompleteAllLabeling(); }}
-                                                    className={`relative p-1.5 bg-white rounded-lg text-emerald-500 transition-colors shadow-xs overflow-hidden disabled:cursor-wait ${
-                                                        isCompletingAllLabeling
-                                                            ? 'ring-2 ring-emerald-300/70 text-emerald-700'
-                                                            : 'hover:bg-emerald-100 hover:text-emerald-700'
-                                                    }`}
-                                                    title="Ολοκλήρωση Όλων"
-                                                    disabled={isBulkMoving || isProcessingSplit}
-                                                    aria-busy={isCompletingAllLabeling || undefined}
-                                                >
-                                                    {isCompletingAllLabeling ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle size={14} />}
-                                                    {isCompletingAllLabeling && (
-                                                        <span
-                                                            className="absolute inset-x-0 bottom-0 h-0.5 bg-emerald-500 transition-[width] duration-300"
-                                                            style={{ width: `${visibleLabelingBulkProgress}%` }}
-                                                        />
-                                                    )}
-                                                </button>
-                                                <button
-                                                    onClick={(e) => { e.stopPropagation(); handlePrintStageLabels(stage.id); }}
-                                                    className="p-1.5 bg-white rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors shadow-xs"
-                                                    title="Εκτύπωση Ετικετών Σταδίου"
-                                                >
-                                                    <Tag size={14} />
-                                                </button>
-                                            </>
-                                        )}
-                                        <span className={`px-2 py-0.5 rounded-full text-xs font-black bg-white shadow-xs ${colors.text}`}>{formatNumber(stageBatches.length)}</span>
-                                        <div className="lg:hidden text-slate-400">
-                                            {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                                        </div>
-                                    </div>
-                                </div>
-                                {isStageMovementActive && <div className={MOVEMENT_PROGRESS_BAR_CLASS} />}
-
-                                <VirtualizedProductionBatchGroups
-                                    groupedData={groupedData as any}
-                                    groupMode={groupMode}
-                                    sortOrder={sortOrder}
-                                    genderConfig={GENDER_CONFIG}
-                                    multiSelectIds={multiSelectIds}
-                                    onToggleGroupSelect={handleGroupSelect}
-                                    renderBatch={(batch) => renderBatchCard(batch)}
-                                    className={`
-                                        flex-1 p-3
-                                        ${!isExpanded ? 'hidden lg:block' : 'block'}
-                                        min-h-[100px] lg:min-h-0
-                                    `}
-                                    mobileTopIndicator={stageBatches.length > 0 ? (
-                                        <div className="w-full h-1 bg-slate-200 rounded-full overflow-hidden mb-2 opacity-50 lg:hidden">
-                                            <div className={`h-full bg-${stage.color}-500`} style={{ width: '100%' }}></div>
-                                        </div>
-                                    ) : null}
-                                    emptyState={(
-                                        isLabelingBulkSource ? (
-                                            <div className="p-1">
-                                                <MovementSkeletonStack count={Math.min(3, Math.max(1, labelingBulkTotal))} />
-                                            </div>
-                                        ) : (
-                                            <div className="h-24 lg:h-full flex flex-col items-center justify-center text-slate-400/50 p-4 border-2 border-dashed border-slate-200/50 rounded-2xl">
-                                                <Package size={24} className="mb-2" />
-                                                <p className="text-[10px] font-bold uppercase tracking-widest text-center">Τίποτα</p>
-                                            </div>
-                                        )
-                                    )}
-                                />
-                            </div>
-                        );
-                    })}
-                </div>
-            </div>
-
-            {/* MODALS REMAIN UNCHANGED */}
             {splitModalState && (
                 <SplitBatchModal
                     state={splitModalState}
@@ -4353,26 +3299,22 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
                     const visibleBulkProgress = isBulkMoving ? Math.max(12, bulkProgress) : 0;
                     return (
                 <div className="fixed bottom-6 inset-x-0 flex justify-center z-300 pointer-events-none px-4">
-                    <div className="relative overflow-hidden bg-slate-900/95 backdrop-blur-md text-white rounded-2xl shadow-2xl px-4 py-3 flex items-center gap-3 pointer-events-auto animate-in slide-in-from-bottom-4 duration-200 border border-white/10 max-w-2xl w-full">
+                    <div role="toolbar" aria-label="Ενέργειες επιλεγμένων παρτίδων" className="pointer-events-auto relative flex w-full max-w-3xl flex-wrap items-center gap-3 overflow-hidden rounded-2xl bg-laurel-900 px-4 py-3 text-white shadow-2xl animate-in slide-in-from-bottom-4 duration-200">
                         {isBulkMoving && (
                             <div
-                                className="absolute inset-x-0 bottom-0 h-0.5 bg-linear-to-r from-emerald-400 via-teal-300 to-emerald-500 transition-[width] duration-300"
+                                className="absolute inset-x-0 bottom-0 h-0.5 bg-emerald-500 transition-[width] duration-300"
                                 style={{ width: `${visibleBulkProgress}%` }}
                             />
                         )}
-                        <div className="flex items-center gap-2 shrink-0">
-                            <div className="w-7 h-7 bg-blue-500 rounded-full flex items-center justify-center text-xs font-black shadow-lg shadow-blue-500/40">
-                                {multiSelectIds.size}
-                            </div>
-                            <span className="text-sm font-bold text-white/70 whitespace-nowrap">
-                                {isBulkMoving && inFlightSelectedCount > 0
-                                    ? `Μετακινείται ${formatNumber(inFlightSelectedCount)}…`
-                                    : 'επιλεγμένες παρτίδες'}
-                            </span>
-                        </div>
-                        <div className="w-px h-6 bg-white/20 shrink-0" />
-                        <div className="flex-1 min-w-0">
+                        <span className="whitespace-nowrap text-sm font-medium">
+                            <span className="mr-1 text-base font-semibold tabular-nums">{multiSelectIds.size}</span>
+                            {isBulkMoving && inFlightSelectedCount > 0
+                                ? `Μετακινείται ${formatNumber(inFlightSelectedCount)}…`
+                                : 'επιλεγμένες παρτίδες'}
+                        </span>
+                        <div className="min-w-48 flex-1">
                             <select
+                                aria-label="Στάδιο προορισμού"
                                 value={bulkMoveTarget === ProductionStage.Polishing ? (bulkMovePendingDispatch ? 'Polishing__pending' : 'Polishing__dispatched') : (bulkMoveTarget || '')}
                                 onChange={e => {
                                     const val = e.target.value;
@@ -4387,64 +3329,52 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
                                         setBulkMovePendingDispatch(undefined);
                                     }
                                 }}
-                                className="w-full border border-white/20 rounded-xl px-3 py-1.5 text-sm font-bold outline-hidden focus:ring-2 focus:ring-blue-400/50 cursor-pointer"
-                                style={{ backgroundColor: '#1e293b', color: bulkMoveTarget === ProductionStage.Polishing && bulkMovePendingDispatch === true ? '#0f766e' : bulkMoveTarget ? STAGE_SELECT_COLORS[bulkMoveTarget]?.color ?? '#fff' : '#94a3b8' }}
+                                className="h-10 w-full cursor-pointer rounded-xl border border-white/20 bg-white px-3 text-sm font-medium text-slate-900 outline-hidden focus:ring-3 focus:ring-laurel-500/40"
                             >
-                                <option value="" disabled style={{ backgroundColor: '#1e293b', color: '#94a3b8' }}>Επιλογή σταδίου...</option>
+                                <option value="" disabled>Επιλογή σταδίου...</option>
                                 {STAGES.map(s => {
                                     if (s.id === ProductionStage.Polishing) {
                                         return (
                                             <React.Fragment key={s.id}>
-                                                <option
-                                                    value="Polishing__pending"
-                                                    style={{ backgroundColor: '#f0fdfa', color: '#0f766e' }}
-                                                >
-                                                    {s.label} • Αναμονή
-                                                </option>
-                                                <option
-                                                    value="Polishing__dispatched"
-                                                    style={{ backgroundColor: STAGE_SELECT_COLORS[s.id]?.bg ?? '#f8fafc', color: STAGE_SELECT_COLORS[s.id]?.color ?? '#1e293b' }}
-                                                >
-                                                    {s.label} • Στον Τεχν.
-                                                </option>
+                                                <option value="Polishing__pending">{s.label} • Αναμονή</option>
+                                                <option value="Polishing__dispatched">{s.label} • Στον Τεχν.</option>
                                             </React.Fragment>
                                         );
                                     }
                                     return (
-                                        <option
-                                            key={s.id}
-                                            value={s.id}
-                                            style={{ backgroundColor: STAGE_SELECT_COLORS[s.id]?.bg ?? '#f8fafc', color: STAGE_SELECT_COLORS[s.id]?.color ?? '#1e293b' }}
-                                        >
-                                            {s.label}
-                                        </option>
+                                        <option key={s.id} value={s.id}>{s.label}</option>
                                     );
                                 })}
                             </select>
                         </div>
                         <button
+                            type="button"
                             onClick={handleBulkMove}
                             disabled={!bulkMoveTarget || isBulkMoving}
-                            className="shrink-0 px-4 py-1.5 bg-blue-500 hover:bg-blue-400 disabled:bg-white/10 disabled:text-white/30 text-white rounded-xl text-sm font-black transition-all flex items-center gap-1.5 active:scale-95 shadow-lg shadow-blue-500/30"
+                            className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-200 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/50"
                         >
-                            {isBulkMoving ? <Loader2 size={14} className="animate-spin" /> : <MoveRight size={14} />}
+                            {isBulkMoving ? <Spinner size={16} /> : <MoveRight size={16} />}
                             Μετακίνηση
                         </button>
                         <button
+                            type="button"
                             onClick={() => setBulkNoteOpen(true)}
                             disabled={isBulkMoving}
-                            className="shrink-0 p-1.5 hover:bg-amber-500/20 rounded-lg text-amber-400 hover:text-amber-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="flex h-10 shrink-0 items-center gap-2 rounded-xl px-3 text-sm font-medium text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
                             title="Σημείωση σε όλες τις επιλεγμένες"
                         >
                             <StickyNote size={16} />
+                            Σημείωση
                         </button>
                         <button
+                            type="button"
                             onClick={() => { setMultiSelectIds(new Set()); setBulkMoveTarget(null); setBulkMovePendingDispatch(undefined); }}
                             disabled={isBulkMoving}
-                            className="shrink-0 p-1.5 hover:bg-white/10 rounded-lg text-white/50 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                             title="Αποεπιλογή όλων"
+                            aria-label="Αποεπιλογή όλων"
                         >
-                            <X size={16} />
+                            <X size={18} />
                         </button>
                     </div>
                 </div>

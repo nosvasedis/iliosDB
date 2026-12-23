@@ -2,19 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { Printer, Trophy } from 'lucide-react';
 import FinancePeriodSelector from '../FinancePeriodSelector';
 import { FinancePeriodMode } from '../../utils/financeAnalytics';
-import { DashboardDialog } from './DashboardKit';
-
-function Shimmer({ className }: { className?: string }) {
-  return <div className={`animate-pulse rounded-lg bg-slate-200/70 ${className ?? ''}`} />;
-}
+import { Button } from '../ui/kit';
+import { DashboardDialog, Shimmer } from './DashboardKit';
 
 export function ModalListSkeleton() {
   return (
-    <div className="space-y-2 p-3 sm:p-4">
+    <div>
       {Array.from({ length: 9 }).map((_, i) => (
-        <div key={i} className="flex items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-slate-200/60">
-          <Shimmer className="h-7 w-7 shrink-0 rounded-lg" />
-          <Shimmer className="h-12 w-12 shrink-0 rounded-xl" />
+        <div key={i} className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
+          <Shimmer className="h-4 w-5 shrink-0" />
+          <Shimmer className="h-12 w-12 shrink-0" />
           <div className="min-w-0 flex-1 space-y-2">
             <Shimmer className="h-4 w-2/5" />
             <Shimmer className="h-2 w-full rounded-full" />
@@ -36,13 +33,13 @@ export function ModalDetailSkeleton() {
       <Shimmer className="mb-5 h-4 w-1/4" />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {Array.from({ length: 8 }).map((_, i) => (
-          <Shimmer key={i} className="h-18 rounded-2xl" />
+          <Shimmer key={i} className="h-14" />
         ))}
       </div>
-      <Shimmer className="mt-5 h-28 rounded-2xl" />
+      <Shimmer className="mt-5 h-28" />
       <div className="mt-4 space-y-2">
         {Array.from({ length: 4 }).map((_, i) => (
-          <Shimmer key={i} className="h-12 rounded-xl" />
+          <Shimmer key={i} className="h-12" />
         ))}
       </div>
     </div>
@@ -72,14 +69,7 @@ export function SkuModalShell({ periodLabel, periodMode, onPeriodChange, onPrint
         <>
           {periodMode && onPeriodChange ? <FinancePeriodSelector value={periodMode} onChange={onPeriodChange} /> : null}
           {onPrint ? (
-            <button
-              type="button"
-              onClick={onPrint}
-              className="inline-flex h-10 items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 shadow-xs transition-colors hover:bg-slate-50"
-            >
-              <Printer size={14} />
-              Εκτύπωση PDF
-            </button>
+            <Button icon={Printer} onClick={onPrint}>Εκτύπωση PDF</Button>
           ) : null}
         </>
       )}

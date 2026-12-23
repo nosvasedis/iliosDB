@@ -18,7 +18,7 @@ describe('VirtualizedProductionBatchGroups', () => {
   it('renders grouped rows in normal flow with vertical spacing instead of absolute slots', () => {
     const className = getProductionGroupedRowsClassName();
 
-    expect(className).toContain('space-y-3');
+    expect(className).toContain('flex-col');
     expect(className).not.toContain('absolute');
   });
 

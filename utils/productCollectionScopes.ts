@@ -9,7 +9,7 @@ export interface CollectionScopeProduct {
 }
 export interface ProductCollectionOption { id: string; name: string; depth: number }
 
-const genderLabel = (gender?: Gender | null) => gender === Gender.Men ? 'Ανδρικά' : gender === Gender.Women ? 'Γυναικεία' : gender === Gender.Unisex ? 'Ουδέτερα' : 'Φύλο μη ορισμένο';
+const genderLabel = (gender?: Gender | null) => gender === Gender.Men ? 'Ανδρικά' : gender === Gender.Women ? 'Γυναικεία' : gender === Gender.Unisex ? 'Unisex' : 'Φύλο μη ορισμένο';
 
 /** Virtual filter scopes, never collection records or membership writes. */
 export function getUnassignedCollectionPath(product: CollectionScopeProduct): ProductCollectionOption[] {

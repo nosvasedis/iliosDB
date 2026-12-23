@@ -1,19 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ImageIcon, Maximize2, ShoppingBag } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ImageIcon, Link2, ShoppingBag, ZoomIn } from 'lucide-react';
 import { Gender, ProductLinkMembership } from '../../types';
 import { FINISH_CODES } from '../../constants';
 import { formatCurrency, getVariantComponents } from '../../utils/pricingEngine';
 import { formatNumber } from '../../utils/numberFormat';
 import SkuColorizedText from '../SkuColorizedText';
 import { SELLER_FINISH_COLORS, SELLER_STONE_TEXT_COLORS } from '../seller/skuColors';
-import ImageZoomButton from '../products/ImageZoomButton';
-
-const FINISH_DOT_ACTIVE: Record<string, string> = {
-    '': 'bg-emerald-500', P: 'bg-stone-500', X: 'bg-amber-500', D: 'bg-rose-400', H: 'bg-cyan-400',
-};
+import { VariantDot, describeVariant, variantLabel } from './VariantDot';
 
 const SWIPE_THRESHOLD = 32;
 const TAP_SLOP = 8;
+const NEW_FOR_MS = 45 * 86_400_000;
 
 /** The fields a catalogue card reads; both the seller read model and full ERP products satisfy it. */
 export interface CatalogCardVariant {
@@ -28,6 +25,7 @@ export interface CatalogCardProduct {
     category: string;
     gender: Gender;
     image_url?: string | null;
+    created_at?: string;
     selling_price?: number | null;
     stock_qty?: number;
     available_qty?: number;
@@ -41,7 +39,7 @@ export const SuffixBadge = React.memo(({ suffix, gender }: { suffix: string; gen
     const stoneColor = SELLER_STONE_TEXT_COLORS[stone.code] || 'text-slate-700';
     const finishLabel = FINISH_CODES[finish.code] ?? (finish.code || 'Λουστρέ');
     return (
-        <span className={`inline-flex max-w-full items-center gap-1 truncate rounded-md border px-1.5 py-px text-[9px] font-bold leading-[14px] ${badgeColor}`}>
+        <span className={`inline-flex max-w-full items-center gap-1 truncate rounded-md border px-1.5 py-px text-[11px] font-semibold leading-[14px] ${badgeColor}`}>
             <span className="truncate">{finishLabel}</span>
             {stone.code ? (
                 <>
@@ -54,8 +52,9 @@ export const SuffixBadge = React.memo(({ suffix, gender }: { suffix: string; gen
 });
 SuffixBadge.displayName = 'SuffixBadge';
 
+export const stockOf = (item: { available_qty?: number; stock_qty?: number }) => item.available_qty ?? item.stock_qty ?? 0;
+
 export type CatalogCardDensity = 'compact' | 'regular';
-export type CatalogPhotoZoomTrigger = 'photo' | 'button';
 
 export interface CatalogCardProps<T extends CatalogCardProduct> {
     product: T;
@@ -63,72 +62,66 @@ export interface CatalogCardProps<T extends CatalogCardProduct> {
     priority?: boolean;
     /** Store shows retail (wholesale × 3); sellers see wholesale. */
     priceMultiplier?: number;
+    /** The variant that answers the current search. */
+    initialVariant?: number;
+    /** Position in a fresh result set: the cards arrive one after the other. */
+    enterIndex?: number;
     onOpen: (product: T, variantIndex: number) => void;
-    photoZoomTrigger?: CatalogPhotoZoomTrigger;
     onZoomPhoto?: (photo: { imageUrl: string; sku: string }) => void;
     onAddToOrder?: (product: T, variantSuffix?: string) => void;
     linkedSkus?: readonly string[];
 }
 
 /**
- * Catalogue card: SKU first, compact price, swipe (touch) or arrows (mouse) through variants.
- * Drag feedback writes the transform straight to the DOM so a swipe never re-renders React.
+ * A piece on the tray: the photo is the card, the code and price stand under it, and every variant is a
+ * dot with its own metal and stone. Dots change the variant in place; on touch a swipe does the same.
  */
-function CatalogProductCardInner<T extends CatalogCardProduct>({ product, density, priority = false, priceMultiplier = 1, onOpen, photoZoomTrigger, onZoomPhoto, onAddToOrder, linkedSkus }: CatalogCardProps<T>) {
+function CatalogProductCardInner<T extends CatalogCardProduct>({ product, density, priority = false, priceMultiplier = 1, initialVariant = 0, enterIndex, onOpen, onZoomPhoto, onAddToOrder, linkedSkus }: CatalogCardProps<T>) {
     const variants = product.variants ?? [];
     const variantCount = variants.length;
-    const [viewIndex, setViewIndex] = useState(0);
-    const [imageFailed, setImageFailed] = useState(false);
-    const mediaRef = useRef<HTMLButtonElement>(null);
+    const [viewIndex, setViewIndex] = useState(initialVariant);
+    const [failedUrl, setFailedUrl] = useState<string | null>(null);
+    const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+    const mediaRef = useRef<HTMLSpanElement>(null);
     const touch = useRef<{ x: number; y: number; dx: number; horizontal: boolean | null } | null>(null);
     const suppressClick = useRef(false);
 
-    useEffect(() => setImageFailed(false), [product.image_url]);
-    useEffect(() => setViewIndex(0), [product]);
+    useEffect(() => setViewIndex(initialVariant), [product, initialVariant]);
 
-    const finishGroups = useMemo(() => {
-        if (variantCount < 2) return [];
-        const groups: { finish: string; first: number }[] = [];
-        variants.forEach((v, i) => {
-            const f = getVariantComponents(v.suffix, product.gender).finish.code;
-            if (!groups.some((item) => item.finish === f)) groups.push({ finish: f, first: i });
-        });
-        return groups.length > 1 ? groups : [];
-    }, [variants, variantCount, product.gender]);
-
-    const safeIndex = variantCount > 0 ? Math.min(viewIndex, variantCount - 1) : 0;
-    const current = variantCount > 0 ? variants[safeIndex] : null;
-    const basePrice = current ? (current.selling_price || product.selling_price || 0) : (product.selling_price || 0);
-    const price = basePrice * priceMultiplier;
-    const stock = current ? (current.available_qty ?? current.stock_qty ?? 0) : (product.available_qty ?? product.stock_qty ?? 0);
+    const index = variantCount > 0 ? Math.min(viewIndex, variantCount - 1) : 0;
+    const current = variantCount > 0 ? variants[index] : null;
+    const price = ((current ? current.selling_price || product.selling_price : product.selling_price) || 0) * priceMultiplier;
+    const stock = stockOf(current ?? product);
     const compact = density === 'compact';
+    const imageUrl = product.image_url && failedUrl !== product.image_url ? product.image_url : null;
+    const isNew = useMemo(() => !!product.created_at && Date.now() - new Date(product.created_at).getTime() < NEW_FOR_MS, [product.created_at]);
 
-    const step = useCallback((delta: number) => {
-        if (variantCount < 2) return;
-        setViewIndex((i) => (i + delta + variantCount) % variantCount);
-    }, [variantCount]);
+    // The chosen dot always stays among the visible ones.
+    const room = compact ? 5 : 7;
+    const firstDot = variantCount <= room ? 0 : Math.min(Math.max(0, index - room + 2), variantCount - room);
+    const dots = variants.slice(firstDot, firstDot + room);
 
+    const step = (delta: number) => {
+        if (variantCount > 1) setViewIndex((index + delta + variantCount) % variantCount);
+    };
+
+    // Written straight to the DOM, so a swipe never re-renders React.
     const setDrag = (dx: number) => {
         const el = mediaRef.current;
         if (!el) return;
-        el.style.transition = dx === 0 ? 'transform 160ms ease-out' : 'none';
+        el.style.transition = dx === 0 ? 'transform 220ms cubic-bezier(.22,1,.36,1)' : 'none';
         el.style.transform = dx === 0 ? '' : `translate3d(${dx * 0.3}px,0,0)`;
     };
-
     const onTouchStart = (e: React.TouchEvent) => {
-        const t = e.touches[0];
         suppressClick.current = false;
-        touch.current = { x: t.clientX, y: t.clientY, dx: 0, horizontal: null };
+        touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, horizontal: null };
     };
     const onTouchMove = (e: React.TouchEvent) => {
         const s = touch.current;
         if (!s || variantCount < 2) return;
-        const t = e.touches[0];
-        const dx = t.clientX - s.x;
-        const dy = t.clientY - s.y;
-        if (s.horizontal === null && (Math.abs(dx) > TAP_SLOP || Math.abs(dy) > TAP_SLOP)) {
-            s.horizontal = Math.abs(dx) > Math.abs(dy);
-        }
+        const dx = e.touches[0].clientX - s.x;
+        const dy = e.touches[0].clientY - s.y;
+        if (s.horizontal === null && (Math.abs(dx) > TAP_SLOP || Math.abs(dy) > TAP_SLOP)) s.horizontal = Math.abs(dx) > Math.abs(dy);
         if (s.horizontal) {
             s.dx = Math.max(-90, Math.min(90, dx));
             setDrag(s.dx);
@@ -137,150 +130,125 @@ function CatalogProductCardInner<T extends CatalogCardProduct>({ product, densit
     const onTouchEnd = () => {
         const s = touch.current;
         touch.current = null;
-        if (!s) return;
+        if (!s?.horizontal) return;
         setDrag(0);
-        if (s.horizontal) suppressClick.current = true;
-        if (s.horizontal && s.dx <= -SWIPE_THRESHOLD) step(1);
-        else if (s.horizontal && s.dx >= SWIPE_THRESHOLD) step(-1);
+        suppressClick.current = true;
+        if (s.dx <= -SWIPE_THRESHOLD) step(1);
+        else if (s.dx >= SWIPE_THRESHOLD) step(-1);
     };
 
-    const imageUrl = imageFailed ? null : product.image_url;
-    const zoomPhoto = imageUrl && onZoomPhoto ? () => onZoomPhoto({ imageUrl, sku: product.sku }) : undefined;
-    const zoomOnPhoto = photoZoomTrigger === 'photo' ? zoomPhoto : undefined;
-
-    const handleMediaClick = () => {
-        // A swipe ends with a click on some browsers; only open on a clean tap.
+    const open = () => {
+        // A swipe ends with a click on some browsers; only a clean tap opens.
         if (suppressClick.current) {
             suppressClick.current = false;
             return;
         }
-        if (zoomOnPhoto) {
-            zoomOnPhoto();
-        } else {
-            onOpen(product, safeIndex);
-        }
+        onOpen(product, index);
     };
 
-    const activeFinish = current ? getVariantComponents(current.suffix, product.gender).finish.code : null;
-
     return (
-        <article className="group relative flex h-full select-none flex-col overflow-hidden rounded-xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-shadow lg:rounded-2xl lg:hover:shadow-md">
-            <div className="relative aspect-square overflow-hidden bg-slate-100">
+        <article
+            className={`group/card relative flex min-w-0 select-none flex-col ${enterIndex === undefined ? '' : 'ilios-card-enter'}`}
+            style={enterIndex === undefined ? undefined : { animationDelay: `${Math.min(enterIndex, 14) * 28}ms` }}
+        >
+            <div className="relative">
                 <button
                     type="button"
-                    aria-label={zoomOnPhoto ? `Μεγέθυνση φωτογραφίας ${product.sku}` : `Λεπτομέρειες ${product.sku}`}
-                    ref={mediaRef}
-                    className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500"
-                    style={{ touchAction: 'pan-y' }}
+                    aria-label={`Λεπτομέρειες ${product.sku}`}
+                    onClick={open}
                     onTouchStart={onTouchStart}
                     onTouchMove={onTouchMove}
                     onTouchEnd={onTouchEnd}
                     onTouchCancel={onTouchEnd}
-                    onClick={handleMediaClick}
+                    style={{ touchAction: 'pan-y' }}
+                    className="block aspect-square w-full overflow-hidden rounded-2xl bg-white outline-hidden transition-[transform,box-shadow] duration-300 ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-laurel-600 focus-visible:ring-offset-2 lg:group-hover/card:shadow-[0_14px_34px_-14px_rgb(36_49_26/0.38)]"
                 >
-                    {imageUrl ? (
-                        <img
-                            src={imageUrl}
-                            alt={product.sku}
-                            draggable={false}
-                            loading={priority ? 'eager' : 'lazy'}
-                            fetchPriority={priority ? 'high' : 'low'}
-                            decoding="async"
-                            onError={() => setImageFailed(true)}
-                            className="h-full w-full object-cover"
-                        />
-                    ) : (
-                        <div className="flex h-full w-full items-center justify-center text-slate-300">
-                            <ImageIcon size={compact ? 18 : 24} />
-                        </div>
-                    )}
+                    <span ref={mediaRef} data-catalog-photo={product.sku} className="block h-full w-full overflow-hidden rounded-2xl">
+                        {imageUrl ? (
+                            <img
+                                src={imageUrl}
+                                alt={product.sku}
+                                draggable={false}
+                                loading={priority ? 'eager' : 'lazy'}
+                                fetchPriority={priority ? 'high' : 'low'}
+                                decoding="async"
+                                ref={(img) => { if (img?.complete && img.naturalWidth > 0 && loadedUrl !== imageUrl) setLoadedUrl(imageUrl); }}
+                                onLoad={() => setLoadedUrl(imageUrl)}
+                                onError={() => setFailedUrl(imageUrl)}
+                                className={`h-full w-full object-cover transition-[opacity,scale] duration-500 ease-out lg:group-hover/card:scale-[1.07] ${loadedUrl === imageUrl ? 'opacity-100' : 'opacity-0'}`}
+                            />
+                        ) : (
+                            <span className="grid h-full w-full place-items-center text-slate-300"><ImageIcon size={compact ? 22 : 30} strokeWidth={1.5} /></span>
+                        )}
+                    </span>
                 </button>
 
-                <span className={`pointer-events-none absolute left-1 top-1 rounded-md px-1 py-px font-bold tabular-nums text-white ${compact ? 'text-[9px]' : 'text-[10px]'} ${stock > 0 ? 'bg-emerald-600/90' : 'bg-rose-500/90'}`}>
-                    {formatNumber(stock)}
+                <span className="pointer-events-none absolute left-2 top-2 flex flex-wrap gap-1">
+                    {isNew ? <span className="rounded-full bg-laurel-600 px-2 py-0.5 text-[11px] font-semibold text-white">Νέο</span> : null}
                 </span>
-
-                {variantCount > 1 && (
-                    <span className={`pointer-events-none absolute right-1 top-1 rounded-full bg-black/55 px-1.5 py-px font-bold tabular-nums text-white ${compact ? 'text-[8px]' : 'text-[9px]'}`}>
-                        {formatNumber(safeIndex + 1)}/{formatNumber(variantCount)}
+                {stock > 0 ? (
+                    <span className="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-800 shadow-xs">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden />
+                        {formatNumber(stock)}{compact ? '' : stock === 1 ? ' διαθέσιμο' : ' διαθέσιμα'}
                     </span>
-                )}
-
-                {/* Mouse users: arrows + open hint appear on hover (touch devices swipe and tap). */}
-                {variantCount > 1 && (
-                    <div className="pointer-events-none absolute inset-x-1 top-1/2 hidden -translate-y-1/2 justify-between opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:hover)]:flex">
-                        <button type="button" onClick={(e) => { e.stopPropagation(); step(-1); }} aria-label="Προηγούμενη παραλλαγή" className="pointer-events-auto rounded-full bg-white/90 p-1 text-slate-700 shadow-sm hover:bg-white">
-                            <ChevronLeft size={14} />
-                        </button>
-                        <button type="button" onClick={(e) => { e.stopPropagation(); step(1); }} aria-label="Επόμενη παραλλαγή" className="pointer-events-auto rounded-full bg-white/90 p-1 text-slate-700 shadow-sm hover:bg-white">
-                            <ChevronRight size={14} />
-                        </button>
-                    </div>
-                )}
-                {photoZoomTrigger === 'button' ? (
-                    zoomPhoto && <ImageZoomButton onZoom={zoomPhoto} className="absolute bottom-3 right-3" />
-                ) : (
-                    <span aria-hidden="true" className={`pointer-events-none absolute bottom-1.5 right-1.5 rounded-full bg-black/55 p-1 text-white ${zoomOnPhoto ? '' : 'hidden opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:hover)]:block'}`}>
-                        <Maximize2 size={12} />
-                    </span>
-                )}
-            </div>
-
-            <div className={`flex flex-1 flex-col ${compact ? 'gap-0.5 px-1.5 pb-1.5 pt-1' : 'gap-1 px-2.5 pb-2 pt-1.5'}`}>
-                <SkuColorizedText
-                    sku={product.sku}
-                    suffix={current?.suffix || ''}
-                    gender={product.gender}
-                    className={`block truncate leading-tight ${compact ? 'text-[12px]' : 'text-[13px] lg:text-sm'}`}
-                    masterClassName="text-slate-900"
-                />
-                {zoomOnPhoto && (
-                    <button type="button" onClick={() => onOpen(product, safeIndex)} aria-label={`Λεπτομέρειες ${product.sku}`} className="self-start text-left text-[11px] font-semibold text-slate-600 underline decoration-slate-300 underline-offset-2">
-                        Λεπτομέρειες
-                    </button>
-                )}
-                {current ? (
-                    <div className="flex min-w-0"><SuffixBadge suffix={current.suffix} gender={product.gender} /></div>
-                ) : (
-                    <span className={`truncate font-medium text-slate-400 ${compact ? 'text-[9px]' : 'text-[10px]'}`}>{product.category}</span>
-                )}
-                <div className="mt-auto flex items-end justify-between gap-1 pt-0.5">
-                    {current && !compact ? (
-                        <span className="min-w-0 truncate text-[10px] font-medium text-slate-400">{product.category}</span>
-                    ) : <span />}
-                    <span className={`shrink-0 font-bold tabular-nums text-[#060b00] ${compact ? 'text-[12px]' : 'text-[13px]'}`}>
-                        {price > 0 ? formatCurrency(price) : '—'}
-                    </span>
-                </div>
-                {finishGroups.length > 0 && (
-                    <div className="-mx-0.5 flex gap-1">
-                        {finishGroups.map((g) => (
-                            <button
-                                key={g.finish}
-                                type="button"
-                                aria-label={FINISH_CODES[g.finish] ?? (g.finish || 'Λουστρέ')}
-                                onClick={() => setViewIndex(g.first)}
-                                className="flex-1 py-1"
-                            >
-                                <span className={`block h-1 rounded-full ${g.finish === activeFinish ? (FINISH_DOT_ACTIVE[g.finish] || 'bg-slate-700') : 'bg-slate-200'}`} />
-                            </button>
-                        ))}
-                    </div>
-                )}
-                {onAddToOrder && (
+                ) : null}
+                {imageUrl && onZoomPhoto ? (
                     <button
                         type="button"
-                        onClick={() => onAddToOrder(product, current?.suffix)}
-                        className="mt-1 flex items-center justify-center gap-1.5 rounded-lg bg-[#060b00] py-1.5 text-[11px] font-bold text-amber-300 active:scale-[0.98]"
+                        aria-label={`Μεγέθυνση φωτογραφίας ${product.sku}`}
+                        onClick={() => onZoomPhoto({ imageUrl, sku: product.sku })}
+                        className="absolute bottom-1 right-1 grid h-10 w-10 place-items-center rounded-full text-slate-600 outline-hidden transition-[opacity,background-color,color] hover:text-slate-900 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-laurel-600 [@media(hover:hover)]:bg-white/95 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/card:opacity-100"
                     >
-                        <ShoppingBag size={12} /> Προσθήκη
+                        <ZoomIn size={17} aria-hidden />
                     </button>
-                )}
-                {!!linkedSkus?.length && (
-                    <button type="button" title={`Σετ με: ${linkedSkus.join(', ')}`} onClick={() => onOpen(product, safeIndex)} className="mt-1 truncate rounded-lg bg-violet-50 px-1.5 py-1 text-left text-[10px] font-bold text-violet-700">
-                        Σετ με: {linkedSkus.join(', ')}
+                ) : null}
+            </div>
+
+            <div className="flex min-w-0 flex-1 flex-col px-0.5 pt-2.5">
+                <button type="button" tabIndex={-1} aria-hidden onClick={() => onOpen(product, index)} className="min-w-0 text-left">
+                    <span className={`flex min-w-0 ${compact ? 'flex-col' : 'items-baseline justify-between gap-2'}`}>
+                        <SkuColorizedText sku={product.sku} suffix={current?.suffix || ''} gender={product.gender} className={`block min-w-0 truncate leading-tight ${compact ? 'text-[13px]' : 'text-[15px]'}`} masterClassName="text-slate-900" />
+                        <span key={price} className={`ilios-value-in shrink-0 font-semibold tabular-nums text-slate-900 ${compact ? 'text-[13px]' : 'text-[15px]'}`}>{price > 0 ? formatCurrency(price) : '—'}</span>
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-slate-500">{current ? variantLabel(current.suffix, product.gender) : product.category}</span>
+                </button>
+
+                {variantCount > 1 ? (
+                    <div role="group" aria-label="Παραλλαγές" className="-ml-1.5 mt-0.5 flex items-center">
+                        {dots.map((variant, i) => {
+                            const at = firstDot + i;
+                            const { metal, stone } = describeVariant(variant.suffix, product.gender);
+                            return (
+                                <button
+                                    key={variant.suffix || at}
+                                    type="button"
+                                    aria-pressed={at === index}
+                                    aria-label={variantLabel(variant.suffix, product.gender)}
+                                    title={variantLabel(variant.suffix, product.gender)}
+                                    onClick={() => setViewIndex(at)}
+                                    className="grid h-8 w-6.5 shrink-0 place-items-center outline-hidden focus-visible:ring-2 focus-visible:ring-laurel-600"
+                                >
+                                    <span className={`grid place-items-center rounded-full p-[2px] transition-[box-shadow,scale] duration-200 ${at === index ? 'scale-110 shadow-[0_0_0_1.5px_var(--color-laurel-600)]' : 'hover:scale-115'}`}>
+                                        <VariantDot metal={metal} stone={stone} size={14} />
+                                    </span>
+                                </button>
+                            );
+                        })}
+                        {variantCount > dots.length ? <span className="ml-1 text-[11px] font-medium tabular-nums text-slate-500">+{formatNumber(variantCount - dots.length)}</span> : null}
+                    </div>
+                ) : null}
+
+                {linkedSkus?.length ? (
+                    <button type="button" title={`Σετ με: ${linkedSkus.join(', ')}`} onClick={() => onOpen(product, index)} className="mt-0.5 flex min-w-0 items-center gap-1.5 py-1 text-left text-xs font-medium text-laurel-700 hover:text-laurel-900">
+                        <Link2 size={13} className="shrink-0" aria-hidden />
+                        <span className="truncate">Σετ με {linkedSkus.join(', ')}</span>
                     </button>
-                )}
+                ) : null}
+                {onAddToOrder ? (
+                    <button type="button" onClick={() => onAddToOrder(product, current?.suffix)} className="mt-2 flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-laurel-600 px-2 text-xs font-semibold text-white transition-colors hover:bg-laurel-700">
+                        <ShoppingBag size={14} aria-hidden /> Προσθήκη
+                    </button>
+                ) : null}
             </div>
         </article>
     );

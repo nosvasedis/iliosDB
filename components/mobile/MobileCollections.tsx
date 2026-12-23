@@ -1,14 +1,20 @@
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 
 import React, { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/supabase';
 import { invalidateProductsAndCatalog } from '../../lib/queryInvalidation';
 import { Collection, Product } from '../../types';
-import { FolderKanban, Plus, Trash2, Search, X, ChevronRight, Check } from 'lucide-react';
+import { Check, FolderKanban, ImageIcon, Plus, Trash2, X } from 'lucide-react';
 import { useUI } from '../UIProvider';
 import MobileProductDetails from './MobileProductDetails';
-import MobileScreenHeader, { MOBILE_HEADER_SURFACE } from './MobileScreenHeader';
+import MobileScreenHeader from './MobileScreenHeader';
+import MobileSheet from './MobileSheet';
+import { FIELD_INPUT } from '../customers/customerUi';
+import SkuColorizedText from '../SkuColorizedText';
+import EmptyState from '../ui/EmptyState';
+import IliosLoader from '../ui/IliosLoader';
+import { Button, Field, IconButton, SearchField } from '../ui/kit';
 import LinkedProductsBadge from '../products/LinkedProductsBadge';
 import LinkedProductsStrip from '../products/LinkedProductsStrip';
 import { useProductQuickViews } from '../products/useProductQuickViews';
@@ -22,7 +28,8 @@ export default function MobileCollections() {
     const queryClient = useQueryClient();
     const { showToast, confirm } = useUI();
 
-    const [view, setView] = useState<'list' | 'detail'>('list');
+    const [showCreate, setShowCreate] = useState(false);
+    const [isCreating, setIsCreating] = useState(false);
     const [selectedCollection, setSelectedCollection] = useState<Collection | null>(null);
     const [newCollectionName, setNewCollectionName] = useState('');
     const [search, setSearch] = useState('');
@@ -30,21 +37,30 @@ export default function MobileCollections() {
     const [viewProduct, setViewProduct] = useState<Product | null>(null);
 
     const handleCreate = async () => {
-        if (!newCollectionName.trim()) return;
+        if (!newCollectionName.trim() || isCreating) return;
+        setIsCreating(true);
         try {
             await api.saveCollection(newCollectionName.trim());
             queryClient.invalidateQueries({ queryKey: ['collections'] });
             setNewCollectionName('');
+            setShowCreate(false);
             showToast("Η συλλογή δημιουργήθηκε.", "success");
         } catch (e) {
             showToast("Σφάλμα δημιουργίας.", "error");
+        } finally {
+            setIsCreating(false);
         }
     };
 
-    const handleDelete = async (id: number) => {
-        if (await confirm({ title: 'Διαγραφή', message: 'Είστε σίγουροι;', isDestructive: true })) {
+    const handleDelete = async (collection: Collection) => {
+        if (await confirm({
+            title: 'Διαγραφή Συλλογής',
+            message: `Είστε σίγουροι ότι θέλετε να διαγράψετε τη συλλογή «${collection.name}»; Τα προϊόντα δεν θα διαγραφούν.`,
+            confirmText: 'Διαγραφή',
+            isDestructive: true,
+        })) {
             try {
-                await api.deleteCollection(id);
+                await api.deleteCollection(collection.id);
                 queryClient.invalidateQueries({ queryKey: ['collections'] });
             } catch (e) {
                 showToast("Σφάλμα διαγραφής.", "error");
@@ -108,199 +124,195 @@ export default function MobileCollections() {
         }
     };
 
-    if (view === 'detail' && selectedCollection) {
-        return (
-            <div className="flex h-full min-h-0 flex-col bg-slate-50">
-                <header className={`sticky top-0 z-10 ${MOBILE_HEADER_SURFACE}`}>
-                    <div className="flex items-center gap-2 px-4 pb-3 pt-[max(0.5rem,env(safe-area-inset-top,0px))]">
-                        <button type="button" onClick={() => setView('list')} className="flex shrink-0 items-center gap-1 rounded-xl py-2 pl-1 pr-2 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100">
-                            <ChevronRight className="rotate-180" size={18} /> Πίσω
-                        </button>
-                        <div className="min-w-0 flex-1">
-                            <MobileScreenHeader
-                                embedded
-                                icon={FolderKanban}
-                                title={selectedCollection.name}
-                                subtitle="Περιεχόμενα συλλογής"
-                                iconClassName="text-pink-600"
-                                className="gap-2!"
-                            />
-                        </div>
-                        <div className="w-10 shrink-0" aria-hidden />
-                    </div>
-                </header>
+    /** First photo and number of products per collection, for the list. */
+    const collectionStats = useMemo(() => {
+        const map = new Map<number, { image: string | null; total: number }>();
+        (products || []).forEach((product) => {
+            (product.collections || []).forEach((id) => {
+                const entry = map.get(id) || { image: null, total: 0 };
+                map.set(id, { image: entry.image || product.image_url, total: entry.total + 1 });
+            });
+        });
+        return map;
+    }, [products]);
 
-                <div className="flex-1 space-y-4 overflow-y-auto p-4 pb-24">
-                    
-                    {/* Collection Description Display */}
-                    {selectedCollection.description && (
-                        <div 
-                            onClick={() => setShowFullDesc(!showFullDesc)}
-                            className="bg-white p-3 rounded-xl border border-slate-100 shadow-xs cursor-pointer active:bg-slate-50 transition-colors"
-                        >
-                            <p className={`text-xs text-slate-500 italic leading-relaxed font-serif ${!showFullDesc ? 'line-clamp-2' : ''}`}>
-                                "{selectedCollection.description}"
-                            </p>
-                            {!showFullDesc && selectedCollection.description.length > 80 && (
-                                <p className="text-[10px] text-blue-500 font-bold mt-1 text-right">Διαβάστε περισσότερα</p>
-                            )}
-                        </div>
-                    )}
-
-                    {/* Add Product Search */}
-                    <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-xs sticky top-0 z-0">
-                        <div className="relative">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18}/>
-                            <input 
-                                type="text" 
-                                placeholder="Προσθήκη κωδικού..." 
-                                value={search}
-                                onChange={e => setSearch(e.target.value)}
-                                className="w-full pl-10 p-2.5 bg-slate-50 rounded-xl outline-hidden font-bold text-sm focus:ring-2 focus:ring-blue-500/20"
-                            />
-                        </div>
-                        {search && (
-                            <div className="mt-2 space-y-1 max-h-40 overflow-y-auto">
-                                {availableProducts.map(p => {
-                                    const inColl = p.collections?.includes(selectedCollection.id);
-                                    return (
-                                        <button 
-                                            key={p.sku} 
-                                            onClick={() => toggleProduct(p.sku)}
-                                            className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-left"
-                                        >
-                                            <span className="font-bold text-slate-700 text-sm">{p.sku}</span>
-                                            {inColl ? <Check size={16} className="text-emerald-500"/> : <Plus size={16} className="text-slate-400"/>}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </div>
-
-                    {missingSetMates.length > 0 && (
-                        <LinkedProductsStrip
-                            compact
-                            title={`Λείπουν από τα σετ (${formatNumber(missingSetMates.length)})`}
-                            items={missingSetMates.map((product) => ({
-                                sku: product.sku,
-                                suffix: '',
-                                imageUrl: product.image_url,
-                                gender: product.gender,
-                                onSelect: () => setViewProduct(product),
-                                onAdd: () => addSetMates([product.sku]),
-                                addTitle: `Προσθήκη ${product.sku} στη συλλογή`,
-                            }))}
-                            action={(
-                                <button
-                                    type="button"
-                                    onClick={() => addSetMates(missingSetMates.map((product) => product.sku))}
-                                    className="shrink-0 rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-black text-white active:scale-95"
-                                >
-                                    Προσθήκη όλων
-                                </button>
-                            )}
-                        />
-                    )}
-
-                    <div className="space-y-2">
-                        <h3 className="text-xs font-bold text-slate-400 uppercase ml-1">Περιεχομενα ({formatNumber(collectionProducts.length)})</h3>
-                        {collectionProducts.map(p => (
-                            <div 
-                                key={p.sku} 
-                                onClick={() => setViewProduct(p)}
-                                className="relative bg-white p-3 rounded-xl border border-slate-100 flex items-center gap-3 active:scale-[0.98] transition-transform"
-                            >
-                                <button
-                                    type="button"
-                                    aria-label={p.image_url ? `Μεγέθυνση φωτογραφίας ${p.sku}` : undefined}
-                                    disabled={!p.image_url}
-                                    onClick={(e) => { e.stopPropagation(); quickViews.zoomProduct(p.sku, p.image_url, p.category); }}
-                                    className="w-10 h-10 bg-slate-100 rounded-lg overflow-hidden shrink-0"
-                                >
-                                    {p.image_url && <img src={p.image_url} className="w-full h-full object-cover"/>}
-                                </button>
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex items-center gap-1.5 font-bold text-slate-800 text-sm">
-                                        {p.sku}
-                                        {linkIndex.bySku.has(p.sku) && (
-                                            <LinkedProductsBadge
-                                                tone="light"
-                                                size="sm"
-                                                linkedSkus={getLinkedSkus(p.sku, linkIndex)}
-                                                onOpen={(anchor) => quickViews.openLinks(p.sku, anchor)}
-                                            />
-                                        )}
-                                    </div>
-                                    <div className="text-[10px] text-slate-500">{p.category}</div>
-                                </div>
-                                <button 
-                                    onClick={(e) => { e.stopPropagation(); toggleProduct(p.sku); }} 
-                                    className="absolute top-2 right-2 p-1.5 text-slate-300 hover:text-red-500 bg-white/80 rounded-full shadow-xs z-10"
-                                >
-                                    <X size={14}/>
-                                </button>
-                            </div>
-                        ))}
-                        {collectionProducts.length === 0 && <div className="text-center py-8 text-slate-400 text-sm">Η συλλογή είναι κενή.</div>}
-                    </div>
-                </div>
-
-                {quickViews.element}
-
-                {viewProduct && warehouses && (
-                    <MobileProductDetails 
-                        product={viewProduct} 
-                        key={viewProduct.sku}
-                        onClose={() => setViewProduct(null)}
-                        warehouses={warehouses}
-                    />
-                )}
-            </div>
-        );
-    }
+    const openCollection = (collection: Collection) => {
+        setSelectedCollection(collection);
+        setSearch('');
+        setShowFullDesc(false);
+    };
 
     return (
-        <div className="flex h-full min-h-0 flex-col bg-slate-50 pb-24">
-            <MobileScreenHeader icon={FolderKanban} title="Συλλογές" subtitle="Οργάνωση καταλόγου" iconClassName="text-pink-600" />
+        <div className="flex h-full min-h-0 flex-col bg-slate-50">
+            <MobileScreenHeader
+                icon={FolderKanban}
+                title="Συλλογές"
+                right={<Button variant="primary" icon={Plus} className="h-11" onClick={() => setShowCreate(true)}>Νέα</Button>}
+            />
 
-            <div className="flex min-h-0 flex-1 flex-col px-4 pt-3">
-            <div className="mb-6 rounded-2xl border border-slate-100 bg-white p-4 shadow-xs">
-                <div className="flex gap-2">
-                    <input 
-                        type="text" 
-                        placeholder="Όνομα νέας συλλογής..." 
-                        value={newCollectionName}
-                        onChange={e => setNewCollectionName(e.target.value)}
-                        className="flex-1 p-3 bg-slate-50 rounded-xl outline-hidden font-bold text-sm focus:ring-2 focus:ring-blue-500/20"
-                    />
-                    <button onClick={handleCreate} className="bg-slate-900 text-white p-3 rounded-xl shadow-md"><Plus/></button>
-                </div>
+            <div className="min-h-0 flex-1 overflow-y-auto pt-3">
+                {!collections ? (
+                    <IliosLoader shape="cards" variant="section" detail="Συλλογές" />
+                ) : collections.length === 0 ? (
+                    <EmptyState icon={FolderKanban} variant="plain" title="Δεν υπάρχουν συλλογές" hint="Δημιουργήστε μία και προσθέστε κωδικούς." action={<Button className="h-11" icon={Plus} onClick={() => setShowCreate(true)}>Νέα συλλογή</Button>} />
+                ) : (
+                    <ul className="divide-y divide-slate-100 border-y border-slate-200 bg-white">
+                        {collections.map((c) => {
+                            const stats = collectionStats.get(c.id);
+                            return (
+                                <li key={c.id} className="flex items-center pr-2">
+                                    <button type="button" onClick={() => openCollection(c)} className="flex min-h-18 min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 pr-2 text-left active:bg-slate-50">
+                                        <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-slate-400">
+                                            {stats?.image ? <img src={stats.image} alt="" loading="lazy" className="h-full w-full object-cover" /> : <FolderKanban size={18} aria-hidden />}
+                                        </span>
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block truncate text-base font-semibold text-slate-900">{c.name}</span>
+                                            <span className="block text-xs tabular-nums text-slate-500">{formatCount(stats?.total || 0, 'κωδικός', 'κωδικοί')}</span>
+                                            {c.description && <span className="block truncate text-xs text-slate-500">{c.description}</span>}
+                                        </span>
+                                    </button>
+                                    <IconButton danger size="lg" icon={Trash2} label={`Διαγραφή συλλογής ${c.name}`} onClick={() => handleDelete(c)} />
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
             </div>
 
-            <div className="custom-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto">
-                {collections?.map(c => (
-                    <div 
-                        key={c.id} 
-                        onClick={() => { setSelectedCollection(c); setView('detail'); setSearch(''); }}
-                        className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs flex items-center justify-between active:scale-[0.98] transition-transform"
-                    >
-                        <div className="flex items-center gap-4">
-                            <div className="p-3 bg-pink-50 text-pink-500 rounded-xl">
-                                <FolderKanban size={20}/>
-                            </div>
-                            <div>
-                                <span className="font-black text-slate-800 block">{c.name}</span>
-                                {c.description && <span className="text-[10px] text-slate-400 italic truncate block max-w-[150px]">{c.description}</span>}
-                            </div>
+            {showCreate && (
+                <MobileSheet
+                    icon={FolderKanban}
+                    title="Νέα συλλογή"
+                    onClose={() => setShowCreate(false)}
+                    closeDisabled={isCreating}
+                    footer={<Button variant="primary" size="lg" className="w-full" onClick={handleCreate} disabled={!newCollectionName.trim() || isCreating}>{isCreating ? 'Δημιουργία…' : 'Δημιουργία'}</Button>}
+                >
+                    {/* The name stays if the sheet closes, so nothing typed is lost. */}
+                    <Field label="Όνομα συλλογής">
+                        <input
+                            autoFocus
+                            type="text"
+                            value={newCollectionName}
+                            onChange={e => setNewCollectionName(e.target.value)}
+                            onKeyDown={e => { if (e.key === 'Enter') handleCreate(); }}
+                            className={FIELD_INPUT}
+                        />
+                    </Field>
+                </MobileSheet>
+            )}
+
+            {selectedCollection && (
+                <MobileSheet
+                    tall
+                    icon={FolderKanban}
+                    title={selectedCollection.name}
+                    description={formatCount(collectionProducts.length, 'κωδικός', 'κωδικοί')}
+                    onClose={() => setSelectedCollection(null)}
+                    bodyClassName=""
+                    toolbar={(
+                        <div className="shrink-0 border-b border-slate-200 px-4 py-3">
+                            <SearchField size="lg" label="Προσθήκη κωδικού" placeholder="Προσθήκη κωδικού…" value={search} onChange={setSearch} />
                         </div>
-                        <button onClick={(e) => { e.stopPropagation(); handleDelete(c.id); }} className="p-2 text-slate-300 hover:text-red-500">
-                            <Trash2 size={18}/>
-                        </button>
-                    </div>
-                ))}
-            </div>
-            </div>
+                    )}
+                >
+                    {search ? (
+                        availableProducts.length === 0 ? (
+                            <EmptyState icon={ImageIcon} variant="plain" size="compact" title="Δεν βρέθηκε κωδικός" />
+                        ) : (
+                            <ul className="divide-y divide-slate-100">
+                                {availableProducts.map(p => {
+                                    const inColl = !!p.collections?.includes(selectedCollection.id);
+                                    return (
+                                        <li key={p.sku}>
+                                            <button type="button" aria-pressed={inColl} onClick={() => toggleProduct(p.sku)} className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left active:bg-slate-50">
+                                                <span className="min-w-0 flex-1">
+                                                    <SkuColorizedText sku={p.sku} suffix="" gender={p.gender} className="text-sm" />
+                                                    <span className="block truncate text-xs text-slate-500">{p.category}</span>
+                                                </span>
+                                                <span className={`inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold ${inColl ? 'text-emerald-700' : 'text-slate-700'}`}>
+                                                    {inColl ? <><Check size={16} aria-hidden /> Στη συλλογή</> : <><Plus size={16} aria-hidden /> Προσθήκη</>}
+                                                </span>
+                                            </button>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )
+                    ) : (
+                        <>
+                            {selectedCollection.description && (
+                                <button type="button" aria-expanded={showFullDesc} onClick={() => setShowFullDesc(!showFullDesc)} className="block w-full border-b border-slate-100 px-4 py-3 text-left active:bg-slate-50">
+                                    <span className={`text-sm leading-relaxed text-slate-600 ${!showFullDesc ? 'line-clamp-2' : 'block'}`}>{selectedCollection.description}</span>
+                                    {!showFullDesc && selectedCollection.description.length > 80 && (
+                                        <span className="mt-1 block text-xs font-semibold text-slate-900">Διαβάστε περισσότερα</span>
+                                    )}
+                                </button>
+                            )}
+
+                            {missingSetMates.length > 0 && (
+                                <LinkedProductsStrip
+                                    compact
+                                    className="mx-4 mt-4"
+                                    title={`Λείπουν από τα σετ (${formatNumber(missingSetMates.length)})`}
+                                    items={missingSetMates.map((product) => ({
+                                        sku: product.sku,
+                                        suffix: '',
+                                        imageUrl: product.image_url,
+                                        gender: product.gender,
+                                        onSelect: () => setViewProduct(product),
+                                        onAdd: () => addSetMates([product.sku]),
+                                        addTitle: `Προσθήκη ${product.sku} στη συλλογή`,
+                                    }))}
+                                    action={<Button className="h-11" onClick={() => addSetMates(missingSetMates.map((product) => product.sku))}>Προσθήκη όλων</Button>}
+                                />
+                            )}
+
+                            {collectionProducts.length === 0 ? (
+                                <EmptyState icon={FolderKanban} variant="plain" title="Η συλλογή είναι κενή." hint="Αναζητήστε έναν κωδικό για να τον προσθέσετε." />
+                            ) : (
+                                <ul className="divide-y divide-slate-100">
+                                    {collectionProducts.map(p => (
+                                        <li key={p.sku} className="flex items-center gap-3 py-2 pl-4 pr-2">
+                                            <button
+                                                type="button"
+                                                aria-label={p.image_url ? `Μεγέθυνση φωτογραφίας ${p.sku}` : undefined}
+                                                disabled={!p.image_url}
+                                                onClick={() => quickViews.zoomProduct(p.sku, p.image_url, p.category)}
+                                                className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-slate-400"
+                                            >
+                                                {p.image_url ? <img src={p.image_url} alt="" loading="lazy" className="h-full w-full object-cover" /> : <ImageIcon size={16} aria-hidden />}
+                                            </button>
+                                            <button type="button" onClick={() => setViewProduct(p)} className="min-h-12 min-w-0 flex-1 text-left">
+                                                <SkuColorizedText sku={p.sku} suffix="" gender={p.gender} className="text-sm" />
+                                                <span className="block truncate text-xs text-slate-500">{p.category}</span>
+                                            </button>
+                                            {linkIndex.bySku.has(p.sku) && (
+                                                <LinkedProductsBadge
+                                                    tone="light"
+                                                    linkedSkus={getLinkedSkus(p.sku, linkIndex)}
+                                                    onOpen={(anchor) => quickViews.openLinks(p.sku, anchor)}
+                                                />
+                                            )}
+                                            <IconButton danger size="lg" icon={X} label={`Αφαίρεση ${p.sku} από τη συλλογή`} onClick={() => toggleProduct(p.sku)} />
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </>
+                    )}
+                </MobileSheet>
+            )}
+
+            {quickViews.element}
+
+            {viewProduct && warehouses && (
+                <MobileProductDetails
+                    product={viewProduct}
+                    key={viewProduct.sku}
+                    onClose={() => setViewProduct(null)}
+                    warehouses={warehouses}
+                />
+            )}
         </div>
     );
 }

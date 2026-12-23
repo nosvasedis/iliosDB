@@ -9,20 +9,27 @@ import { Order, OrderStatus } from '../../types';
 import { useAuth } from '../AuthContext';
 import { useUI } from '../UIProvider';
 import { orderKeys, ordersRepository } from '../../features/orders';
-import { Plus, Loader2, ChevronDown, Edit, ShoppingCart, Trash2, Calendar, Package } from 'lucide-react';
+import { ChevronRight, Edit, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import { formatCurrency } from '../../utils/pricingEngine';
-import { getOrderStatusClasses, getOrderStatusIcon, getOrderStatusLabel } from '../../features/orders/statusPresentation';
+import { OrderStatusPill } from '../orders/OrderStatusPill';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
+import EmptyState from '../ui/EmptyState';
+import { Button, DialogFooter, DialogHeader, FilterChip, OVERLAY } from '../ui/kit';
 import IliosLoader from '../ui/IliosLoader';
 import SpecialCreationNote from '../SpecialCreationNote';
 import SkuColorizedText from '../SkuColorizedText';
 import { HeaderPrimaryButton } from '../DesktopPageHeader';
 import PageHeader, { SearchField } from '../shell/PageHeader';
 import { useViewport } from '../shell/viewport';
+import { netValueOf } from './sellerHome';
 import { isSellerOrder } from './sellerOrderScope';
+import { normalizedIncludes } from '../../utils/greekSearch';
 
 interface Props {
     onCreate: () => void;
     onEdit: (o: Order) => void;
+    /** Opens on this order, when a row elsewhere led here. */
+    openOrderId?: string;
 }
 
 type FilterKey = 'all' | OrderStatus;
@@ -35,115 +42,122 @@ const FILTER_TABS: Array<{ key: FilterKey; label: string }> = [
     { key: OrderStatus.Delivered, label: 'Παραδόθηκαν' },
 ];
 
-const netValueOf = (order: Order) => order.total_price / (1 + (order.vat_rate !== undefined ? order.vat_rate : 0.24));
 const dateFormatter = new Intl.DateTimeFormat('el-GR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 
-// ─── Expanded detail (loads the line items only when opened) ─────────────────
-const OrderDetailPanel: React.FC<{ order: Order; onEdit: (o: Order) => void; onDelete: (id: string) => Promise<void> }> = ({ order, onEdit, onDelete }) => {
-    const { data: detail, isLoading } = useOrderDetail(order.id);
+/** A partly delivered order still has ready pieces to hand over. */
+const filterOf = (order: Order): FilterKey => (order.status === OrderStatus.PartiallyDelivered ? OrderStatus.Ready : order.status);
+const monthFormatter = new Intl.DateTimeFormat('el-GR', { month: 'long', year: 'numeric' });
+
+const orderCode = (order: Order) => `#${order.id.slice(-8).toUpperCase()}`;
+const itemsLabel = (count: number) => `${formatNumber(count)} ${count === 1 ? 'είδος' : 'είδη'}`;
+
+// ─── Order window: sheet on phones, side panel on desktop (loads the lines only when opened) ─
+const OrderSheet: React.FC<{ order: Order; onClose: () => void; onEdit: (o: Order) => void; onDelete: (id: string) => Promise<void> }> = ({ order, onClose, onEdit, onDelete }) => {
+    const { data: detail, isLoading, isError, refetch } = useOrderDetail(order.id);
     const [isDeleting, setIsDeleting] = useState(false);
     const canEdit = order.status === OrderStatus.Pending;
     const items = detail?.items ?? [];
+    useEscapeToClose(onClose, isDeleting);
 
     return (
-        <div className="space-y-1.5 border-t border-slate-100 bg-slate-50/70 p-3">
-            {isLoading ? (
-                <div className="flex items-center justify-center gap-2 py-4 text-xs font-bold text-slate-400">
-                    <Loader2 size={14} className="animate-spin" /> Φόρτωση ειδών…
+        <div className="fixed inset-0 z-70 flex items-end lg:items-stretch lg:justify-end" role="dialog" aria-modal="true" aria-label={`Παραγγελία ${orderCode(order)}`}>
+            <button type="button" aria-label="Κλείσιμο" onClick={onClose} disabled={isDeleting} className={`absolute inset-0 ${OVERLAY}`} />
+            <div className="relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl animate-in duration-300 max-lg:slide-in-from-bottom lg:max-h-none lg:w-[480px] lg:rounded-none lg:slide-in-from-right">
+                <DialogHeader
+                    title={<OrderCustomerName order={order} />}
+                    description={<><span className="font-mono">{orderCode(order)}</span> · {dateFormatter.format(new Date(order.created_at))}</>}
+                    onClose={onClose}
+                    closeDisabled={isDeleting}
+                />
+                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-5 py-3">
+                    <OrderStatusPill status={order.status} />
+                    <span className="text-right">
+                        <span className="block text-xs text-slate-500">Καθαρή αξία</span>
+                        <span className="block text-lg font-semibold leading-tight tabular-nums text-slate-900">{formatCurrency(netValueOf(order))}</span>
+                    </span>
                 </div>
-            ) : items.length === 0 ? (
-                <p className="py-3 text-center text-xs font-bold text-slate-400">Χωρίς είδη.</p>
-            ) : (
-                items.map((item, idx) => (
-                    <div key={item.line_id || idx} className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-xs">
-                        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                            <SkuColorizedText sku={item.sku} suffix={item.variant_suffix || ''} className="text-[13px]" />
-                            <SpecialCreationNote sku={item.sku} note={item.notes} compact />
-                            {item.size_info && (
-                                <span className="rounded-md border border-blue-100 bg-blue-50 px-1.5 py-px text-[10px] font-bold text-blue-600">{item.size_info}</span>
-                            )}
-                            <span className="font-bold text-slate-400">×{formatNumber(item.quantity)}</span>
-                        </div>
-                        <span className="shrink-0 font-bold tabular-nums text-slate-700">{formatCurrency(item.price_at_order * item.quantity)}</span>
-                    </div>
-                ))
-            )}
-            {canEdit && (
-                <div className="flex gap-2 pt-1.5">
-                    <button
-                        type="button"
-                        onClick={() => detail && onEdit(detail)}
-                        disabled={!detail}
-                        className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 transition-colors hover:border-[#060b00] hover:text-[#060b00] disabled:opacity-50"
-                    >
-                        <Edit size={14} /> Επεξεργασία
-                    </button>
-                    <button
-                        type="button"
-                        onClick={async () => {
-                            setIsDeleting(true);
-                            try { await onDelete(order.id); } finally { setIsDeleting(false); }
-                        }}
-                        disabled={isDeleting}
-                        className="flex h-10 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 text-xs font-bold text-rose-600 hover:bg-rose-100 disabled:opacity-50"
-                    >
-                        {isDeleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                        Διαγραφή
-                    </button>
+                <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 ${canEdit ? '' : 'pb-[env(safe-area-inset-bottom)]'}`}>
+                    {isLoading ? (
+                        <IliosLoader variant="section" detail="Είδη" />
+                    ) : isError ? (
+                        <EmptyState icon={ShoppingCart} variant="plain" size="compact" title="Δεν φορτώθηκαν τα είδη." action={<Button size="lg" onClick={() => void refetch()}>Δοκιμή ξανά</Button>} />
+                    ) : items.length === 0 ? (
+                        <EmptyState icon={ShoppingCart} variant="plain" size="compact" title="Χωρίς είδη." />
+                    ) : (
+                        <ul className="divide-y divide-slate-100">
+                            {items.map((item, idx) => (
+                                <li key={item.line_id || idx} className="flex items-start justify-between gap-3 py-3">
+                                    <div className="min-w-0">
+                                        <SkuColorizedText sku={item.sku} suffix={item.variant_suffix || ''} className="block truncate text-[15px]" />
+                                        <SpecialCreationNote sku={item.sku} note={item.notes} compact />
+                                        <span className="mt-0.5 block text-xs tabular-nums text-slate-500">
+                                            {formatNumber(item.quantity)} τεμ.{item.size_info ? ` · ${item.size_info}` : ''}
+                                        </span>
+                                    </div>
+                                    <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(item.price_at_order * item.quantity)}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </div>
-            )}
+                {canEdit && (
+                    <DialogFooter className="pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                        <Button
+                            variant="danger-quiet"
+                            icon={Trash2}
+                            className="min-h-11"
+                            onClick={async () => {
+                                setIsDeleting(true);
+                                try { await onDelete(order.id); } finally { setIsDeleting(false); }
+                            }}
+                            disabled={isDeleting}
+                        >
+                            {isDeleting ? 'Διαγραφή…' : 'Διαγραφή'}
+                        </Button>
+                        <Button variant="primary" icon={Edit} className="min-h-11 flex-1" onClick={() => detail && onEdit(detail)} disabled={!detail || isDeleting}>
+                            Επεξεργασία
+                        </Button>
+                    </DialogFooter>
+                )}
+            </div>
         </div>
     );
 };
 
-// ─── Order Card ───────────────────────────────────────────────────────────────
-const SellerOrderCard = React.memo<{ order: Order; onEdit: (o: Order) => void; onDelete: (id: string) => Promise<void> }>(({ order, onEdit, onDelete }) => {
-    const [expanded, setExpanded] = useState(false);
-    const itemCount = order.item_count ?? order.items.length;
-
-    return (
-        <div
-            className="self-start overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-            style={expanded ? undefined : { contentVisibility: 'auto', containIntrinsicSize: 'auto 104px' }}
-        >
-            <button type="button" className="block w-full p-3 text-left min-[400px]:p-4" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
-                <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                        <div className="truncate text-[15px] font-bold leading-tight text-slate-900"><OrderCustomerName order={order} /></div>
-                        <div className="mt-0.5 font-mono text-[10px] font-bold text-slate-400">#{order.id.slice(-8).toUpperCase()}</div>
-                    </div>
-                    <span className={`flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${getOrderStatusClasses(order.status, 'seller')}`}>
-                        {getOrderStatusIcon(order.status, 11)}
-                        {getOrderStatusLabel(order.status, 'seller')}
-                    </span>
-                </div>
-                <div className="mt-2.5 flex items-end justify-between gap-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-500">
-                        <span className="inline-flex items-center gap-1"><Calendar size={11} className="text-slate-400" />{dateFormatter.format(new Date(order.created_at))}</span>
-                        <span className="inline-flex items-center gap-1"><Package size={11} className="text-slate-400" />{formatNumber(itemCount)} {itemCount === 1 ? 'είδος' : 'είδη'}</span>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                        <span className="text-base font-bold tabular-nums text-[#060b00]">{formatCurrency(netValueOf(order))}</span>
-                        <ChevronDown size={16} className={`text-slate-300 transition-transform ${expanded ? 'rotate-180' : ''}`} />
-                    </div>
-                </div>
-            </button>
-            {expanded && <OrderDetailPanel order={order} onEdit={onEdit} onDelete={onDelete} />}
-        </div>
-    );
-});
-SellerOrderCard.displayName = 'SellerOrderCard';
+// ─── Order row ────────────────────────────────────────────────────────────────
+const SellerOrderRow = React.memo<{ order: Order; onOpen: (id: string) => void }>(({ order, onOpen }) => (
+    <button
+        type="button"
+        onClick={() => onOpen(order.id)}
+        className="flex min-h-18 w-full items-center gap-3 px-4 py-3 text-left outline-hidden transition-colors hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-laurel-500 lg:min-h-15 lg:py-2.5"
+        style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 72px' }}
+    >
+        <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15px] font-semibold text-slate-900 lg:text-sm"><OrderCustomerName order={order} /></span>
+            <span className="mt-0.5 block truncate text-xs tabular-nums text-slate-500">
+                <span className="font-mono">{orderCode(order)}</span> · {dateFormatter.format(new Date(order.created_at))} · {itemsLabel(order.item_count ?? order.items.length)}
+            </span>
+        </span>
+        <span className="flex shrink-0 flex-col items-end gap-1 lg:flex-row-reverse lg:items-center lg:gap-5">
+            <span className="text-right text-[15px] font-semibold tabular-nums text-slate-900 lg:w-28 lg:text-sm">{formatCurrency(netValueOf(order))}</span>
+            <OrderStatusPill status={order.status} />
+        </span>
+        <ChevronRight size={17} className="hidden shrink-0 text-slate-400 sm:block" aria-hidden />
+    </button>
+));
+SellerOrderRow.displayName = 'SellerOrderRow';
 
 // ─── Main Component ───────────────────────────────────────────────────────────
-export default function SellerOrders({ onCreate, onEdit }: Props) {
+export default function SellerOrders({ onCreate, onEdit, openOrderId }: Props) {
     const { user, profile } = useAuth();
     const { confirm, showToast } = useUI();
-    const { isDesktop } = useViewport();
+    const { hasRail } = useViewport();
     const queryClient = useQueryClient();
     const { data: orders, isLoading } = useOrdersList();
     const [search, setSearch] = useState('');
-    const deferredSearch = useDeferredValue(search.trim().toLowerCase());
+    const deferredSearch = useDeferredValue(search.trim());
     const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
+    const [openId, setOpenId] = useState<string | null>(openOrderId ?? null);
 
     const handleDeleteOrder = React.useCallback(async (id: string) => {
         const yes = await confirm({ title: 'Διαγραφή Παραγγελίας', message: 'Θέλετε να διαγράψετε οριστικά αυτή την παραγγελία;', isDestructive: true });
@@ -167,40 +181,31 @@ export default function SellerOrders({ onCreate, onEdit }: Props) {
 
     const counts = useMemo(() => {
         const map = new Map<FilterKey, number>([['all', myOrders.length]]);
-        myOrders.forEach((o) => map.set(o.status, (map.get(o.status) || 0) + 1));
+        myOrders.forEach((o) => map.set(filterOf(o), (map.get(filterOf(o)) || 0) + 1));
         return map;
     }, [myOrders]);
 
     const filteredOrders = useMemo(() => myOrders.filter((o) => {
-        if (activeFilter !== 'all' && o.status !== activeFilter) return false;
+        if (activeFilter !== 'all' && filterOf(o) !== activeFilter) return false;
         if (!deferredSearch) return true;
-        return `${getOrderCustomerName(o)} ${o.customer_name} ${o.id}`.toLowerCase().includes(deferredSearch);
+        return normalizedIncludes(`${getOrderCustomerName(o)} ${o.customer_name} ${o.id}`, deferredSearch.replace(/^#/, ''));
     }), [myOrders, activeFilter, deferredSearch]);
 
-    if (isLoading) return <IliosLoader variant="section" detail="Παραγγελίες" className="h-full" />;
+    const months = useMemo(() => {
+        const groups: Array<{ label: string; orders: Order[] }> = [];
+        filteredOrders.forEach((order) => {
+            const label = monthFormatter.format(new Date(order.created_at));
+            const latest = groups[groups.length - 1];
+            if (latest?.label === label) latest.orders.push(order);
+            else groups.push({ label, orders: [order] });
+        });
+        return groups;
+    }, [filteredOrders]);
 
-    const tabs = (
-        <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 ilios-no-scrollbar min-[400px]:-mx-4 min-[400px]:px-4 lg:mx-0 lg:px-0">
-            {FILTER_TABS.map((tab) => {
-                const active = activeFilter === tab.key;
-                return (
-                    <button
-                        key={tab.key}
-                        type="button"
-                        onClick={() => setActiveFilter(tab.key)}
-                        className={`flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[12px] font-bold transition-colors ${
-                            active ? 'border-[#060b00] bg-[#060b00] text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
-                        }`}
-                    >
-                        {tab.label}
-                        <span className={`rounded-full px-1.5 text-[10px] tabular-nums ${active ? 'bg-white/20' : 'bg-slate-100 text-slate-500'}`}>
-                            {formatNumber(counts.get(tab.key) || 0)}
-                        </span>
-                    </button>
-                );
-            })}
-        </div>
-    );
+    if (isLoading) return <IliosLoader withHeader variant="section" detail="Παραγγελίες" className="h-full" />;
+
+    // Looked up by id, so the window closes by itself once the order is deleted.
+    const openOrder = openId ? myOrders.find((o) => o.id === openId) : undefined;
 
     return (
         <div className="flex h-full min-h-0 flex-col bg-slate-50">
@@ -208,39 +213,48 @@ export default function SellerOrders({ onCreate, onEdit }: Props) {
                 icon={ShoppingCart}
                 title="Οι παραγγελίες μου"
                 subtitle={`${formatNumber(myOrders.length)} συνολικά`}
-                actions={isDesktop ? (
-                    <HeaderPrimaryButton icon={Plus} onClick={onCreate}>Νέα παραγγελία</HeaderPrimaryButton>
-                ) : (
-                    <button type="button" onClick={onCreate} className="flex h-10 items-center gap-1.5 rounded-xl bg-[#060b00] pl-2.5 pr-3.5 text-[13px] font-bold text-white active:scale-95">
-                        <Plus size={17} className="text-amber-300" /> Νέα
-                    </button>
-                )}
+                // On phones the bottom bar always carries this action.
+                actions={hasRail ? <HeaderPrimaryButton icon={Plus} onClick={onCreate} className="max-lg:min-h-11">Νέα παραγγελία</HeaderPrimaryButton> : undefined}
                 below={
-                    <div className="space-y-2.5">
-                        <div className="flex"><SearchField value={search} onChange={setSearch} placeholder="Πελάτης ή κωδικός παραγγελίας…" /></div>
-                        {tabs}
+                    <div className="flex flex-col gap-2 xl:flex-row xl:items-center xl:gap-3">
+                        <div className="flex min-w-0 flex-1"><SearchField value={search} onChange={setSearch} placeholder="Πελάτης ή κωδικός παραγγελίας…" /></div>
+                        <div role="group" aria-label="Κατάσταση παραγγελίας" className="-mx-3 flex gap-1.5 overflow-x-auto px-3 ilios-no-scrollbar min-[400px]:-mx-4 min-[400px]:px-4 lg:mx-0 lg:px-0">
+                            {FILTER_TABS.filter((tab) => tab.key === 'all' || tab.key === activeFilter || counts.get(tab.key)).map((tab) => (
+                                <FilterChip key={tab.key} active={activeFilter === tab.key} onClick={() => setActiveFilter(tab.key)} count={counts.get(tab.key) || 0} className="max-lg:min-h-11 max-lg:px-3.5">
+                                    {tab.label}
+                                </FilterChip>
+                            ))}
+                        </div>
                     </div>
                 }
             />
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain custom-scrollbar">
-                <div className="grid grid-cols-1 gap-2 p-2 min-[400px]:gap-2.5 min-[400px]:p-3 md:grid-cols-2 lg:gap-3 lg:px-0 lg:pt-4 2xl:grid-cols-3">
-                    {filteredOrders.map((order) => (
-                        <SellerOrderCard key={order.id} order={order} onEdit={onEdit} onDelete={handleDeleteOrder} />
-                    ))}
-                </div>
-                {filteredOrders.length === 0 && (
-                    <div className="flex flex-col items-center justify-center gap-3 py-16 text-slate-400">
-                        <ShoppingCart size={36} className="opacity-25" />
-                        <p className="text-sm font-bold">Δεν βρέθηκαν παραγγελίες.</p>
-                        {myOrders.length === 0 && (
-                            <button type="button" onClick={onCreate} className="mt-1 rounded-xl bg-[#060b00] px-4 py-2.5 text-xs font-bold text-white">
-                                Δημιουργία πρώτης παραγγελίας
-                            </button>
-                        )}
+                {filteredOrders.length > 0 ? (
+                    <div className="space-y-6 px-3 pb-8 pt-4 min-[400px]:px-4 lg:px-0">
+                        {months.map((month) => (
+                            <section key={month.label} aria-label={month.label}>
+                                <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
+                                    <h2 className="font-display text-base font-bold text-slate-900 first-letter:uppercase">{month.label}</h2>
+                                    <span className="text-sm tabular-nums text-slate-500">{formatCurrency(month.orders.reduce((sum, order) => sum + (order.status === OrderStatus.Cancelled ? 0 : netValueOf(order)), 0))} καθαρά</span>
+                                </div>
+                                <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white">
+                                    {month.orders.map((order) => <SellerOrderRow key={order.id} order={order} onOpen={setOpenId} />)}
+                                </div>
+                            </section>
+                        ))}
                     </div>
+                ) : (
+                    <EmptyState
+                        icon={ShoppingCart}
+                        variant="plain"
+                        title="Δεν βρέθηκαν παραγγελίες."
+                        action={myOrders.length === 0 ? <Button variant="primary" size="lg" icon={Plus} onClick={onCreate}>Δημιουργία πρώτης παραγγελίας</Button> : undefined}
+                    />
                 )}
             </div>
+
+            {openOrder && <OrderSheet key={openOrder.id} order={openOrder} onClose={() => setOpenId(null)} onEdit={onEdit} onDelete={handleDeleteOrder} />}
         </div>
     );
 }

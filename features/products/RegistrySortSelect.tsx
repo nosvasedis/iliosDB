@@ -17,17 +17,17 @@ export default function RegistrySortSelect({ value, onChange, className = '', co
       <ArrowUpDown
         className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${
           compact ? 'left-2.5' : 'left-3'
-        } ${isNonDefault ? 'text-white/80' : 'text-slate-400'}`}
+        } ${isNonDefault ? 'text-laurel-600' : 'text-slate-400'}`}
         size={compact ? 14 : 16}
       />
       <select
         value={value}
         onChange={(event) => onChange(event.target.value as RegistrySortMode)}
-        className={`w-full appearance-none rounded-xl border font-bold outline-hidden transition-all focus:ring-4 focus:ring-emerald-500/10 ${
-          compact ? 'py-3 pl-8 pr-8 text-xs' : 'py-3 pl-9 pr-9 text-sm'
+        className={`w-full appearance-none rounded-xl border font-semibold outline-hidden transition-colors focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15 ${
+          compact ? 'h-11 pl-8 pr-8 text-base' : 'h-10 pl-9 pr-9 text-sm'
         } ${
           isNonDefault
-            ? 'border-[#060b00] bg-[#060b00] text-white'
+            ? 'border-laurel-500 bg-laurel-50 text-slate-900'
             : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
         }`}
         aria-label="Ταξινόμηση κωδικών"
@@ -41,7 +41,7 @@ export default function RegistrySortSelect({ value, onChange, className = '', co
       <ChevronDown
         className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${
           compact ? 'right-2' : 'right-2.5'
-        } ${isNonDefault ? 'text-white/70' : 'text-slate-400'}`}
+        } ${'text-slate-400'}`}
         size={compact ? 14 : 16}
       />
     </div>

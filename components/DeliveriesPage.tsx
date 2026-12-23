@@ -14,6 +14,8 @@ import { getCalendarDayEvents } from '../utils/namedays';
 import { useAuth } from './AuthContext';
 import { useUI } from './UIProvider';
 import DeliveryAgendaList from './deliveries/DeliveryAgendaList';
+import UnplannedOrdersList from './deliveries/UnplannedOrdersList';
+import { getUnplannedOrders } from '../features/orders/unplannedOrders';
 import DeliveryAlertRail from './deliveries/DeliveryAlertRail';
 import DeliveryCalendarGrid from './deliveries/DeliveryCalendarGrid';
 import DeliveryDetailPanel from './deliveries/DeliveryDetailPanel';
@@ -21,6 +23,7 @@ import DeliveryFilters from './deliveries/DeliveryFilters';
 import DeliveryPlannerModal from './deliveries/DeliveryPlannerModal';
 import ShipmentCreationModal from './deliveries/ShipmentCreationModal';
 import ShipmentUndoConfirmationModal from './deliveries/ShipmentUndoConfirmationModal';
+import IliosLoader from './ui/IliosLoader';
 import { invalidateAndRefetchAfterShipmentChange, invalidateOrdersAndBatches } from '../lib/queryInvalidation';
 
 interface Props {
@@ -89,13 +92,6 @@ export default function DeliveriesPage({ pendingOrderId, onConsumePendingOrderId
     [orthodoxEventsQuery.data, selectedDate]
   );
 
-  const attentionPreviewItems = useMemo(
-    () => attentionItems.map((entry) => entry.item).filter(
-      (item, index, arr) => arr.findIndex((candidate) => candidate.plan.id === item.plan.id) === index
-    ),
-    [attentionItems]
-  );
-
   const plannerPlan = useMemo(() => {
     if (!plannerOrder) return null;
     return selectedItem?.order.id === plannerOrder.id
@@ -107,6 +103,17 @@ export default function DeliveriesPage({ pendingOrderId, onConsumePendingOrderId
     if (!plannerPlan) return [];
     return remindersQuery.data?.filter((reminder) => reminder.plan_id === plannerPlan.id) || [];
   }, [plannerPlan, remindersQuery.data]);
+
+  const unplannedOrders = useMemo(
+    () => getUnplannedOrders(ordersQuery.data || [], plansQuery.data || [], batchesQuery.data || []),
+    [ordersQuery.data, plansQuery.data, batchesQuery.data]
+  );
+
+  const planOrder = (order: Order) => {
+    setSelectedItem(null);
+    setPlannerOrder(order);
+    setIsPlannerOpen(true);
+  };
 
   const openNewPlan = () => {
     setPlannerOrder(null);
@@ -264,74 +271,65 @@ export default function DeliveriesPage({ pendingOrderId, onConsumePendingOrderId
   const handleSelectDate = (date: Date) => {
     setSelectedDate(date);
     setDayScoped(true);
+    // Η στήλη δείχνει τη λίστα της ημέρας· αν πατήθηκε παράδοση, επιλέγεται αμέσως μετά.
+    setSelectedItem(null);
     setMonthDate(new Date(date.getFullYear(), date.getMonth(), 1));
   };
 
+  const alertRail = (
+    <DeliveryAlertRail
+      stacked
+      attentionItems={attentionItems}
+      onSelectItem={(entry) => {
+        setSelectedItem(entry.item);
+        setDayScoped(false);
+      }}
+      onCompleteReminder={(reminder) => handleReminderAction(reminder, 'complete')}
+      onSnoozeReminder={(reminder) => handleReminderAction(reminder, 'snooze')}
+      onShowAll={() => {
+        setFilter('attention');
+        setDayScoped(false);
+      }}
+      loadingReminders={loadingReminders}
+    />
+  );
+
+  // Στη στενή οθόνη οι λεπτομέρειες είναι κάτω από τον μήνα: φέρνουμε στην οθόνη ό,τι μόλις άνοιξε.
+  const sideRef = useRef<HTMLElement>(null);
+  const selectedPlanId = selectedItem?.plan.id;
+  useEffect(() => {
+    const side = sideRef.current;
+    if (!selectedPlanId || !side) return;
+    if (side.getBoundingClientRect().top > window.innerHeight - 200) side.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [selectedPlanId]);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <DesktopPageHeader
         icon={CalendarRange}
         title="Ημερολόγιο"
-        subtitle="Σήμερα: κλήσεις, προθεσμίες, αποστολές"
+        subtitle="Παραδόσεις, κλήσεις και αποστολές"
         tail={(
           <HeaderPrimaryButton icon={Plus} onClick={openNewPlan}>
             Νέο πλάνο
           </HeaderPrimaryButton>
         )}
-        below={(
-          <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-3 shadow-xs space-y-3">
-            <DeliveryAlertRail
-              attentionItems={attentionItems}
-              onSelectItem={(entry) => {
-                setSelectedItem(entry.item);
-                setDayScoped(false);
-              }}
-              onCompleteReminder={(reminder) => handleReminderAction(reminder, 'complete')}
-              onSnoozeReminder={(reminder) => handleReminderAction(reminder, 'snooze')}
-              onShowAll={() => {
-                setFilter('attention');
-                setDayScoped(false);
-              }}
-              loadingReminders={loadingReminders}
-            />
-            <DeliveryFilters
-              filter={filter}
-              search={search}
-              onFilterChange={(next) => {
-                setFilter(next);
-                setDayScoped(false);
-              }}
-              onSearchChange={setSearch}
-              compact
-            />
-          </div>
-        )}
       />
 
-      <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_0.95fr] gap-6 items-start">
-        <div className="space-y-4">
-          <DeliveryAgendaList
-            items={worklistItems}
-            selectedDate={selectedDate}
-            dayScoped={dayScoped}
-            dayEvents={dayScoped ? selectedDateEvents : []}
-            selectedItemId={selectedItem?.plan.id || null}
-            onSelectItem={setSelectedItem}
-            onClearDayScope={() => setDayScoped(false)}
-            onShowAll={() => {
-              setFilter('all');
-              setDayScoped(false);
-            }}
-            onShowToday={() => {
-              setFilter('today');
-              setSelectedDate(new Date());
-              setDayScoped(true);
-            }}
-            onCompleteReminder={(reminder) => handleReminderAction(reminder, 'complete')}
-            loadingReminders={loadingReminders}
-            grouped={filter === 'today' || filter === 'attention' || filter === 'overdue' || !dayScoped}
-          />
+      <DeliveryFilters
+        filter={filter}
+        search={search}
+        onFilterChange={(next) => {
+          setFilter(next);
+          setDayScoped(false);
+        }}
+        onSearchChange={setSearch}
+      />
 
+      {isLoading ? (
+        <IliosLoader variant="section" detail="Παραδόσεις" />
+      ) : (
+        <div className="grid grid-cols-1 items-start gap-4 min-[1180px]:grid-cols-[minmax(0,1fr)_320px] min-[1500px]:grid-cols-[minmax(0,1fr)_380px]">
           <DeliveryCalendarGrid
             monthDate={monthDate}
             onMonthChange={setMonthDate}
@@ -343,28 +341,60 @@ export default function DeliveriesPage({ pendingOrderId, onConsumePendingOrderId
             onSelectItem={setSelectedItem}
             defaultCollapsed={false}
           />
-        </div>
 
-        <DeliveryDetailPanel
-          item={selectedItem}
-          onEditPlan={(item) => {
-            setPlannerOrder(item.order);
-            setSelectedItem(item);
-            setIsPlannerOpen(true);
-          }}
-          onOpenOrder={(item) => onOpenOrder?.(item.order)}
-          onMarkDelivered={handleMarkDelivered}
-          onDeletePlan={handleDeletePlan}
-          onCompleteReminder={(reminder) => handleReminderAction(reminder, 'complete')}
-          onSnoozeReminder={(reminder) => handleReminderAction(reminder, 'snooze')}
-          onShipReady={handleShipReady}
-          onRevertShipment={handleRevertShipment}
-          loadingReminders={loadingReminders}
-          attentionPreview={attentionPreviewItems}
-          onSelectPreviewItem={setSelectedItem}
-          onNewPlan={openNewPlan}
-        />
-      </div>
+          <aside ref={sideRef} aria-label="Παραδόσεις" className="scroll-mt-4 rounded-2xl border border-slate-200 bg-white p-4 min-[1180px]:sticky min-[1180px]:top-4 min-[1180px]:max-h-[calc(100dvh-2rem)] min-[1180px]:overflow-y-auto">
+            {selectedItem ? (
+              <DeliveryDetailPanel
+                item={selectedItem}
+                onClose={() => setSelectedItem(null)}
+                onEditPlan={(item) => {
+                  setPlannerOrder(item.order);
+                  setSelectedItem(item);
+                  setIsPlannerOpen(true);
+                }}
+                onOpenOrder={(item) => onOpenOrder?.(item.order)}
+                onMarkDelivered={handleMarkDelivered}
+                onDeletePlan={handleDeletePlan}
+                onCompleteReminder={(reminder) => handleReminderAction(reminder, 'complete')}
+                onSnoozeReminder={(reminder) => handleReminderAction(reminder, 'snooze')}
+                onShipReady={handleShipReady}
+                onRevertShipment={handleRevertShipment}
+                loadingReminders={loadingReminders}
+              />
+            ) : (
+              <div className="space-y-4 divide-y divide-slate-200 [&>*+*]:pt-3">
+                {/* Με επιλεγμένη ημέρα προηγείται η λίστα της. */}
+                {!dayScoped && attentionItems.length > 0 && alertRail}
+                <DeliveryAgendaList
+                  framed={false}
+                  items={worklistItems}
+                  selectedDate={selectedDate}
+                  dayScoped={dayScoped}
+                  dayEvents={dayScoped ? selectedDateEvents : []}
+                  onSelectItem={setSelectedItem}
+                  onClearDayScope={() => setDayScoped(false)}
+                  onShowAll={() => {
+                    setFilter('all');
+                    setDayScoped(false);
+                  }}
+                  onShowToday={() => {
+                    setFilter('today');
+                    setSelectedDate(new Date());
+                    setDayScoped(true);
+                  }}
+                  onCompleteReminder={(reminder) => handleReminderAction(reminder, 'complete')}
+                  loadingReminders={loadingReminders}
+                  grouped={filter === 'today' || filter === 'attention' || filter === 'overdue' || !dayScoped}
+                />
+                {dayScoped && attentionItems.length > 0 && alertRail}
+                {!dayScoped && !search && filter !== 'completed' && unplannedOrders.length > 0 && (
+                  <UnplannedOrdersList entries={unplannedOrders} onPlan={planOrder} />
+                )}
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
 
       <DeliveryPlannerModal
         isOpen={isPlannerOpen}

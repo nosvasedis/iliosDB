@@ -5,6 +5,8 @@ import {
   MOUNT_ATHOS_VAT_EXEMPTION_CATEGORY,
   MOUNT_ATHOS_VAT_EXEMPTION_NOTE,
 } from '../utils/legalDocuments';
+import { Button, Field } from './ui/kit';
+import { FIELD_INPUT } from './customers/customerUi';
 
 export default function CustomerVatExemptionFields({
   customer,
@@ -23,20 +25,17 @@ export default function CustomerVatExemptionFields({
   });
 
   return (
-    <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div className="text-xs font-black text-amber-950">Στοιχεία απαλλαγής ΦΠΑ</div>
-          <div className="mt-0.5 text-[11px] leading-snug text-amber-800">Αποθηκεύονται στον πελάτη και εφαρμόζονται αυτόματα σε όλες τις γραμμές του παραστατικού.</div>
+    <div className="mt-3 space-y-4 rounded-xl border border-amber-300 bg-amber-50 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1 basis-60">
+          <div className="text-sm font-semibold text-amber-950">Στοιχεία απαλλαγής ΦΠΑ</div>
+          <div className="mt-0.5 text-xs leading-snug text-amber-900">Αποθηκεύονται στον πελάτη και εφαρμόζονται αυτόματα σε όλες τις γραμμές του παραστατικού.</div>
         </div>
-        <button type="button" onClick={applyMountAthos} className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-black text-amber-950 hover:bg-amber-100">
-          Πελάτης Αγίου Όρους
-        </button>
+        <Button size="sm" onClick={applyMountAthos}>Πελάτης Αγίου Όρους</Button>
       </div>
-      <label className="block">
-        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">Αιτία απαλλαγής myDATA *</span>
+      <Field label="Αιτία απαλλαγής myDATA *">
         <select
-          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-hidden focus:border-amber-400"
+          className={FIELD_INPUT}
           value={customer.vat_exemption_category ?? ''}
           onChange={(event) => onChange({ ...customer, vat_exemption_category: event.target.value ? Number(event.target.value) : null })}
         >
@@ -45,16 +44,15 @@ export default function CustomerVatExemptionFields({
             <option key={option.category} value={option.category}>{option.category} · {option.label}</option>
           ))}
         </select>
-      </label>
-      <label className="block">
-        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">Νομική ένδειξη στο PDF</span>
+      </Field>
+      <Field label="Νομική ένδειξη στο PDF">
         <input
-          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 outline-hidden focus:border-amber-400"
+          className={FIELD_INPUT}
           value={customer.vat_exemption_legal_note || ''}
           onChange={(event) => onChange({ ...customer, vat_exemption_legal_note: event.target.value || null })}
           placeholder="Η ακριβής ένδειξη που απαιτεί η νόμιμη βάση"
         />
-      </label>
+      </Field>
     </div>
   );
 }

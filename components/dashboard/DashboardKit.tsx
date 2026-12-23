@@ -1,8 +1,10 @@
-import React, { createContext, memo, useContext, useEffect, useId } from 'react';
+import React, { createContext, memo, useContext, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDownRight, ArrowUpRight, ChevronRight, Minus, X, type LucideIcon } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, ChevronRight, Minus, type LucideIcon } from 'lucide-react';
 import { formatCurrency } from '../../utils/pricingEngine';
 import { formatDecimal, formatNumber } from '../../utils/numberFormat';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
+import { DialogHeader, OVERLAY, SegmentedControl } from '../ui/kit';
 import DashboardTermHint from './DashboardTermHint';
 
 // ─── Privacy ───────────────────────────────────────────────────────────────────
@@ -23,19 +25,41 @@ export function Money({ value, className = '', decimals }: { value: number; clas
   );
 }
 
-// ─── Tones ─────────────────────────────────────────────────────────────────────
+// ─── Charts ────────────────────────────────────────────────────────────────────
 
-export type DashboardTone = 'emerald' | 'sky' | 'amber' | 'violet' | 'slate' | 'rose' | 'indigo';
+/** One meaning per colour in every money chart: revenue ink, profit emerald, cost/expense gold. */
+export const CHART = {
+  revenue: '#353b2e',
+  revenueMuted: '#c8cec0',
+  profit: '#059669',
+  cost: '#b1842c',
+  previous: '#757d6d',
+  grid: '#e8ebe3',
+  cursor: 'rgba(18, 23, 12, 0.04)',
+} as const;
 
-export const TONE: Record<DashboardTone, { icon: string; soft: string; bar: string; stroke: string; text: string }> = {
-  emerald: { icon: 'bg-emerald-50 text-emerald-600 ring-emerald-100', soft: 'bg-emerald-50', bar: 'bg-emerald-500', stroke: '#10b981', text: 'text-emerald-700' },
-  sky: { icon: 'bg-sky-50 text-sky-600 ring-sky-100', soft: 'bg-sky-50', bar: 'bg-sky-500', stroke: '#0ea5e9', text: 'text-sky-700' },
-  amber: { icon: 'bg-amber-50 text-amber-600 ring-amber-100', soft: 'bg-amber-50', bar: 'bg-amber-500', stroke: '#f59e0b', text: 'text-amber-700' },
-  violet: { icon: 'bg-violet-50 text-violet-600 ring-violet-100', soft: 'bg-violet-50', bar: 'bg-violet-500', stroke: '#8b5cf6', text: 'text-violet-700' },
-  slate: { icon: 'bg-slate-100 text-slate-600 ring-slate-200', soft: 'bg-slate-50', bar: 'bg-slate-500', stroke: '#64748b', text: 'text-slate-700' },
-  rose: { icon: 'bg-rose-50 text-rose-600 ring-rose-100', soft: 'bg-rose-50', bar: 'bg-rose-500', stroke: '#f43f5e', text: 'text-rose-700' },
-  indigo: { icon: 'bg-indigo-50 text-indigo-600 ring-indigo-100', soft: 'bg-indigo-50', bar: 'bg-indigo-500', stroke: '#6366f1', text: 'text-indigo-700' },
-};
+export const AXIS_TICK = { fontSize: 11, fill: '#5f6756' } as const;
+
+export function ChartTooltipBox({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="min-w-48 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs shadow-lg">
+      <p className="mb-1.5 font-semibold text-slate-900">{title}</p>
+      <div className="space-y-1">{children}</div>
+    </div>
+  );
+}
+
+export function ChartTooltipLine({ color, label, value }: { color?: string; label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <span className="flex items-center gap-1.5 text-slate-500">
+        {color ? <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} aria-hidden /> : null}
+        {label}
+      </span>
+      <span className="font-semibold tabular-nums text-slate-900">{value}</span>
+    </div>
+  );
+}
 
 // ─── Building blocks ───────────────────────────────────────────────────────────
 
@@ -53,19 +77,23 @@ export function PanelSkeleton({ rows = 4 }: { rows?: number }) {
   );
 }
 
+/** "Nothing here" inside a panel: no frame of its own. */
 export function EmptyNote({ message, icon: Icon }: { message: string; icon?: LucideIcon }) {
   return (
-    <div className="flex min-h-28 flex-1 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-6 text-center">
-      {Icon ? <Icon size={18} className="text-slate-300" /> : null}
-      <p className="text-xs font-semibold text-slate-400">{message}</p>
+    <div className="flex min-h-28 flex-1 flex-col items-center justify-center gap-2 px-4 py-6 text-center">
+      {Icon ? <Icon size={20} className="text-slate-400" aria-hidden /> : null}
+      <p className="text-sm text-slate-500">{message}</p>
     </div>
   );
 }
 
+/** Tables inside a panel run edge to edge (`-mx-5`) and line up with its padding. */
+export const PANEL_TH = 'border-y border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500 first:pl-5 last:pr-5';
+export const PANEL_TD = 'px-3 py-2 first:pl-5 last:pr-5';
+export const PANEL_TOTAL = 'border-t border-slate-400 bg-slate-50 font-semibold text-slate-900';
+
 interface PanelProps {
   title: string;
-  icon?: LucideIcon;
-  tone?: DashboardTone;
   subtitle?: string;
   hint?: string;
   /** Header link, e.g. «Όλες» → navigates to the full page */
@@ -80,8 +108,6 @@ interface PanelProps {
 
 export const Panel = memo(function Panel({
   title,
-  icon: Icon,
-  tone = 'slate',
   subtitle,
   hint,
   action,
@@ -93,37 +119,32 @@ export const Panel = memo(function Panel({
   children,
 }: PanelProps) {
   return (
-    <section className={`flex min-w-0 flex-col rounded-3xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${className}`}>
-      <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 pb-3 pt-4 sm:px-5">
-        <div className="flex min-w-0 flex-1 basis-48 items-center gap-2.5">
-          {Icon ? (
-            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 ${TONE[tone].icon}`}>
-              <Icon size={15} strokeWidth={2.25} />
-            </span>
-          ) : null}
-          <div className="min-w-0">
-            <h3 className="flex items-center gap-1.5 truncate text-sm font-bold text-slate-800">
-              {title}
-              {hint ? <DashboardTermHint text={hint} /> : null}
-            </h3>
-            {subtitle ? <p className="truncate text-[11px] font-medium text-slate-400">{subtitle}</p> : null}
+    <section className={`flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white ${className}`}>
+      <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 pb-3 pt-4">
+        <div className="min-w-0 flex-1 basis-48">
+          <h2 className="flex items-center gap-1.5 text-base font-semibold text-slate-900">
+            <span className="min-w-0">{title}</span>
+            {hint ? <DashboardTermHint text={hint} /> : null}
+          </h2>
+          {subtitle ? <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p> : null}
+        </div>
+        {headerExtra || action ? (
+          <div className="flex max-w-full flex-wrap items-center gap-2">
+            {headerExtra}
+            {action ? (
+              <button
+                type="button"
+                onClick={action.onClick}
+                className="-mr-2 inline-flex h-8 items-center gap-0.5 rounded-lg px-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+              >
+                {action.label}
+                <ChevronRight size={14} aria-hidden />
+              </button>
+            ) : null}
           </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {headerExtra}
-          {action ? (
-            <button
-              type="button"
-              onClick={action.onClick}
-              className="inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
-            >
-              {action.label}
-              <ChevronRight size={13} />
-            </button>
-          ) : null}
-        </div>
+        ) : null}
       </header>
-      <div className={`flex flex-1 flex-col px-4 pb-4 sm:px-5 sm:pb-5 ${bodyClassName}`}>
+      <div className={`flex flex-1 flex-col px-5 pb-5 ${bodyClassName}`}>
         {isLoading ? <PanelSkeleton rows={skeletonRows} /> : children}
       </div>
     </section>
@@ -132,25 +153,18 @@ export const Panel = memo(function Panel({
 
 // ─── Delta & sparkline ─────────────────────────────────────────────────────────
 
+/** Change against the comparison period: arrow, sign and colour. */
 export function DeltaBadge({ delta, inverse = false, title }: { delta: number | null; inverse?: boolean; title?: string }) {
   if (delta === null || !Number.isFinite(delta)) {
-    return (
-      <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-400" title={title}>
-        <Minus size={10} /> —
-      </span>
-    );
+    return <span className="inline-flex items-center text-xs text-slate-400" title={title}>—</span>;
   }
   const flat = Math.abs(delta) < 0.5;
   const good = inverse ? delta < 0 : delta > 0;
-  const classes = flat
-    ? 'bg-slate-100 text-slate-500'
-    : good
-      ? 'bg-emerald-50 text-emerald-700'
-      : 'bg-rose-50 text-rose-700';
+  const classes = flat ? 'text-slate-500' : good ? 'text-emerald-700' : 'text-red-700';
   const Icon = flat ? Minus : delta > 0 ? ArrowUpRight : ArrowDownRight;
   return (
-    <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums ${classes}`} title={title}>
-      <Icon size={11} strokeWidth={2.75} />
+    <span className={`inline-flex items-center gap-0.5 whitespace-nowrap text-xs font-semibold tabular-nums ${classes}`} title={title}>
+      <Icon size={13} aria-hidden />
       {delta > 0 ? '+' : ''}
       {formatDecimal(delta, Math.abs(delta) >= 100 ? 0 : 1)}%
     </span>
@@ -159,14 +173,13 @@ export function DeltaBadge({ delta, inverse = false, title }: { delta: number | 
 
 export const Sparkline = memo(function Sparkline({
   values,
-  color,
-  height = 36,
+  color = CHART.previous,
+  height = 28,
 }: {
   values: number[];
-  color: string;
+  color?: string;
   height?: number;
 }) {
-  const gradientId = useId();
   if (values.length < 2 || values.every((value) => value === 0)) return <div style={{ height }} />;
   const width = 120;
   const max = Math.max(...values);
@@ -178,44 +191,65 @@ export const Sparkline = memo(function Sparkline({
     return [x, y] as const;
   });
   const line = points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-  const area = `0,${height} ${line} ${width},${height}`;
   const [lastX, lastY] = points[points.length - 1];
   return (
     <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="w-full overflow-visible" style={{ height }} aria-hidden>
-      <defs>
-        <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity={0.22} />
-          <stop offset="100%" stopColor={color} stopOpacity={0} />
-        </linearGradient>
-      </defs>
-      <polygon points={area} fill={`url(#${gradientId})`} />
-      <polyline points={line} fill="none" stroke={color} strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      <circle cx={lastX} cy={lastY} r={2.5} fill={color} />
+      <polyline points={line} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      {/* A zero-length round stroke stays a circle although the drawing is stretched. */}
+      <line x1={lastX} y1={lastY} x2={lastX} y2={lastY} stroke={color} strokeWidth={5} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 });
 
-// ─── KPI tile ──────────────────────────────────────────────────────────────────
+// ─── Key numbers ───────────────────────────────────────────────────────────────
+
+/** Five tiles: one row when the strip is wide enough, else 3 + 2 (2 + 2 + 1 on narrow screens). */
+const FIVE_UP = '*:min-w-0 *:basis-[45%] *:px-4 **:data-kpi-value:text-xl @min-[640px]:*:basis-[30%] @min-[960px]:*:basis-0';
+
+/** Frame of the key numbers: `KpiTile`s side by side, divided by hairlines. `footer` is one full-width line under them. */
+export function KpiStrip({ label, children, fiveUp = false, footer }: { label: string; children: React.ReactNode; fiveUp?: boolean; footer?: React.ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="@container overflow-hidden rounded-2xl border border-slate-200 bg-slate-200">
+      <div className={`flex flex-wrap gap-px ${fiveUp ? FIVE_UP : ''}`}>{children}</div>
+      {footer ? <div className="mt-px">{footer}</div> : null}
+    </div>
+  );
+}
+
+/**
+ * Name of a sales group. Items without a collection are named "Χωρίς συλλογή · Γυναικεία · Δαχτυλίδια":
+ * show what tells them apart first, in full, and the shared part under it.
+ */
+export function GroupName({ name }: { name: string }) {
+  const [prefix, gender, ...rest] = name.split(' · ');
+  if (prefix !== 'Χωρίς συλλογή' || rest.length === 0) return <span className="block truncate" title={name}>{name}</span>;
+  return (
+    <span className="block whitespace-normal" title={name}>
+      <span className="block wrap-break-word leading-snug">{rest.join(' · ')}</span>
+      <span className="block text-xs font-normal text-slate-500">{gender} · χωρίς συλλογή</span>
+    </span>
+  );
+}
 
 interface KpiTileProps {
   label: string;
-  icon: LucideIcon;
-  tone: DashboardTone;
   value: React.ReactNode;
   sub?: React.ReactNode;
+  /** `null`: nothing to compare with, so nothing is shown. */
   delta?: number | null;
   deltaLabel?: string;
   inverseDelta?: boolean;
   sparkline?: number[];
   hint?: string;
+  /** Colour the number only when it asks for attention. */
+  valueClassName?: string;
   isLoading?: boolean;
   onClick?: () => void;
 }
 
+/** One key number. Lives inside a `KpiStrip`. */
 export const KpiTile = memo(function KpiTile({
   label,
-  icon: Icon,
-  tone,
   value,
   sub,
   delta,
@@ -223,6 +257,7 @@ export const KpiTile = memo(function KpiTile({
   inverseDelta,
   sparkline,
   hint,
+  valueClassName = 'text-slate-900',
   isLoading = false,
   onClick,
 }: KpiTileProps) {
@@ -230,41 +265,30 @@ export const KpiTile = memo(function KpiTile({
   return (
     <Wrapper
       {...(onClick ? { type: 'button' as const, onClick } : {})}
-      className={`group relative flex min-w-0 flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-4 text-left sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all ${
-        onClick ? 'hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-slate-300' : ''
-      }`}
+      className={`group flex min-w-48 flex-1 flex-col bg-white px-5 py-4 text-left ${onClick ? 'transition-colors hover:bg-slate-50' : ''}`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 ${TONE[tone].icon}`}>
-            <Icon size={15} strokeWidth={2.25} />
-          </span>
-          <span className="flex min-w-0 items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-slate-500">
-            <span className="truncate">{label}</span>
-            {hint ? <DashboardTermHint text={hint} /> : null}
-          </span>
-        </div>
-        {onClick ? (
-          <ArrowUpRight size={15} className="shrink-0 text-slate-300 transition-colors group-hover:text-slate-500" />
-        ) : null}
-      </div>
+      <span className="flex w-full items-center gap-1.5 text-xs font-medium text-slate-500">
+        <span className="min-w-0">{label}</span>
+        {hint ? <DashboardTermHint text={hint} /> : null}
+        {onClick ? <ChevronRight size={14} className="ml-auto shrink-0 text-slate-400 transition-colors group-hover:text-slate-700" aria-hidden /> : null}
+      </span>
 
       {isLoading ? (
-        <div className="mt-4 space-y-2">
-          <Shimmer className="h-8 w-2/3" />
+        <span className="mt-2 block w-full space-y-2">
+          <Shimmer className="h-7 w-2/3" />
           <Shimmer className="h-4 w-1/2" />
-        </div>
+        </span>
       ) : (
         <>
-          <div className="mt-4 truncate text-2xl font-black leading-tight tracking-tight text-slate-900 2xl:text-[1.75rem]">{value}</div>
-          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-slate-500">
-            {delta !== undefined ? <DeltaBadge delta={delta} inverse={inverseDelta} title={deltaLabel} /> : null}
+          <span data-kpi-value className={`mt-1 block text-2xl font-semibold leading-tight tracking-tight tabular-nums ${valueClassName}`}>{value}</span>
+          <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+            {delta != null && Number.isFinite(delta) ? <DeltaBadge delta={delta} inverse={inverseDelta} title={deltaLabel} /> : null}
             {sub}
-          </div>
+          </span>
           {sparkline ? (
-            <div className="-mb-1 mt-auto pt-3">
-              <Sparkline values={sparkline} color={TONE[tone].stroke} />
-            </div>
+            <span className="mt-auto block w-full pt-3">
+              <Sparkline values={sparkline} />
+            </span>
           ) : null}
         </>
       )}
@@ -274,22 +298,23 @@ export const KpiTile = memo(function KpiTile({
 
 // ─── Small stat ────────────────────────────────────────────────────────────────
 
+/** Supporting figure inside a panel: label over value, no box. */
 export function MiniStat({
   label,
   value,
   sub,
-  tone = 'slate',
+  valueClassName = 'text-slate-900',
 }: {
   label: string;
   value: React.ReactNode;
   sub?: React.ReactNode;
-  tone?: DashboardTone;
+  valueClassName?: string;
 }) {
   return (
-    <div className={`min-w-0 rounded-2xl ${TONE[tone].soft} px-3.5 py-3 sm:px-4`}>
-      <p className="truncate text-[10px] font-bold uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-1 truncate text-base font-black tabular-nums text-slate-900 sm:text-lg">{value}</p>
-      {sub ? <p className="mt-0.5 truncate text-[11px] font-semibold text-slate-500">{sub}</p> : null}
+    <div className="min-w-0">
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className={`mt-0.5 text-base font-semibold tabular-nums ${valueClassName}`}>{value}</p>
+      {sub ? <p className="mt-0.5 text-xs text-slate-500">{sub}</p> : null}
     </div>
   );
 }
@@ -300,52 +325,51 @@ export interface BarListRow {
   key: string;
   label: React.ReactNode;
   value: number;
-  /** Right-hand secondary text (e.g. revenue) */
+  /** Extra column before the value (e.g. revenue) */
   secondary?: React.ReactNode;
 }
 
+/** Ranked rows with aligned numbers; the bar compares each row with the largest. */
 export const BarList = memo(function BarList({
   rows,
-  tone = 'emerald',
   formatValue = formatNumber,
   showShare = true,
 }: {
   rows: BarListRow[];
-  tone?: DashboardTone;
   formatValue?: (value: number) => string;
   showShare?: boolean;
 }) {
   const max = Math.max(1, ...rows.map((row) => row.value));
   const total = rows.reduce((sum, row) => sum + row.value, 0);
+  const withSecondary = rows.some((row) => row.secondary);
   return (
-    <ul className="space-y-2">
-      {rows.map((row) => {
-        const width = Math.max(2, (row.value / max) * 100);
-        return (
-          <li key={row.key} className="relative overflow-hidden rounded-xl">
-            <div className={`absolute inset-y-0 left-0 rounded-xl ${TONE[tone].soft}`} style={{ width: `${width}%` }} aria-hidden />
-            <div className={`absolute bottom-0 left-0 h-0.5 rounded-full ${TONE[tone].bar} opacity-60`} style={{ width: `${width}%` }} aria-hidden />
-            <div className="relative flex items-center justify-between gap-3 px-3 py-2">
-              <span className="min-w-0 truncate text-xs font-bold text-slate-700">{row.label}</span>
-              <span className="flex shrink-0 items-baseline gap-2 text-xs">
-                {row.secondary ? <span className="font-semibold text-slate-400">{row.secondary}</span> : null}
-                <span className="font-black tabular-nums text-slate-800">{formatValue(row.value)}</span>
-                {showShare && total > 0 ? (
-                  <span className="w-9 text-right text-[10px] font-bold tabular-nums text-slate-400">
-                    {formatDecimal((row.value / total) * 100, 0)}%
-                  </span>
-                ) : null}
-              </span>
-            </div>
-          </li>
-        );
-      })}
-    </ul>
+    <table className="w-full text-sm">
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.key} className="border-b border-slate-100 last:border-b-0">
+            <td className="w-1/2 max-w-0 py-2 pr-3">
+              <span className="block truncate text-slate-800" title={typeof row.label === 'string' ? row.label : undefined}>{row.label}</span>
+            </td>
+            <td className="w-1/3 py-2 pr-3" aria-hidden>
+              <span className="block h-1.5 rounded-full bg-slate-600" style={{ width: `${Math.max(2, (row.value / max) * 100)}%` }} />
+            </td>
+            {withSecondary ? <td className="whitespace-nowrap py-2 pr-4 text-right text-slate-500">{row.secondary}</td> : null}
+            <td className="whitespace-nowrap py-2 text-right font-semibold tabular-nums text-slate-900">{formatValue(row.value)}</td>
+            {showShare && total > 0 ? (
+              <td className="whitespace-nowrap py-2 pl-3 text-right text-xs tabular-nums text-slate-500">
+                {formatDecimal((row.value / total) * 100, 0)}%
+              </td>
+            ) : null}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 });
 
 // ─── Ranked row ────────────────────────────────────────────────────────────────
 
+/** One line of a ranked list. Runs edge to edge: wrap the rows in `-mx-5` inside a Panel. */
 export function RankRow({
   rank,
   title,
@@ -365,24 +389,16 @@ export function RankRow({
   return (
     <Wrapper
       {...(onClick ? { type: 'button' as const, onClick } : {})}
-      className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors ${onClick ? 'hover:bg-slate-50' : ''}`}
+      className={`flex w-full items-center gap-3 border-b border-slate-100 px-5 py-2.5 text-left last:border-b-0 ${onClick ? 'transition-colors hover:bg-slate-50' : ''}`}
     >
-      {rank !== undefined ? (
-        <span
-          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-black tabular-nums ${
-            rank === 1 ? 'bg-amber-100 text-amber-700' : rank <= 3 ? 'bg-slate-200/70 text-slate-600' : 'bg-slate-100 text-slate-400'
-          }`}
-        >
-          {rank}
-        </span>
-      ) : null}
+      {rank !== undefined ? <span className="w-5 shrink-0 text-right text-xs tabular-nums text-slate-500">{rank}</span> : null}
       <div className="min-w-0 flex-1">
-        <div className="truncate text-xs font-bold text-slate-800">{title}</div>
-        {subtitle ? <div className="truncate text-[11px] font-medium text-slate-400">{subtitle}</div> : null}
+        <div className="truncate text-sm font-medium text-slate-900">{title}</div>
+        {subtitle ? <div className="truncate text-xs text-slate-500">{subtitle}</div> : null}
       </div>
       <div className="shrink-0 text-right">
-        <div className="text-xs font-black tabular-nums text-slate-800">{value}</div>
-        {valueSub ? <div className="text-[10px] font-semibold text-slate-400">{valueSub}</div> : null}
+        <div className="text-sm font-semibold tabular-nums text-slate-900">{value}</div>
+        {valueSub ? <div className="text-xs text-slate-500">{valueSub}</div> : null}
       </div>
     </Wrapper>
   );
@@ -396,13 +412,13 @@ const DIALOG_WIDTH = {
 } as const;
 
 /**
- * Dashboard dialog: full-screen sheet on phones, centred card from `sm` up.
+ * Dashboard dialog: full-screen on phones, centred window from `sm` up.
  * Closes on Escape and backdrop click; locks page scroll while open.
  */
 export function DashboardDialog({
   title,
   subtitle,
-  icon: Icon,
+  icon,
   actions,
   onClose,
   size = 'md',
@@ -421,56 +437,37 @@ export function DashboardDialog({
   ariaLabel?: string;
   children: React.ReactNode;
 }) {
+  useEscapeToClose(onClose);
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
-      window.removeEventListener('keydown', onKey);
       document.body.style.overflow = previousOverflow;
     };
-  }, [onClose]);
+  }, []);
 
   return createPortal(
     <div
-      className="fixed inset-0 z-220 flex items-stretch justify-center bg-slate-950/55 backdrop-blur-[2px] animate-in fade-in duration-150 sm:items-center sm:p-4 lg:p-6"
+      className={`fixed inset-0 z-220 flex items-stretch justify-center sm:items-center sm:p-4 lg:p-6 ${OVERLAY}`}
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel ?? title}
       onClick={onClose}
     >
       <div
-        className={`flex w-full flex-col overflow-hidden bg-slate-50 shadow-2xl animate-in zoom-in-95 duration-150 sm:rounded-[1.75rem] sm:ring-1 sm:ring-black/5 ${DIALOG_WIDTH[size]} ${
+        className={`flex w-full flex-col overflow-hidden bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-200 sm:rounded-3xl ${DIALOG_WIDTH[size]} ${
           fixedHeight ? 'h-full sm:h-[92vh]' : 'max-h-full sm:max-h-[92vh]'
         }`}
         onClick={(event) => event.stopPropagation()}
       >
-        <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-200/70 bg-white px-4 py-3.5 sm:px-6 sm:py-4">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-[#1c2812] via-[#0b1204] to-[#060b00] text-white shadow-md shadow-[#060b00]/15 ring-1 ring-inset ring-white/10">
-              <Icon size={18} strokeWidth={2.25} />
-            </span>
-            <div className="min-w-0">
-              <h2 className="truncate text-base font-bold tracking-tight text-[#060b00] sm:text-lg">{title}</h2>
-              {subtitle ? <div className="truncate text-xs font-medium text-slate-500 sm:text-sm">{subtitle}</div> : null}
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {actions ? <div className="hidden flex-wrap items-center justify-end gap-2 md:flex">{actions}</div> : null}
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-              aria-label="Κλείσιμο"
-            >
-              <X size={19} />
-            </button>
-          </div>
-          {actions ? <div className="flex w-full flex-wrap items-center gap-2 md:hidden">{actions}</div> : null}
-        </header>
+        <DialogHeader
+          title={title}
+          description={subtitle}
+          icon={icon}
+          onClose={onClose}
+          actions={actions ? <div className="hidden flex-wrap items-center justify-end gap-2 md:flex">{actions}</div> : undefined}
+        />
+        {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-5 py-3 md:hidden">{actions}</div> : null}
         {children}
       </div>
     </div>,
@@ -491,22 +488,5 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
   ariaLabel: string;
 }) {
-  return (
-    <div className="inline-flex rounded-xl bg-slate-100 p-0.5" role="radiogroup" aria-label={ariaLabel}>
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          role="radio"
-          aria-checked={value === option.value}
-          onClick={() => onChange(option.value)}
-          className={`rounded-[10px] px-2.5 py-1 text-[11px] font-bold transition-all ${
-            value === option.value ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
+  return <SegmentedControl value={value} options={options} onChange={onChange} label={ariaLabel} size="sm" />;
 }

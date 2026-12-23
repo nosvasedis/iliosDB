@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Building2, CalendarClock, Car, Check, Clock, MapPin, Package, Plus, RotateCcw, Truck, Warehouse } from 'lucide-react';
+import { Building2, CalendarClock, Car, Check, Clock, MapPin, Plus, RotateCcw, Truck, Warehouse } from 'lucide-react';
 import type { Customer, LegalCarrier, LegalDeliveryDetails, LegalDocument, LegalPartyAddress, LegalSettings, Supplier } from '../../../types';
 import { SupplierAvatar } from '../../suppliers/SupplierCard';
 import CarrierForm, { type CarrierDraft, EMPTY_CARRIER_DRAFT, linkedSupplier } from './CarrierForm';
@@ -7,7 +7,6 @@ import { SBZ_MOVE_PURPOSES } from '../../../features/legal/sbz';
 import {
   buildDefaultDeliveryDetails,
   documentIncludesDeliveryNote,
-  normalizeVatNumber,
   parseLegalPartyAddress,
   resolveCustomerDeliveryAddress,
   resolveLegalLoadingAddress,
@@ -20,7 +19,7 @@ import {
   toAthensTime,
 } from '../../../utils/legalDocuments';
 import { customerBranches } from '../../../features/customers/customerLocation';
-import { ActionButton, FieldGroup, FieldMessage, type FieldProblem, Notice, SelectInput, TextInput } from './ui';
+import { choiceClass, FieldGroup, FieldMessage, type FieldProblem, Notice, SelectInput, TextInput } from './ui';
 import { firstIssueMessage, type DraftIssue } from './draftIssues';
 
 /** Two ways goods leave: a carrier (courier or transport company) or our own vehicle. */
@@ -116,10 +115,10 @@ const AddressCard = ({
   return (
     <div
       data-legal-field={field}
-      className={`min-w-0 rounded-xl border p-3.5 ${problem ? (problem.severity === 'error' ? 'border-red-200 bg-red-50/30' : 'border-amber-200 bg-amber-50/30') : 'border-slate-200 bg-slate-50/50'}`}
+      className={`min-w-0 border-l-2 pl-3.5 ${problem ? (problem.severity === 'error' ? 'border-red-500' : 'border-amber-500') : 'border-slate-200'}`}
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-black text-slate-800">
+        <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
           <Icon size={15} className="text-slate-500" /> {title}
         </div>
         {toolbar}
@@ -233,15 +232,15 @@ export default function DeliveryPanel({
 
   const toggle = canToggleDelivery ? (
     <label
-      className={`flex cursor-pointer items-center justify-between gap-4 rounded-xl border p-3.5 transition ${includesDelivery ? 'border-emerald-300 bg-emerald-50/60' : 'border-slate-200 bg-white hover:border-slate-300'} ${!editable ? 'cursor-not-allowed opacity-70' : ''}`}
+      className={`flex cursor-pointer items-center justify-between gap-4 rounded-xl border p-3.5 transition-colors ${choiceClass(includesDelivery)} ${!editable ? 'cursor-not-allowed opacity-70' : ''}`}
     >
       <span className="flex min-w-0 items-center gap-3">
-        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${includesDelivery ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'}`}><Truck size={18} /></span>
+        <Truck size={20} className={`shrink-0 ${includesDelivery ? 'text-laurel-600' : 'text-slate-400'}`} aria-hidden />
         <span className="min-w-0">
-          <span className="block text-sm font-black text-slate-900">
+          <span className="block text-sm font-semibold text-slate-900">
             {includesDelivery ? 'Τιμολόγιο – Δελτίο Αποστολής' : 'Μόνο τιμολόγιο, χωρίς διακίνηση'}
           </span>
-          <span className="block text-xs font-medium leading-snug text-slate-500">
+          <span className="block text-xs leading-snug text-slate-600">
             {includesDelivery
               ? 'Η διακίνηση διαβιβάζεται στη myDATA με την έκδοση και τυπώνεται το QR διακίνησης.'
               : 'Επιλέξτε το μόνο όταν δεν φεύγουν αγαθά με αυτό το τιμολόγιο.'}
@@ -257,7 +256,7 @@ export default function DeliveryPanel({
           onChange={(event) => onToggleDelivery(event.target.checked)}
           aria-label="Με δελτίο διακίνησης"
         />
-        <span className="h-6 w-11 rounded-full bg-slate-300 transition peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-300" />
+        <span className="h-6 w-11 rounded-full bg-slate-300 transition-colors peer-checked:bg-laurel-600 peer-focus-visible:ring-3 peer-focus-visible:ring-laurel-500/40" />
         <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition peer-checked:translate-x-5" />
       </span>
     </label>
@@ -291,7 +290,7 @@ export default function DeliveryPanel({
 
       <fieldset disabled={!editable} className={`min-w-0 space-y-5 ${!editable ? 'opacity-60' : ''}`}>
         <FieldGroup title="Πώς φεύγει το εμπόρευμα">
-          <div role="radiogroup" aria-label="Τρόπος αποστολής" className="grid gap-2 sm:grid-cols-3">
+          <div role="radiogroup" aria-label="Τρόπος αποστολής" className="grid gap-2 sm:grid-cols-2">
             {DISPATCH_CHOICES.map((choice) => {
               const Icon = choice.icon;
               const active = method === choice.value;
@@ -302,14 +301,14 @@ export default function DeliveryPanel({
                   role="radio"
                   aria-checked={active}
                   onClick={() => selectMethod(choice.value)}
-                  className={`flex items-center gap-3 rounded-xl border p-3 text-left transition ${active ? 'border-emerald-500 bg-emerald-50/70 ring-2 ring-emerald-100' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'}`}
+                  className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors ${choiceClass(active)}`}
                 >
-                  <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'}`}><Icon size={17} /></span>
+                  <Icon size={20} className={`shrink-0 ${active ? 'text-laurel-600' : 'text-slate-400'}`} aria-hidden />
                   <span className="min-w-0 flex-1">
-                    <span className={`block text-sm font-black ${active ? 'text-emerald-950' : 'text-slate-800'}`}>{choice.title}</span>
-                    <span className="block truncate text-[11px] font-medium text-slate-500">{choice.detail}</span>
+                    <span className="block text-sm font-semibold text-slate-900">{choice.title}</span>
+                    <span className="block text-xs leading-snug text-slate-500">{choice.detail}</span>
                   </span>
-                  {active ? <Check size={16} className="shrink-0 text-emerald-600" /> : null}
+                  {active ? <Check size={16} className="shrink-0 text-laurel-600" /> : null}
                 </button>
               );
             })}
@@ -319,8 +318,8 @@ export default function DeliveryPanel({
             {!ownMeans ? (
               <div className="min-w-0 space-y-2">
                 <div data-legal-field="delivery.carrier" className="min-w-0">
-                  <div className="mb-1 flex items-center gap-1 text-[11px] font-black uppercase tracking-wide text-slate-500">
-                    Μεταφορέας<span className="text-red-500" aria-hidden>*</span>
+                  <div className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-slate-600">
+                    Μεταφορέας<span className="text-red-600" aria-hidden>*</span>
                   </div>
                   {carriers.length > 0 ? (
                     <div role="radiogroup" aria-label="Μεταφορέας" className="grid gap-1.5">
@@ -334,32 +333,32 @@ export default function DeliveryPanel({
                             role="radio"
                             aria-checked={active}
                             onClick={() => selectCarrier(active ? '' : carrier.id)}
-                            className={`flex items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition ${active ? 'border-emerald-500 bg-emerald-50/70 ring-2 ring-emerald-100' : problem('delivery.carrier') ? 'border-amber-300 bg-white hover:border-amber-400' : 'border-slate-200 bg-white hover:border-slate-300'}`}
+                            className={`flex items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${!active && problem('delivery.carrier') ? 'border-amber-400 bg-white hover:border-amber-500' : choiceClass(active)}`}
                           >
                             <SupplierAvatar name={partner?.name || carrier.name} logoUrl={partner?.logo_url} size="sm" />
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-black text-slate-900">{carrier.name}</span>
-                              <span className="block truncate text-[11px] font-medium text-slate-500">
+                              <span className="block truncate text-sm font-semibold text-slate-900">{carrier.name}</span>
+                              <span className="block truncate text-xs text-slate-500">
                                 {[carrier.vat_number ? `ΑΦΜ ${carrier.vat_number}` : 'Χωρίς ΑΦΜ', carrier.is_default ? 'Προεπιλογή' : null].filter(Boolean).join(' · ')}
                               </span>
                             </span>
-                            {active ? <Check size={16} className="shrink-0 text-emerald-600" /> : null}
+                            {active ? <Check size={16} className="shrink-0 text-laurel-600" /> : null}
                           </button>
                         );
                       })}
                     </div>
                   ) : (
-                    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-xs font-medium text-slate-500">
+                    <div className="rounded-xl border border-dashed border-slate-300 px-3 py-3 text-sm text-slate-500">
                       Δεν υπάρχουν αποθηκευμένοι μεταφορείς.
                     </div>
                   )}
                   {delivery?.carrier_name && !carriers.some((carrier) => carrier.id === delivery.carrier_id) ? (
-                    <p className="mt-1 text-[11px] font-bold text-slate-500">Στο παραστατικό: {delivery.carrier_name}</p>
+                    <p className="mt-1 text-xs font-medium text-slate-600">Στο παραστατικό: {delivery.carrier_name}</p>
                   ) : null}
                   <FieldMessage problem={problem('delivery.carrier')} />
                 </div>
                 {carrierDraft ? (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
+                  <div className="rounded-xl bg-slate-50 p-3.5">
                     <CarrierForm
                       compact
                       value={carrierDraft}
@@ -370,13 +369,13 @@ export default function DeliveryPanel({
                       onSubmit={() => void saveCarrierDraft()}
                       onCancel={() => setCarrierDraft(null)}
                     />
-                    <p className="mt-2 text-[11px] font-medium text-slate-500">Αποθηκεύεται στους μεταφορείς (Ρυθμίσεις) για τα επόμενα παραστατικά.</p>
+                    <p className="mt-2 text-xs text-slate-500">Αποθηκεύεται στους μεταφορείς (Ρυθμίσεις) για τα επόμενα παραστατικά.</p>
                   </div>
                 ) : (
                   <button
                     type="button"
                     onClick={openCarrierDraft}
-                    className="inline-flex items-center gap-1 rounded-lg px-1 py-0.5 text-xs font-black text-emerald-700 transition hover:bg-emerald-50"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 sm:min-h-8"
                   >
                     <Plus size={13} /> {carriers.length === 0 ? 'Προσθήκη ACS (ή άλλου μεταφορέα)' : 'Νέος μεταφορέας'}
                   </button>
@@ -396,13 +395,13 @@ export default function DeliveryPanel({
                 />
                 {ownMeans && recentVehicles.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-bold text-slate-400">Πρόσφατα:</span>
+                    <span className="text-xs text-slate-500">Πρόσφατα:</span>
                     {recentVehicles.map((vehicle) => (
                       <button
                         key={vehicle}
                         type="button"
                         onClick={() => updateDelivery({ vehicle_number: vehicle })}
-                        className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-black transition ${delivery?.vehicle_number === vehicle ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}
+                        className={`inline-flex min-h-10 items-center rounded-full border px-3 font-mono text-xs font-semibold transition-colors sm:min-h-7 ${delivery?.vehicle_number === vehicle ? 'border-laurel-500 bg-laurel-50 text-laurel-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}
                       >
                         {vehicle}
                       </button>
@@ -433,11 +432,11 @@ export default function DeliveryPanel({
               problem={dispatchProblem && !delivery?.dispatch_time ? { ...dispatchProblem, message: '' } : null}
               onChange={(value) => updateDelivery({ dispatch_time: value ? `${value}:00` : '' })}
             />
-            <div className="pt-5">
+            <div className="sm:pt-[1.375rem]">
               <button
                 type="button"
                 onClick={() => updateDelivery({ dispatch_date: toAthensIsoDate(), dispatch_time: toAthensTime() })}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-black text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800"
+                className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 sm:h-10"
                 title="Ημερομηνία και ώρα τώρα (Ελλάδα)"
               >
                 <Clock size={14} /> Τώρα
@@ -449,7 +448,7 @@ export default function DeliveryPanel({
         </FieldGroup>
 
         <FieldGroup title="Από πού προς πού">
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid gap-5 lg:grid-cols-2">
             <AddressCard
               icon={Warehouse}
               title="Φόρτωση"
@@ -462,7 +461,7 @@ export default function DeliveryPanel({
                 <button
                   type="button"
                   onClick={() => updateDelivery({ loading_address: { ...settingsLoadingAddress } })}
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-black text-slate-500 transition hover:bg-white hover:text-slate-800"
+                  className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 sm:min-h-8"
                 >
                   <RotateCcw size={12} /> Από ρυθμίσεις
                 </button>
@@ -490,7 +489,7 @@ export default function DeliveryPanel({
                             ?? (value === 'fiscal' && customer.address ? parseLegalPartyAddress(customer.address) : null),
                         });
                       }}
-                      className="h-7 max-w-52 rounded-md border border-slate-200 bg-white px-1.5 text-[11px] font-bold text-slate-700 outline-hidden focus:border-emerald-500"
+                      className="h-11 max-w-52 rounded-lg border border-slate-200 bg-white px-2 text-base text-slate-700 outline-hidden focus:border-laurel-500 sm:h-8 sm:text-xs"
                     >
                       {deliveryBranchValue(customer, delivery?.delivery_address) === 'custom' && <option value="custom">Χειροκίνητη διεύθυνση</option>}
                       {branches.map((branch) => (
@@ -503,7 +502,7 @@ export default function DeliveryPanel({
                     <button
                       type="button"
                       onClick={() => updateDelivery({ delivery_address: { ...counterpartAddress } })}
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-black text-slate-500 transition hover:bg-white hover:text-slate-800"
+                      className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 sm:min-h-8"
                     >
                       <Building2 size={12} /> {document.counterpart.supplier_id ? 'Έδρα συνεργάτη' : 'Έδρα πελάτη'}
                     </button>
@@ -515,7 +514,7 @@ export default function DeliveryPanel({
         </FieldGroup>
       </fieldset>
       {!editable ? null : (
-        <p className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+        <p className="flex items-center gap-1.5 text-xs text-slate-500">
           <CalendarClock size={12} /> Η έναρξη δεν μπορεί να είναι σε παρελθούσα ημερομηνία. Αν εκδώσετε άλλη μέρα, πατήστε «Τώρα».
         </p>
       )}

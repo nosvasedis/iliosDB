@@ -1,9 +1,10 @@
+import Spinner from '../ui/Spinner';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import OrderCustomerName from '../orders/OrderCustomerName';
 import { formatNumber } from '../../utils/numberFormat';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { X, Truck, Package, Minus, Plus, ImageIcon, StickyNote, CheckCircle2, AlertTriangle, Search, Hash, Sparkles, Loader2 } from 'lucide-react';
+import { Truck, Package, Minus, Plus, ImageIcon, CheckCircle2, AlertTriangle, Search } from 'lucide-react';
 import { Order, ProductionBatch, Product, OrderShipmentItem } from '../../types';
 import { getReadyToShipItems, computeShipmentValue } from '../../utils/shipmentUtils';
 import { formatShipmentIssueLine, hasBlockingShipmentIssues, ShipmentSafetyIssue, validateShipmentRequest } from '../../utils/shipmentSafety';
@@ -13,6 +14,9 @@ import { buildItemIdentityKey } from '../../utils/itemIdentity';
 import { getProductOptionColorLabel } from '../../utils/xrOptions';
 import { api } from '../../lib/supabase';
 import SkuColorizedText from '../SkuColorizedText';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
+import EmptyState from '../ui/EmptyState';
+import { Button, DIALOG, DialogFooter, DialogHeader, Field, IconButton, INPUT, OVERLAY, SearchField } from '../ui/kit';
 
 export type ShipmentCreationVariant = 'partial' | 'full';
 type SubmissionState = 'idle' | 'submitting' | 'success' | 'exiting';
@@ -61,7 +65,16 @@ export default function ShipmentCreationModal({ order, batches, products, delive
   const [safetyError, setSafetyError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-    useRestartDraft('Αποστολή', { shipQtys, notes }, { busy: submissionState !== 'idle' });
+  useRestartDraft('Αποστολή', { shipQtys, notes }, { busy: submissionState !== 'idle' });
+
+  // Όσο καταχωρίζεται, το Escape δεν κλείνει ούτε το παράθυρο από κάτω.
+  useEscapeToClose(() => { if (submissionState === 'idle') onClose(); });
+
+  // Η προειδοποίηση είναι στην αρχή της λίστας: τη φέρνουμε στην οθόνη όταν εμφανιστεί.
+  const alertRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (safetyError || safetyIssues.length > 0) alertRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [safetyError, safetyIssues]);
 
   const onCloseRef = useRef(onClose);
 
@@ -228,365 +241,229 @@ export default function ShipmentCreationModal({ order, batches, products, delive
 
     return (
       <div
-        className={`fixed inset-0 z-200 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-xs transition-opacity duration-300 ${isExiting ? 'opacity-0' : 'opacity-100'}`}
+        className={`fixed inset-0 z-200 flex items-center justify-center p-4 transition-opacity duration-300 ${OVERLAY} ${isExiting ? 'opacity-0' : 'opacity-100'}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="shipment-progress-title"
         aria-live="polite"
       >
-        <div
-          className={`relative w-full max-w-md overflow-hidden rounded-4xl border bg-white shadow-2xl transition-all duration-300 ${
-            isComplete
-              ? 'border-emerald-200 shadow-emerald-950/15'
-              : 'border-slate-200 shadow-slate-950/15'
-          } ${isExiting ? 'scale-95 translate-y-2 opacity-0' : 'scale-100 translate-y-0 opacity-100'}`}
-        >
-          <div className={`absolute inset-x-0 top-0 h-1 ${isComplete ? 'bg-emerald-500' : 'bg-slate-900'}`} />
-          <div className={`absolute inset-0 bg-linear-to-br ${isComplete ? 'from-emerald-50 via-white to-teal-50/70' : 'from-slate-50 via-white to-emerald-50/40'}`} />
-
-          <div className="relative px-8 py-9 text-center sm:px-10 sm:py-10">
-            <div className="relative mx-auto mb-6 flex h-20 w-20 items-center justify-center">
-              <div className={`absolute inset-0 rounded-full ${isComplete ? 'bg-emerald-100 ring-8 ring-emerald-50' : 'bg-slate-100 ring-8 ring-slate-50'}`} />
-              {isComplete ? (
-                <CheckCircle2 className="relative text-emerald-600 animate-in zoom-in-75 duration-300" size={42} strokeWidth={2.5} />
-              ) : (
-                <Loader2 className="relative animate-spin text-slate-700" size={36} strokeWidth={2.25} />
-              )}
-            </div>
-
-            <p className={`mb-2 text-[11px] font-black uppercase tracking-[0.2em] ${isComplete ? 'text-emerald-700' : 'text-slate-500'}`}>
-              {isComplete ? 'Επιτυχής καταχώρηση' : 'Ενημέρωση συστήματος'}
-            </p>
-            <h3 id="shipment-progress-title" className="text-2xl font-black tracking-tight text-slate-900">
-              {isComplete
-                ? isFullOrderShipment ? 'Παραγγελία ολοκληρώθηκε' : 'Η αποστολή καταχωρήθηκε'
-                : isFullOrderShipment ? 'Ολοκληρώνεται η παραγγελία…' : 'Καταχωρίζεται η αποστολή…'}
-            </h3>
-            <p className="mx-auto mt-3 max-w-sm text-sm font-medium leading-6 text-slate-600">
-              {isComplete
-                ? isFullOrderShipment
-                  ? 'Η αποστολή καταχωρήθηκε επιτυχώς και η παραγγελία μεταφέρθηκε στις ολοκληρωμένες.'
-                  : 'Τα απεσταλμένα τεμάχια και το υπόλοιπο της παραγγελίας ενημερώθηκαν επιτυχώς.'
-                : 'Καταχωρίζουμε την αποστολή και συγχρονίζουμε τα στοιχεία της παραγγελίας.'}
-            </p>
-
-            <div className="mt-6 inline-flex max-w-full items-center gap-2 rounded-full border border-slate-200/80 bg-white/85 px-4 py-2 text-xs font-bold text-slate-600 shadow-xs">
-              <span className="truncate">{formatOrderId(order.id)}</span>
-              <span className="text-slate-300">·</span>
-              <span className="truncate"><OrderCustomerName order={order} /></span>
-            </div>
+        <div className="w-full max-w-md rounded-3xl bg-white px-8 py-9 text-center shadow-2xl">
+          <div className={`mx-auto mb-5 grid h-16 w-16 place-items-center rounded-full ${isComplete ? 'bg-emerald-50' : 'bg-slate-100'}`}>
+            {isComplete
+              ? <CheckCircle2 className="text-emerald-700" size={32} aria-hidden />
+              : <Spinner className="text-slate-600" size={28} aria-hidden />}
           </div>
+          <h3 id="shipment-progress-title" className="font-display text-xl font-bold text-slate-900">
+            {isComplete
+              ? isFullOrderShipment ? 'Η παραγγελία ολοκληρώθηκε' : 'Η αποστολή καταχωρίστηκε'
+              : isFullOrderShipment ? 'Ολοκληρώνεται η παραγγελία…' : 'Καταχωρίζεται η αποστολή…'}
+          </h3>
+          <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-slate-600">
+            {isComplete
+              ? isFullOrderShipment
+                ? 'Η παραγγελία μεταφέρθηκε στις ολοκληρωμένες.'
+                : 'Τα απεσταλμένα τεμάχια και το υπόλοιπο της παραγγελίας ενημερώθηκαν.'
+              : 'Ενημερώνονται η αποστολή και τα στοιχεία της παραγγελίας.'}
+          </p>
+          <p className="mt-4 truncate text-sm text-slate-500">
+            <span className="font-mono">{formatOrderId(order.id)}</span> · <OrderCustomerName order={order} />
+          </p>
         </div>
       </div>
     );
   }
 
+  const closeOnBackdrop = (event: React.MouseEvent) => { if (event.target === event.currentTarget) onClose(); };
+
   if (readyItems.length === 0) {
     return (
-      <div className="fixed inset-0 z-200 flex items-center justify-center bg-black/30 backdrop-blur-xs" onClick={onClose}>
-        <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full mx-4" onClick={e => e.stopPropagation()}>
-          <div className="text-center">
-            <Package size={48} className="mx-auto text-slate-300 mb-4" />
-            <h3 className="text-lg font-black text-slate-900">Κανένα τεμάχιο έτοιμο</h3>
-            <p className="text-sm text-slate-500 mt-2">Δεν υπάρχουν τεμάχια στο στάδιο "Έτοιμα" για αυτήν την παραγγελία.</p>
-            <button onClick={onClose} className="mt-6 px-6 py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm">Κλείσιμο</button>
-          </div>
+      <div className={`fixed inset-0 z-200 flex items-center justify-center p-4 ${OVERLAY}`} role="dialog" aria-modal="true" aria-label="Αποστολή" onMouseDown={closeOnBackdrop}>
+        <div className={`${DIALOG} w-full max-w-md`}>
+          <EmptyState
+            variant="plain"
+            icon={Package}
+            title="Κανένα τεμάχιο έτοιμο"
+            hint="Δεν υπάρχουν τεμάχια στο στάδιο «Έτοιμα» για αυτήν την παραγγελία."
+            action={<Button onClick={onClose}>Κλείσιμο</Button>}
+          />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="fixed inset-0 z-200 flex items-center justify-center bg-black/30 backdrop-blur-xs" onClick={onClose}>
-      <div className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
-        {/* Header */}
-        <div className={`relative shrink-0 overflow-hidden border-b ${isFullOrderShipment ? 'border-emerald-100/80' : 'border-amber-100/80'}`}>
-          <div className={`absolute inset-0 bg-linear-to-br ${isFullOrderShipment ? 'from-emerald-50 via-white to-emerald-50/60' : 'from-amber-50 via-white to-emerald-50/60'}`} />
-          <div className="relative p-6">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
-                  <span className={`flex items-center justify-center w-9 h-9 rounded-2xl text-white shadow-md ${isFullOrderShipment ? 'bg-emerald-600 shadow-emerald-200' : 'bg-amber-500 shadow-amber-200'}`}>
-                    {isFullOrderShipment ? <CheckCircle2 size={18} /> : <Truck size={18} />}
-                  </span>
-                  {isFullOrderShipment ? 'Αποστολή Παραγγελίας' : 'Μερική Αποστολή'}
-                </h2>
-                <p className="text-sm text-slate-600 mt-2 font-medium">
-                  Παραγγελία <span className="font-black text-slate-900">{formatOrderId(order.id)}</span>
-                  <span className="text-slate-300 mx-1.5">·</span>
-                  <OrderCustomerName order={order} />
-                </p>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 px-3 py-1 text-[11px] font-black">
-                    <Sparkles size={12} />
-                    {formatNumber(readyItems.length)} γραμμ{readyItems.length !== 1 ? 'ές' : 'ή'} · {formatNumber(totalReadyQty)} τεμ. έτοιμα
-                  </span>
-                  {isFullOrderShipment && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 text-white px-3 py-1 text-[11px] font-black">
-                      Ολοκλήρωση παραγγελίας μετά την επιβεβαίωση
-                    </span>
-                  )}
-                </div>
-              </div>
-              <button onClick={onClose} className="p-2 rounded-xl hover:bg-white/80 transition-colors border border-transparent hover:border-slate-200">
-                <X size={20} className="text-slate-400" />
-              </button>
-            </div>
-          </div>
-        </div>
+    <div className={`fixed inset-0 z-200 flex items-end justify-center sm:items-center sm:p-4 ${OVERLAY}`} role="dialog" aria-modal="true" aria-labelledby="shipment-title" onMouseDown={closeOnBackdrop}>
+      <div className={`${DIALOG} w-full max-w-3xl max-sm:rounded-b-none`}>
+        <DialogHeader
+          titleId="shipment-title"
+          icon={Truck}
+          title={isFullOrderShipment ? 'Αποστολή παραγγελίας' : 'Μερική αποστολή'}
+          description={<><span className="font-mono">{formatOrderId(order.id)}</span> · <OrderCustomerName order={order} /></>}
+          onClose={onClose}
+        />
 
-        {/* Search + quick actions */}
-        <div className="px-6 py-4 border-b border-slate-100 shrink-0 space-y-3 bg-slate-50/60">
-          {!isFullOrderShipment && (
+        {/* Τι θα συμβεί και, στη μερική, ποια τεμάχια φεύγουν */}
+        <div className="shrink-0 space-y-2.5 border-b border-slate-200 px-5 py-3">
+          {isFullOrderShipment ? (
+            <p className="flex items-start gap-2 text-sm text-slate-700">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" aria-hidden />
+              <span><strong className="font-semibold text-slate-900">Η παραγγελία θα ολοκληρωθεί μετά την επιβεβαίωση.</strong> Όλα τα τεμάχια είναι έτοιμα· ελέγξτε τις γραμμές και τις τιμές.</span>
+            </p>
+          ) : (
             <>
-              <div className="relative">
-                <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchInput}
-                  onChange={e => setSearchInput(e.target.value)}
-                  placeholder="Αναζήτηση SKU, πέτρας, φινιρίσματος, μεγέθους..."
-                  className="w-full pl-10 pr-4 py-3 rounded-2xl border border-slate-200 bg-white outline-hidden focus:ring-2 focus:ring-amber-400/30 text-sm font-medium text-slate-700 placeholder:text-slate-400 shadow-xs"
-                />
-              </div>
+              <SearchField label="Αναζήτηση τεμαχίων" value={searchInput} onChange={setSearchInput} placeholder="Κωδικός, πέτρα, φινίρισμα, μέγεθος..." className="max-sm:h-11 max-sm:[&>input]:text-base" />
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-bold text-slate-500">
+                <span className="text-sm tabular-nums text-slate-500">
                   {searchTerm
                     ? `${formatNumber(filteredReadyItems.length)} από ${formatNumber(readyItems.length)} γραμμές`
-                    : `${formatNumber(readyItems.length)} γραμμές προς επιλογή`}
+                    : `${formatNumber(readyItems.length)} ${readyItems.length === 1 ? 'γραμμή' : 'γραμμές'} · ${formatNumber(totalReadyQty)} τεμ. έτοιμα`}
                 </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={shipAllVisible}
-                    className="px-3 py-1.5 rounded-xl text-[11px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
-                  >
-                    Όλα
-                  </button>
-                  <button
-                    type="button"
-                    onClick={clearAllVisible}
-                    className="px-3 py-1.5 rounded-xl text-[11px] font-black bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 transition-colors"
-                  >
-                    Καμία
-                  </button>
+                <div className="flex items-center gap-1.5">
+                  <Button size="sm" className="max-sm:h-10" onClick={shipAllVisible}>Όλα</Button>
+                  <Button size="sm" variant="quiet" className="max-sm:h-10" onClick={clearAllVisible}>Κανένα</Button>
                 </div>
               </div>
             </>
           )}
-          {isFullOrderShipment && (
-            <p className="text-xs font-bold text-slate-600">
-              Όλα τα τεμάχια της παραγγελίας είναι στα Έτοιμα. Ελέγξτε τις γραμμές και τις τιμές πριν την οριστική αποστολή.
-            </p>
-          )}
         </div>
 
-        {/* Items */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-3 bg-linear-to-b from-slate-50/40 to-white">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-3">
           {(safetyIssues.length > 0 || safetyError) && (
-            <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-              <div className="flex items-center gap-2 font-black">
-                <AlertTriangle size={16} />
+            <div ref={alertRef} role="alert" className="mb-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+              <div className="flex items-center gap-2 font-semibold">
+                <AlertTriangle size={16} aria-hidden />
                 Δεν μπορεί να γίνει αποστολή ακόμα
               </div>
-              <p className="mt-1 text-xs font-medium text-red-700">
+              <p className="mt-1">
                 Η εφαρμογή βρήκε διαφορά ανάμεσα στο υπόλοιπο, στα ήδη απεσταλμένα και στις Έτοιμες παρτίδες. Δεν θα στείλει τίποτα μέχρι να διορθωθεί.
               </p>
-              {safetyError && <p className="mt-2 whitespace-pre-wrap text-xs font-bold">{safetyError}</p>}
+              {safetyError && <p className="mt-2 whitespace-pre-wrap font-semibold">{safetyError}</p>}
               {safetyIssues.length > 0 && (
-                <div className="mt-3 space-y-2">
+                <ul className="mt-3 divide-y divide-red-200 border-t border-red-200">
                   {safetyIssues.map((issue) => (
-                    <div key={`${issue.key}-${issue.title}`} className="rounded-xl bg-white/80 border border-red-100 px-3 py-2">
-                      <div className="font-bold">{issue.title}</div>
-                      <div className="text-xs font-medium mt-0.5">{formatShipmentIssueLine(issue)}</div>
-                      <div className="text-xs mt-1">{issue.message}</div>
-                    </div>
+                    <li key={`${issue.key}-${issue.title}`} className="py-2">
+                      <div className="font-semibold">{issue.title}</div>
+                      <div className="tabular-nums">{formatShipmentIssueLine(issue)}</div>
+                      <div>{issue.message}</div>
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
             </div>
           )}
+
           {displayReadyItems.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center">
-              <Search size={32} className="mx-auto text-slate-300 mb-3" />
-              <p className="text-sm font-black text-slate-700">Δεν βρέθηκαν τεμάχια</p>
-              <p className="text-xs text-slate-500 mt-1">Δοκιμάστε άλλο SKU, πέτρα ή φινίρισμα.</p>
-            </div>
-          ) : displayReadyItems.map(item => {
-            const key = getItemIdentityKey(item);
-            const qty = isFullOrderShipment ? item.quantity : (shipQtys[key] || 0);
-            const product = products.find(p => p.sku === item.sku);
-            const { finish, stone } = getVariantComponents(item.variant_suffix ?? '', product?.gender);
-            const price = getPrice(item.sku, item.variant_suffix, item.size_info, item.cord_color as OrderShipmentItem['cord_color'], item.enamel_color as OrderShipmentItem['enamel_color'], item.line_id || null);
-            const isSelected = qty > 0;
-            const lineTotal = price * qty;
+            <EmptyState variant="plain" size="compact" icon={Search} title="Δεν βρέθηκαν τεμάχια" hint="Δοκιμάστε άλλον κωδικό, πέτρα ή φινίρισμα." />
+          ) : (
+            <ul className="divide-y divide-slate-200">
+              {displayReadyItems.map(item => {
+                const key = getItemIdentityKey(item);
+                const qty = isFullOrderShipment ? item.quantity : (shipQtys[key] || 0);
+                const product = products.find(p => p.sku === item.sku);
+                const { finish, stone } = getVariantComponents(item.variant_suffix ?? '', product?.gender);
+                const price = getPrice(item.sku, item.variant_suffix, item.size_info, item.cord_color as OrderShipmentItem['cord_color'], item.enamel_color as OrderShipmentItem['enamel_color'], item.line_id || null);
+                const isSelected = qty > 0;
+                const details = [
+                  product?.category,
+                  finish.name,
+                  stone.name,
+                  item.size_info ? `Μέγεθος ${item.size_info}` : null,
+                  item.cord_color ? `Κορδόνι: ${getProductOptionColorLabel(item.cord_color as OrderShipmentItem['cord_color'])}` : null,
+                  item.enamel_color ? `Σμάλτο: ${getProductOptionColorLabel(item.enamel_color as OrderShipmentItem['enamel_color'])}` : null,
+                ].filter(Boolean).join(' · ');
 
-            return (
-              <div
-                key={key}
-                className={`flex items-center gap-4 rounded-2xl border p-4 transition-all shadow-xs ${
-                  isSelected
-                    ? isFullOrderShipment
-                      ? 'border-emerald-200 bg-white ring-1 ring-emerald-100'
-                      : 'border-amber-200 bg-white ring-1 ring-amber-100'
-                    : 'border-slate-200 bg-white/80 opacity-75 hover:opacity-100 hover:border-slate-300'
-                }`}
-              >
-                {/* Image */}
-                <div className="w-14 h-14 rounded-xl bg-slate-50 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center shadow-inner">
-                  {product?.image_url ? (
-                    <img src={product.image_url} alt={item.sku} className="w-full h-full object-cover" />
-                  ) : (
-                    <ImageIcon size={22} className="text-slate-300" />
-                  )}
-                </div>
-
-                {/* Info */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <SkuColorizedText
-                      sku={item.sku}
-                      suffix={item.variant_suffix ?? undefined}
-                      gender={product?.gender}
-                      className="font-black text-sm"
-                    />
-                    {item.size_info && (
-                      <span className="text-[9px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded-sm border border-blue-100 font-bold flex items-center gap-0.5">
-                        <Hash size={8} /> {item.size_info}
-                      </span>
-                    )}
-                    {item.cord_color && (
-                      <span className="text-[9px] bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded-sm border border-amber-100 font-bold">
-                        Κορδόνι: {getProductOptionColorLabel(item.cord_color as OrderShipmentItem['cord_color'])}
-                      </span>
-                    )}
-                    {item.enamel_color && (
-                      <span className="text-[9px] bg-rose-50 text-rose-700 px-1.5 py-0.5 rounded-sm border border-rose-100 font-bold">
-                        Σμάλτο: {getProductOptionColorLabel(item.enamel_color as OrderShipmentItem['enamel_color'])}
-                      </span>
-                    )}
-                  </div>
-                  {product?.category && (
-                    <div className="text-[10px] font-bold uppercase text-slate-400 truncate mt-0.5">
-                      {product.category}
+                return (
+                  <li key={key} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+                    <div className={`flex min-w-0 flex-1 basis-64 items-center gap-3 transition-opacity ${isSelected ? '' : 'opacity-55'}`}>
+                      <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100">
+                        {product?.image_url ? (
+                          <img src={product.image_url} alt={item.sku} className="h-full w-full object-cover" />
+                        ) : (
+                          <ImageIcon size={20} className="text-slate-400" aria-hidden />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <SkuColorizedText
+                          sku={item.sku}
+                          suffix={item.variant_suffix ?? undefined}
+                          gender={product?.gender}
+                          className="text-sm font-semibold"
+                        />
+                        {details && <div className="text-xs text-slate-600">{details}</div>}
+                        <div className="text-xs tabular-nums text-slate-500">
+                          {formatCurrency(price)}/τεμ. · <span className="text-emerald-700">{formatNumber(item.quantity)} έτοιμα</span>
+                        </div>
+                      </div>
                     </div>
-                  )}
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    {finish.name && (
-                      <span className="text-[9px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-sm border border-slate-200 font-bold">
-                        {finish.name}
-                      </span>
-                    )}
-                    {stone.name && (
-                      <span className="text-[9px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded-sm border border-emerald-100 font-bold">
-                        {stone.name}
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 font-black bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-sm">
-                      <CheckCircle2 size={10} /> Έτοιμα: {formatNumber(item.quantity)}
-                    </span>
-                    <span className="text-[10px] font-mono text-slate-500">
-                      {formatCurrency(price)}/τεμ.
-                    </span>
-                    {isFullOrderShipment && qty > 0 && (
-                      <span className="text-[10px] font-black text-slate-800">
-                        Σύνολο γραμμής: {formatCurrency(lineTotal)}
-                      </span>
-                    )}
-                  </div>
-                </div>
 
-                {isFullOrderShipment ? (
-                  <div className="shrink-0 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-center">
-                    <div className="text-[9px] font-black uppercase tracking-wide text-emerald-600">Ποσότητα</div>
-                    <div className="text-lg font-black text-emerald-800 tabular-nums">{formatNumber(qty)}</div>
-                  </div>
-                ) : (
-                  <div className={`flex items-center gap-1.5 shrink-0 rounded-xl border p-1 ${isSelected ? 'border-amber-200 bg-amber-50/50' : 'border-slate-200 bg-slate-50'}`}>
-                    <button
-                      type="button"
-                      onClick={() => adjustQty(key, -1)}
-                      disabled={qty <= 0}
-                      className="w-8 h-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center hover:bg-slate-50 disabled:opacity-30 transition-colors"
-                    >
-                      <Minus size={14} />
-                    </button>
-                    <span className={`w-8 text-center font-black tabular-nums ${isSelected ? 'text-amber-700' : 'text-slate-500'}`}>
-                      {formatNumber(qty)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => adjustQty(key, 1)}
-                      disabled={qty >= item.quantity}
-                      className="w-8 h-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center hover:bg-slate-50 disabled:opacity-30 transition-colors"
-                    >
-                      <Plus size={14} />
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                    <div className="ml-auto flex items-center gap-3">
+                      {isFullOrderShipment ? (
+                        <span className="text-lg font-semibold tabular-nums text-slate-900">{formatNumber(qty)} <span className="text-sm font-normal text-slate-500">τεμ.</span></span>
+                      ) : (
+                        <div role="group" aria-label={`Ποσότητα ${item.sku}${item.variant_suffix || ''}`} className="flex items-center gap-1">
+                          <IconButton icon={Minus} bordered label="Ένα λιγότερο" onClick={() => adjustQty(key, -1)} disabled={qty <= 0} className="max-sm:h-11 max-sm:w-11" />
+                          <span aria-live="polite" className={`w-14 text-center text-lg font-semibold tabular-nums ${isSelected ? 'text-slate-900' : 'text-slate-400'}`}>
+                            {formatNumber(qty)}<span className="text-xs font-normal text-slate-500">/{formatNumber(item.quantity)}</span>
+                          </span>
+                          <IconButton icon={Plus} bordered label="Ένα περισσότερο" onClick={() => adjustQty(key, 1)} disabled={qty >= item.quantity} className="max-sm:h-11 max-sm:w-11" />
+                        </div>
+                      )}
+                      <span className={`w-24 text-right text-sm font-semibold tabular-nums ${isSelected ? 'text-slate-900' : 'text-slate-400'}`}>{formatCurrency(price * qty)}</span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
 
-          {/* Notes */}
-          <div className="pt-2">
-            <label className="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-              <StickyNote size={14} /> Σημειώσεις αποστολής
-            </label>
-            <textarea
-              value={notes}
-              onChange={e => setNotes(e.target.value)}
-              placeholder="Προαιρετικές σημειώσεις για αυτή την αποστολή..."
-              className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm focus:outline-hidden focus:ring-2 focus:ring-amber-300/40 resize-none shadow-xs"
-              rows={2}
-            />
+          <div className="border-t border-slate-200 pb-2 pt-4">
+            <Field label="Σημειώσεις αποστολής">
+              <textarea
+                value={notes}
+                onChange={e => setNotes(e.target.value)}
+                placeholder="Προαιρετικά"
+                className={`${INPUT} resize-none max-sm:text-base`}
+                rows={2}
+              />
+            </Field>
           </div>
         </div>
 
-        {/* Footer with financials + confirm */}
-        <div className={`p-6 border-t border-slate-100 shrink-0 space-y-4 bg-linear-to-t ${isFullOrderShipment ? 'from-emerald-50/40' : 'from-amber-50/40'} to-white`}>
-          {/* Financial summary */}
-          <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
-            <span className="text-slate-500">{isFullOrderShipment ? 'Υποσύνολο παραγγελίας' : 'Υποσύνολο αποστολής'}</span>
-            <span className="text-right font-bold text-slate-900">{formatCurrency(financials.subtotal)}</span>
-            {discountPercent > 0 && (
-              <>
-                <span className="text-slate-500">Έκπτωση ({formatNumber(discountPercent)}%)</span>
-                <span className="text-right font-bold text-red-600">-{formatCurrency(financials.discountAmount)}</span>
-              </>
-            )}
-            {vatRate > 0 && (
-              <>
-                <span className="text-slate-500">ΦΠΑ ({formatNumber(Math.round(vatRate * 100))}%)</span>
-                <span className="text-right font-bold text-slate-700">{formatCurrency(financials.vatAmount)}</span>
-              </>
-            )}
-            <span className="text-slate-900 font-black border-t border-slate-200 pt-1">{isFullOrderShipment ? 'Σύνολο παραγγελίας' : 'Σύνολο αποστολής'}</span>
-            <span className="text-right font-black text-slate-900 border-t border-slate-200 pt-1">{formatCurrency(financials.grandTotal)}</span>
+        <dl className="flex shrink-0 flex-wrap items-end justify-end gap-x-6 gap-y-2 border-t border-slate-200 px-5 py-3 text-right">
+          <div className="mr-auto text-left">
+            <dt className="text-xs text-slate-500">{isFullOrderShipment ? 'Φεύγουν όλα' : 'Φεύγουν'}</dt>
+            <dd className="text-xl font-semibold tabular-nums text-slate-900" aria-live="polite">
+              {formatNumber(totalShippingQty)}{!isFullOrderShipment && <span className="text-sm font-normal text-slate-500"> από {formatNumber(totalReadyQty)}</span>} <span className="text-sm font-normal text-slate-500">τεμ.</span>
+            </dd>
           </div>
-
-          {/* Actions */}
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-slate-500">
-              {formatNumber(totalShippingQty)} τεμάχι{totalShippingQty !== 1 ? 'α' : 'ο'} {isFullOrderShipment ? 'προς ολοκληρωτική αποστολή' : 'προς αποστολή'}
-            </span>
-            <div className="flex gap-3">
-              <button onClick={onClose} className="px-5 py-3 rounded-2xl border border-slate-200 text-slate-700 font-bold text-sm">Ακύρωση</button>
-              <button
-                onClick={handleConfirm}
-                disabled={totalShippingQty === 0}
-                className={`px-6 py-3 rounded-2xl text-white font-black text-sm flex items-center gap-2 disabled:opacity-40 transition-colors shadow-md ${
-                  isFullOrderShipment
-                    ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-200/60'
-                    : 'bg-amber-500 hover:bg-amber-600 shadow-amber-200/60'
-                }`}
-              >
-                {isFullOrderShipment ? <CheckCircle2 size={16} /> : <Truck size={16} />}
-                {isFullOrderShipment ? 'Ολοκλήρωση & Αποστολή' : 'Επιβεβαίωση Αποστολής'}
-              </button>
+          <div>
+            <dt className="text-xs text-slate-500">Υποσύνολο</dt>
+            <dd className="text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(financials.subtotal)}</dd>
+          </div>
+          {discountPercent > 0 && (
+            <div>
+              <dt className="text-xs text-slate-500">Έκπτωση {formatNumber(discountPercent)}%</dt>
+              <dd className="text-sm font-semibold tabular-nums text-red-700">-{formatCurrency(financials.discountAmount)}</dd>
             </div>
+          )}
+          {vatRate > 0 && (
+            <div>
+              <dt className="text-xs text-slate-500">ΦΠΑ {formatNumber(Math.round(vatRate * 100))}%</dt>
+              <dd className="text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(financials.vatAmount)}</dd>
+            </div>
+          )}
+          <div>
+            <dt className="text-xs text-slate-500">{isFullOrderShipment ? 'Σύνολο παραγγελίας' : 'Σύνολο αποστολής'}</dt>
+            <dd className="text-xl font-semibold tabular-nums text-slate-900">{formatCurrency(financials.grandTotal)}</dd>
           </div>
-        </div>
+        </dl>
+
+        <DialogFooter className="pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1">
+          <Button onClick={onClose}>Ακύρωση</Button>
+          <Button variant="primary" icon={isFullOrderShipment ? CheckCircle2 : Truck} onClick={handleConfirm} disabled={totalShippingQty === 0}>
+            {isFullOrderShipment ? 'Αποστολή και ολοκλήρωση' : 'Επιβεβαίωση αποστολής'}
+          </Button>
+        </DialogFooter>
       </div>
     </div>
   );

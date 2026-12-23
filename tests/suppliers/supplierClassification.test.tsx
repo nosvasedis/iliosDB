@@ -64,10 +64,10 @@ describe('supplier and partner classification', () => {
         expect(countSupplierKinds()).toEqual({ supplier: 0, utility: 0, service: 0, worker: 0, person: 0 });
     });
 
-    it('shows the correct supplier KPI, all five contacts, type badges, and a supplier filter', async () => {
+    it('shows the correct supplier count, all five contacts, type badges, and a supplier filter', async () => {
         await mount(<SuppliersPage />);
         expect(cards()).toHaveLength(5);
-        expect(Array.from(document.body.querySelectorAll('div')).some(node => textOf(node) === '2Προμηθευτές')).toBe(true);
+        expect(button('Προμηθευτές2').getAttribute('aria-pressed')).toBe('false');
         expect(button('Όλοι5').getAttribute('aria-pressed')).toBe('true');
         const vodafone = cards().find(card => card.dataset.supplierCard === 'vodafone')!;
         expect(textOf(vodafone)).toContain('Πάροχος');
@@ -118,8 +118,7 @@ describe('supplier and partner classification', () => {
         expect(textOf()).toContain('ΔΕΗ');
         expect(textOf()).not.toContain('Gold Market');
         // Open the provider, then use the real mobile editor.
-        const editButtons = Array.from(document.body.querySelectorAll('button')).filter(node => node.getAttribute('aria-label') === 'Προβολή προμηθευτή');
-        await click(editButtons[0]);
+        await click(Array.from(document.body.querySelectorAll('button')).find(node => textOf(node).includes('Vodafone'))!);
         await click(button('edit supplier'));
         expect(document.body.querySelector('select')!.value).toBe('utility');
         await act(async () => { fireEvent.change(document.body.querySelector('select')!, { target: { value: 'supplier' } }); });

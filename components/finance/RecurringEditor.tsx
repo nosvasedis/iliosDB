@@ -8,7 +8,8 @@ import { buildCategoryTree, flattenTree } from '../../features/finance/categoryT
 import { formatEuro, toIsoDate } from '../../features/finance/financeMath';
 import { FREQUENCY_LABELS, suggestedEstimate } from '../../features/finance/recurring';
 import type { FinanceBilling, FinanceRecurring, FinanceRecurringFrequency, FinanceWorkspace } from '../../features/finance/types';
-import { AmountInput, amountToInput, BillingToggle, Field, FinanceModal, inputClass, parseAmount, SaveButton, secondaryButton } from './financeUi';
+import { AmountInput, amountToInput, BillingToggle, Field, FinanceModal, GroupField, inputClass, parseAmount, SaveButton } from './financeUi';
+import { Button } from '../ui/kit';
 
 export default function RecurringEditor({ workspace, parties, initial = {}, onClose }: {
   workspace: FinanceWorkspace;
@@ -67,13 +68,13 @@ export default function RecurringEditor({ workspace, parties, initial = {}, onCl
       busy={save.isPending}
       footer={(
         <>
-          {initial.id && <button type="button" onClick={handleDelete} className={`${secondaryButton} mr-auto text-rose-600`}><Trash2 size={15} /> Διαγραφή</button>}
+          {initial.id && <Button variant="danger-quiet" icon={Trash2} className="mr-auto" onClick={handleDelete}>Διαγραφή</Button>}
           <SaveButton busy={save.isPending} onClick={submit}><Check size={16} /> Αποθήκευση</SaveButton>
         </>
       )}
     >
       <div className="space-y-4">
-        <p className="rounded-xl bg-sky-50 px-3 py-2 text-xs font-bold text-sky-800">
+        <p className="rounded-xl bg-sky-50 px-3 py-2.5 text-sm text-sky-900">
           Λίγες μέρες πριν τη λήξη εμφανίζεται «αναμενόμενος λογαριασμός» με την εκτίμηση. Όταν έρθει, συμπληρώνετε το πραγματικό ποσό.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -92,7 +93,7 @@ export default function RecurringEditor({ workspace, parties, initial = {}, onCl
         </div>
         <Field label="Περιγραφή"><input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="π.χ. ΔΕΗ μαγαζιού" className={inputClass} /></Field>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Εκτίμηση ποσού" hint={suggestion ? <button type="button" className="font-black text-sky-700" onClick={() => setAmount(amountToInput(suggestion))}>Μ.Ο. τελευταίων: {formatEuro(suggestion)}</button> : undefined}>
+          <Field label="Εκτίμηση ποσού" hint={suggestion ? <button type="button" className="font-semibold text-sky-700 hover:underline" onClick={() => setAmount(amountToInput(suggestion))}>Μ.Ο. τελευταίων: {formatEuro(suggestion)}</button> : undefined}>
             <AmountInput value={amount} onChange={setAmount} />
           </Field>
           <Field label="Συχνότητα">
@@ -102,10 +103,10 @@ export default function RecurringEditor({ workspace, parties, initial = {}, onCl
           </Field>
           <Field label="Πρώτη λήξη"><input type="date" value={start} onChange={(event) => setStart(event.target.value)} className={inputClass} /></Field>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <BillingToggle value={billing} onChange={setBilling} />
-          <label className="ml-auto flex items-center gap-2 text-sm font-bold text-slate-600">
-            <input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} className="h-4 w-4 accent-emerald-600" /> Ενεργό
+        <div className="flex flex-wrap items-end gap-3">
+          <GroupField label="Παραστατικό"><BillingToggle value={billing} onChange={setBilling} /></GroupField>
+          <label className="ml-auto flex h-10 items-center gap-2 text-sm font-medium text-slate-700">
+            <input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} className="h-4 w-4 accent-ink" /> Ενεργό
           </label>
         </div>
       </div>

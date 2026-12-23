@@ -1,8 +1,11 @@
+import Spinner from './ui/Spinner';
 import { formatNumber } from '../utils/numberFormat';
 
 import React, { useEffect, useState } from 'react';
-import { Loader2, CheckCircle2, AlertTriangle, Database, Image as ImageIcon, Settings, RefreshCw, Shield, Trash2, HardDrive } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, Database, Image as ImageIcon, Settings, RefreshCw, Shield, Trash2, HardDrive } from 'lucide-react';
 import { BackupProgress, BackupProgressPhase } from '../lib/backupConfig';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { Button, DIALOG, DialogFooter, OVERLAY, ProgressBar } from './ui/kit';
 
 interface BackupProgressModalProps {
     isOpen: boolean;
@@ -34,6 +37,9 @@ export default function BackupProgressModal({ isOpen, title, progress, isComplet
         return () => clearInterval(interval);
     }, [isOpen, isComplete, startTime]);
 
+    // While it runs there is no way out; Escape works only once it has finished.
+    useEscapeToClose(onClose, !isOpen || !isComplete);
+
     if (!isOpen) return null;
 
     const pct = progress && progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0;
@@ -47,79 +53,63 @@ export default function BackupProgressModal({ isOpen, title, progress, isComplet
     };
 
     return (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
-                {/* Header */}
-                <div className="p-6 pb-4">
-                    <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                        {isComplete
-                            ? (hasErrors ? <AlertTriangle size={20} className="text-amber-500" /> : <CheckCircle2 size={20} className="text-emerald-500" />)
-                            : <Loader2 size={20} className="animate-spin text-blue-500" />
-                        }
-                        {title}
-                    </h2>
+        <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${OVERLAY}`}>
+            <div role="dialog" aria-modal="true" aria-labelledby="backup-progress-title" className={`${DIALOG} w-full max-w-md`}>
+                <div className="flex shrink-0 items-center gap-3 border-b border-slate-200 px-5 py-4">
+                    {isComplete
+                        ? (hasErrors ? <AlertTriangle size={20} className="shrink-0 text-amber-600" aria-hidden /> : <CheckCircle2 size={20} className="shrink-0 text-emerald-700" aria-hidden />)
+                        : <Spinner size={20} className="shrink-0 text-slate-500" aria-hidden />}
+                    <h2 id="backup-progress-title" className="font-display text-lg font-bold leading-snug text-slate-900">{title}</h2>
                 </div>
 
-                {/* Progress body */}
-                <div className="px-6 pb-6 space-y-4">
+                <div className="min-h-0 space-y-4 overflow-y-auto p-5">
                     {!isComplete && progress && (
-                        <>
-                            {/* Phase indicator */}
-                            <div className="flex items-center gap-2 text-sm text-slate-500">
-                                {phaseInfo?.icon}
-                                <span className="font-bold">{phaseInfo?.label}</span>
-                            </div>
-
-                            {/* Message */}
-                            <p className="text-sm text-slate-600 font-medium">{progress.message}</p>
-
-                            {/* Progress bar */}
-                            <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
-                                <div
-                                    className="h-full bg-linear-to-r from-blue-500 to-blue-600 rounded-full transition-all duration-300 ease-out"
-                                    style={{ width: `${pct}%` }}
-                                />
-                            </div>
-
-                            {/* Stats row */}
-                            <div className="flex justify-between text-xs text-slate-400 font-bold">
+                        <div>
+                            <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                                <span className="text-slate-500" aria-hidden>{phaseInfo?.icon}</span>
+                                {phaseInfo?.label}
+                                <span className="ml-auto tabular-nums">{formatNumber(pct)}%</span>
+                            </p>
+                            <ProgressBar value={pct} label={title} tone="brand" className="mt-3" />
+                            <p className="mt-2 flex justify-between gap-3 text-xs tabular-nums text-slate-500">
                                 <span>{formatNumber(progress.current)} / {formatNumber(progress.total)}</span>
                                 <span>{formatElapsed(elapsed)}</span>
-                            </div>
-                        </>
+                            </p>
+                            <p className="mt-3 text-sm text-slate-600">{progress.message}</p>
+                        </div>
                     )}
 
                     {isComplete && (
                         <>
                             {summary && (
-                                <div className={`p-4 rounded-2xl text-sm font-medium ${hasErrors ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}`}>
+                                <p role="status" className={`rounded-xl px-4 py-3 text-sm font-medium ${hasErrors ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`}>
                                     {summary}
-                                </div>
+                                </p>
                             )}
                             {hasErrors && (
-                                <div className="space-y-1 max-h-40 overflow-y-auto">
+                                <ul className="max-h-48 divide-y divide-red-100 overflow-y-auto rounded-xl bg-red-50 px-4">
                                     {errors!.map((e, i) => (
-                                        <div key={i} className="text-xs text-red-600 bg-red-50 px-3 py-2 rounded-xl">
-                                            <span className="font-bold">{e.table}:</span> {e.message}
-                                        </div>
+                                        <li key={i} className="py-2 text-xs text-red-700">
+                                            <span className="font-semibold">{e.table}:</span> {e.message}
+                                        </li>
                                     ))}
-                                </div>
+                                </ul>
                             )}
-                            <button
-                                onClick={onClose}
-                                className="w-full mt-2 py-3 bg-slate-900 text-white font-bold rounded-2xl hover:bg-black transition-colors text-sm"
-                            >
-                                Κλείσιμο
-                            </button>
                         </>
                     )}
 
                     {!isComplete && (
-                        <p className="text-[10px] text-slate-400 text-center font-bold uppercase tracking-wider">
+                        <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-center text-sm font-medium text-amber-900">
                             Παρακαλώ μην κλείσετε τον browser
                         </p>
                     )}
                 </div>
+
+                {isComplete && (
+                    <DialogFooter>
+                        <Button variant="primary" onClick={onClose}>Κλείσιμο</Button>
+                    </DialogFooter>
+                )}
             </div>
         </div>
     );

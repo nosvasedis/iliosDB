@@ -71,8 +71,7 @@ export default function RecipeSection({
 
     return (
         <DetailsSection
-            tone="recipe"
-            icon={Box}
+                        icon={Box}
             title="Συνταγή"
             subtitle={variantSuffix ? `Τιμές υλικών για την παραλλαγή ${variantSuffix}` : 'Υλικά & εξαρτήματα ανά τεμάχιο'}
             actions={(
@@ -83,7 +82,7 @@ export default function RecipeSection({
             )}
         >
             <div className="overflow-hidden rounded-xl border border-slate-200">
-                <div className="grid grid-cols-[2.5rem_1fr_auto_6rem_2.25rem] items-center gap-3 bg-slate-50 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <div className="grid grid-cols-[2.5rem_1fr_auto_6rem_2.25rem] items-center gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">
                     <span />
                     <span>Είδος</span>
                     <span className="text-center">Ποσότητα</span>
@@ -92,18 +91,18 @@ export default function RecipeSection({
                 </div>
 
                 <div className="divide-y divide-slate-100">
-                    <div className="grid grid-cols-[2.5rem_1fr_auto_6rem_2.25rem] items-center gap-3 bg-slate-50/40 px-3 py-2.5">
+                    <div className="grid grid-cols-[2.5rem_1fr_auto_6rem_2.25rem] items-center gap-3 px-3 py-2.5">
                         <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500"><Coins size={16} /></div>
                         <div className="min-w-0">
-                            <div className="text-sm font-bold text-slate-800">Ασήμι 925 (Βάση)</div>
-                            <div className="truncate font-mono text-xs text-slate-400">
+                            <div className="text-sm font-semibold text-slate-800">Ασήμι 925 (Βάση)</div>
+                            <div className="truncate text-xs tabular-nums text-slate-500">
                                 {totalWeightForSilver > product.weight_g
                                     ? `${formatDecimal(product.weight_g)}g + ${formatDecimal(product.secondary_weight_g || 0)}g`
                                     : 'Κύριο βάρος'} @ {formatDecimal(settings.silver_price_gram, 3)}€/g
                             </div>
                         </div>
-                        <div className="text-center font-mono text-sm font-bold text-slate-700">{formatDecimal(totalWeightForSilver)} g</div>
-                        <div className="text-right font-mono text-sm font-bold text-slate-800">{formatCurrency(silverCost)}</div>
+                        <div className="text-center text-sm font-medium tabular-nums text-slate-900">{formatDecimal(totalWeightForSilver)} g</div>
+                        <div className="text-right text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(silverCost)}</div>
                         <span />
                     </div>
 
@@ -114,14 +113,14 @@ export default function RecipeSection({
                         const subtitle = isRaw ? getRecipeMaterialSubtitle(material) : component?.description;
 
                         return (
-                            <div key={idx} className="group grid grid-cols-[2.5rem_1fr_auto_6rem_2.25rem] items-center gap-3 px-3 py-2.5 transition-colors hover:bg-slate-50/70">
+                            <div key={idx} className="group grid grid-cols-[2.5rem_1fr_auto_6rem_2.25rem] items-center gap-3 px-3 py-2.5 transition-colors hover:bg-slate-50">
                                 <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-slate-100 bg-slate-50">
                                     {isRaw ? (
-                                        <Gem size={16} className="text-emerald-500" />
+                                        <Gem size={16} className="text-slate-500" />
                                     ) : component?.image_url ? (
                                         <img src={component.image_url} alt={item.type === 'component' ? item.sku : ''} className="h-full w-full object-cover" />
                                     ) : (
-                                        <Puzzle size={16} className="text-blue-500" />
+                                        <Puzzle size={16} className="text-slate-500" />
                                     )}
                                 </div>
                                 <div className="min-w-0">
@@ -131,17 +130,17 @@ export default function RecipeSection({
                                             aria-haspopup="dialog"
                                             aria-label={`Αλλαγή υλικού: ${material?.name ?? item.id}`}
                                             onClick={() => onOpenSelector({ type: 'raw', replacement: { index: idx, item } })}
-                                            className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-sm font-bold text-slate-800 transition-colors hover:border-emerald-300 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-600"
+                                            className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-sm font-semibold text-slate-800 transition-colors hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-laurel-500"
                                         >
                                             <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{material?.name ?? 'Άγνωστο υλικό'}</span>
                                             <ChevronDown size={15} className="shrink-0 text-slate-500" />
                                         </button>
                                     ) : (
-                                        <select className="w-full bg-transparent text-sm font-bold text-slate-800 outline-hidden" value={item.sku} onChange={(e) => updateItem(idx, { sku: e.target.value })}>
+                                        <select className="w-full bg-transparent text-sm font-semibold text-slate-800 outline-hidden" value={item.sku} onChange={(e) => updateItem(idx, { sku: e.target.value })}>
                                             {components.map(p => <option key={p.sku} value={p.sku}>{p.sku} - {p.category}</option>)}
                                         </select>
                                     )}
-                                    {subtitle ? <div className="mt-0.5 whitespace-normal [overflow-wrap:anywhere] text-xs font-medium text-slate-500">{subtitle}</div> : null}
+                                    {subtitle ? <div className="mt-0.5 whitespace-normal [overflow-wrap:anywhere] text-xs text-slate-500">{subtitle}</div> : null}
                                     {material && <div className="mt-1"><StoneFamilyBadge material={material} /></div>}
                                     {component && <div className="mt-1"><ComponentFamilyBadge product={component} /></div>}
                                 </div>
@@ -151,22 +150,22 @@ export default function RecipeSection({
                                         onChange={(val) => updateItem(idx, { quantity: val })}
                                         stonesPerStrand={material?.stones_per_strand}
                                     />
-                                    <span className="w-8 text-xs font-bold text-slate-400">{isRaw ? material?.unit : 'τεμ'}</span>
+                                    <span className="w-8 text-xs text-slate-500">{isRaw ? material?.unit : 'τεμ'}</span>
                                 </div>
-                                <div className="text-right font-mono text-sm font-bold text-slate-700">{formatCurrency(itemCosts[idx])}</div>
+                                <div className="text-right text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(itemCosts[idx])}</div>
                                 <DetailsIconButton icon={Trash2} label="Αφαίρεση από τη συνταγή" variant="danger" onClick={() => removeItem(idx)} />
                             </div>
                         );
                     })}
 
                     {product.recipe.length === 0 && (
-                        <div className="px-3 py-4 text-center text-xs italic text-slate-400">Χωρίς επιπλέον υλικά ή εξαρτήματα.</div>
+                        <div className="px-3 py-4 text-center text-sm text-slate-500">Χωρίς επιπλέον υλικά ή εξαρτήματα.</div>
                     )}
                 </div>
 
                 <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-3 py-2.5 text-sm">
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Σύνολο υλικών (με ασήμι)</span>
-                    <span className="font-mono font-black text-slate-900">{formatCurrency(silverCost + recipeTotal)}</span>
+                    <span className="font-semibold text-slate-900">Σύνολο υλικών (με ασήμι)</span>
+                    <span className="font-semibold tabular-nums text-slate-900">{formatCurrency(silverCost + recipeTotal)}</span>
                 </div>
             </div>
         </DetailsSection>

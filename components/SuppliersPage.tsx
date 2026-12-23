@@ -2,7 +2,7 @@ import { protectOperation } from '../lib/appUpdates';
 import { formatCount, formatNumber } from '../utils/numberFormat';
 import React, { useState, useMemo } from 'react';
 import { Supplier, SupplierOrder } from '../types';
-import { ArrowRight, Clock, Gem, Globe, PackageCheck, Plus, Printer, Search, Store, Wallet, X } from 'lucide-react';
+import { ArrowRight, Globe, PackageCheck, Plus, Printer } from 'lucide-react';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { api, supabase } from '../lib/supabase';
 import { invalidateProductsAndCatalog } from '../lib/queryInvalidation';
@@ -12,12 +12,13 @@ import DesktopPurchaseOrderBuilder from './DesktopPurchaseOrderBuilder';
 import { usePrint } from './PrintContext';
 import DesktopPageHeader, { HeaderPrimaryButton } from './DesktopPageHeader';
 import SupplierReceiptModal from './suppliers/SupplierReceiptModal';
-import SupplierCard from './suppliers/SupplierCard';
+import SupplierCard, { SupplierListHead } from './suppliers/SupplierCard';
 import SupplierFormModal from './suppliers/SupplierFormModal';
 import SupplierDetailsModal, { type SupplierDetailsTab } from './suppliers/SupplierDetailsModal';
 import { buildSupplierStats, countSupplierKinds, formatRelativeDay, getSupplierStats, orderPieces, orderShortId } from './suppliers/supplierUi';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
-import { tailTabButtonCompact, TAIL_TAB_CONTAINER } from './ui/designTokens';
+import { TOOLBAR_SELECT } from './resources/ResourcePageParts';
+import { Button, DIALOG, DialogFooter, DialogHeader, FilterChip, IconButton, OVERLAY, Panel, SearchField } from './ui/kit';
 import PageErrorState from './ui/PageErrorState';
 import EmptyState from './ui/EmptyState';
 import { useAuth } from './AuthContext';
@@ -29,32 +30,33 @@ import type { FinancePartyKind } from '../features/finance/types';
 import { PARTY_KIND_META } from './finance/financeUi';
 
 type ListFilter = 'all' | 'pending' | 'unlinked' | 'owed' | FinancePartyKind;
+/** The oldest open orders shown above the directory before «Όλες». */
+const PENDING_PREVIEW = 3;
+
 type ListSort = 'name' | 'activity' | 'products';
 
 function PrintPreview({ order, onClose, onPrint }: { order: SupplierOrder; onClose: () => void; onPrint: () => void }) {
     const { data: products } = useQuery({ queryKey: ['products'], queryFn: api.getProducts });
     useEscapeToClose(onClose);
     return (
-        <div className="fixed inset-0 z-300 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-md animate-in fade-in" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-            <div className="flex h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-4xl bg-white shadow-2xl animate-in zoom-in-95">
-                <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-                    <div>
-                        <h3 className="flex items-center gap-2 font-black text-slate-900"><Printer size={18} /> Προεπισκόπηση εκτύπωσης</h3>
-                        <p className="text-xs font-semibold text-slate-500">{order.supplier_name} · #{orderShortId(order.id)}</p>
-                    </div>
-                    <button type="button" onClick={onClose} className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Κλείσιμο"><X size={20} /></button>
-                </div>
-                <div className="flex flex-1 justify-center overflow-auto bg-slate-200/70 p-8 custom-scrollbar">
-                    <div className="origin-top scale-[0.8] bg-white shadow-lg">
+        <div className={`fixed inset-0 z-300 flex items-center justify-center p-4 ${OVERLAY}`} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+            <div role="dialog" aria-modal="true" aria-labelledby="supplier-order-preview-title" className={`${DIALOG} h-[90vh] w-full max-w-4xl`}>
+                <DialogHeader
+                    titleId="supplier-order-preview-title"
+                    icon={Printer}
+                    title="Προεπισκόπηση εκτύπωσης"
+                    description={<>{order.supplier_name} · <span className="font-mono">#{orderShortId(order.id)}</span></>}
+                    onClose={onClose}
+                />
+                <div className="flex flex-1 justify-center overflow-auto bg-slate-200 p-8 custom-scrollbar">
+                    <div className="origin-top scale-[0.8] bg-white shadow-md">
                         <SupplierOrderPrintView order={order} products={products || []} />
                     </div>
                 </div>
-                <div className="flex justify-end gap-2 border-t border-slate-100 bg-white px-5 py-4">
-                    <button type="button" onClick={onClose} className="rounded-xl px-5 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-100">Κλείσιμο</button>
-                    <button type="button" onClick={onPrint} className="inline-flex items-center gap-2 rounded-xl bg-[#060b00] px-6 py-2.5 text-sm font-bold text-white shadow-lg hover:bg-black">
-                        <Printer size={16} /> Εκτύπωση
-                    </button>
-                </div>
+                <DialogFooter>
+                    <Button onClick={onClose}>Κλείσιμο</Button>
+                    <Button variant="primary" icon={Printer} onClick={onPrint}>Εκτύπωση</Button>
+                </DialogFooter>
             </div>
         </div>
     );
@@ -71,6 +73,7 @@ export default function SuppliersPage() {
     const { data: supplierOrders } = useQuery({ queryKey: ['supplier_orders'], queryFn: api.getSupplierOrders });
 
     const [searchTerm, setSearchTerm] = useState('');
+    const [showAllPending, setShowAllPending] = useState(false);
     const [listFilter, setListFilter] = useState<ListFilter>('all');
     const [listSort, setListSort] = useState<ListSort>('name');
 
@@ -248,134 +251,106 @@ export default function SuppliersPage() {
     }
 
     const childOpen = !!formInitial || !!builder || !!orderToPrint || !!receiptOrder;
+    const canSeeBalances = Boolean(financeQuery.data);
+    const pendingSupplierCount = supplierList.filter((supplier) => getSupplierStats(stats, supplier.id).pendingOrderCount > 0).length;
+    const owedSupplierCount = supplierList.filter((supplier) => (balanceBySupplier.get(supplier.id) || 0) > 0.01).length;
+    const toggleFilter = (filter: ListFilter) => setListFilter((current) => (current === filter ? 'all' : filter));
+    const visiblePending = showAllPending ? pendingOrders : pendingOrders.slice(0, PENDING_PREVIEW);
     const filterChips: [ListFilter, string, number?][] = [
         ['all', 'Όλοι', supplierList.length],
-        ['pending', 'Με εκκρεμείς', supplierList.filter((supplier) => getSupplierStats(stats, supplier.id).pendingOrderCount > 0).length],
-        ['unlinked', 'Χωρίς συνδέσεις'],
-        ...(financeQuery.data ? [['owed', 'Με υπόλοιπο', supplierList.filter((supplier) => (balanceBySupplier.get(supplier.id) || 0) > 0.01).length] as [ListFilter, string, number]] : []),
         ...(Object.keys(PARTY_KIND_META) as FinancePartyKind[])
             .filter((kind) => kind === 'supplier' || kindCounts[kind] > 0 || listFilter === kind)
             .map((kind) => [kind, PARTY_KIND_META[kind].pluralLabel, kindCounts[kind]] as [ListFilter, string, number]),
+        ['unlinked', 'Χωρίς συνδέσεις'],
     ];
 
     return (
-        <div className="flex h-[calc(100dvh-4rem)] flex-col gap-6">
+        <div className="flex flex-col gap-4">
             <DesktopPageHeader
                 icon={Globe}
                 title="Προμηθευτές & Συνεργάτες"
-                subtitle="Προμηθευτές, εξωτερικοί συνεργάτες, πάροχοι, εντολές αγοράς και υπόλοιπα."
-                tail={(
-                    <>
-                        <div className="relative min-w-48 flex-1 md:w-72 md:flex-none">
-                            <input
-                                type="text"
-                                placeholder="Όνομα ή τηλέφωνο…"
-                                value={searchTerm}
-                                onChange={(event) => setSearchTerm(event.target.value)}
-                                className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-9 text-sm font-bold outline-hidden transition-all focus:border-slate-400 focus:ring-2 focus:ring-slate-900/10"
-                            />
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                            {searchTerm && (
-                                <button type="button" onClick={() => setSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Καθαρισμός αναζήτησης">
-                                    <X size={14} />
-                                </button>
-                            )}
-                        </div>
-                        <HeaderPrimaryButton icon={Plus} onClick={() => setFormInitial({})}>
-                            Νέος Προμηθευτής
-                        </HeaderPrimaryButton>
-                    </>
-                )}
-                below={(
-                    <div className="flex flex-col gap-3">
-                        {/* KPI tiles share the width evenly and wrap as whole tiles, never mid-label. */}
-                        <div className="grid grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] gap-2">
-                            {[
-                                { icon: Store, label: 'Προμηθευτές', value: kindCounts.supplier, tone: 'text-slate-700 bg-slate-50 border-slate-100' },
-                                { icon: Clock, label: 'Εκκρεμείς εντολές', value: pendingOrders.length, tone: 'text-amber-800 bg-amber-50 border-amber-100' },
-                                { icon: PackageCheck, label: 'Τεμ. σε αναμονή', value: totals.pendingPieces, tone: 'text-emerald-800 bg-emerald-50 border-emerald-100' },
-                                { icon: Gem, label: 'Συνδεδεμένα προϊόντα', value: totals.linkedProducts, tone: 'text-violet-800 bg-violet-50 border-violet-100' },
-                                ...(financeQuery.data ? [{ icon: Wallet, label: 'Υποχρεώσεις', value: formatEuro(totalPayables, 0), tone: 'text-rose-800 bg-rose-50 border-rose-100' }] : []),
-                            ].map(({ icon: Icon, label, value, tone }) => (
-                                <div key={label} className={`flex min-w-0 items-center gap-3 rounded-2xl border px-4 py-2.5 ${tone}`}>
-                                    <Icon size={18} className="shrink-0 opacity-70" />
-                                    <div className="min-w-0">
-                                        <div className="truncate text-lg font-black leading-none tabular-nums">{typeof value === 'number' ? formatNumber(value) : value}</div>
-                                        <div className="mt-0.5 truncate whitespace-nowrap text-[10px] font-black uppercase tracking-wide opacity-70">{label}</div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className={`${TAIL_TAB_CONTAINER} max-w-full overflow-x-auto custom-scrollbar`}>
-                                {filterChips.map(([key, label, count]) => (
-                                    <button key={key} type="button" aria-pressed={listFilter === key} onClick={() => setListFilter(key)} className={`${tailTabButtonCompact(listFilter === key)} shrink-0 whitespace-nowrap`}>
-                                        {label}{count !== undefined && <span className="tabular-nums opacity-50">{formatNumber(count)}</span>}
-                                    </button>
-                                ))}
-                            </div>
-                            <label className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-500 shadow-xs">
-                                Ταξινόμηση
-                                <select value={listSort} onChange={(event) => setListSort(event.target.value as ListSort)} className="bg-transparent font-black text-slate-800 outline-hidden">
-                                    <option value="name">Αλφαβητικά</option>
-                                    <option value="activity">Πρόσφατη δραστηριότητα</option>
-                                    <option value="products">Περισσότερα προϊόντα</option>
-                                </select>
-                            </label>
-                        </div>
-                    </div>
-                )}
+                subtitle={`${formatNumber(supplierList.length)} επαφές · ${formatNumber(totals.linkedProducts)} συνδεδεμένα προϊόντα`}
+                tail={<HeaderPrimaryButton icon={Plus} onClick={() => setFormInitial({})}>Νέος Προμηθευτής</HeaderPrimaryButton>}
             />
 
-            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto pb-20 pr-2 custom-scrollbar">
+            <div className="shrink-0 space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                    <SearchField
+                        label="Αναζήτηση προμηθευτή"
+                        placeholder="Όνομα, υπεύθυνος, τηλέφωνο, email…"
+                        value={searchTerm}
+                        onChange={setSearchTerm}
+                        className="min-w-56 flex-1"
+                    />
+                    <select aria-label="Ταξινόμηση" value={listSort} onChange={(event) => setListSort(event.target.value as ListSort)} className={`${TOOLBAR_SELECT} max-w-56!`}>
+                        <option value="name">Αλφαβητικά</option>
+                        <option value="activity">Πρόσφατη δραστηριότητα</option>
+                        <option value="products">Περισσότερα προϊόντα</option>
+                    </select>
+                </div>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Είδος επαφής">
+                    {filterChips.map(([key, label, count]) => (
+                        <FilterChip key={key} active={listFilter === key} count={count} onClick={() => setListFilter(key)}>{label}</FilterChip>
+                    ))}
+                    {/* What waits on us appears only when there is something. */}
+                    {(pendingOrders.length > 0 || listFilter === 'pending') && (
+                        <FilterChip dot="bg-amber-500" active={listFilter === 'pending'} count={pendingSupplierCount} onClick={() => toggleFilter('pending')}>Με εκκρεμή εντολή · {formatNumber(totals.pendingPieces)} τεμ.</FilterChip>
+                    )}
+                    {canSeeBalances && (owedSupplierCount > 0 || listFilter === 'owed') && (
+                        <FilterChip dot="bg-red-600" active={listFilter === 'owed'} count={owedSupplierCount} onClick={() => toggleFilter('owed')}>Τους χρωστάμε {formatEuro(totalPayables, 0)}</FilterChip>
+                    )}
+                </div>
+            </div>
+
+            <div className="space-y-4 pb-6">
                 {pendingOrders.length > 0 && listFilter !== 'unlinked' && !searchTerm && (
-                    <section className="rounded-3xl border border-amber-100 bg-linear-to-br from-amber-50/80 to-white p-4 shadow-xs">
-                        <div className="mb-3 flex items-center gap-2 px-1">
-                            <PackageCheck size={17} className="text-amber-600" />
-                            <h2 className="text-sm font-black text-slate-800">Αναμένονται παραλαβές</h2>
-                            <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-800">{formatNumber(pendingOrders.length)}</span>
-                        </div>
-                        <div className="flex gap-3 overflow-x-auto pb-1 custom-scrollbar">
-                            {pendingOrders.map((order) => {
+                    <Panel
+                        flush
+                        title="Αναμένονται παραλαβές"
+                        actions={pendingOrders.length > PENDING_PREVIEW ? (
+                            <Button size="sm" variant="quiet" aria-expanded={showAllPending} onClick={() => setShowAllPending((open) => !open)}>
+                                {showAllPending ? 'Λιγότερες' : `Όλες (${formatNumber(pendingOrders.length)})`}
+                            </Button>
+                        ) : undefined}
+                    >
+                        <ul className="divide-y divide-slate-100">
+                            {visiblePending.map((order) => {
                                 const supplier = suppliersById.get(order.supplier_id);
                                 return (
-                                    <div key={order.id} className="flex w-72 shrink-0 flex-col rounded-2xl border border-amber-100 bg-white p-3 shadow-xs">
-                                        <button type="button" onClick={() => supplier && openSupplier(supplier, 'orders', order.id)} className="min-w-0 text-left">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <span className="truncate text-sm font-black text-slate-800">{supplier?.name || order.supplier_name}</span>
-                                                <span className="font-mono text-[11px] font-black text-slate-400">#{orderShortId(order.id)}</span>
-                                            </div>
-                                            <div className="mt-1 text-xs font-semibold text-slate-500">
-                                                {formatRelativeDay(order.created_at)} · {formatNumber(order.items.length)} γραμμές · <b className="text-slate-700">{formatNumber(orderPieces(order))}</b> τεμ.
-                                            </div>
+                                    <li key={order.id} className="flex items-center gap-3 py-2 pl-5 pr-3">
+                                        <button type="button" onClick={() => supplier && openSupplier(supplier, 'orders', order.id)} className="group grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_5rem] items-center gap-x-4 text-left text-sm lg:grid-cols-[minmax(0,1fr)_5rem_7rem_6rem_6rem]">
+                                            <span className="truncate font-semibold text-slate-900 group-hover:underline">{supplier?.name || order.supplier_name}</span>
+                                            <span className="font-mono text-xs text-slate-500">#{orderShortId(order.id)}</span>
+                                            <span className="text-slate-600">{formatRelativeDay(order.created_at)}</span>
+                                            <span className="tabular-nums text-slate-600 lg:text-right">{formatNumber(order.items.length)} γραμμές</span>
+                                            <span className="font-semibold tabular-nums text-slate-900 lg:text-right">{formatNumber(orderPieces(order))} τεμ.</span>
                                         </button>
-                                        <div className="mt-3 flex items-center gap-2">
-                                            <button type="button" onClick={() => setReceiptOrder(order)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2 text-xs font-black text-white transition-colors hover:bg-emerald-700">
-                                                <PackageCheck size={14} /> Παραλαβή
-                                            </button>
-                                            <button type="button" onClick={() => supplier && openSupplier(supplier, 'orders', order.id)} className="rounded-xl border border-slate-200 p-2 text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-800" title="Άνοιγμα εντολής">
-                                                <ArrowRight size={14} />
-                                            </button>
-                                        </div>
-                                    </div>
+                                        <Button size="sm" icon={PackageCheck} onClick={() => setReceiptOrder(order)}>Παραλαβή</Button>
+                                        <IconButton size="sm" icon={ArrowRight} label="Άνοιγμα εντολής" onClick={() => supplier && openSupplier(supplier, 'orders', order.id)} />
+                                    </li>
                                 );
                             })}
-                        </div>
-                    </section>
+                        </ul>
+                    </Panel>
                 )}
 
                 {filteredSuppliers.length > 0 ? (
-                    <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                    <div className="rounded-2xl border border-slate-200 bg-white">
+                        <SupplierListHead showBalance={canSeeBalances} />
                         {filteredSuppliers.map((supplier) => (
                             <SupplierCard
                                 key={supplier.id}
                                 supplier={supplier}
                                 stats={getSupplierStats(stats, supplier.id)}
+                                balance={canSeeBalances ? balanceBySupplier.get(supplier.id) || 0 : undefined}
                                 onOpen={() => openSupplier(supplier)}
                                 onNewOrder={() => setBuilder({ supplier, order: null })}
                                 isCarrier={carrierSupplierIds.has(supplier.id)}
                             />
                         ))}
+                        <p className="px-4 py-2.5 text-xs tabular-nums text-slate-500" role="status">
+                            {filteredSuppliers.length === supplierList.length ? `${formatNumber(supplierList.length)} επαφές` : `${formatNumber(filteredSuppliers.length)} από ${formatNumber(supplierList.length)} επαφές`}
+                        </p>
                     </div>
                 ) : (
                     <EmptyState
@@ -383,7 +358,7 @@ export default function SuppliersPage() {
                         title={supplierList.length === 0 ? 'Δεν υπάρχουν επαφές ακόμη.' : 'Δεν βρέθηκαν επαφές.'}
                         hint={supplierList.length === 0 ? 'Πατήστε «Νέος Προμηθευτής» για να προσθέσετε τον πρώτο.' : 'Δοκιμάστε διαφορετική αναζήτηση ή φίλτρο.'}
                         action={supplierList.length > 0 && (searchTerm || listFilter !== 'all') ? (
-                            <button type="button" onClick={() => { setSearchTerm(''); setListFilter('all'); }} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">Καθαρισμός φίλτρων</button>
+                            <Button onClick={() => { setSearchTerm(''); setListFilter('all'); }}>Καθαρισμός φίλτρων</Button>
                         ) : undefined}
                     />
                 )}

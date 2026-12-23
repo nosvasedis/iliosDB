@@ -1,0 +1,66 @@
+# Ilios visual identity
+
+A silver workshop's ledger: calm, exact, quick to read. Oxidised-silver neutrals, near-black ink,
+and the gold of the Ilios sun. The jewellery photographs and the numbers are the decoration.
+
+## Colour
+- **Neutrals**: `slate-*` (already re-tinted for the screen in index.css). Canvas is the page background; content sits on white.
+- **Laurel** (`laurel-*`): the accent. Solid `laurel-600` with white text for the main action, one per screen or dialog; a light tint for what is selected; `laurel-600` ring for focus.
+- **Gold** (`gold-*`): the sun of the logo and gold as data (metal, plating). Never a button, never a status.
+- **Ink** (`bg-ink`): toasts, tooltips and labels over photographs only.
+- **Status**, the same everywhere: emerald = done / positive, amber = needs attention, red = late / error / destructive,
+  sky = in progress / information, violet = outside the workshop (at the customer, imported, partner).
+- Exceptions that carry meaning and stay: production stage colours, SKU colouring (`SkuColorizedText`), plating/metal and stone colours, chart series.
+- No gradients, glows, blurred blobs, dot grids or coloured shadows. No pastel box per statistic.
+
+## Type
+- Page and dialog titles: `font-display` (DesktopPageHeader and DialogHeader do it). Everything else Inter.
+- Weights: `font-semibold` for titles, values and buttons; `font-medium` for emphasis; normal for text. Avoid `font-black`.
+- Sentence case. No `uppercase`, no `tracking-wide(r|st)`, except codes that are uppercase by nature.
+- Nothing under 11px; secondary text is `text-xs`/`text-sm text-slate-500`. Codes (SKU, order numbers) are `font-mono`.
+- Amounts and counts: `tabular-nums`, right-aligned in columns.
+
+## Structure
+- One level of frame. A white panel holds dividers and headings, never more cards. If a wrapper has a border and its child has a border, drop one.
+- Page order: title + main action → tabs (`PageTabs`) → one toolbar line (search, filters, view) → content.
+- `MetricStrip` only where the numbers are the page (dashboard, finance, stock). On a directory the totals go in the subtitle, and a count that can be opened is a `FilterChip`. Never show the same count twice, and leave out a chip whose count is 0.
+- Show the work early: on a 1200×900 window the first records must be visible without scrolling.
+- Many comparable records → rows with aligned columns. Things recognised by photo → image cards. Work moving through steps → board. Time → calendar.
+- An empty value in a table is «—», not `0` or `0,00 €`. An empty screen offers the first step, once, and what can be done meanwhile.
+- Store and seller home: look a code up in place (price and stock per variant), then what waits for us (seller: open orders, customers to call). No list of links that repeats the navigation.
+- Contacts in the store open to read and call first; editing is one step further.
+- Settings: an index at the side, one subject at a time. Saved entries come first, the form for a new one opens on request.
+- Consignments (who holds what, for how long, for how much) and repairs (a bench, one piece at a time) are different work: separate folders, hooks and layouts. Only `records` parts are shared.
+- Row actions: quiet icon buttons with labels, in a fixed place.
+- Spacing `gap-2/3` inside a group, `gap-5` between sections.
+
+## Behaviour
+- Motion: `transition-colors`, 200 ms entrances. No hover lifting, scaling or pulsing (pulse only for something live right now).
+- Windows: `OVERLAY` + `DIALOG`/`DRAWER`/`SHEET` with `DialogHeader` and `DialogFooter`; all close with Escape (`hooks/useEscapeToClose`).
+- Phone: touch targets ≥ 44px, inputs 16px text, main action within thumb reach, no horizontal page scroll.
+
+## Navigation (`components/navigation`)
+- Wide screens: `NavRail`, one stop per area of the business, on a tinted strip with no dark slab. Pages open beside it; the column can be pinned.
+- Phones: `PhoneDock`, four stops and one round button, floating. All other pages are in `PhoneMenuSheet`. Never add a fifth stop.
+- `CommandSearch` (Ctrl+K) reaches pages, records and new records. A page answers it with `useOpenRequest`; it never replaces unsaved work.
+- New pages go in `surfaces/navConfig.tsx`, with a `short` name of at most 13 letters and the words people search by.
+
+## Catalogue (`components/catalog`, seller and store alike)
+
+- Sections go from broad to narrow: who it is for (Γυναικεία, Ανδρικά, Unisex), then the kind of jewellery that exists for that choice, then filters. The word is always «Unisex».
+- A tap on the photograph opens the product; its own button zooms. The card starts on the variant that the search or filter names.
+- Search understands words: kind, metal, stone, «έως 50», «διαθέσιμα» (`features/catalog/catalogSearch.ts`).
+- Filters sit beside the photographs on a desktop and in a bottom sheet on a phone (`FilterSheet`, `FilterToggle`).
+- Zoom has a light background: the photograph grows out of its card and returns to it.
+
+## Logo, waiting, scanning
+
+- `BrandMark` is the only app mark: splash, sign-in, menu, phone home header. Printed documents keep their own logo.
+- `IliosLoader` draws the shape of the page to come; `Spinner` is for a button or a small area.
+- The scanner reads a code only after the camera has rested on it (`SCAN_LOCK_TIMING`).
+
+## Kit (`components/ui/kit.tsx`)
+`Button`, `IconButton`, `PageTabs`, `SegmentedControl`, `FilterChip`, `SearchField`, `Field`, `INPUT`, `StatusPill`,
+`MetricStrip`, `Panel`, `ProgressBar`, `TABLE_*`, `OVERLAY`/`DIALOG`/`DRAWER`/`SHEET`, `DialogHeader`, `DialogFooter`; plus
+`EmptyState`, `PageErrorState`, `IliosLoader`, `HoverTooltip`, `DesktopPageHeader` + `HeaderPrimaryButton`.
+Printed documents (`*Print*`, `BarcodeView`, `*InvoiceView`, `legalPrintShared`) are outside this identity: do not restyle them.

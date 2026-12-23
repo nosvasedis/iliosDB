@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Archive, ArchiveRestore, Check, ChevronDown, CornerDownRight, FolderTree, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, ChevronDown, FolderTree, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { Supplier } from '../../types';
 import { useUI } from '../UIProvider';
 import { useFinanceMutation } from '../../hooks/api/useFinance';
@@ -23,12 +23,12 @@ import {
   CategoryGlyph,
   Field,
   FinanceModal,
-  ghostButton,
+  GroupField,
   inputClass,
   parseAmount,
   SaveButton,
-  secondaryButton,
 } from './financeUi';
+import { Button, DialogFooter, IconButton, SearchField, SegmentedControl } from '../ui/kit';
 
 export const LINK_KIND_LABELS: Record<FinanceCategoryLinkKind, string> = {
   materials: 'Υλικά (Προμηθευτές)',
@@ -60,6 +60,7 @@ export interface CategoryFormProps {
 /**
  * Everything about one Είδος / Ενότητα / Υποενότητα: name, place in the tree, icon,
  * colour, budget and defaults, plus its own subsections with one-line quick add.
+ * Brings its own scrolling body and footer: put it in a flex column with a height.
  */
 export function CategoryForm({ workspace, parties, initial, onSaved, onCancel, onNavigate, onDeleted }: CategoryFormProps) {
   const { showToast, confirm } = useUI();
@@ -178,18 +179,17 @@ export function CategoryForm({ workspace, parties, initial, onSaved, onCancel, o
   };
 
   return (
-    <div className="space-y-5">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5 custom-scrollbar">
       {/* Live preview */}
-      <div className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-linear-to-br from-slate-50 to-white p-3">
+      <div className="flex items-center gap-3">
         <CategoryGlyph icon={icon} color={color} size="lg" />
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">
+          <div className="truncate text-lg font-semibold text-slate-900">{draft.name?.trim() || 'Χωρίς όνομα'}</div>
+          <div className="truncate text-xs text-slate-500">
             {isNew ? `Νέα ${categoryLevelLabel(depth).toLocaleLowerCase('el')}` : categoryLevelLabel(depth)}
+            {parentPath.length ? ` στο ${parentPath.map((row) => row.name).join(' › ')}` : ''}
             {draft.is_archived ? ' · αρχειοθετημένη' : ''}
-          </div>
-          <div className="truncate text-lg font-black text-slate-900">{draft.name?.trim() || 'Χωρίς όνομα'}</div>
-          <div className="truncate text-xs font-semibold text-slate-500">
-            {parentPath.length ? `${parentPath.map((row) => row.name).join(' › ')} › ` : ''}{draft.name?.trim() || '…'}
           </div>
         </div>
       </div>
@@ -202,7 +202,7 @@ export function CategoryForm({ workspace, parties, initial, onSaved, onCancel, o
             onChange={(event) => set({ name: event.target.value })}
             onKeyDown={(event) => { if (event.key === 'Enter') submit(); }}
             placeholder={depth === 0 ? 'π.χ. Πρώτες Ύλες' : depth === 1 ? 'π.χ. Δέρματα' : 'π.χ. Θεσσαλονίκη'}
-            className={`${inputClass} font-bold`}
+            className={`${inputClass} font-semibold`}
           />
         </Field>
         <Field label="Ανήκει σε">
@@ -216,32 +216,31 @@ export function CategoryForm({ workspace, parties, initial, onSaved, onCancel, o
       </div>
 
       {/* Icon */}
-      <div>
-        <div className="mb-1.5 flex items-center justify-between gap-2">
-          <span className="text-[11px] font-black uppercase tracking-wide text-slate-500">Εικονίδιο</span>
-          <div className="relative w-48">
-            <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input value={iconSearch} onChange={(event) => setIconSearch(event.target.value)} placeholder="π.χ. ταξίδι, ρεύμα, δέρμα" className={`${inputClass} py-1.5 pl-8 text-xs`} />
-          </div>
+      <div role="group" aria-label="Εικονίδιο">
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <span className="text-xs font-semibold text-slate-600">Εικονίδιο</span>
+          <SearchField value={iconSearch} onChange={setIconSearch} label="Αναζήτηση εικονιδίου" placeholder="π.χ. ταξίδι, ρεύμα, δέρμα" className="w-60" />
         </div>
-        <div className="max-h-56 space-y-3 overflow-y-auto rounded-2xl border border-slate-100 bg-slate-50/50 p-3 custom-scrollbar">
+        <div className="max-h-56 space-y-3 overflow-y-auto rounded-xl border border-slate-200 p-3 custom-scrollbar">
           {depth > 0 && !iconSearch && (
-            <button type="button" onClick={() => set({ icon: null })} className={`flex items-center gap-2 rounded-xl px-2 py-1.5 text-xs font-black ${!draft.icon ? 'bg-white text-slate-900 ring-2 ring-slate-900' : 'text-slate-500 hover:bg-white'}`}>
+            <button type="button" aria-pressed={!draft.icon} onClick={() => set({ icon: null })} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${!draft.icon ? 'bg-laurel-50 text-slate-900 ring-2 ring-laurel-600' : 'text-slate-600 hover:bg-slate-50'}`}>
               <CategoryGlyph icon={inheritedIcon} color={color} size="sm" /> Όπως το ανώτερο επίπεδο
             </button>
           )}
-          {iconGroups.length === 0 && <p className="text-xs font-semibold text-slate-400">Δεν βρέθηκε εικονίδιο.</p>}
+          {iconGroups.length === 0 && <p className="text-sm text-slate-500">Δεν βρέθηκε εικονίδιο.</p>}
           {iconGroups.map((group) => (
             <div key={group.label}>
-              <div className="mb-1.5 text-[10px] font-black uppercase tracking-wide text-slate-400">{group.label}</div>
+              <div className="mb-1.5 text-xs text-slate-500">{group.label}</div>
               <div className="flex flex-wrap gap-1">
                 {group.icons.map((entry) => (
                   <button
                     key={entry.key}
                     type="button"
                     title={entry.words}
+                    aria-label={entry.words}
+                    aria-pressed={draft.icon === entry.key}
                     onClick={() => set({ icon: entry.key })}
-                    className={`rounded-xl p-0.5 transition ${draft.icon === entry.key ? 'ring-2 ring-slate-900 ring-offset-1' : 'hover:ring-1 hover:ring-slate-300'}`}
+                    className={`rounded-lg p-0.5 transition-colors ${draft.icon === entry.key ? 'ring-2 ring-laurel-600 ring-offset-1' : 'hover:ring-1 hover:ring-slate-300'}`}
                   >
                     <CategoryGlyph icon={entry.key} color={color} size="sm" />
                   </button>
@@ -253,15 +252,14 @@ export function CategoryForm({ workspace, parties, initial, onSaved, onCancel, o
       </div>
 
       {/* Colour */}
-      <div>
-        <span className="mb-1.5 block text-[11px] font-black uppercase tracking-wide text-slate-500">Χρώμα</span>
+      <GroupField label="Χρώμα">
         <div className="flex flex-wrap items-center gap-1.5">
           {depth > 0 && (
             <button
               type="button"
               onClick={() => set({ color: null })}
               title="Όπως το ανώτερο επίπεδο"
-              className={`flex h-7 items-center gap-1 rounded-full border border-dashed border-slate-300 pl-1 pr-2 text-[10px] font-black text-slate-500 ${!draft.color ? 'ring-2 ring-slate-900 ring-offset-1' : ''}`}
+              className={`flex h-7 items-center gap-1 rounded-full border border-slate-200 pl-1 pr-2.5 text-xs font-semibold text-slate-600 ${!draft.color ? 'ring-2 ring-laurel-600 ring-offset-1' : ''}`}
             >
               <span className="h-5 w-5 rounded-full" style={{ backgroundColor: inheritedColor }} /> Αυτόματο
             </button>
@@ -271,38 +269,39 @@ export function CategoryForm({ workspace, parties, initial, onSaved, onCancel, o
               key={swatch}
               type="button"
               onClick={() => set({ color: swatch })}
-              className={`h-7 w-7 rounded-full ring-2 ring-offset-2 transition ${draft.color === swatch ? 'ring-slate-900' : 'ring-transparent hover:ring-slate-200'}`}
+              className={`h-7 w-7 rounded-full ring-2 ring-offset-2 transition-colors ${draft.color === swatch ? 'ring-laurel-600' : 'ring-transparent hover:ring-slate-200'}`}
               style={{ backgroundColor: swatch }}
               aria-label={swatch}
             />
           ))}
-          <label className={`relative flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-white pl-1 pr-2.5 text-[10px] font-black text-slate-600 ${draft.color && !CATEGORY_COLORS.includes(draft.color) ? 'ring-2 ring-slate-900 ring-offset-1' : ''}`}>
+          <label className={`relative flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-white pl-1 pr-2.5 text-xs font-semibold text-slate-600 ${draft.color && !CATEGORY_COLORS.includes(draft.color) ? 'ring-2 ring-laurel-600 ring-offset-1' : ''}`}>
             <span className="h-5 w-5 rounded-full bg-[conic-gradient(#ef4444,#eab308,#22c55e,#06b6d4,#6366f1,#d946ef,#ef4444)]" />
             Δικό σας
             <input type="color" value={color} onChange={(event) => set({ color: event.target.value })} className="absolute inset-0 cursor-pointer opacity-0" />
           </label>
         </div>
-      </div>
+      </GroupField>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Φύση">
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-0.5 text-xs font-black">
-            {([['fixed', 'Πάγιο'], ['variable', 'Μεταβλητό']] as const).map(([value, label]) => (
-              <button key={value} type="button" onClick={() => set({ nature: value })} className={`rounded-lg py-2 ${(draft.nature || inheritedNature(draft.parent_id) || 'variable') === value ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'}`}>{label}</button>
-            ))}
-          </div>
-        </Field>
+        <GroupField label="Φύση">
+          <SegmentedControl
+            label="Φύση"
+            value={draft.nature || inheritedNature(draft.parent_id) || 'variable'}
+            onChange={(value) => set({ nature: value })}
+            options={[{ value: 'fixed', label: 'Πάγιο' }, { value: 'variable', label: 'Μεταβλητό' }]}
+          />
+        </GroupField>
         <Field label="Προϋπολογισμός / μήνα">
           <input inputMode="decimal" value={draft.budgetInput} onChange={(event) => set({ budgetInput: event.target.value })} placeholder="Χωρίς όριο" className={inputClass} />
         </Field>
       </div>
 
       <div>
-        <button type="button" onClick={() => setShowAdvanced((value) => !value)} className={ghostButton}>
-          <ChevronDown size={13} className={`transition-transform ${showAdvanced ? 'rotate-180' : ''}`} /> Προεπιλογές καταχώρισης
+        <button type="button" aria-expanded={showAdvanced} onClick={() => setShowAdvanced((value) => !value)} className="flex items-center gap-1.5 text-sm font-semibold text-slate-700 transition-colors hover:text-slate-900">
+          <ChevronDown size={16} aria-hidden className={`transition-transform ${showAdvanced ? 'rotate-180' : ''}`} /> Προεπιλογές καταχώρισης
         </button>
         {showAdvanced && (
-          <div className="mt-2 grid gap-3 rounded-2xl border border-slate-100 p-3 sm:grid-cols-2">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <Field label="Προεπιλεγμένος συνεργάτης">
               <select value={draft.default_party_id || ''} onChange={(event) => set({ default_party_id: event.target.value || null })} className={inputClass}>
                 <option value="">— Από το ανώτερο / κανένας —</option>
@@ -328,10 +327,10 @@ export function CategoryForm({ workspace, parties, initial, onSaved, onCancel, o
 
       {/* Subsections */}
       {!isNew && (
-        <div className="rounded-2xl border border-slate-100 p-3">
-          <div className="mb-2 flex items-center gap-2 text-sm font-black text-slate-900">
-            <FolderTree size={15} className="text-slate-400" /> {categoryLevelLabel(depth + 1) === 'Υποενότητα' ? 'Υποενότητες' : 'Ενότητες'}
-            <span className="text-xs font-bold text-slate-400">{children.length || ''}</span>
+        <div className="border-t border-slate-100 pt-5">
+          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-900">
+            {categoryLevelLabel(depth + 1) === 'Υποενότητα' ? 'Υποενότητες' : 'Ενότητες'}
+            <span className="text-xs font-medium tabular-nums text-slate-500">{children.length || ''}</span>
           </div>
           <div className="space-y-1">
             {children.map((child) => (
@@ -339,13 +338,12 @@ export function CategoryForm({ workspace, parties, initial, onSaved, onCancel, o
                 key={child.id}
                 type="button"
                 onClick={() => onNavigate?.(child)}
-                className={`group flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-slate-50 ${child.is_archived ? 'opacity-50' : ''}`}
+                className={`group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-slate-50 ${child.is_archived ? 'opacity-60' : ''}`}
               >
-                <CornerDownRight size={13} className="text-slate-300" />
                 <CategoryGlyph icon={categoryIconKey(child.id, categories)} color={categoryColor(child.id, categories)} size="sm" />
-                <span className="flex-1 truncate text-sm font-semibold text-slate-800">{child.name}</span>
-                <span className="text-[11px] font-bold text-slate-400">{categories.filter((row) => row.parent_id === child.id).length || ''}</span>
-                <Pencil size={13} className="text-slate-300 opacity-0 transition group-hover:opacity-100" />
+                <span className="flex-1 truncate text-sm text-slate-800">{child.name}</span>
+                <span className="text-xs tabular-nums text-slate-500">{categories.filter((row) => row.parent_id === child.id).length || ''}</span>
+                <Pencil size={14} className="text-slate-400 transition-colors group-hover:text-slate-700" aria-hidden />
               </button>
             ))}
           </div>
@@ -355,32 +353,29 @@ export function CategoryForm({ workspace, parties, initial, onSaved, onCancel, o
               onChange={(event) => setNewChild(event.target.value)}
               onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addChild(); } }}
               placeholder={`Νέα ${categoryLevelLabel(depth + 1).toLocaleLowerCase('el')} στην «${draft.name || '…'}» — Enter για προσθήκη`}
-              className={`${inputClass} py-2 text-xs`}
+              className={inputClass}
             />
-            <button type="button" onClick={addChild} disabled={!newChild.trim() || save.isPending} className={secondaryButton}><Plus size={14} /></button>
+            <IconButton icon={Plus} label="Προσθήκη" bordered onClick={addChild} disabled={!newChild.trim() || save.isPending} />
           </div>
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
-        {!isNew && (
-          <>
-            <button type="button" onClick={toggleArchive} className={secondaryButton}>
-              {draft.is_archived ? <><ArchiveRestore size={15} /> Επαναφορά</> : <><Archive size={15} /> Αρχειοθέτηση</>}
-            </button>
-            <button type="button" onClick={handleDelete} className={`${secondaryButton} text-rose-600`} title={usage ? `Χρησιμοποιείται σε ${usage} καταχωρίσεις` : undefined}>
-              <Trash2 size={15} /> Διαγραφή
-            </button>
-            {draft.parent_id && onNavigate && (
-              <button type="button" onClick={() => onNavigate(categories.find((row) => row.id === draft.parent_id)!)} className={ghostButton}>↑ {parentPath[parentPath.length - 1]?.name}</button>
-            )}
-          </>
-        )}
-        <div className="ml-auto flex gap-2">
-          {onCancel && <button type="button" onClick={onCancel} className={secondaryButton}>Άκυρο</button>}
-          <SaveButton busy={save.isPending} onClick={submit}><Check size={16} /> {isNew ? 'Δημιουργία' : 'Αποθήκευση'}</SaveButton>
-        </div>
       </div>
+      <DialogFooter>
+        {!isNew && (
+          <div className="mr-auto flex flex-wrap items-center gap-1">
+            <Button variant="danger-quiet" icon={Trash2} onClick={handleDelete} title={usage ? `Χρησιμοποιείται σε ${usage} καταχωρίσεις` : undefined}>Διαγραφή</Button>
+            <Button variant="quiet" icon={draft.is_archived ? ArchiveRestore : Archive} onClick={toggleArchive}>{draft.is_archived ? 'Επαναφορά' : 'Αρχειοθέτηση'}</Button>
+            {draft.parent_id && onNavigate && (
+              <Button variant="quiet" className="max-w-48" title="Άνοιγμα του ανώτερου επιπέδου" onClick={() => onNavigate(categories.find((row) => row.id === draft.parent_id)!)}>
+                <span className="truncate">↑ {parentPath[parentPath.length - 1]?.name}</span>
+              </Button>
+            )}
+          </div>
+        )}
+        {onCancel && <Button onClick={onCancel}>Άκυρο</Button>}
+        <SaveButton busy={save.isPending} onClick={submit}><Check size={16} /> {isNew ? 'Δημιουργία' : 'Αποθήκευση'}</SaveButton>
+      </DialogFooter>
     </div>
   );
 }
@@ -403,6 +398,7 @@ export default function CategoryEditorModal({ workspace, parties, initial, onClo
       title={live.id ? categoryBreadcrumb(live.id, workspace.categories) : 'Νέα κατηγορία'}
       onClose={onClose}
       size="lg"
+      flush
     >
       <CategoryForm
         workspace={workspace}

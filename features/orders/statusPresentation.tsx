@@ -12,7 +12,7 @@ const ORDER_STATUS_STYLES: Record<OrderStatusStyleVariant, Record<OrderStatus, s
     [OrderStatus.InProduction]: 'bg-blue-50 text-blue-600 border-blue-200',
     [OrderStatus.Ready]: 'bg-emerald-50 text-emerald-600 border-emerald-200',
     [OrderStatus.PartiallyDelivered]: 'bg-amber-50 text-amber-700 border-amber-200',
-    [OrderStatus.Delivered]: 'bg-[#060b00] text-white border-[#060b00]',
+    [OrderStatus.Delivered]: 'bg-slate-100 text-slate-700 border-slate-300',
     [OrderStatus.Cancelled]: 'bg-red-50 text-red-500 border-red-200'
   },
   mobileDashboard: {
@@ -28,7 +28,7 @@ const ORDER_STATUS_STYLES: Record<OrderStatusStyleVariant, Record<OrderStatus, s
     [OrderStatus.InProduction]: 'bg-blue-50 text-blue-700 border-blue-200',
     [OrderStatus.Ready]: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     [OrderStatus.PartiallyDelivered]: 'bg-amber-50 text-amber-700 border-amber-200',
-    [OrderStatus.Delivered]: 'bg-slate-800 text-white border-slate-800',
+    [OrderStatus.Delivered]: 'bg-slate-100 text-slate-700 border-slate-300',
     [OrderStatus.Cancelled]: 'bg-red-50 text-red-500 border-red-200'
   },
   employeeDashboard: {

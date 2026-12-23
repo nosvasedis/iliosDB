@@ -46,9 +46,6 @@ describe.each(['desktop', 'mobile'] as const)('%s new customer AFM → fiscal pr
         ? <CreateCustomerModal draft={draft} onSave={save} onCancel={vi.fn()} />
         : <MobileCustomerForm customer={draft} onSave={save} onCancel={vi.fn()} />);
     });
-    if (surface === 'desktop') {
-      fireEvent.click(Array.from(document.body.querySelectorAll('button')).find(b => Array.from(b.querySelectorAll('span')).some(s => s.textContent === 'Φορολογικά'))!);
-    }
     return { view, save };
   };
   // The lookup button sits next to the ΑΦΜ input on both surfaces.

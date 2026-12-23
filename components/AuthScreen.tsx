@@ -1,17 +1,27 @@
+import Spinner from './ui/Spinner';
 
 import React, { useState } from 'react';
 import { supabase, clearConfiguration } from '../lib/supabase';
-import { APP_LOGO, APP_ICON_ONLY } from '../constants';
-import { Loader2, Mail, Lock, User, ArrowRight, ShieldCheck, AlertCircle, Settings } from 'lucide-react';
+import BrandMark from './ui/BrandMark';
+import { ShieldCheck, AlertCircle, Clock, Settings } from 'lucide-react';
 import { useUI } from './UIProvider';
 import { useIsMobile } from '../hooks/useIsMobile';
 import MobileAuthScreen from './mobile/MobileAuthScreen';
+import { Button, Field, INPUT, StatusPill } from './ui/kit';
+
+/** The sign-in service answers in English; the common cases are said in Greek, anything else is shown as it came. */
+const AUTH_ERRORS: Record<string, string> = {
+  'Invalid login credentials': 'Λάθος ηλ. ταχυδρομείο ή κωδικός.',
+  'Email not confirmed': 'Το ηλ. ταχυδρομείο δεν έχει επιβεβαιωθεί ακόμη.',
+  'User already registered': 'Υπάρχει ήδη λογαριασμός με αυτό το ηλ. ταχυδρομείο.',
+  'Failed to fetch': 'Δεν υπάρχει σύνδεση με τον διακομιστή. Ελέγξτε το διαδίκτυο και δοκιμάστε ξανά.',
+};
 
 export default function AuthScreen() {
   const isMobile = useIsMobile();
   const [isLogin, setIsLogin] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
-  const [logoError, setLogoError] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const { showToast, confirm } = useUI();
 
   // Form State
@@ -26,7 +36,7 @@ export default function AuthScreen() {
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-
+    setAuthError(null);
     try {
       if (isLogin) {
         const { error } = await supabase.auth.signInWithPassword({
@@ -50,7 +60,7 @@ export default function AuthScreen() {
         showToast("Ο λογαριασμός δημιουργήθηκε! Αναμένετε έγκριση.", "success");
       }
     } catch (error: any) {
-      showToast(error.message, "error");
+      setAuthError(AUTH_ERRORS[error.message] ?? error.message);
     } finally {
       setIsLoading(false);
     }
@@ -69,132 +79,100 @@ export default function AuthScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-[#060b00] flex items-center justify-center p-4 relative overflow-hidden">
-       {/* Background Effects */}
-       <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0">
-          <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-amber-500/20 rounded-full blur-[120px]"></div>
-          <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-blue-600/20 rounded-full blur-[120px]"></div>
-       </div>
+    <main className="relative flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 py-10">
+      <button
+        type="button"
+        onClick={handleResetConfig}
+        className="absolute right-4 top-4 inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-500 transition-colors hover:bg-slate-200/60 hover:text-slate-900"
+        title="Διαγραφή των αποθηκευμένων στοιχείων σύνδεσης και επιστροφή στην αρχική ρύθμιση"
+      >
+        <Settings size={16} aria-hidden /> Επαναφορά σύνδεσης
+      </button>
 
-       <div className="bg-white/95 backdrop-blur-md w-full max-w-md rounded-3xl shadow-2xl p-8 z-10 border border-white/20 relative">
-          
-          {/* Config Reset Button (Top Right) */}
-          <button 
-            onClick={handleResetConfig}
-            className="absolute top-4 right-4 text-slate-300 hover:text-red-500 transition-colors p-2"
-            title="Reset Configuration"
-          >
-              <Settings size={18} />
-          </button>
+      <div className="mb-8 flex flex-col items-center text-center">
+        <BrandMark size={80} />
+        <h1 className="mt-4 font-display text-3xl font-bold text-slate-900">Ilios Kosmima ERP</h1>
+        <p className="mt-1 text-sm text-slate-500">Σύστημα Διαχείρισης Παραγωγής</p>
+      </div>
 
-          <div className="flex flex-col items-center mb-8">
-             <div className="w-20 h-20 bg-[#060b00] rounded-2xl flex items-center justify-center shadow-lg mb-4 relative overflow-hidden border border-slate-700">
-                 {!logoError ? (
-                    <img 
-                        src={APP_ICON_ONLY} 
-                        alt="Logo" 
-                        className="w-12 h-12 object-contain relative z-10" 
-                        onError={() => setLogoError(true)}
-                    />
-                 ) : (
-                    <span className="text-amber-500 font-black text-3xl tracking-tighter">IL</span>
-                 )}
-             </div>
-             <h1 className="text-2xl font-black text-slate-900 tracking-tight">Ilios Kosmima ERP</h1>
-             <p className="text-slate-500 text-sm mt-1 font-medium">Σύστημα Διαχείρισης Παραγωγής</p>
-          </div>
+      <div className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-6">
+        <h2 className="mb-5 font-display text-xl font-bold text-slate-900">{isLogin ? 'Είσοδος' : 'Νέος λογαριασμός'}</h2>
+        <form onSubmit={handleAuth} className="space-y-4">
+          {!isLogin && (
+            <Field label="Ονοματεπώνυμο">
+              <input
+                type="text"
+                required={!isLogin}
+                autoComplete="name"
+                value={fullName}
+                onChange={e => setFullName(e.target.value)}
+                className={`${INPUT} h-11`}
+                placeholder="π.χ. Γιάννης Παπαδόπουλος"
+              />
+            </Field>
+          )}
+          <Field label="Ηλ. ταχυδρομείο">
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              className={`${INPUT} h-11`}
+              placeholder="name@ilios.gr"
+            />
+          </Field>
+          <Field label="Κωδικός">
+            <input
+              type="password"
+              required
+              autoComplete={isLogin ? 'current-password' : 'new-password'}
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              className={`${INPUT} h-11`}
+              placeholder="••••••••"
+            />
+          </Field>
 
-          <form onSubmit={handleAuth} className="space-y-4">
-             {!isLogin && (
-                <div className="space-y-1">
-                   <label className="text-xs font-bold text-slate-500 uppercase ml-1">Ονοματεπωνυμο</label>
-                   <div className="relative">
-                       <User className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18}/>
-                       <input 
-                         type="text" 
-                         required={!isLogin}
-                         value={fullName}
-                         onChange={e => setFullName(e.target.value)}
-                         className="w-full pl-10 p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden focus:ring-2 focus:ring-amber-500 transition-all text-slate-800 font-medium"
-                         placeholder="π.χ. Γιάννης Παπαδόπουλος"
-                       />
-                   </div>
-                </div>
-             )}
+          {authError && (
+            <p role="alert" className="flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700">
+              <AlertCircle size={17} className="mt-0.5 shrink-0" aria-hidden /> {authError}
+            </p>
+          )}
 
-             <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-500 uppercase ml-1">Ηλ. ταχυδρομείο</label>
-                <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18}/>
-                    <input 
-                      type="email" 
-                      required
-                      value={email}
-                      onChange={e => setEmail(e.target.value)}
-                      className="w-full pl-10 p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden focus:ring-2 focus:ring-amber-500 transition-all text-slate-800 font-medium"
-                      placeholder="name@ilios.gr"
-                    />
-                </div>
-             </div>
+          <Button type="submit" variant="primary" size="lg" disabled={isLoading} className="w-full">
+            {isLoading ? <Spinner size={18} aria-label="Σύνδεση σε εξέλιξη" /> : (isLogin ? 'Είσοδος' : 'Εγγραφή')}
+          </Button>
+        </form>
 
-             <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-500 uppercase ml-1">Κωδικος</label>
-                <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18}/>
-                    <input 
-                      type="password" 
-                      required
-                      value={password}
-                      onChange={e => setPassword(e.target.value)}
-                      className="w-full pl-10 p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden focus:ring-2 focus:ring-amber-500 transition-all text-slate-800 font-medium"
-                      placeholder="••••••••"
-                    />
-                </div>
-             </div>
+        <button
+          type="button"
+          onClick={() => { setIsLogin(!isLogin); setAuthError(null); }}
+          className="mt-4 block w-full rounded-lg py-2 text-center text-sm font-medium text-slate-600 transition-colors hover:text-slate-900"
+        >
+          {isLogin ? 'Δεν έχετε λογαριασμό; Εγγραφή' : 'Έχετε ήδη λογαριασμό; Είσοδος'}
+        </button>
+      </div>
 
-             <button 
-               type="submit" 
-               disabled={isLoading}
-               className="w-full bg-[#060b00] text-white py-3.5 rounded-xl font-bold text-lg hover:bg-slate-800 transition-all shadow-lg hover:shadow-xl hover:-translate-y-0.5 mt-6 flex items-center justify-center gap-2"
-             >
-                {isLoading ? <Loader2 className="animate-spin"/> : (isLogin ? 'Είσοδος' : 'Εγγραφή')}
-                {!isLoading && <ArrowRight size={18}/>}
-             </button>
-          </form>
-
-          <div className="mt-6 pt-6 border-t border-slate-100 text-center">
-             <button onClick={() => setIsLogin(!isLogin)} className="text-sm font-bold text-slate-500 hover:text-amber-600 transition-colors">
-                 {isLogin ? 'Δεν έχετε λογαριασμό; Εγγραφή' : 'Έχετε ήδη λογαριασμό; Είσοδος'}
-             </button>
-          </div>
-
-          <div className="mt-8 flex items-center justify-center gap-2 text-xs text-slate-400">
-              <ShieldCheck size={14} className="text-emerald-500"/>
-              <span>Ασφαλής Σύνδεση • Ιδιωτική Πρόσβαση</span>
-          </div>
-       </div>
-    </div>
+      <p className="mt-6 flex items-center gap-2 text-xs text-slate-500">
+        <ShieldCheck size={14} aria-hidden /> Ασφαλής σύνδεση · Ιδιωτική πρόσβαση
+      </p>
+    </main>
   );
 }
 
 export function PendingApprovalScreen({ onLogout }: { onLogout: () => void }) {
-    return (
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-            <div className="bg-white max-w-md w-full p-8 rounded-3xl shadow-xl text-center border border-slate-100">
-                <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center mx-auto mb-6">
-                    <AlertCircle size={40} className="text-amber-500" />
-                </div>
-                <h2 className="text-2xl font-black text-slate-800 mb-2">Αναμονή Έγκρισης</h2>
-                <p className="text-slate-500 mb-8 leading-relaxed">
-                    Ο λογαριασμός σας δημιουργήθηκε επιτυχώς, αλλά απαιτείται έγκριση από τον διαχειριστή για να αποκτήσετε πρόσβαση στα δεδομένα.
-                </p>
-                <div className="bg-slate-50 p-4 rounded-xl text-sm text-slate-600 font-mono mb-8 border border-slate-100">
-                    Status: <span className="text-amber-600 font-bold">PENDING_APPROVAL</span>
-                </div>
-                <button onClick={onLogout} className="text-slate-400 font-bold hover:text-slate-600 transition-colors text-sm">
-                    Αποσύνδεση
-                </button>
-            </div>
-        </div>
-    );
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-4">
+      <BrandMark size={80} className="mb-8" />
+      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 text-center">
+        <StatusPill tone="warning" icon={Clock}>Σε αναμονή έγκρισης</StatusPill>
+        <h1 className="mt-4 font-display text-2xl font-bold text-slate-900">Αναμονή Έγκρισης</h1>
+        <p className="mt-2 text-sm leading-relaxed text-slate-600">
+          Ο λογαριασμός σας δημιουργήθηκε επιτυχώς, αλλά απαιτείται έγκριση από τον διαχειριστή για να αποκτήσετε πρόσβαση στα δεδομένα.
+        </p>
+        <Button onClick={onLogout} className="mt-6">Αποσύνδεση</Button>
+      </div>
+    </main>
+  );
 }

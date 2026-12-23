@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Filter, Users } from 'lucide-react';
+import { ChevronDown, Filter } from 'lucide-react';
+import { SearchField, SegmentedControl } from './ui/kit';
 import { normCustomerKey, type PurchaseOrderFilterTab } from '../utils/supplierOrderCustomerFilter';
 
 interface Props {
@@ -41,109 +42,64 @@ export default function PurchaseOrderCustomerFilterBar({
     if (uniqueCustomers.length === 0) return null;
 
     return (
-        <div
-            className={`rounded-2xl border border-slate-200 bg-white shadow-xs ${isDesktop ? 'p-4' : 'p-3'}`}
-        >
+        <div className="rounded-xl border border-slate-200 bg-white">
             <button
                 type="button"
                 onClick={onToggleExpanded}
-                className="flex w-full items-center gap-2 text-left min-w-0 rounded-xl hover:bg-slate-50 -m-1 p-1 transition-colors"
+                className={`flex w-full min-w-0 items-center gap-2 rounded-xl px-3 text-left text-sm transition-colors hover:bg-slate-50 ${isDesktop ? 'h-10' : 'h-12'}`}
                 aria-expanded={expanded}
             >
-                {expanded ? (
-                    <ChevronDown size={isDesktop ? 18 : 16} className="shrink-0 text-slate-500" aria-hidden />
-                ) : (
-                    <ChevronRight size={isDesktop ? 18 : 16} className="shrink-0 text-slate-500" aria-hidden />
-                )}
-                <Filter size={isDesktop ? 16 : 14} className="shrink-0 text-slate-500" aria-hidden />
-                <span className={`font-black text-slate-800 uppercase tracking-wide min-w-0 ${isDesktop ? 'text-xs' : 'text-[10px]'}`}>
-                    Φίλτρο πελατών (μαζική «Όλα»)
-                </span>
-                <span
-                    className={`ml-auto shrink-0 rounded-full px-2 py-0.5 font-black ${isDesktop ? 'text-[10px]' : 'text-[9px]'} ${
-                        tab === 'all' ? 'bg-slate-100 text-slate-500' : 'bg-slate-900 text-white'
-                    }`}
-                >
+                <Filter size={16} className={`shrink-0 ${tab === 'all' ? 'text-slate-400' : 'text-laurel-600'}`} aria-hidden="true" />
+                <span className="min-w-0 truncate font-semibold text-slate-800">Φίλτρο πελατών</span>
+                <span className={`ml-auto shrink-0 text-xs ${tab === 'all' ? 'text-slate-500' : 'rounded-md bg-laurel-50 px-2 py-1 font-semibold text-laurel-700'}`}>
                     {tab === 'all' ? 'Όλοι οι πελάτες' : `${TAB_LABELS[tab].replace('…', '')} · ${pickedKeys.size}`}
                 </span>
+                <ChevronDown size={16} className={`shrink-0 text-slate-400 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
             </button>
-            <p className={`text-slate-500 font-bold mt-1 ${isDesktop ? 'text-[11px] pl-7' : 'text-[10px] pl-6'}`}>
-                Το κουμπί «Όλα» χρησιμοποιεί μόνο αυτό το φίλτρο. Ανά SKU, χρησιμοποιήστε τα τικ στην ανάλυση.
-            </p>
 
             {expanded && (
-                <div className={`mt-3 space-y-3 ${isDesktop ? 'pl-1' : ''}`}>
-                    <div className={`flex flex-wrap gap-1.5 ${isDesktop ? '' : 'gap-1'}`}>
-                        {(Object.keys(TAB_LABELS) as PurchaseOrderFilterTab[]).map(tk => (
-                            <button
-                                key={tk}
-                                type="button"
-                                onClick={() => onTabChange(tk)}
-                                className={`rounded-lg font-black uppercase tracking-wide transition-colors touch-manipulation ${
-                                    isDesktop ? 'px-3 py-1.5 text-[10px]' : 'px-2 py-1.5 text-[9px] flex-1 min-w-18'
-                                } ${
-                                    tab === tk
-                                        ? 'bg-slate-900 text-white shadow-md'
-                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                }`}
-                            >
-                                {TAB_LABELS[tk]}
-                            </button>
-                        ))}
-                    </div>
+                <div className="space-y-3 border-t border-slate-100 p-3">
+                    <p className="text-xs text-slate-600">
+                        Ισχύει μόνο για τη μαζική προσθήκη («Όλα»). Ανά SKU, χρησιμοποιήστε τα τικ στην ανάλυση.
+                    </p>
+                    <SegmentedControl<PurchaseOrderFilterTab>
+                        label="Πελάτες στη μαζική προσθήκη"
+                        value={tab}
+                        onChange={onTabChange}
+                        options={(Object.keys(TAB_LABELS) as PurchaseOrderFilterTab[]).map((value) => ({ value, label: TAB_LABELS[value] }))}
+                    />
 
                     {tab !== 'all' && (
                         <>
-                            <div className="relative">
-                                <Users
-                                    className={`absolute text-slate-400 pointer-events-none ${isDesktop ? 'left-3 top-1/2 -translate-y-1/2' : 'left-2.5 top-1/2 -translate-y-1/2'}`}
-                                    size={isDesktop ? 16 : 14}
-                                    aria-hidden
-                                />
-                                <input
-                                    type="search"
-                                    value={q}
-                                    onChange={e => setQ(e.target.value)}
-                                    placeholder={tab === 'exclude' ? 'Αναζήτηση για εξαίρεση…' : 'Αναζήτηση πελατών…'}
-                                    className={`w-full rounded-xl border border-slate-200 bg-slate-50 font-bold outline-hidden focus:ring-2 focus:ring-slate-300/80 ${
-                                        isDesktop ? 'pl-10 pr-3 py-2 text-sm' : 'pl-9 pr-2 py-2 text-xs'
-                                    }`}
-                                />
-                            </div>
-                            <ul
-                                className={`max-h-36 overflow-y-auto custom-scrollbar space-y-1 rounded-xl border border-slate-100 bg-slate-50/80 p-2 ${
-                                    isDesktop ? 'max-h-40' : 'max-h-32'
-                                }`}
-                                role="list"
-                            >
+                            <SearchField
+                                label="Αναζήτηση πελάτη"
+                                placeholder={tab === 'exclude' ? 'Αναζήτηση για εξαίρεση…' : 'Αναζήτηση πελατών…'}
+                                value={q}
+                                onChange={setQ}
+                                size={isDesktop ? 'md' : 'lg'}
+                            />
+                            <ul className="max-h-44 divide-y divide-slate-100 overflow-y-auto custom-scrollbar" role="list">
                                 {filteredCustomers.length === 0 && (
-                                    <li className="text-center text-xs text-slate-400 py-2 font-medium">Δεν βρέθηκαν.</li>
+                                    <li className="py-3 text-center text-sm text-slate-500">Δεν βρέθηκαν.</li>
                                 )}
                                 {filteredCustomers.map(display => {
                                     const k = normCustomerKey(display);
-                                    const on = pickedKeys.has(k);
                                     return (
                                         <li key={k}>
-                                            <label
-                                                className={`flex items-center gap-2.5 rounded-lg cursor-pointer transition-colors touch-manipulation ${
-                                                    isDesktop ? 'p-2 hover:bg-white' : 'p-2 active:bg-white'
-                                                }`}
-                                            >
+                                            <label className={`flex cursor-pointer touch-manipulation items-center gap-2.5 px-1 text-sm transition-colors hover:bg-slate-50 ${isDesktop ? 'py-1.5' : 'min-h-11'}`}>
                                                 <input
                                                     type="checkbox"
-                                                    checked={on}
+                                                    checked={pickedKeys.has(k)}
                                                     onChange={() => onTogglePicked(display)}
-                                                    className="rounded-sm border-slate-300 w-4 h-4 shrink-0 accent-slate-900"
+                                                    className={`shrink-0 accent-ink ${isDesktop ? 'h-4 w-4' : 'h-5 w-5'}`}
                                                 />
-                                                <span className={`font-bold text-slate-800 truncate flex-1 min-w-0 ${isDesktop ? 'text-xs' : 'text-[11px]'}`}>
-                                                    {display}
-                                                </span>
+                                                <span className="min-w-0 flex-1 truncate text-slate-800">{display}</span>
                                             </label>
                                         </li>
                                     );
                                 })}
                             </ul>
-                            <p className={`text-slate-500 font-bold ${isDesktop ? 'text-[10px]' : 'text-[9px]'}`}>
+                            <p className="text-xs text-slate-600">
                                 {tab === 'exclude'
                                     ? 'Οι τσεκαρισμένοι πελάτες αποκλείονται από τη μαζική προσθήκη (όχι από χειροκίνητα τικ ανά SKU).'
                                     : 'Μόνο οι τσεκαρισμένοι πελάτες μετράνε στη μαζική προσθήκη. Αν δεν επιλέξετε κανέναν, η «Όλα» δεν προσθέτει γραμμές από εκκρεμείς/παραγωγή.'}

@@ -1,6 +1,7 @@
 import React from 'react';
-import { X } from 'lucide-react';
 import { EnrichedDeliveryItem, OrderDeliveryReminder, OrderShipment } from '../../../types';
+import { useEscapeToClose } from '../../../hooks/useEscapeToClose';
+import { OVERLAY, SHEET } from '../../ui/kit';
 import DeliveryDetailPanel from '../DeliveryDetailPanel';
 
 interface Props {
@@ -18,22 +19,16 @@ interface Props {
 }
 
 export default function MobileDeliveryDetailSheet(props: Props) {
+  useEscapeToClose(props.onClose, !props.item);
   if (!props.item) return null;
 
   return (
-    <div className="fixed inset-0 z-165 bg-slate-900/50 backdrop-blur-xs flex items-end">
-      <div className="w-full max-h-[92vh] overflow-y-auto bg-slate-50 rounded-t-[2.5rem] p-4 pb-safe animate-in slide-in-from-bottom-full duration-300">
-        <div className="flex justify-end mb-3">
-          <button
-            type="button"
-            onClick={props.onClose}
-            className="w-10 h-10 rounded-full bg-white border border-slate-200 text-slate-500 flex items-center justify-center"
-          >
-            <X size={18} />
-          </button>
-        </div>
+    <div className={`fixed inset-0 z-165 flex items-end ${OVERLAY}`} role="dialog" aria-modal="true" aria-label="Λεπτομέρειες παράδοσης" onMouseDown={(event) => { if (event.target === event.currentTarget) props.onClose(); }}>
+      <div className={`${SHEET} w-full`}>
+        <div className="min-h-0 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <DeliveryDetailPanel
           item={props.item}
+          onClose={props.onClose}
           onEditPlan={props.onEditPlan}
           onOpenOrder={props.onOpenOrder}
           onMarkDelivered={props.onMarkDelivered}
@@ -44,6 +39,7 @@ export default function MobileDeliveryDetailSheet(props: Props) {
           onRevertShipment={props.onRevertShipment}
           loadingReminders={props.loadingReminders}
         />
+        </div>
       </div>
     </div>
   );

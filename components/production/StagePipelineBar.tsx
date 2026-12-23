@@ -38,12 +38,11 @@ export const StagePipelineBar = React.memo(function StagePipelineBar({
     const activeStages = STAGES.filter(s => (stageCounts[s.id] || 0) > 0);
 
     return (
-        <div className="mt-3">
-            <div className="flex h-7 overflow-visible rounded-lg border border-slate-200 bg-slate-100">
-                {activeStages.map((stage, i) => {
+        <div>
+            <div role="group" aria-label="Στάδια παραγωγής της παραγγελίας" className="flex h-8 gap-px overflow-visible rounded-lg bg-slate-100">
+                {activeStages.map((stage) => {
                     const count = stageCounts[stage.id] || 0;
                     const onHold = stageOnHoldCounts[stage.id] || 0;
-                    const leftBorder = i > 0 ? 'border-l border-white/20' : '';
 
                     // ── Split Polishing (Τεχνίτης) into two sub-segments ──
                     if (stage.id === ProductionStage.Polishing && polishingSplit && count > 0) {
@@ -55,31 +54,33 @@ export const StagePipelineBar = React.memo(function StagePipelineBar({
                             <React.Fragment key={stage.id}>
                                 {pendingCount > 0 && (
                                     <button
+                                        type="button"
                                         onClick={() => onStageClick(stage.id as ProductionStage, 'pending')}
-                                        className={`relative group flex items-center justify-center first:rounded-l-[0.45rem] last:rounded-r-[0.45rem] transition-all hover:brightness-110 active:scale-y-95 bg-teal-500 ${leftBorder}`}
+                                        className={`relative flex min-w-0 items-center justify-center transition-opacity first:rounded-l-lg last:rounded-r-lg hover:opacity-85 bg-teal-500 text-white`}
                                         style={{ width: `${Math.max(pendingPct, 6)}%` }}
                                         title={`${getPolishingSubStageLabel('pending')}: ${formatNumber(pendingCount)} τμχ${pendingOnHold > 0 ? ` (${formatNumber(pendingOnHold)} σε αναμονή)` : ''} — πατήστε για λεπτομέρειες`}
                                     >
-                                        <span className="text-white text-[10px] font-black truncate px-1 drop-shadow-xs">
-                                            {pendingPct >= 14 ? `Τεχν. • Αναμονή ` : ''}{formatNumber(pendingCount)}
+                                        <span className="truncate px-1.5 text-xs font-semibold tabular-nums">
+                                            {pendingPct >= 14 ? `Τεχνίτης · Αναμονή ` : ''}{formatNumber(pendingCount)}
                                         </span>
                                         {pendingOnHold > 0 && (
-                                            <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full border border-white shadow-xs" />
+                                            <span className="absolute -right-1 -top-1 z-1 h-3 w-3 rounded-full border-2 border-white bg-amber-500" />
                                         )}
                                     </button>
                                 )}
                                 {dispatchedCount > 0 && (
                                     <button
+                                        type="button"
                                         onClick={() => onStageClick(stage.id as ProductionStage, 'dispatched')}
-                                        className={`relative group flex items-center justify-center first:rounded-l-[0.45rem] last:rounded-r-[0.45rem] transition-all hover:brightness-110 active:scale-y-95 bg-blue-500 ${pendingCount > 0 || i > 0 ? 'border-l border-white/20' : ''}`}
+                                        className={`relative flex min-w-0 items-center justify-center transition-opacity first:rounded-l-lg last:rounded-r-lg hover:opacity-85 bg-blue-500 text-white`}
                                         style={{ width: `${Math.max(dispatchedPct, 6)}%` }}
                                         title={`${getPolishingSubStageLabel('dispatched')}: ${formatNumber(dispatchedCount)} τμχ${dispatchedOnHold > 0 ? ` (${formatNumber(dispatchedOnHold)} σε αναμονή)` : ''} — πατήστε για λεπτομέρειες`}
                                     >
-                                        <span className="text-white text-[10px] font-black truncate px-1 drop-shadow-xs">
-                                            {dispatchedPct >= 14 ? `Τεχν. • Στον Τεχν. ` : ''}{formatNumber(dispatchedCount)}
+                                        <span className="truncate px-1.5 text-xs font-semibold tabular-nums">
+                                            {dispatchedPct >= 14 ? `Στον τεχνίτη ` : ''}{formatNumber(dispatchedCount)}
                                         </span>
                                         {dispatchedOnHold > 0 && (
-                                            <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full border border-white shadow-xs" />
+                                            <span className="absolute -right-1 -top-1 z-1 h-3 w-3 rounded-full border-2 border-white bg-amber-500" />
                                         )}
                                     </button>
                                 )}
@@ -93,27 +94,28 @@ export const StagePipelineBar = React.memo(function StagePipelineBar({
                     return (
                         <button
                             key={stage.id}
+                            type="button"
                             onClick={() => onStageClick(stage.id as ProductionStage)}
-                            className={`relative group flex items-center justify-center first:rounded-l-[0.45rem] last:rounded-r-[0.45rem] transition-all hover:brightness-110 active:scale-y-95 ${vibrant} ${leftBorder}`}
+                            className={`relative flex min-w-0 items-center justify-center transition-opacity first:rounded-l-lg last:rounded-r-lg hover:opacity-85 ${vibrant} ${stage.id === ProductionStage.Labeling ? 'text-slate-900' : 'text-white'}`}
                             style={{ width: `${Math.max(pct, 6)}%` }}
                             title={`${stage.label}: ${formatNumber(count)} τμχ${onHold > 0 ? ` (${formatNumber(onHold)} σε αναμονή)` : ''} — πατήστε για λεπτομέρειες`}
                         >
-                            <span className="text-white text-[10px] font-black truncate px-1 drop-shadow-xs">
+                            <span className="truncate px-1.5 text-xs font-semibold tabular-nums">
                                 {pct >= 12 ? `${stage.label} ` : ''}{formatNumber(count)}
                             </span>
                             {onHold > 0 && (
-                                <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full border border-white shadow-xs" />
+                                <span className="absolute -right-1 -top-1 z-1 h-3 w-3 rounded-full border-2 border-white bg-amber-500" />
                             )}
                         </button>
                     );
                 })}
                 {unbatched > 0 && (
                     <div
-                        className="flex items-center justify-center border-l border-white/20 first:rounded-l-[0.45rem] last:rounded-r-[0.45rem]"
+                        className="flex min-w-0 items-center justify-center first:rounded-l-lg last:rounded-r-lg"
                         style={{ width: `${(unbatched / grandTotal) * 100}%`, ...UNBATCHED_STRIPE_STYLE }}
                         title={`Δεν έχουν μπει ακόμη σε παρτίδα παραγωγής: ${formatNumber(unbatched)} τεμ.`}
                     >
-                        <span className="text-slate-600 text-[10px] font-black truncate px-1 drop-shadow-xs">
+                        <span className="truncate rounded-sm bg-white px-1.5 text-xs font-semibold tabular-nums text-slate-700">
                             {((unbatched / grandTotal) * 100) >= 12 ? `Χωρίς παρτίδα ` : ''}{formatNumber(unbatched)}
                         </span>
                     </div>

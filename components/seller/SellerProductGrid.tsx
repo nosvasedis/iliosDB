@@ -1,26 +1,30 @@
-import React, { useCallback, useState } from 'react';
+import React from 'react';
+import type { SellerCatalogProduct } from '../../features/sellerCatalog/types';
+import type { CatalogQuery } from '../../features/catalog/catalogSearch';
 import CatalogProductGrid from '../catalog/CatalogProductGrid';
-import { SellerCatalogProduct } from '../../features/sellerCatalog/types';
-import SellerImageLightbox from './SellerImageLightbox';
+import SellerProductView from './SellerProductView';
 
 interface Props {
     products: SellerCatalogProduct[];
     allProducts?: SellerCatalogProduct[];
     resetKey?: string;
+    query?: CatalogQuery | null;
+    dense?: boolean;
+    header?: (state: { folded: boolean }) => React.ReactNode;
     empty?: React.ReactNode;
     onAddToOrder?: (product: SellerCatalogProduct, variantSuffix?: string) => void;
 }
 
-/** Seller catalogue grid: tapping a card opens the full-screen image lightbox. */
-export default function SellerProductGrid({ products, allProducts = products, resetKey, empty, onAddToOrder }: Props) {
-    const [lightbox, setLightbox] = useState<{ product: SellerCatalogProduct; variantIndex: number } | null>(null);
-    const openLightbox = useCallback((product: SellerCatalogProduct, variantIndex: number) => {
-        setLightbox({ product, variantIndex });
-    }, []);
-
+/** Catalogue grid with the seller's product view behind each card. */
+export default function SellerProductGrid({ allProducts, ...grid }: Props) {
+    const all = allProducts ?? grid.products;
     return (
-        <CatalogProductGrid products={products} allProducts={allProducts} resetKey={resetKey} empty={empty} onOpen={openLightbox} onAddToOrder={onAddToOrder}>
-            {lightbox && <SellerImageLightbox key={lightbox.product.sku} item={lightbox} products={allProducts} onSelectProduct={(product, suffix) => openLightbox(product, Math.max(0, product.variants.findIndex((variant) => variant.suffix === suffix)))} onClose={() => setLightbox(null)} />}
-        </CatalogProductGrid>
+        <CatalogProductGrid
+            {...grid}
+            allProducts={all}
+            renderProduct={({ show, close, ...opened }) => (
+                <SellerProductView {...opened} products={all} onSelectProduct={show} onClose={close} onStep={opened.step} onAddToOrder={grid.onAddToOrder} />
+            )}
+        />
     );
 }

@@ -10,7 +10,7 @@ import React, {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual';
-import { CheckSquare, ChevronDown, ChevronUp, Search, Square, X } from 'lucide-react';
+import { CheckSquare, ChevronDown, ChevronUp, Square } from 'lucide-react';
 import { ProductionBatch, ProductionStage } from '../../types';
 import { EnhancedProductionBatch } from '../../types';
 import {
@@ -24,12 +24,13 @@ import {
     stepJumpGroupIndex,
     type FinderStageJumpTarget,
 } from '../../utils/productionFinderStageJump';
+import { Button, SearchField } from '../ui/kit';
 import ProductionFinderResultRow from './ProductionFinderResultRow';
 import { FINDER_STAGE_META_BY_ID } from './productionFinderStageMeta';
 
 /** Initial guess for virtual row height; remeasured after mount for accurate scroll. */
-const FINDER_ROW_ESTIMATE_PX = 200;
-const FINDER_VIRTUAL_OVERSCAN = 3;
+const FINDER_ROW_ESTIMATE_PX = 92;
+const FINDER_VIRTUAL_OVERSCAN = 5;
 
 function cloneSelectionSet(source: Set<string>): Set<string> {
     return new Set(source);
@@ -43,7 +44,7 @@ function setsEqual(a: Set<string>, b: Set<string>): boolean {
     return true;
 }
 
-const FINDER_LIST_PADDING_TOP_PX = 8;
+const FINDER_LIST_PADDING_TOP_PX = 0;
 
 function estimateAnchorRowIndex(
     scrollTop: number,
@@ -100,11 +101,11 @@ function FinderStageJumpButton({
             onClick={onClick}
             title={`Μετάβαση στο ${verb} στάδιο: ${target.label}`}
             aria-label={`Μετάβαση στο ${verb} στάδιο: ${target.label}`}
-            className={`flex h-7 max-w-22 items-center gap-0.5 rounded-lg border px-1.5 shadow-xs active:scale-95 ${target.buttonClass}`}
+            className="flex h-8 max-w-56 items-center gap-1 rounded-lg px-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
         >
-            {direction === 'up' ? <ChevronUp size={12} strokeWidth={2.75} className="shrink-0" /> : null}
-            <span className="truncate text-[9px] font-black leading-none">{target.shortLabel}</span>
-            {direction === 'down' ? <ChevronDown size={12} strokeWidth={2.75} className="shrink-0" /> : null}
+            {direction === 'up' ? <ChevronUp size={14} className="shrink-0" /> : null}
+            <span className="truncate">{target.label}</span>
+            {direction === 'down' ? <ChevronDown size={14} className="shrink-0" /> : null}
         </button>
     );
 }
@@ -180,31 +181,15 @@ const ProductionFinderSearchInput = memo(function ProductionFinderSearchInput({
     onChange: (value: string) => void;
 }) {
     return (
-        <div className="relative group flex-1 min-w-0">
-            <input
-                type="text"
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                placeholder="Εύρεση SKU / Εντολής / Πελάτη..."
-                autoComplete="off"
-                autoCorrect="off"
-                spellCheck={false}
-                className="w-full pl-10 p-3 rounded-2xl bg-slate-100 border border-slate-200 outline-hidden focus:ring-4 focus:ring-emerald-500/20 focus:border-emerald-500 font-bold text-slate-800 uppercase"
-            />
-            <Search
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-emerald-600 pointer-events-none"
-                size={18}
-            />
-            {value ? (
-                <button
-                    type="button"
-                    onClick={() => onChange('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                >
-                    <X size={16} />
-                </button>
-            ) : null}
-        </div>
+        <SearchField
+            value={value}
+            onChange={onChange}
+            label="Εύρεση παρτίδας"
+            placeholder="SKU, εντολή ή πελάτης"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+        />
     );
 });
 
@@ -357,13 +342,13 @@ const ProductionFinderResults = memo(function ProductionFinderResults({
     );
 
     return (
-        <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 bg-white rounded-2xl shadow-xl border border-slate-100 z-50 max-h-[70vh] flex flex-col w-[900px] max-w-[calc(100vw-3rem)]">
+        <div className="absolute left-0 top-full z-50 mt-2 flex max-h-[75vh] w-full max-w-[960px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
             {foundBatches.length > 0 && (
-                <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-1 border-b border-slate-100 shrink-0">
-                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 py-1.5 pl-4 pr-2">
+                    <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">
                         {formatNumber(foundBatches.length)} αποτελέσματα
                     </span>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
                         {previousJumpTarget && (
                             <FinderStageJumpButton
                                 target={previousJumpTarget}
@@ -378,28 +363,16 @@ const ProductionFinderResults = memo(function ProductionFinderResults({
                                 onClick={handleJumpToNextStage}
                             />
                         )}
-                    <button
-                        type="button"
-                        onClick={handleSelectAllFound}
-                        className="text-[10px] font-black text-blue-600 hover:text-blue-800 flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-blue-50 transition-colors"
-                    >
-                        {allFoundSelected ? (
-                            <>
-                                <Square size={11} /> Αποεπιλογή Όλων
-                            </>
-                        ) : (
-                            <>
-                                <CheckSquare size={11} /> Επιλογή Όλων
-                            </>
-                        )}
-                    </button>
+                        <Button size="sm" icon={allFoundSelected ? Square : CheckSquare} onClick={handleSelectAllFound}>
+                            {allFoundSelected ? 'Αποεπιλογή όλων' : 'Επιλογή όλων'}
+                        </Button>
                     </div>
                 </div>
             )}
 
             <div
                 ref={listParentRef}
-                className="overflow-y-auto overscroll-contain custom-scrollbar p-2 flex-1 min-h-0"
+                className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain"
             >
                 {foundBatches.length > 0 ? (
                     <div
@@ -417,7 +390,6 @@ const ProductionFinderResults = memo(function ProductionFinderResults({
                                     data-index={virtualRow.index}
                                     data-finder-row-index={virtualRow.index}
                                     ref={rowVirtualizer.measureElement}
-                                    className="pb-1"
                                     style={{
                                         position: 'absolute',
                                         top: 0,
@@ -443,7 +415,7 @@ const ProductionFinderResults = memo(function ProductionFinderResults({
                         })}
                     </div>
                 ) : (
-                    <div className="p-4 text-center text-slate-400 text-xs italic">
+                    <div className="px-4 py-8 text-center text-sm text-slate-500">
                         Δεν βρέθηκαν ενεργές παρτίδες.
                     </div>
                 )}
@@ -531,8 +503,9 @@ function ProductionBatchFinder({
 
     const showDropdown = finderTerm.trim().length >= 2;
 
+    // Not `relative`: the results take the width of the toolbar around it, not only of the field.
     return (
-        <div className="relative flex-1 min-w-0">
+        <div className="min-w-0 flex-1">
             <ProductionFinderSearchInput value={finderTerm} onChange={setFinderTerm} />
             {showDropdown ? (
                 <ProductionFinderResults

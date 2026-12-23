@@ -1,7 +1,7 @@
 import StoneCodeText from '../StoneCodeText';
 import { formatNumber } from '../../utils/numberFormat';
 import React, { useMemo, useState } from 'react';
-import { Search, X, ArrowDownAZ, Camera, Plus, Minus, Trash2, StickyNote, Box, RefreshCw, Save, Loader2, Pencil, Check, History, ChevronDown, ImageIcon } from 'lucide-react';
+import { Search, ArrowDownAZ, Camera, Plus, Minus, Trash2, Box, RefreshCw, Save, Pencil, Check, ChevronDown, ImageIcon, AlertTriangle } from 'lucide-react';
 import { FINISH_CODES } from '../../constants';
 import { OrderItem, PriceChangeRecord, PriceSyncPreview } from '../../types';
 import { formatCurrency, formatDecimal, getVariantComponents, getVariantSuffixDisplayCodes } from '../../utils/pricingEngine';
@@ -13,17 +13,30 @@ import { getOrderItemMatchKey } from '../../utils/orderItemMatch';
 import PriceSyncPreviewModal from '../PriceSyncPreviewModal';
 import { useUI } from '../UIProvider';
 import InventoryAvailabilityNote from '../inventory/InventoryAvailabilityNote';
-import FulfillmentModeToggle from '../customerService/FulfillmentModeToggle';
-import ConsignmentBadge from '../customerService/ConsignmentBadge';
+import FulfillmentModeToggle from '../consignments/FulfillmentModeToggle';
+import ConsignmentBadge from '../consignments/ConsignmentBadge';
 import ProductImageZoom from './ProductImageZoom';
+import EmptyState from '../ui/EmptyState';
+import { Button, Field, IconButton, INPUT, SearchField, TABLE_HEAD } from '../ui/kit';
+import { OrderWindow } from '../orders/OrderWindow';
+
+/** Two lines per item in the side column; one line with aligned columns when the list has the room. */
+const LINE_GRID = 'grid items-center gap-x-3 gap-y-1.5 px-4 grid-cols-[2.75rem_auto_minmax(0,1fr)_5.5rem] @3xl:grid-cols-[2.75rem_minmax(10rem,1fr)_7rem_9rem_7rem_4.25rem]';
+const LINE_ATTRIBUTE = 'rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium leading-tight text-slate-700';
+const EDIT_SELECT = `h-10 font-medium ${INPUT}`;
+
+/** Change against the previous total. */
+function Difference({ value }: { value: number | undefined }) {
+    if (!value) return null;
+    return <span className={`text-xs font-medium tabular-nums ${value > 0 ? 'text-emerald-700' : 'text-red-700'}`}>{value > 0 ? '+' : ''}{formatCurrency(value)}</span>;
+}
 
 interface Props {
     orderState: ReturnType<typeof useOrderState>;
     onOpenScanner: () => void;
-    isExpanded?: boolean;
 }
 
-export const OrderItemsPanel: React.FC<Props> = ({ orderState, onOpenScanner, isExpanded }) => {
+export const OrderItemsPanel: React.FC<Props> = ({ orderState, onOpenScanner }) => {
     const { state, setters, actions } = orderState;
     const { showToast } = useUI();
     const totalPieces = useMemo(
@@ -163,591 +176,439 @@ export const OrderItemsPanel: React.FC<Props> = ({ orderState, onOpenScanner, is
         closeEditModal();
     };
 
-    const iconButton = 'h-8 w-8 inline-flex items-center justify-center rounded-lg border transition-colors active:scale-95';
     const hasItems = state.selectedItems.length > 0;
 
     return (
         <>
-            <div className="flex flex-col bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden relative lg:min-h-0">
-            {/* Header */}
-            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-3 bg-white">
-                <div className="min-w-0 flex items-baseline gap-2 flex-wrap">
-                    <h3 className="text-[13px] font-black text-slate-800 uppercase tracking-wider">Είδη</h3>
-                    <span className="text-[11px] font-bold text-slate-500 tabular-nums whitespace-nowrap">
-                        {formatNumber(state.selectedItems.length)} {state.selectedItems.length === 1 ? 'γραμμή' : 'γραμμές'}
-                        <span className="text-slate-300 mx-1">·</span>
-                        <span className="text-slate-800">{formatNumber(totalPieces)}</span> τεμ.
-                    </span>
+            <section className="flex flex-col rounded-2xl border border-slate-200 bg-white lg:min-h-0 lg:overflow-hidden" aria-label="Είδη παραγγελίας">
+                <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-2 pt-3">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                        Είδη
+                        <span className="ml-2 text-xs font-medium tabular-nums text-slate-500">
+                            {formatNumber(state.selectedItems.length)} {state.selectedItems.length === 1 ? 'γραμμή' : 'γραμμές'} · {formatNumber(totalPieces)} τεμ.
+                        </span>
+                    </h3>
+                    <div className="flex shrink-0 items-center gap-0.5">
+                        <IconButton size="sm" icon={RefreshCw} label="Συγχρονισμός τιμών με τον κατάλογο" onClick={handleSyncPricesClick} disabled={!hasItems} />
+                        <IconButton
+                            size="sm"
+                            icon={ArrowDownAZ}
+                            label={state.sortOrder === 'input' ? 'Ταξινόμηση: χρονολογική · πατήστε για αλφαβητική' : 'Ταξινόμηση: αλφαβητική · πατήστε για χρονολογική'}
+                            aria-pressed={state.sortOrder === 'alpha'}
+                            active={state.sortOrder === 'alpha'}
+                            onClick={() => setters.setSortOrder(prev => prev === 'input' ? 'alpha' : 'input')}
+                        />
+                        <IconButton size="sm" icon={Camera} label="Σάρωση barcode" onClick={onOpenScanner} />
+                    </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                    <button
-                        type="button"
-                        onClick={handleSyncPricesClick}
-                        disabled={!hasItems}
-                        title="Συγχρονισμός τιμών με τον κατάλογο"
-                        aria-label="Συγχρονισμός τιμών με τον κατάλογο"
-                        className={`${iconButton} border-slate-200 bg-white text-slate-400 hover:text-amber-700 hover:border-amber-200 hover:bg-amber-50/60 disabled:opacity-40 disabled:pointer-events-none`}
-                    >
-                        <RefreshCw size={14} strokeWidth={2} />
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setters.setSortOrder(prev => prev === 'input' ? 'alpha' : 'input')}
-                        title={state.sortOrder === 'input' ? 'Ταξινόμηση: χρονολογική · πατήστε για αλφαβητική' : 'Ταξινόμηση: αλφαβητική · πατήστε για χρονολογική'}
-                        aria-label="Εναλλαγή ταξινόμησης"
-                        aria-pressed={state.sortOrder === 'alpha'}
-                        className={`${iconButton} ${
-                            state.sortOrder === 'alpha'
-                                ? 'border-slate-800 bg-slate-800 text-white'
-                                : 'border-slate-200 bg-white text-slate-400 hover:text-slate-700 hover:bg-slate-50'
-                        }`}
-                    >
-                        <ArrowDownAZ size={14} strokeWidth={2} />
-                    </button>
-                    <button
-                        type="button"
-                        onClick={onOpenScanner}
-                        title="Σάρωση barcode"
-                        aria-label="Σάρωση barcode"
-                        className={`${iconButton} border-slate-200 bg-white text-slate-400 hover:text-slate-700 hover:bg-slate-50`}
-                    >
-                        <Camera size={14} strokeWidth={2} />
-                    </button>
-                </div>
-            </div>
 
-            {/* Search */}
-            {(hasItems || state.itemSearchTerm) && (
-                <div className="px-3 py-2 border-b border-slate-100 bg-white">
-                    <div className="relative">
-                        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                        <input
-                            type="text"
+                {(hasItems || state.itemSearchTerm) && (
+                    <div className="shrink-0 px-4 pb-3">
+                        <SearchField
+                            label="Αναζήτηση στα είδη της εντολής"
                             value={state.itemSearchTerm}
-                            onChange={e => setters.setItemSearchTerm(e.target.value)}
+                            onChange={setters.setItemSearchTerm}
                             onKeyDown={e => { if (e.key === 'Escape') setters.setItemSearchTerm(''); }}
                             placeholder="Αναζήτηση στα είδη της εντολής..."
-                            className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-100 rounded-xl text-xs outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-300 focus:bg-white transition-all"
                         />
-                        {state.itemSearchTerm && (
-                            <button type="button" onClick={() => setters.setItemSearchTerm('')} aria-label="Καθαρισμός αναζήτησης" className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600">
-                                <X size={14} />
-                            </button>
-                        )}
                     </div>
-                </div>
-            )}
+                )}
 
-            {/* Items List */}
-            <div
-                className={`flex-1 min-h-0 overflow-y-auto p-3 custom-scrollbar bg-slate-50/60 max-lg:max-h-[65dvh] ${
-                    isExpanded
-                        ? 'grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-2 content-start'
-                        : 'space-y-2'
-                }`}
-            >
-                {state.displayItems.map((item, index) => {
-                    const lineKey = getOrderItemMatchKey(item);
-                    const isPriceEditing = priceEditLineKey === lineKey;
-                    const itemDelta = state.priceDiffs?.itemDeltas?.find(d => d.lineKey === lineKey);
-                    const isSpecial = isSpecialCreationSku(item.sku);
-                    const imageUrl = item.product_details?.image_url;
-                    return (
-                    <div
-                        key={item.line_id || `${item.sku}-${item.variant_suffix || ''}-${item.size_info || ''}-${item.cord_color || ''}-${item.enamel_color || ''}-${index}`}
-                        className={`bg-white p-3 rounded-xl border shadow-xs flex flex-col gap-2.5 animate-in fade-in duration-200 transition-shadow hover:shadow-md group ${
-                            item.fulfillment_mode === 'consignment'
-                                ? 'border-indigo-200 ring-1 ring-indigo-100/80'
-                                : 'border-slate-200/80'
-                        }`}
-                    >
-                        {/* Identity: image · SKU · attributes · line actions */}
-                        <div className="flex items-start gap-3">
-                            <div className="w-12 h-12 bg-slate-50 rounded-lg overflow-hidden shrink-0 border border-slate-100">
-                                {isSpecial ? (
-                                    <div className="w-full h-full flex items-center justify-center text-[11px] font-black text-violet-700 bg-violet-50">SP</div>
-                                ) : imageUrl ? (
-                                    <button
-                                        type="button"
-                                        onClick={() => setImagePreview({ imageUrl, sku: item.sku })}
-                                        aria-label={`Μεγέθυνση φωτογραφίας ${item.sku}`}
-                                        title="Πατήστε για μεγέθυνση"
-                                        className="w-full h-full cursor-zoom-in"
-                                    >
-                                        <img src={imageUrl} className="w-full h-full object-cover" alt="" loading="lazy" />
-                                    </button>
-                                ) : (
-                                    <div className="w-full h-full flex items-center justify-center"><ImageIcon size={16} className="text-slate-300" /></div>
-                                )}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                                <div className="flex items-start justify-between gap-2">
-                                    <div className="min-w-0 font-black text-slate-800 text-[15px] leading-snug wrap-break-word wrap-anywhere pt-0.5">
-                                        {isSpecial ? (
-                                            <span className="text-violet-900">{item.sku}</span>
-                                        ) : (
-                                            (() => {
-                                                const { finishCode, stoneCode } = getVariantSuffixDisplayCodes(
-                                                    item.variant_suffix,
-                                                    item.product_details?.gender,
-                                                    item.product_details,
-                                                );
-                                                const finishClass = FINISH_COLORS[finishCode] || FINISH_COLORS[''];
-                                                const stoneClass = STONE_TEXT_COLORS[stoneCode] || 'text-emerald-500';
-                                                return (
-                                                    <span className="inline align-baseline">
-                                                        <span className="text-slate-800">{item.sku}</span>
-                                                        {finishCode ? <span className={finishClass}>{finishCode}</span> : null}
-                                                        {stoneCode ? <span className={stoneClass}><StoneCodeText code={stoneCode} /></span> : null}
-                                                    </span>
-                                                );
-                                            })()
-                                        )}
-                                    </div>
-                                    <div className="flex items-center shrink-0 -mr-1 -mt-0.5">
-                                        {!isSpecial && (
-                                            <button type="button" onClick={() => openEditItem(item)} className="p-1.5 rounded-md text-slate-300 hover:text-blue-600 hover:bg-blue-50 transition-colors" title="Επεξεργασία SKU" aria-label={`Επεξεργασία ${item.sku}`}>
-                                                <Pencil size={14} />
-                                            </button>
-                                        )}
-                                        <button type="button" onClick={() => actions.handleRemoveItem(item)} className="p-1.5 rounded-md text-slate-300 hover:text-red-600 hover:bg-red-50 transition-colors" title="Αφαίρεση" aria-label={`Αφαίρεση ${item.sku}`}>
-                                            <Trash2 size={14} />
-                                        </button>
-                                    </div>
-                                </div>
-                                {isSpecial && (
-                                    <div className="text-[11px] text-violet-600 font-bold mt-0.5 leading-snug wrap-break-word wrap-anywhere">{item.product_details?.category || 'Ειδική δημιουργία'}</div>
-                                )}
-                                {(item.fulfillment_mode === 'consignment' || item.size_info || item.cord_color || item.enamel_color) && (
-                                    <div className="flex flex-wrap items-center gap-1 mt-1">
-                                        {item.fulfillment_mode === 'consignment' && <ConsignmentBadge compact />}
-                                        {item.size_info && <span className="inline-flex items-center text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded-md border border-slate-200/70">μέγεθος: {item.size_info}</span>}
-                                        {item.cord_color && <span className="inline-flex items-center text-[10px] font-bold bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded-md border border-amber-100">Κορδόνι: {getProductOptionColorLabel(item.cord_color)}</span>}
-                                        {item.enamel_color && <span className="inline-flex items-center text-[10px] font-bold bg-rose-50 text-rose-800 px-1.5 py-0.5 rounded-md border border-rose-100">Σμάλτο: {getProductOptionColorLabel(item.enamel_color)}</span>}
-                                    </div>
-                                )}
+                {/* Items */}
+                <div className="@container min-h-0 flex-1 border-t border-slate-200 lg:overflow-y-auto">
+                    {state.displayItems.length > 0 && (
+                        <div className="sticky top-0 z-10 hidden @3xl:block" aria-hidden>
+                            <div className={`py-2 ${TABLE_HEAD} ${LINE_GRID}`}>
+                                <span />
+                                <span>Είδος</span>
+                                <span className="text-center">Ποσότητα</span>
+                                <span className="text-right">Τιμή μονάδας</span>
+                                <span className="text-right">Σύνολο</span>
+                                <span />
                             </div>
                         </div>
-
-                        {/* Quantity · unit price · line total */}
-                        <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 shrink-0">
-                                <button
-                                    type="button"
-                                    onClick={() => actions.updateQuantity(item, item.quantity - 1)}
-                                    title={item.quantity <= 1 ? 'Αφαίρεση' : 'Μείωση'}
-                                    aria-label={item.quantity <= 1 ? `Αφαίρεση ${item.sku}` : 'Μείωση ποσότητας'}
-                                    className="w-7 h-7 inline-flex items-center justify-center hover:bg-white rounded-md text-slate-600 active:scale-95 transition-colors"
+                    )}
+                    <div className="divide-y divide-slate-100">
+                        {state.displayItems.map((item, index) => {
+                            const lineKey = getOrderItemMatchKey(item);
+                            const isPriceEditing = priceEditLineKey === lineKey;
+                            const itemDelta = state.priceDiffs?.itemDeltas?.find(d => d.lineKey === lineKey);
+                            const isSpecial = isSpecialCreationSku(item.sku);
+                            const imageUrl = item.product_details?.image_url;
+                            const isNoteMissing = isSpecial && !item.notes?.trim();
+                            const { finishCode, stoneCode } = getVariantSuffixDisplayCodes(
+                                item.variant_suffix,
+                                item.product_details?.gender,
+                                item.product_details,
+                            );
+                            return (
+                                <div
+                                    key={item.line_id || `${item.sku}-${item.variant_suffix || ''}-${item.size_info || ''}-${item.cord_color || ''}-${item.enamel_color || ''}-${index}`}
+                                    className={`py-3 animate-in fade-in duration-200 ${LINE_GRID}`}
                                 >
-                                    <Minus size={13} />
-                                </button>
-                                <span className="min-w-8 text-center font-black text-sm tabular-nums px-0.5" aria-label="Ποσότητα">{formatNumber(item.quantity)}</span>
-                                <button
-                                    type="button"
-                                    onClick={() => actions.updateQuantity(item, item.quantity + 1)}
-                                    title="Αύξηση"
-                                    aria-label="Αύξηση ποσότητας"
-                                    className="w-7 h-7 inline-flex items-center justify-center hover:bg-white rounded-md text-slate-600 active:scale-95 transition-colors"
-                                >
-                                    <Plus size={13} />
-                                </button>
-                            </div>
-                            <div className="flex flex-col items-end min-w-0">
-                                {isPriceEditing ? (
-                                    <div
-                                        className={`flex items-center justify-end gap-1 rounded-lg border px-1.5 py-1 w-38 max-w-full ${
-                                            isSpecial
-                                                ? 'border-violet-300 bg-violet-50/50'
-                                                : item.price_override
-                                                  ? 'border-amber-400 bg-amber-50/60'
-                                                  : 'border-emerald-400/70 bg-emerald-50/35'
-                                        }`}
-                                    >
-                                        <span className="text-xs font-bold text-slate-600 shrink-0">€</span>
-                                        <input
-                                            type="number"
-                                            min={0}
-                                            step={0.01}
-                                            autoFocus
-                                            aria-label="Τιμή μονάδας"
-                                            value={priceInputStr}
-                                            onFocus={e => e.target.select()}
-                                            onChange={e => setPriceInputStr(e.target.value)}
-                                            onBlur={() => commitPriceEdit(item)}
-                                            onKeyDown={e => {
-                                                if (e.key === 'Enter') { e.preventDefault(); commitPriceEdit(item); }
-                                                if (e.key === 'Escape') setPriceEditLineKey(null);
-                                            }}
-                                            className="min-w-0 flex-1 bg-white rounded-sm border border-slate-200 px-1 py-0.5 font-mono text-sm font-bold tabular-nums text-right text-slate-900 outline-hidden focus:ring-1 focus:ring-emerald-500/35"
-                                        />
-                                        <button
-                                            type="button"
-                                            onMouseDown={e => e.preventDefault()}
-                                            onClick={() => commitPriceEdit(item)}
-                                            title={priceInputStr.trim() === '' && !isSpecial ? 'Επαναφορά τιμής καταλόγου' : 'Επιβεβαίωση τιμής'}
-                                            className={`shrink-0 rounded p-0.5 transition-colors ${
-                                                priceInputStr.trim() === '' && !isSpecial
-                                                    ? 'text-blue-600 hover:bg-blue-100'
-                                                    : 'text-emerald-600 hover:bg-emerald-100'
-                                            }`}
-                                        >
-                                            <Check size={12} />
-                                        </button>
-                                    </div>
-                                ) : (
-                                    <button
-                                        type="button"
-                                        onClick={() => { setPriceEditLineKey(lineKey); setPriceInputStr(item.price_at_order > 0 ? String(item.price_at_order) : ''); }}
-                                        title="Πατήστε για αλλαγή τιμής"
-                                        className={`group/price text-right rounded-lg px-1.5 py-0.5 -mr-1.5 transition-colors ${
-                                            isSpecial
-                                                ? 'hover:bg-violet-50/70'
-                                                : item.price_override
-                                                  ? 'hover:bg-amber-50/80'
-                                                  : 'hover:bg-slate-50'
-                                        }`}
-                                    >
-                                        <div className="flex items-baseline justify-end gap-1">
-                                            <Pencil size={10} aria-hidden="true" className="self-center text-slate-400 opacity-0 group-hover/price:opacity-100 transition-opacity" />
-                                            <span
-                                                className={`font-black tabular-nums tracking-tight leading-none text-base ${
-                                                    isSpecial ? 'text-violet-900' : item.price_override ? 'text-amber-900' : 'text-slate-900'
-                                                }`}
+                                    <div className="row-span-2 h-11 w-11 self-start overflow-hidden rounded-lg bg-slate-100 @3xl:row-span-1">
+                                        {isSpecial ? (
+                                            <div className="grid h-full w-full place-items-center bg-violet-50 text-xs font-semibold text-violet-800">SP</div>
+                                        ) : imageUrl ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => setImagePreview({ imageUrl, sku: item.sku })}
+                                                aria-label={`Μεγέθυνση φωτογραφίας ${item.sku}`}
+                                                title="Πατήστε για μεγέθυνση"
+                                                className="h-full w-full cursor-zoom-in"
                                             >
-                                                {formatDecimal(item.price_at_order, 2)}€
-                                            </span>
-                                            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wide">/τεμ.</span>
+                                                <img src={imageUrl} className="h-full w-full object-cover" alt="" loading="lazy" />
+                                            </button>
+                                        ) : (
+                                            <div className="grid h-full w-full place-items-center"><ImageIcon size={16} className="text-slate-300" aria-hidden /></div>
+                                        )}
+                                    </div>
+
+                                    <div className="col-span-2 min-w-0 @3xl:col-span-1">
+                                        <div className="font-mono text-sm font-semibold leading-snug wrap-anywhere">
+                                            {isSpecial ? (
+                                                <span className="text-violet-900">{item.sku}</span>
+                                            ) : (
+                                                <>
+                                                    <span className="text-slate-900">{item.sku}</span>
+                                                    {finishCode ? <span className={FINISH_COLORS[finishCode] || FINISH_COLORS['']}>{finishCode}</span> : null}
+                                                    {stoneCode ? <span className={STONE_TEXT_COLORS[stoneCode] || 'text-emerald-500'}><StoneCodeText code={stoneCode} /></span> : null}
+                                                </>
+                                            )}
                                         </div>
-                                        {item.quantity > 1 && (
-                                            <div className="mt-0.5 text-[10px] font-bold text-slate-500 tabular-nums leading-tight">
-                                                Σύνολο {formatDecimal(item.price_at_order * item.quantity, 2)}€
+                                        {isSpecial && (
+                                            <div className="text-xs text-violet-800 wrap-anywhere">{item.product_details?.category || 'Ειδική δημιουργία'}</div>
+                                        )}
+                                        {(item.fulfillment_mode === 'consignment' || item.size_info || item.cord_color || item.enamel_color) && (
+                                            <div className="mt-1 flex flex-wrap items-center gap-1">
+                                                {item.fulfillment_mode === 'consignment' && <ConsignmentBadge compact />}
+                                                {item.size_info && <span className={LINE_ATTRIBUTE}>Μέγεθος: {item.size_info}</span>}
+                                                {item.cord_color && <span className={LINE_ATTRIBUTE}>Κορδόνι: {getProductOptionColorLabel(item.cord_color)}</span>}
+                                                {item.enamel_color && <span className={LINE_ATTRIBUTE}>Σμάλτο: {getProductOptionColorLabel(item.enamel_color)}</span>}
                                             </div>
                                         )}
-                                        {item.price_override && !isSpecial && (
-                                            <div className="mt-0.5 text-[9px] font-bold text-amber-700/90 leading-tight">εκτός καταλόγου *</div>
-                                        )}
-                                    </button>
-                                )}
-                                {itemDelta && (
-                                    <div className="flex flex-col items-end gap-0.5 mt-0.5">
-                                        <div className="flex items-center gap-1">
-                                            <span className="text-[10px] font-bold text-rose-400 line-through tabular-nums">{formatDecimal(itemDelta.oldPrice, 2)}€</span>
-                                            <span className="text-[9px] text-slate-400">→</span>
-                                            <span className="text-[10px] font-bold text-emerald-600 tabular-nums">{formatDecimal(itemDelta.newPrice, 2)}€</span>
-                                        </div>
-                                        <span className={`text-[9px] font-bold tabular-nums ${itemDelta.newPrice > itemDelta.oldPrice ? 'text-emerald-600' : 'text-rose-500'}`}>
-                                            ({itemDelta.newPrice > itemDelta.oldPrice ? '+' : ''}{formatDecimal(itemDelta.newPrice - itemDelta.oldPrice, 2)}€/τεμ.)
-                                        </span>
                                     </div>
-                                )}
-                            </div>
-                        </div>
 
-                        {!isSpecial && (
-                            <InventoryAvailabilityNote
-                                item={item}
-                                product={item.product_details}
-                                mode="order"
-                                orderId={state.orderId || undefined}
-                                compact
-                            />
-                        )}
+                                    <div className="flex items-center justify-end self-start @3xl:order-last @3xl:self-center">
+                                        {!isSpecial && (
+                                            <IconButton size="sm" icon={Pencil} label={`Επεξεργασία ${item.sku}`} onClick={() => openEditItem(item)} />
+                                        )}
+                                        <IconButton size="sm" danger icon={Trash2} label={`Αφαίρεση ${item.sku}`} onClick={() => actions.handleRemoveItem(item)} />
+                                    </div>
 
-                        {/* Fulfillment mode · line note */}
-                        <div className="flex flex-wrap items-center gap-2">
-                            <FulfillmentModeToggle
-                                value={item.fulfillment_mode || 'sale'}
-                                onChange={(mode) => actions.updateItemFulfillmentMode(item, mode)}
-                                compact
-                            />
-                            <div className="relative group/note flex-1 min-w-32">
-                                <input
-                                    type="text"
-                                    value={item.notes || ''}
-                                    onChange={e => actions.updateItemNotes(item, e.target.value)}
-                                    required={isSpecial}
-                                    aria-invalid={isSpecial && !item.notes?.trim()}
-                                    aria-label="Παρατήρηση είδους"
-                                    placeholder={isSpecial ? 'Υποχρεωτική περιγραφή ειδικής δημιουργίας…' : 'Παρατήρηση είδους...'}
-                                    className={`w-full pl-7 pr-2 py-1.5 text-[11px] border rounded-lg outline-hidden font-medium text-slate-700 transition-all placeholder:italic placeholder:text-slate-400 focus:bg-white focus:border-emerald-300 ${
-                                        isSpecial && !item.notes?.trim()
-                                            ? 'bg-rose-50/60 border-rose-200'
-                                            : item.notes
-                                              ? 'bg-amber-50/40 border-amber-100'
-                                              : 'bg-slate-50 border-transparent hover:border-slate-200'
-                                    }`}
-                                />
-                                <StickyNote size={12} className={`absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none group-hover/note:text-emerald-500 ${item.notes ? 'text-amber-500' : 'text-slate-300'}`} />
-                            </div>
-                        </div>
-                        {isSpecial && !item.notes?.trim() && (
-                            <p className="-mt-1 text-[10px] font-bold text-rose-600">⚠ SP χωρίς σημείωση — απαιτείται πριν την αποθήκευση.</p>
-                        )}
-                    </div>
-                    );
-                })}
-                {!hasItems && (
-                    <div className="col-span-full flex flex-col items-center justify-center h-full min-h-48 text-center px-6 py-10">
-                        <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200 flex items-center justify-center mb-3 shadow-xs">
-                            <Box size={26} className="text-slate-300" />
-                        </div>
-                        <p className="text-sm font-bold text-slate-500">Η παραγγελία δεν έχει είδη ακόμα.</p>
-                        <p className="text-[11px] text-slate-400 mt-1">Προσθέστε από την Έξυπνη Προσθήκη ή σαρώστε barcode.</p>
-                    </div>
-                )}
-                {hasItems && state.displayItems.length === 0 && (
-                    <div className="col-span-full flex flex-col items-center justify-center text-center py-10 text-slate-400">
-                        <Search size={22} className="mb-2 opacity-50" />
-                        <p className="text-xs font-bold">Κανένα είδος δεν ταιριάζει στην αναζήτηση.</p>
-                        <button type="button" onClick={() => setters.setItemSearchTerm('')} className="mt-2 text-[11px] font-bold text-emerald-700 hover:underline">
-                            Καθαρισμός αναζήτησης
-                        </button>
-                    </div>
-                )}
-            </div>
+                                    <div className="flex items-center rounded-lg border border-slate-200 @3xl:justify-self-center">
+                                        <button
+                                            type="button"
+                                            onClick={() => actions.updateQuantity(item, item.quantity - 1)}
+                                            title={item.quantity <= 1 ? 'Αφαίρεση' : 'Μείωση'}
+                                            aria-label={item.quantity <= 1 ? `Αφαίρεση ${item.sku}` : 'Μείωση ποσότητας'}
+                                            className="grid h-8 w-8 place-items-center rounded-l-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                                        >
+                                            <Minus size={14} aria-hidden />
+                                        </button>
+                                        <span className="min-w-8 px-0.5 text-center text-sm font-semibold tabular-nums text-slate-900" aria-label="Ποσότητα">{formatNumber(item.quantity)}</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => actions.updateQuantity(item, item.quantity + 1)}
+                                            title="Αύξηση"
+                                            aria-label="Αύξηση ποσότητας"
+                                            className="grid h-8 w-8 place-items-center rounded-r-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                                        >
+                                            <Plus size={14} aria-hidden />
+                                        </button>
+                                    </div>
 
-            {/* Price Change History Section */}
-            {state.priceChangeLog && state.priceChangeLog.length > 0 && (
-                <div className="border-t border-slate-200 bg-white shrink-0">
-                    <button
-                        type="button"
-                        onClick={() => setShowPriceHistory(prev => !prev)}
-                        aria-expanded={showPriceHistory}
-                        className="w-full flex items-center gap-2 px-4 py-2 text-left hover:bg-slate-50 transition-colors"
-                    >
-                        <History size={14} className="text-slate-400 shrink-0" />
-                        <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex-1">
-                            Ιστορικό αλλαγών τιμών ({formatNumber(state.priceChangeLog.length)})
-                        </span>
-                        <ChevronDown size={14} className={`text-slate-400 transition-transform ${showPriceHistory ? 'rotate-180' : ''}`} />
-                    </button>
-                    {showPriceHistory && (
-                        <div className="px-4 pb-3 space-y-3 max-h-56 overflow-y-auto custom-scrollbar">
-                            {state.priceChangeLog.map((record: PriceChangeRecord, idx: number) => {
-                                const totalDiff = record.totalsAfter.total - record.totalsBefore.total;
-                                return (
-                                    <div key={idx} className="bg-slate-50 rounded-lg border border-slate-100 p-3 space-y-2">
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-[10px] font-bold text-slate-400">
-                                                {new Date(record.timestamp).toLocaleDateString('el-GR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                                            </span>
-                                            <span className={`text-[10px] font-bold ${totalDiff > 0 ? 'text-emerald-600' : totalDiff < 0 ? 'text-rose-500' : 'text-slate-400'}`}>
-                                                Σύνολο: {totalDiff > 0 ? '+' : ''}{formatCurrency(totalDiff)}
-                                            </span>
+                                    <div className="min-w-0 text-right">
+                                        {isPriceEditing ? (
+                                            <div className="ml-auto flex h-8 max-w-36 items-center gap-1 rounded-lg border border-laurel-500 bg-white pl-2 pr-0.5 ring-3 ring-laurel-500/15">
+                                                <span className="shrink-0 text-sm text-slate-500">€</span>
+                                                <input
+                                                    type="number"
+                                                    min={0}
+                                                    step={0.01}
+                                                    autoFocus
+                                                    aria-label="Τιμή μονάδας"
+                                                    value={priceInputStr}
+                                                    onFocus={e => e.target.select()}
+                                                    onChange={e => setPriceInputStr(e.target.value)}
+                                                    onBlur={() => commitPriceEdit(item)}
+                                                    onKeyDown={e => {
+                                                        if (e.key === 'Enter') { e.preventDefault(); commitPriceEdit(item); }
+                                                        if (e.key === 'Escape') setPriceEditLineKey(null);
+                                                    }}
+                                                    className="w-full min-w-0 flex-1 bg-transparent text-right text-sm font-semibold tabular-nums text-slate-900 outline-hidden"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onMouseDown={e => e.preventDefault()}
+                                                    onClick={() => commitPriceEdit(item)}
+                                                    title={priceInputStr.trim() === '' && !isSpecial ? 'Επαναφορά τιμής καταλόγου' : 'Επιβεβαίωση τιμής'}
+                                                    aria-label={priceInputStr.trim() === '' && !isSpecial ? 'Επαναφορά τιμής καταλόγου' : 'Επιβεβαίωση τιμής'}
+                                                    className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                                                >
+                                                    <Check size={15} aria-hidden />
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={() => { setPriceEditLineKey(lineKey); setPriceInputStr(item.price_at_order > 0 ? String(item.price_at_order) : ''); }}
+                                                title="Πατήστε για αλλαγή τιμής"
+                                                className="-mr-1.5 rounded-lg px-1.5 py-1 text-right transition-colors hover:bg-slate-100"
+                                            >
+                                                <span className={`block whitespace-nowrap text-sm tabular-nums underline decoration-slate-300 decoration-dotted underline-offset-4 ${item.price_override && !isSpecial ? 'font-semibold text-amber-800' : 'text-slate-600'}`}>
+                                                    {formatDecimal(item.price_at_order, 2)}€
+                                                </span>
+                                                {item.price_override && !isSpecial && (
+                                                    <span className="mt-0.5 block text-[11px] font-medium leading-tight text-amber-800">εκτός καταλόγου</span>
+                                                )}
+                                            </button>
+                                        )}
+                                        {itemDelta && (
+                                            <div className="text-[11px] tabular-nums leading-tight text-slate-500">
+                                                <span className="line-through">{formatDecimal(itemDelta.oldPrice, 2)}€</span> → {formatDecimal(itemDelta.newPrice, 2)}€{' '}
+                                                <span className={`font-medium ${itemDelta.newPrice > itemDelta.oldPrice ? 'text-emerald-700' : 'text-red-700'}`}>
+                                                    ({itemDelta.newPrice > itemDelta.oldPrice ? '+' : ''}{formatDecimal(itemDelta.newPrice - itemDelta.oldPrice, 2)}€/τεμ.)
+                                                </span>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="whitespace-nowrap text-right text-sm font-semibold tabular-nums text-slate-900">
+                                        {formatDecimal(item.price_at_order * item.quantity, 2)}€
+                                    </div>
+
+                                    {/* Stock · sale or consignment · line note */}
+                                    <div className="col-[2/-1] space-y-1.5 @3xl:order-last">
+                                        {!isSpecial && (
+                                            <InventoryAvailabilityNote
+                                                item={item}
+                                                product={item.product_details}
+                                                mode="order"
+                                                orderId={state.orderId || undefined}
+                                                compact
+                                            />
+                                        )}
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <FulfillmentModeToggle
+                                                value={item.fulfillment_mode || 'sale'}
+                                                onChange={(mode) => actions.updateItemFulfillmentMode(item, mode)}
+                                                compact
+                                            />
+                                            <input
+                                                type="text"
+                                                value={item.notes || ''}
+                                                onChange={e => actions.updateItemNotes(item, e.target.value)}
+                                                required={isSpecial}
+                                                aria-invalid={isNoteMissing}
+                                                aria-label="Παρατήρηση είδους"
+                                                placeholder={isSpecial ? 'Υποχρεωτική περιγραφή ειδικής δημιουργίας…' : 'Παρατήρηση είδους...'}
+                                                className={`h-8 min-w-32 flex-1 rounded-lg border px-2 text-xs text-slate-900 outline-hidden transition-colors placeholder:text-slate-500 focus:border-laurel-500 focus:bg-white focus:ring-3 focus:ring-laurel-500/15 ${
+                                                    isNoteMissing
+                                                        ? 'border-red-300 bg-red-50'
+                                                        : item.notes
+                                                          ? 'border-slate-200 bg-white'
+                                                          : 'border-transparent bg-slate-50 hover:border-slate-200'
+                                                }`}
+                                            />
                                         </div>
-                                        <div className="space-y-1">
+                                        {isNoteMissing && (
+                                            <p className="flex items-center gap-1 text-xs font-semibold text-red-700"><AlertTriangle size={13} aria-hidden /> SP χωρίς σημείωση: απαιτείται πριν την αποθήκευση.</p>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    {!hasItems && (
+                        <EmptyState icon={Box} variant="plain" title="Η παραγγελία δεν έχει είδη ακόμα." hint="Πληκτρολογήστε κωδικό στην προσθήκη ειδών ή σαρώστε barcode." />
+                    )}
+                    {hasItems && state.displayItems.length === 0 && (
+                        <EmptyState
+                            icon={Search}
+                            variant="plain"
+                            size="compact"
+                            title="Κανένα είδος δεν ταιριάζει στην αναζήτηση."
+                            action={<Button size="sm" onClick={() => setters.setItemSearchTerm('')}>Καθαρισμός αναζήτησης</Button>}
+                        />
+                    )}
+                </div>
+
+                {/* Price change history */}
+                {state.priceChangeLog && state.priceChangeLog.length > 0 && (
+                    <div className="shrink-0 border-t border-slate-200">
+                        <button
+                            type="button"
+                            onClick={() => setShowPriceHistory(prev => !prev)}
+                            aria-expanded={showPriceHistory}
+                            className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+                        >
+                            <span className="flex-1">Ιστορικό αλλαγών τιμών ({formatNumber(state.priceChangeLog.length)})</span>
+                            <ChevronDown size={15} className={`text-slate-400 transition-transform ${showPriceHistory ? 'rotate-180' : ''}`} aria-hidden />
+                        </button>
+                        {showPriceHistory && (
+                            <div className="max-h-56 divide-y divide-slate-200 overflow-y-auto border-t border-slate-100 px-4">
+                                {state.priceChangeLog.map((record: PriceChangeRecord, idx: number) => {
+                                    const totalDiff = record.totalsAfter.total - record.totalsBefore.total;
+                                    return (
+                                        <div key={idx} className="space-y-1 py-3 text-xs">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-slate-500">
+                                                    {new Date(record.timestamp).toLocaleDateString('el-GR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                                </span>
+                                                <span className={`font-semibold tabular-nums ${totalDiff > 0 ? 'text-emerald-700' : totalDiff < 0 ? 'text-red-700' : 'text-slate-500'}`}>
+                                                    Σύνολο: {totalDiff > 0 ? '+' : ''}{formatCurrency(totalDiff)}
+                                                </span>
+                                            </div>
                                             {record.itemChanges.map((delta, dIdx) => (
-                                                <div key={dIdx} className="flex items-center justify-between text-[10px] py-0.5">
-                                                    <span className="font-bold text-slate-700 truncate mr-2">
+                                                <div key={dIdx} className="flex items-center justify-between gap-2">
+                                                    <span className="truncate font-mono font-semibold text-slate-900">
                                                         {delta.sku}{delta.variantSuffix ? delta.variantSuffix : ''}
                                                     </span>
-                                                    <div className="flex items-center gap-1.5 shrink-0">
-                                                        <span className="text-rose-400 line-through tabular-nums">{formatDecimal(delta.oldPrice, 2)}€</span>
-                                                        <span className="text-slate-300">→</span>
-                                                        <span className="text-emerald-600 font-bold tabular-nums">{formatDecimal(delta.newPrice, 2)}€</span>
-                                                        <span className={`font-bold tabular-nums ${delta.newPrice > delta.oldPrice ? 'text-emerald-600' : 'text-rose-500'}`}>
+                                                    <span className="shrink-0 tabular-nums text-slate-600">
+                                                        <span className="line-through">{formatDecimal(delta.oldPrice, 2)}€</span> → {formatDecimal(delta.newPrice, 2)}€{' '}
+                                                        <span className={`font-medium ${delta.newPrice > delta.oldPrice ? 'text-emerald-700' : 'text-red-700'}`}>
                                                             ({delta.newPrice > delta.oldPrice ? '+' : ''}{formatDecimal(delta.newPrice - delta.oldPrice, 2)}€)
                                                         </span>
-                                                    </div>
+                                                    </span>
                                                 </div>
                                             ))}
+                                            <div className="flex flex-wrap gap-x-3 tabular-nums text-slate-500">
+                                                <span>Καθαρή: {formatCurrency(record.totalsBefore.net)} → {formatCurrency(record.totalsAfter.net)}</span>
+                                                <span>ΦΠΑ: {formatCurrency(record.totalsBefore.vat)} → {formatCurrency(record.totalsAfter.vat)}</span>
+                                            </div>
                                         </div>
-                                        <div className="flex flex-wrap gap-x-3 gap-y-0.5 pt-1.5 border-t border-slate-200/70 text-[9px] text-slate-400">
-                                            <span>Καθαρή: {formatCurrency(record.totalsBefore.net)} → {formatCurrency(record.totalsAfter.net)}</span>
-                                            <span>ΦΠΑ: {formatCurrency(record.totalsBefore.vat)} → {formatCurrency(record.totalsAfter.vat)}</span>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
-                </div>
-            )}
-
-            {/* Totals Footer */}
-            <div className="px-4 py-3 bg-slate-50/80 border-t border-slate-200 shrink-0">
-                {state.consignmentSubtotal > 0 && (
-                    <div className="mb-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2" title="Δεν αποτελεί πώληση ή απαίτηση τώρα. Η χρέωση δημιουργείται μόνο όταν δηλωθεί πώληση.">
-                        <div className="flex items-center justify-between gap-2 text-xs font-bold text-indigo-900">
-                            <span>Αξία σε Παρακαταθήκη</span>
-                            <span className="font-mono tabular-nums">{formatCurrency(state.consignmentValue)}</span>
-                        </div>
-                        <p className="text-[10px] leading-snug text-indigo-700 mt-0.5">Δεν αποτελεί πώληση ή απαίτηση τώρα. Η χρέωση δημιουργείται μόνο όταν δηλωθεί πώληση.</p>
+                                    );
+                                })}
+                            </div>
+                        )}
                     </div>
                 )}
-                <div className="space-y-0.5 text-xs text-slate-500">
-                    <div className="flex justify-between items-center gap-2">
-                        <span>Καθαρή Αξία</span>
-                        <div className="flex items-center gap-1">
-                            <span className="font-mono font-bold tabular-nums text-slate-700">{formatCurrency(state.subtotal)}</span>
-                            {state.priceDiffs && state.priceDiffs.net !== 0 && (
-                                <span className={`text-[10px] font-bold ${state.priceDiffs.net > 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
-                                    ({state.priceDiffs.net > 0 ? '+' : ''}{formatCurrency(state.priceDiffs.net)})
-                                </span>
-                            )}
-                        </div>
-                    </div>
-                    {state.discountPercent > 0 && (
-                        <div className="flex justify-between items-center gap-2 text-red-500">
-                            <span>Έκπτωση ({formatNumber(state.discountPercent)}%)</span>
-                            <span className="font-mono font-bold tabular-nums">-{formatCurrency(state.discountAmount)}</span>
+
+                {/* Totals: always in view, also when the page itself scrolls. */}
+                <div className="sticky bottom-0 z-10 shrink-0 rounded-b-2xl border-t border-slate-200 bg-slate-50 px-4 py-3">
+                    {state.consignmentSubtotal > 0 && (
+                        <div className="mb-2.5 border-b border-slate-200 pb-2.5">
+                            <div className="flex items-center justify-between gap-2 text-sm font-semibold text-violet-800">
+                                <span>Αξία σε παρακαταθήκη</span>
+                                <span className="tabular-nums">{formatCurrency(state.consignmentValue)}</span>
+                            </div>
+                            <p className="mt-0.5 text-xs text-slate-600">Δεν αποτελεί πώληση ή απαίτηση τώρα. Η χρέωση δημιουργείται μόνο όταν δηλωθεί πώληση.</p>
                         </div>
                     )}
-                    <div className="flex justify-between items-center gap-2">
-                        <span>ΦΠΑ ({formatDecimal((state.vatRate * 100), 0)}%)</span>
-                        <div className="flex items-center gap-1">
-                            <span className="font-mono font-bold tabular-nums text-slate-700">{formatCurrency(state.vatAmount)}</span>
-                            {state.priceDiffs && state.priceDiffs.vat !== 0 && (
-                                <span className={`text-[10px] font-bold ${state.priceDiffs.vat > 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
-                                    ({state.priceDiffs.vat > 0 ? '+' : ''}{formatCurrency(state.priceDiffs.vat)})
-                                </span>
-                            )}
+                    <dl className="space-y-1 text-sm text-slate-600">
+                        <div className="flex items-baseline justify-between gap-2">
+                            <dt>Καθαρή αξία</dt>
+                            <dd className="flex items-baseline gap-1.5 tabular-nums text-slate-900"><Difference value={state.priceDiffs?.net} />{formatCurrency(state.subtotal)}</dd>
                         </div>
+                        {state.discountPercent > 0 && (
+                            <div className="flex items-baseline justify-between gap-2 font-medium text-amber-800">
+                                <dt>Έκπτωση ({formatNumber(state.discountPercent)}%)</dt>
+                                <dd className="tabular-nums">-{formatCurrency(state.discountAmount)}</dd>
+                            </div>
+                        )}
+                        <div className="flex items-baseline justify-between gap-2">
+                            <dt>ΦΠΑ ({formatDecimal((state.vatRate * 100), 0)}%)</dt>
+                            <dd className="flex items-baseline gap-1.5 tabular-nums text-slate-900"><Difference value={state.priceDiffs?.vat} />{formatCurrency(state.vatAmount)}</dd>
+                        </div>
+                    </dl>
+                    <div className="mt-2.5 flex items-center justify-between gap-3 border-t border-slate-200 pt-2.5">
+                        <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-600">Σύνολο</div>
+                            <div className="flex flex-wrap items-baseline gap-x-2">
+                                <span className="text-2xl font-semibold leading-tight tracking-tight tabular-nums text-slate-900">{formatCurrency(state.grandTotal)}</span>
+                                <Difference value={state.priceDiffs?.total} />
+                            </div>
+                        </div>
+                        <Button variant="primary" icon={Save} onClick={actions.handleSaveOrder} disabled={state.isSaving} title="Αποθήκευση (Ctrl+S)">
+                            {state.isSaving ? 'Αποθήκευση…' : 'Αποθήκευση'}
+                        </Button>
                     </div>
                 </div>
-                <div className="mt-2 pt-2 border-t border-slate-200 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                        <div className="text-[10px] font-black text-slate-500 uppercase tracking-wider">Σύνολο</div>
-                        <div className="flex items-baseline gap-1.5 flex-wrap">
-                            <span className="font-black text-xl xl:text-2xl leading-tight text-emerald-700 tabular-nums">{formatCurrency(state.grandTotal)}</span>
-                            {state.priceDiffs && state.priceDiffs.total !== 0 && (
-                                <span className={`text-xs font-bold ${state.priceDiffs.total > 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
-                                    {state.priceDiffs.total > 0 ? '+' : ''}{formatCurrency(state.priceDiffs.total)}
-                                </span>
-                            )}
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={actions.handleSaveOrder}
-                        disabled={state.isSaving}
-                        title="Αποθήκευση (Ctrl+S)"
-                        className="shrink-0 bg-slate-900 text-white px-4 py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 shadow-md hover:bg-black active:scale-[0.98] transition-all disabled:opacity-60"
-                    >
-                        {state.isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                        Αποθήκευση
-                    </button>
-                </div>
-            </div>
-            </div>
+            </section>
 
             {editingItem && (
-                <div
-                    className="fixed inset-0 z-50 bg-black/30 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
-                    onMouseDown={e => { if (e.target === e.currentTarget) closeEditModal(); }}
-                    onKeyDown={e => { if (e.key === 'Escape') closeEditModal(); }}
+                <OrderWindow
+                    title="Επεξεργασία SKU"
+                    description={<span className="font-mono">{editingItem.sku}</span>}
+                    icon={Pencil}
+                    onClose={closeEditModal}
+                    closeOnBackdrop
+                    layer="z-50"
+                    width="max-w-md"
+                    bodyClassName="space-y-4 p-5"
+                    footer={(
+                        <>
+                            <Button variant="quiet" onClick={closeEditModal}>Ακύρωση</Button>
+                            <Button variant="primary" onClick={handleConfirmEdit}>Αποθήκευση</Button>
+                        </>
+                    )}
                 >
-                    <div role="dialog" aria-modal="true" aria-label="Επεξεργασία SKU" className="w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scrollbar bg-white rounded-2xl shadow-2xl border border-slate-200 p-5 space-y-4 animate-in zoom-in-95 duration-150">
-                        <div className="flex items-start justify-between gap-3">
-                            <div>
-                                <h3 className="text-sm font-black text-slate-800 uppercase">Επεξεργασία SKU</h3>
-                                <p className="text-xs text-slate-500 font-bold mt-1 font-mono">{editingItem.sku}</p>
-                            </div>
-                            <button type="button" onClick={closeEditModal} aria-label="Κλείσιμο" className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600">
-                                <X size={16} />
-                            </button>
-                        </div>
-
-                        {editVariants.length > 0 && (
-                            <>
-                                <div>
-                                    <label className="text-[10px] font-black text-slate-400 uppercase mb-1 block">Μέταλλο</label>
-                                    <select
-                                        value={editFinish}
-                                        onChange={e => handleEditFinishChange(e.target.value)}
-                                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-hidden focus:ring-2 focus:ring-emerald-500/20"
-                                    >
-                                        {editFinishOptions.map(code => (
-                                            <option key={code} value={code}>
-                                                {FINISH_CODES[code] || code || 'Λουστρέ'}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="text-[10px] font-black text-slate-400 uppercase mb-1 block">Πέτρα</label>
-                                    <select
-                                        value={editVariantSuffix}
-                                        onChange={e => setEditVariantSuffix(e.target.value)}
-                                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-hidden focus:ring-2 focus:ring-emerald-500/20"
-                                    >
-                                        {editStoneOptions.map(v => {
-                                            const { stone } = getVariantComponents(v.suffix, editProduct?.gender);
-                                            const stoneLabel = stone.name && stone.code
-                                                ? `${stone.name} (${stone.code})`
-                                                : (stone.name || stone.code || 'Χωρίς πέτρα');
-                                            return (
-                                                <option key={v.suffix} value={v.suffix}>
-                                                    {stoneLabel}
-                                                </option>
-                                            );
-                                        })}
-                                    </select>
-                                </div>
-                            </>
-                        )}
-
-                        {editSizeMode && (
-                            <div>
-                                <label className="text-[10px] font-black text-slate-400 uppercase mb-1 block">{editSizeMode.type}</label>
-                                <select
-                                    value={editSizeInfo}
-                                    onChange={e => setEditSizeInfo(e.target.value)}
-                                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-hidden focus:ring-2 focus:ring-emerald-500/20"
-                                >
-                                    <option value="">Χωρίς {editSizeMode.type}</option>
-                                    {editSizeMode.sizes.map(size => (
-                                        <option key={size} value={size}>{size}</option>
+                    {editVariants.length > 0 && (
+                        <>
+                            <Field label="Μέταλλο">
+                                <select value={editFinish} onChange={e => handleEditFinishChange(e.target.value)} className={EDIT_SELECT}>
+                                    {editFinishOptions.map(code => (
+                                        <option key={code} value={code}>
+                                            {FINISH_CODES[code] || code || 'Λουστρέ'}
+                                        </option>
                                     ))}
                                 </select>
-                            </div>
-                        )}
-
-                        {editProduct && isXrCordEnamelSku(editProduct) && (
-                            <>
-                                <div>
-                                    <label className="text-[10px] font-black text-slate-400 uppercase mb-1 block">Χρώμα Κορδόνι</label>
-                                    <select
-                                        value={editCordColor || ''}
-                                        onChange={e => setEditCordColor((e.target.value || undefined) as OrderItem['cord_color'])}
-                                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-hidden focus:ring-2 focus:ring-emerald-500/20"
-                                    >
-                                        <option value="">Χωρίς επιλογή</option>
-                                        {PRODUCT_OPTION_COLORS.map(color => (
-                                            <option key={`edit-cord-${color}`} value={color}>
-                                                {PRODUCT_OPTION_COLOR_LABELS[color]}
+                            </Field>
+                            <Field label="Πέτρα">
+                                <select value={editVariantSuffix} onChange={e => setEditVariantSuffix(e.target.value)} className={EDIT_SELECT}>
+                                    {editStoneOptions.map(v => {
+                                        const { stone } = getVariantComponents(v.suffix, editProduct?.gender);
+                                        const stoneLabel = stone.name && stone.code
+                                            ? `${stone.name} (${stone.code})`
+                                            : (stone.name || stone.code || 'Χωρίς πέτρα');
+                                        return (
+                                            <option key={v.suffix} value={v.suffix}>
+                                                {stoneLabel}
                                             </option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="text-[10px] font-black text-slate-400 uppercase mb-1 block">Χρώμα Σμάλτο</label>
-                                    <select
-                                        value={editEnamelColor || ''}
-                                        onChange={e => setEditEnamelColor((e.target.value || undefined) as OrderItem['enamel_color'])}
-                                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-hidden focus:ring-2 focus:ring-emerald-500/20"
-                                    >
-                                        <option value="">Χωρίς επιλογή</option>
-                                        {PRODUCT_OPTION_COLORS.map(color => (
-                                            <option key={`edit-enamel-${color}`} value={color}>
-                                                {PRODUCT_OPTION_COLOR_LABELS[color]}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                            </>
-                        )}
+                                        );
+                                    })}
+                                </select>
+                            </Field>
+                        </>
+                    )}
 
-                        <div className="flex justify-end gap-2 pt-2">
-                            <button type="button" onClick={closeEditModal} className="px-3 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors">
-                                Ακύρωση
-                            </button>
-                            <button type="button" onClick={handleConfirmEdit} className="px-3 py-2 rounded-xl text-xs font-black text-white bg-[#060b00] hover:bg-black transition-colors">
-                                Αποθήκευση
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                    {editSizeMode && (
+                        <Field label={editSizeMode.type}>
+                            <select value={editSizeInfo} onChange={e => setEditSizeInfo(e.target.value)} className={EDIT_SELECT}>
+                                <option value="">Χωρίς {editSizeMode.type}</option>
+                                {editSizeMode.sizes.map(size => (
+                                    <option key={size} value={size}>{size}</option>
+                                ))}
+                            </select>
+                        </Field>
+                    )}
+
+                    {editProduct && isXrCordEnamelSku(editProduct) && (
+                        <>
+                            <Field label="Χρώμα κορδονιού">
+                                <select value={editCordColor || ''} onChange={e => setEditCordColor((e.target.value || undefined) as OrderItem['cord_color'])} className={EDIT_SELECT}>
+                                    <option value="">Χωρίς επιλογή</option>
+                                    {PRODUCT_OPTION_COLORS.map(color => (
+                                        <option key={`edit-cord-${color}`} value={color}>
+                                            {PRODUCT_OPTION_COLOR_LABELS[color]}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <Field label="Χρώμα σμάλτου">
+                                <select value={editEnamelColor || ''} onChange={e => setEditEnamelColor((e.target.value || undefined) as OrderItem['enamel_color'])} className={EDIT_SELECT}>
+                                    <option value="">Χωρίς επιλογή</option>
+                                    {PRODUCT_OPTION_COLORS.map(color => (
+                                        <option key={`edit-enamel-${color}`} value={color}>
+                                            {PRODUCT_OPTION_COLOR_LABELS[color]}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                        </>
+                    )}
+                </OrderWindow>
             )}
 
             {/* Price Sync Preview Modal */}

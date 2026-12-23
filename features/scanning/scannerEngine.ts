@@ -233,18 +233,24 @@ export interface ScanLockState {
   startedAt: number;
   lastSeenAt: number;
   hits: number;
+  /** Where the code was when the hold began; leaving this spot starts the hold again. */
+  anchor: { x: number; y: number } | null;
   /** Code that was just accepted; it must leave the aim zone before it can be accepted again. */
   releaseText: string | null;
   releaseSeenAt: number;
 }
 
 export const SCAN_LOCK_TIMING = {
-  /** How long a code must stay centred before it is accepted. */
-  dwellMs: 450,
+  /** How long the camera must rest on a code before it is accepted. Passing over one never counts. */
+  dwellMs: 600,
   /** Minimum independent decodes of the same code during the dwell. */
-  minHits: 2,
-  /** Decoders miss frames; a gap shorter than this keeps the lock alive. */
-  graceMs: 280,
+  minHits: 3,
+  /** Decoders miss frames; a gap shorter than this keeps the lock alive. Longer than the slowest decode interval. */
+  graceMs: 450,
+  /** Movement that still counts as a steady hand, as a share of the code's own size. */
+  steadyRatio: 0.2,
+  /** …and never stricter than this many pixels, for codes that look tiny on screen. */
+  steadyMinPx: 14,
   /** An accepted code must be out of the aim zone this long before it can be re-accepted. */
   releaseMs: 1000,
 } as const;
@@ -254,6 +260,7 @@ export const EMPTY_SCAN_LOCK: ScanLockState = {
   startedAt: 0,
   lastSeenAt: 0,
   hits: 0,
+  anchor: null,
   releaseText: null,
   releaseSeenAt: 0,
 };
@@ -262,7 +269,7 @@ export const EMPTY_SCAN_LOCK: ScanLockState = {
 export function expireScanLock(state: ScanLockState, now: number, timing = SCAN_LOCK_TIMING): ScanLockState {
   let next = state;
   if (next.text && now - next.lastSeenAt > timing.graceMs) {
-    next = { ...next, text: null, startedAt: 0, lastSeenAt: 0, hits: 0 };
+    next = { ...next, text: null, startedAt: 0, lastSeenAt: 0, hits: 0, anchor: null };
   }
   if (next.releaseText && now - next.releaseSeenAt > timing.releaseMs) {
     next = { ...next, releaseText: null, releaseSeenAt: 0 };
@@ -271,7 +278,8 @@ export function expireScanLock(state: ScanLockState, now: number, timing = SCAN_
 }
 
 /**
- * Feeds one aimed decode into the lock. Returns the new state, the lock progress (0–1)
+ * Feeds one aimed decode into the lock. While the code still moves across the screen the hold keeps
+ * starting over, so only a camera that has come to rest reads it. Returns the new state, the lock progress (0–1)
  * and whether the code is confirmed for acceptance on this observation.
  */
 export function observeScanLock(
@@ -279,19 +287,23 @@ export function observeScanLock(
   text: string,
   now: number,
   timing = SCAN_LOCK_TIMING,
+  point?: { x: number; y: number; size: number },
 ): { state: ScanLockState; progress: number; confirmed: boolean } {
   const state = expireScanLock(previous, now, timing);
   if (state.releaseText === text) {
     return { state: { ...state, releaseSeenAt: now }, progress: 0, confirmed: false };
   }
 
-  const continuing = state.text === text;
+  const moved = !!point && !!state.anchor
+    && Math.hypot(point.x - state.anchor.x, point.y - state.anchor.y) > Math.max(timing.steadyMinPx, point.size * timing.steadyRatio);
+  const continuing = state.text === text && !moved;
   const next: ScanLockState = {
     ...state,
     text,
     startedAt: continuing ? state.startedAt : now,
     lastSeenAt: now,
     hits: continuing ? state.hits + 1 : 1,
+    anchor: continuing ? state.anchor : point ? { x: point.x, y: point.y } : null,
   };
   const progress = getScanLockProgress(next, now, timing);
   const confirmed = next.hits >= timing.minHits && now - next.startedAt >= timing.dwellMs;

@@ -22,24 +22,30 @@ export const LaborCostCard: React.FC<LaborCostCardProps> = React.memo(({
     readOnly = false,
     hint
 }) => (
-    <div className="bg-white p-4 rounded-xl border border-slate-200">
-        <label className="text-xs font-bold text-slate-400 uppercase tracking-wide flex items-center justify-between">
-            <span className="flex items-center gap-2">{icon} {label}</span>
-            {onToggleOverride && (
-                <button type="button" onClick={onToggleOverride} className="text-slate-400 hover:text-slate-600 p-1 rounded-full hover:bg-slate-100 transition-colors">
-                    {isOverridden ? <Unlock size={14} /> : <Lock size={14} />}
-                </button>
-            )}
-        </label>
-        <div className="relative mt-1">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-100 py-3 last:border-b-0">
+        <div className="min-w-0">
+            <span className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+                <span className="shrink-0 text-slate-400" aria-hidden>{icon}</span> {label}
+            </span>
+            {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+        </div>
+        <div className="flex items-center gap-1.5">
             <input
                 type="number" step="0.01"
+                aria-label={label}
                 value={value}
                 readOnly={readOnly || (onToggleOverride && !isOverridden)}
                 onChange={!readOnly && onChange ? (e => onChange(parseFloat(e.target.value.replace(',', '.')) || 0)) : undefined}
-                className={`w-full bg-transparent font-mono font-bold text-lg outline-hidden pr-2 transition-colors ${readOnly || (onToggleOverride && !isOverridden) ? 'text-slate-500' : 'text-slate-800'}`}
+                className={`h-9 w-24 rounded-lg border px-2 text-right text-sm font-semibold tabular-nums outline-hidden transition-colors ${readOnly || (onToggleOverride && !isOverridden) ? 'border-transparent bg-slate-50 text-slate-600' : 'border-slate-200 bg-white text-slate-900 hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15'}`}
             />
+            <span className="w-3 text-sm text-slate-500">€</span>
+            <span className="grid h-8 w-8 place-items-center">
+                {onToggleOverride && (
+                    <button type="button" onClick={onToggleOverride} aria-label={isOverridden ? 'Επιστροφή σε αυτόματο υπολογισμό' : 'Χειροκίνητη επεξεργασία'} className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900">
+                        {isOverridden ? <Unlock size={15} /> : <Lock size={15} />}
+                    </button>
+                )}
+            </span>
         </div>
-        {hint && <p className="text-[10px] text-slate-400 mt-1">{hint}</p>}
     </div>
 ));

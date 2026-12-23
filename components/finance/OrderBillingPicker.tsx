@@ -1,9 +1,10 @@
 import React from 'react';
-import { Percent } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { useFinanceWorkspace } from '../../hooks/api/useFinance';
 import { normalizeSplit } from '../../features/finance/financeMath';
 import type { FinanceBillingMode } from '../../features/finance/types';
+import { SegmentedControl } from '../ui/kit';
+import { BILLING_TONE } from './financeUi';
 
 type Split = { mode: FinanceBillingMode; tPercent: number };
 
@@ -27,26 +28,21 @@ export default function OrderBillingPicker({ orderId, customerId, value, onChang
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between">
-        <span className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wide text-slate-500"><Percent size={12} /> Χ/Τ</span>
-        <span className="text-[10px] font-bold text-slate-400">{source}</span>
+        <span className="text-xs font-semibold text-slate-600">Χ/Τ</span>
+        <span className="text-xs text-slate-500">{source}</span>
       </div>
-      <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-0.5 text-xs font-black">
-        {([['T', 'Τ'], ['split', 'Μικτό'], ['X', 'Χ']] as Array<[FinanceBillingMode, string]>).map(([mode, label]) => (
-          <button
-            key={mode}
-            type="button"
-            onClick={() => onChange({ mode, tPercent: mode === 'T' ? 100 : mode === 'X' ? 0 : (effective.mode === 'split' ? effective.tPercent : 50) })}
-            className={`rounded-lg py-1.5 ${effective.mode === mode ? (mode === 'T' ? 'bg-indigo-600 text-white' : mode === 'X' ? 'bg-amber-400 text-amber-950' : 'bg-white text-slate-900 shadow-xs') : 'text-slate-500'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl<FinanceBillingMode>
+        label="Κατανομή Χ/Τ"
+        className="w-full [&>button]:flex-1"
+        value={effective.mode}
+        options={[{ value: 'T', label: 'Τ' }, { value: 'split', label: 'Μικτό' }, { value: 'X', label: 'Χ' }]}
+        onChange={(mode) => onChange({ mode, tPercent: mode === 'T' ? 100 : mode === 'X' ? 0 : (effective.mode === 'split' ? effective.tPercent : 50) })}
+      />
       {effective.mode === 'split' && (
         <div className="mt-2 flex items-center gap-2">
-          <span className="w-10 text-right text-[11px] font-black text-indigo-700">Τ {effective.tPercent}%</span>
-          <input type="range" min={0} max={100} step={5} value={effective.tPercent} onChange={(event) => onChange({ mode: 'split', tPercent: Number(event.target.value) })} className="flex-1 accent-indigo-600" />
-          <span className="w-10 text-[11px] font-black text-amber-700">Χ {100 - effective.tPercent}%</span>
+          <span className={`w-12 text-right text-xs font-semibold tabular-nums ${BILLING_TONE.T.text}`}>Τ {effective.tPercent}%</span>
+          <input type="range" min={0} max={100} step={5} value={effective.tPercent} onChange={(event) => onChange({ mode: 'split', tPercent: Number(event.target.value) })} aria-label="Ποσοστό Τ" className="min-w-0 flex-1 accent-ink" />
+          <span className={`w-12 text-xs font-semibold tabular-nums ${BILLING_TONE.X.text}`}>Χ {100 - effective.tPercent}%</span>
         </div>
       )}
     </div>

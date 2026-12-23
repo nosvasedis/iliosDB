@@ -1,7 +1,7 @@
 import React from 'react';
 import { ProductionBatch, ProductionStage } from '../../types';
-import { CheckCircle, Check } from 'lucide-react';
-import { STAGES, STAGE_BUTTON_COLORS, getStageColorKey } from './stageConstants';
+import { Check } from 'lucide-react';
+import { STAGES, VIBRANT_STAGES } from './stageConstants';
 import { isStageNotRequired } from '../../features/production/selectors';
 
 interface StageFlowRailProps {
@@ -10,105 +10,83 @@ interface StageFlowRailProps {
     disabled: boolean;
 }
 
+function StageStep({ label, title, dot, isCurrent, isPast, isSkipped, disabled, onClick }: {
+    label: string;
+    title: string;
+    dot: string;
+    isCurrent: boolean;
+    isPast: boolean;
+    isSkipped: boolean;
+    disabled: boolean;
+    onClick: () => void;
+}) {
+    const tone = isCurrent
+        ? 'border-laurel-500 bg-laurel-50 text-slate-900'
+        : isSkipped
+          ? 'border-dashed border-slate-200 text-slate-400'
+          : isPast
+            ? 'border-slate-200 bg-slate-50 text-slate-500 enabled:hover:border-slate-300 enabled:hover:text-slate-900'
+            : 'border-slate-200 bg-white text-slate-700 enabled:hover:border-slate-300 enabled:hover:bg-slate-50';
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            disabled={disabled}
+            title={title}
+            aria-current={isCurrent ? 'step' : undefined}
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-2.5 text-left text-xs font-semibold transition-colors disabled:cursor-default sm:min-h-8 ${tone} ${disabled && !isCurrent && !isSkipped ? 'opacity-50' : ''}`}
+        >
+            {isPast ? <Check size={13} className="shrink-0" aria-hidden /> : <span className={`h-2 w-2 shrink-0 rounded-full ${dot} ${isSkipped ? 'opacity-30' : ''}`} aria-hidden />}
+            {label}
+        </button>
+    );
+}
+
+/** The whole route of a batch in order; a click moves it there. */
 export const StageFlowRail = React.memo(function StageFlowRail({ batch, onMove, disabled }: StageFlowRailProps) {
     const currentStageIndex = STAGES.findIndex((stage) => stage.id === batch.current_stage);
 
     return (
-        <div className="grid grid-cols-2 gap-1.5 md:grid-cols-4 xl:grid-cols-8">
+        <div role="group" aria-label="Μετακίνηση σε στάδιο" className="flex flex-wrap gap-1.5">
             {STAGES.map((stage, index) => {
                 const stageId = stage.id as ProductionStage;
-                const stageColors = STAGE_BUTTON_COLORS[getStageColorKey(stageId)];
                 const isCurrentStage = stageId === batch.current_stage;
-                const isCompletedStage = index < currentStageIndex;
                 const isUnavailableStage = !isCurrentStage && isStageNotRequired(batch, stageId);
-                const isClickable = !disabled && !batch.on_hold && !isCurrentStage && !isUnavailableStage;
-                const helperText = isCurrentStage
-                    ? 'Τρέχον'
-                    : isUnavailableStage
-                    ? 'N/A'
-                    : isCompletedStage
-                    ? 'ΟΚ'
-                    : '';
-
-                const className = isCurrentStage
-                    ? `${stage.color} ring-2 ring-offset-1 ring-current/25 shadow-md saturate-150`
-                    : isUnavailableStage
-                    ? 'bg-slate-50 text-slate-400 border-slate-200'
-                    : isCompletedStage
-                    ? `${stageColors.bg} ${stageColors.text} ${stageColors.border} opacity-45`
-                    : `${stageColors.bg} ${stageColors.text} ${stageColors.border} hover:-translate-y-0.5 hover:shadow-xs`;
-
-                const title = isCurrentStage
-                    ? `${stage.label} (τρέχον στάδιο)`
-                    : isUnavailableStage
-                    ? `${stage.label} (δεν απαιτείται)`
-                    : `Μετακίνηση σε ${stage.label}`;
+                const isPast = index < currentStageIndex && !isUnavailableStage;
+                const isBlocked = disabled || !!batch.on_hold || isUnavailableStage;
 
                 if (stageId === ProductionStage.Polishing) {
-                    const isDisabled = disabled || batch.on_hold || isUnavailableStage;
-                    const isCurrentPending = isCurrentStage && !!(batch as any).pending_dispatch;
-                    const isCurrentDispatched = isCurrentStage && !(batch as any).pending_dispatch;
-                    const isPast = isCompletedStage && !isCurrentStage && !isUnavailableStage;
-
-                    return (
-                        <div key={stage.id} className="flex flex-col gap-1">
-                            <button
-                                onClick={() => !isDisabled && onMove(stageId, { pendingDispatch: true })}
-                                disabled={isDisabled || isCurrentPending}
-                                className={`min-h-[46px] rounded-xl border px-2.5 py-1.5 text-left transition-all ${
-                                    isCurrentPending
-                                        ? 'bg-teal-50 text-teal-700 border-teal-200 ring-2 ring-offset-1 ring-teal-400/25 shadow-md'
-                                        : isPast
-                                          ? 'bg-teal-50 text-teal-700 border-teal-200 opacity-45'
-                                          : 'bg-teal-50 text-teal-700 border-teal-200 hover:-translate-y-0.5 hover:shadow-xs'
-                                } ${isDisabled ? 'opacity-40 cursor-not-allowed' : ''}`}
-                                title={`${stage.label} • Αναμονή Αποστολής`}
-                            >
-                                <span className="text-[10px] font-black leading-tight wrap-break-word">Τεχν. • Αναμ. Αποστ.</span>
-                                <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-wide opacity-75">
-                                    {isCurrentPending ? 'Τρέχον' : isPast ? 'ΟΚ' : ''}
-                                </span>
-                            </button>
-                            <button
-                                onClick={() => !isDisabled && onMove(stageId, { pendingDispatch: false })}
-                                disabled={isDisabled || isCurrentDispatched}
-                                className={`min-h-[46px] rounded-xl border px-2.5 py-1.5 text-left transition-all ${
-                                    isCurrentDispatched
-                                        ? 'bg-blue-50 text-blue-700 border-blue-200 ring-2 ring-offset-1 ring-blue-400/25 shadow-md'
-                                        : isPast
-                                          ? 'bg-blue-50 text-blue-700 border-blue-200 opacity-45'
-                                          : 'bg-blue-50 text-blue-700 border-blue-200 hover:-translate-y-0.5 hover:shadow-xs'
-                                } ${isDisabled ? 'opacity-40 cursor-not-allowed' : ''}`}
-                                title={`${stage.label} • Στον Τεχνίτη`}
-                            >
-                                <span className="text-[10px] font-black leading-tight wrap-break-word">Τεχν. • Στον Τεχνίτη</span>
-                                <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-wide opacity-75">
-                                    {isCurrentDispatched ? 'Τρέχον' : isPast ? 'ΟΚ' : ''}
-                                </span>
-                            </button>
-                        </div>
-                    );
+                    return [true, false].map((pending) => {
+                        const isCurrent = isCurrentStage && !!batch.pending_dispatch === pending;
+                        const subLabel = pending ? 'Αναμονή αποστολής' : 'Στον τεχνίτη';
+                        return (
+                            <StageStep
+                                key={`${stage.id}-${pending}`}
+                                label={`${stage.label} · ${subLabel}`}
+                                title={isUnavailableStage ? `${stage.label} (δεν απαιτείται)` : isCurrent ? `${stage.label} · ${subLabel} (τρέχον στάδιο)` : `Μετακίνηση σε ${stage.label} · ${subLabel}`}
+                                dot={pending ? 'bg-teal-500' : 'bg-blue-500'}
+                                isCurrent={isCurrent}
+                                isPast={isPast}
+                                isSkipped={isUnavailableStage}
+                                disabled={isBlocked || isCurrent}
+                                onClick={() => onMove(stageId, { pendingDispatch: pending })}
+                            />
+                        );
+                    });
                 }
 
                 return (
-                    <button
+                    <StageStep
                         key={stage.id}
-                        onClick={() => isClickable && onMove(stageId)}
-                        disabled={!isClickable}
-                        className={`min-h-[46px] rounded-xl border px-2.5 py-1.5 text-left transition-all ${className} ${!isClickable ? 'cursor-default' : ''}`}
-                        title={title}
-                    >
-                        <span className="flex items-start justify-between gap-1">
-                            <span className="text-[10px] font-black leading-tight wrap-break-word">{stage.label}</span>
-                            {isCurrentStage && <CheckCircle size={11} className="shrink-0" />}
-                            {isCompletedStage && !isCurrentStage && !isUnavailableStage && <Check size={11} className="shrink-0 opacity-80" />}
-                        </span>
-                        {helperText && (
-                            <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-wide opacity-75">
-                                {helperText}
-                            </span>
-                        )}
-                    </button>
+                        label={stage.label}
+                        title={isCurrentStage ? `${stage.label} (τρέχον στάδιο)` : isUnavailableStage ? `${stage.label} (δεν απαιτείται)` : `Μετακίνηση σε ${stage.label}`}
+                        dot={VIBRANT_STAGES[stage.id]}
+                        isCurrent={isCurrentStage}
+                        isPast={isPast}
+                        isSkipped={isUnavailableStage}
+                        disabled={isBlocked || isCurrentStage}
+                        onClick={() => onMove(stageId)}
+                    />
                 );
             })}
         </div>

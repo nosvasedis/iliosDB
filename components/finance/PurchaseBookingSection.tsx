@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ReceiptText } from 'lucide-react';
 import type { SupplierOrder } from '../../types';
 import { api } from '../../lib/supabase';
 import { useAuth } from '../AuthContext';
@@ -67,53 +66,52 @@ export default function PurchaseBookingSection({ order, onChange }: { order: Sup
 
   if (!isAdmin || !workspaceQuery.data) return null;
   if (alreadyBooked) {
-    return <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">Η εντολή έχει ήδη καταχωριστεί στα έξοδα.</p>;
+    return <p className="rounded-xl bg-emerald-50 px-3 py-2.5 text-sm font-medium text-emerald-800">Η εντολή έχει ήδη καταχωριστεί στα έξοδα.</p>;
   }
 
   const update = (index: number, patch: Partial<PurchaseBookingLine>) =>
     setLines((previous) => (previous || []).map((line, position) => (position === index ? { ...line, ...patch } : line)));
 
   return (
-    <div className="rounded-2xl border border-slate-200">
-      <label className="flex cursor-pointer items-center gap-3 border-b border-slate-100 px-4 py-3">
-        <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} className="h-4 w-4 accent-emerald-600" />
-        <ReceiptText size={16} className="text-slate-500" />
-        <span className="flex-1 text-sm font-black text-slate-800">Καταχώριση εξόδου στον Οικονομικό Έλεγχο</span>
-        {enabled && <span className="text-sm font-black tabular-nums text-slate-900">{formatEuro(gross)}</span>}
+    <div className="rounded-xl border border-slate-200">
+      <label className="flex cursor-pointer items-center gap-3 px-4 py-3">
+        <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} className="h-4 w-4 accent-ink" />
+        <span className="flex-1 text-sm font-semibold text-slate-900">Καταχώριση εξόδου στον Οικονομικό Έλεγχο</span>
+        {enabled && <span className="text-sm font-semibold tabular-nums text-slate-900">{formatEuro(gross)}</span>}
       </label>
       {enabled && lines && (
-        <div className="space-y-3 p-4">
+        <div className="space-y-3 border-t border-slate-100 p-4">
           <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1 custom-scrollbar">
             {lines.map((line, index) => (
               <div key={`${line.itemId}-${index}`} className="grid grid-cols-[minmax(0,1fr)_7.5rem_5.5rem] items-center gap-2">
                 <span className="min-w-0">
-                  <span className="block truncate text-xs font-bold text-slate-800">{line.label}</span>
-                  <span className="text-[11px] font-semibold text-slate-500">{line.quantity} × {formatEuro(line.unitCost)}{line.catalogCost !== null && Math.abs(line.catalogCost - line.unitCost) > 0.0001 ? ` (κατάλογος ${formatEuro(line.catalogCost)})` : ''}</span>
+                  <span className="block truncate text-sm font-medium text-slate-900">{line.label}</span>
+                  <span className="text-xs tabular-nums text-slate-500">{line.quantity} × {formatEuro(line.unitCost)}{line.catalogCost !== null && Math.abs(line.catalogCost - line.unitCost) > 0.0001 ? ` (κατάλογος ${formatEuro(line.catalogCost)})` : ''}</span>
                 </span>
-                <select value={line.categoryId} onChange={(event) => update(index, { categoryId: event.target.value })} className={`${inputClass} py-1.5 text-[11px]`}>
+                <select value={line.categoryId} onChange={(event) => update(index, { categoryId: event.target.value })} aria-label={`Κατηγορία: ${line.label}`} className={`${inputClass} text-xs!`}>
                   <option value="">— Κατηγορία —</option>
                   {flat.map((node) => <option key={node.category.id} value={node.category.id}>{' '.repeat(node.depth * 2)}{node.category.name}</option>)}
                 </select>
-                <input inputMode="decimal" defaultValue={line.unitCost ? String(line.unitCost).replace('.', ',') : ''} onChange={(event) => update(index, { unitCost: parseAmount(event.target.value) })} placeholder="€/μον." className={`${inputClass} py-1.5 text-right text-xs`} />
+                <input inputMode="decimal" defaultValue={line.unitCost ? String(line.unitCost).replace('.', ',') : ''} onChange={(event) => update(index, { unitCost: parseAmount(event.target.value) })} placeholder="€/μον." aria-label={`Τιμή μονάδας: ${line.label}`} className={`${inputClass} text-right text-xs! tabular-nums`} />
               </div>
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <BillingToggle value={billing} onChange={setBilling} />
             {billing === 'T' && (
-              <select value={vatRate} onChange={(event) => setVatRate(Number(event.target.value))} className={`${inputClass} w-auto py-1.5 text-xs`}>
+              <select value={vatRate} onChange={(event) => setVatRate(Number(event.target.value))} className={`${inputClass} w-auto!`}>
                 {[0.24, 0.13, 0.06, 0].map((rate) => <option key={rate} value={rate}>ΦΠΑ {Math.round(rate * 100)}%</option>)}
               </select>
             )}
-            <input value={docRef} onChange={(event) => setDocRef(event.target.value)} placeholder="Αρ. τιμολογίου" className={`${inputClass} w-36 py-1.5 text-xs`} />
+            <input value={docRef} onChange={(event) => setDocRef(event.target.value)} placeholder="Αρ. τιμολογίου" aria-label="Αρ. τιμολογίου" className={`${inputClass} w-40!`} />
           </div>
           {changed.length > 0 && (
-            <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
-              <input type="checkbox" checked={updateCosts} onChange={(event) => setUpdateCosts(event.target.checked)} className="accent-amber-600" />
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={updateCosts} onChange={(event) => setUpdateCosts(event.target.checked)} className="h-4 w-4 accent-ink" />
               Ενημέρωση κόστους σε {changed.length} {changed.length === 1 ? 'υλικό' : 'υλικά'} (επηρεάζει την κοστολόγηση)
             </label>
           )}
-          {net <= 0 && <p className="text-xs font-bold text-amber-700">Συμπληρώστε τιμές μονάδας για να καταχωριστεί το έξοδο.</p>}
+          {net <= 0 && <p className="text-sm font-medium text-amber-800">Συμπληρώστε τιμές μονάδας για να καταχωριστεί το έξοδο.</p>}
         </div>
       )}
     </div>

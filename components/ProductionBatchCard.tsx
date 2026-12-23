@@ -1,15 +1,18 @@
+import Spinner from './ui/Spinner';
 import StoneCodeText from './StoneCodeText';
 import { CustomerNameLabel } from './orders/OrderCustomerName';
 import { formatNumber } from '../utils/numberFormat';
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
 import ReactDOM from 'react-dom';
 import { ProductionBatch, ProductionStage } from '../types';
 import { isSpecialCreationSku } from '../utils/specialCreationSku';
-import { Clock, PauseCircle, StickyNote, Trash2, Printer, MoveRight, ImageIcon, AlertTriangle, PlayCircle, RefreshCcw, ChevronUp, ChevronDown, History, X, Check, Truck, Package, Hammer, Loader2, Archive } from 'lucide-react';
+import { Archive, Check, Clock, History, ImageIcon, Package, PauseCircle, PlayCircle, Printer, RefreshCcw, StickyNote, Trash2, Truck, X, type LucideIcon } from 'lucide-react';
 import { getVariantComponents } from '../utils/pricingEngine';
 import { formatOrderId } from '../utils/orderUtils';
-import { formatGreekDurationFromMs, getProductionTimingStatusClasses, getProductionTimingStatusLabel } from '../utils/productionTiming';
-import { PRODUCTION_STAGES, getProductionStageLabel } from '../utils/productionStages';
+import { formatGreekDurationFromMs, getProductionTimingStatusLabel } from '../utils/productionTiming';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { Button, StatusPill } from './ui/kit';
+import StageMoveButton from './production/StageMoveButton';
 import {
     getMovementSurfaceClass,
     MOVEMENT_BADGE_CLASS,
@@ -18,8 +21,8 @@ import {
     MOVEMENT_PROGRESS_BAR_CLASS,
 } from './production/movementFeedback';
 import SpecialCreationNote from './SpecialCreationNote';
-import ConsignmentBadge from './customerService/ConsignmentBadge';
-import RepairBadge from './customerService/RepairBadge';
+import ConsignmentBadge from './consignments/ConsignmentBadge';
+import RepairBadge from './repairs/RepairBadge';
 
 // Finish/Plating Visuals
 export const FINISH_STYLES: Record<string, { style: string, label: string }> = {
@@ -28,16 +31,6 @@ export const FINISH_STYLES: Record<string, { style: string, label: string }> = {
     'D': { style: 'bg-orange-100 text-orange-800 border-orange-200', label: 'Δίχρωμο' },
     'H': { style: 'bg-cyan-100 text-cyan-900 border-cyan-200', label: 'Πλατίνα' },
     '': { style: 'bg-slate-100 text-slate-700 border-slate-200', label: 'Λουστρέ' }
-};
-
-// Subtle container styling by metal (finish) suffix
-// NOTE: Keep these visually distinct from stage column colors (no strong fills).
-const METAL_CONTAINER_STYLES: Record<string, string> = {
-    'X': 'bg-white border-amber-300 ring-1 ring-amber-100/70',
-    'P': 'bg-white border-stone-300 ring-1 ring-stone-100/70',
-    'D': 'bg-white border-orange-300 ring-1 ring-orange-100/70',
-    'H': 'bg-white border-cyan-300 ring-1 ring-cyan-100/70',
-    '': 'bg-white border-slate-200 ring-1 ring-slate-100/70'
 };
 
 const TEXT_FINISH_COLORS: Record<string, string> = {
@@ -57,33 +50,46 @@ const TEXT_STONE_COLORS: Record<string, string> = {
     'AX': 'text-emerald-700'
 };
 
-// Very subtle SKU container background/border per finish
-// Intentionally light so it supports, but doesn't fight with, the colored SKU characters.
-const SKU_CONTAINER_STYLES: Record<string, string> = {
-    'X': 'bg-amber-50/60 border-amber-100',
-    'P': 'bg-stone-50 border-stone-100',
-    'D': 'bg-orange-50/60 border-orange-100',
-    'H': 'bg-cyan-50/60 border-cyan-100',
-    '': 'bg-slate-50/80 border-slate-100'
+/** One signal for lateness: the time in the stage, coloured. The label stays in the tooltip. */
+const TIMING_TEXT: Record<string, string> = {
+    normal: 'text-slate-500',
+    attention: 'text-amber-700',
+    delayed: 'text-red-700',
+    critical: 'font-semibold text-red-700',
 };
 
-// Stage colors for the expanding button
-const STAGE_BUTTON_COLORS: Record<string, { bg: string, text: string, border: string }> = {
-    'AwaitingDelivery': { bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200' },
-    'Waxing': { bg: 'bg-slate-50', text: 'text-slate-700', border: 'border-slate-200' },
-    'Casting': { bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200' },
-    'Setting': { bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200' },
-    'Polishing': { bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200' },
-    'Assembly': { bg: 'bg-pink-50', text: 'text-pink-700', border: 'border-pink-200' },
-    'Labeling': { bg: 'bg-yellow-50', text: 'text-yellow-700', border: 'border-yellow-200' },
-    'Ready': { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200' },
-};
+function CardAction({ icon: Icon, label, onClick, className = 'text-slate-500 hover:bg-slate-100 hover:text-slate-900', disabled }: { icon: LucideIcon; label: string; onClick: () => void; className?: string; disabled?: boolean }) {
+    return (
+        <button
+            type="button"
+            title={label}
+            aria-label={label}
+            disabled={disabled}
+            onClick={(e) => { e.stopPropagation(); onClick(); }}
+            className={`grid h-9 w-8 shrink-0 lg:h-7 lg:w-7 place-items-center rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
+        >
+            <Icon size={16} aria-hidden />
+        </button>
+    );
+}
 
-// Stage display order and labels
-const STAGE_ORDER: { id: ProductionStage, label: string }[] = PRODUCTION_STAGES.map((stage) => ({
-    id: stage.id,
-    label: stage.label,
-}));
+function ImageZoom({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+    useEscapeToClose(onClose);
+    return ReactDOM.createPortal(
+        <div className="fixed inset-0 z-600 flex items-center justify-center bg-black/90" onClick={(e) => { e.stopPropagation(); onClose(); }}>
+            <button
+                type="button"
+                aria-label="Κλείσιμο"
+                onClick={(e) => { e.stopPropagation(); onClose(); }}
+                className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+            >
+                <X size={22} />
+            </button>
+            <img src={src} alt={alt} className="max-h-[95vh] max-w-[95vw] rounded-2xl object-contain" onClick={(e) => e.stopPropagation()} />
+        </div>,
+        document.body,
+    );
+}
 
 interface BatchCardProps {
     batch: ProductionBatch & { customer_name?: string; stageEnteredAt?: string; timingStatus?: 'normal' | 'attention' | 'delayed' | 'critical'; timingLabel?: string; reminderKey?: string };
@@ -135,143 +141,17 @@ export const ProductionBatchCard: React.FC<BatchCardProps> = ({
     const isReady = batch.current_stage === ProductionStage.Ready;
     const isSpecialCreation = isSpecialCreationSku(batch.sku);
     const [isImageZoomed, setIsImageZoomed] = useState(false);
-    
-    // Stage selector state
-    const [stageSelectorOpen, setStageSelectorOpen] = useState(false);
-    const [popupPosition, setPopupPosition] = useState({ top: 0, left: 0 });
-    const buttonRef = useRef<HTMLButtonElement>(null);
-    const popupRef = useRef<HTMLDivElement>(null);
-    
-    // Calculate popup position when opening
-    const updatePosition = useCallback(() => {
-        if (buttonRef.current) {
-            const buttonRect = buttonRef.current.getBoundingClientRect();
-            const popupHeight = 320; // Approximate max height
-            const popupWidth = 160;
-            const padding = 8;
-            
-            // Calculate vertical position - prefer above, but go below if not enough space
-            let top = buttonRect.top - popupHeight - padding;
-            if (top < padding) {
-                // Not enough space above, show below
-                top = buttonRect.bottom + padding;
-            }
-            
-            // Ensure doesn't go off bottom of screen
-            const viewportHeight = window.innerHeight;
-            if (top + popupHeight > viewportHeight - padding) {
-                top = viewportHeight - popupHeight - padding;
-            }
-            
-            // Calculate horizontal position - align right edge with button
-            let left = buttonRect.right - popupWidth;
-            if (left < padding) {
-                left = padding;
-            }
-            
-            setPopupPosition({ top, left });
-        }
-    }, []);
-    
-    // Open/close handler
-    const handleToggle = useCallback((e: React.MouseEvent) => {
-        e.stopPropagation();
-        if (isMoving) return;
-        if (!stageSelectorOpen) {
-            updatePosition();
-        }
-        if (onMoveToStage) {
-            setStageSelectorOpen(!stageSelectorOpen);
-        } else if (onNextStage) {
-            onNextStage(batch);
-        }
-    }, [stageSelectorOpen, updatePosition, onMoveToStage, onNextStage, batch, isMoving]);
-
-    // If the batch becomes "moving" while its popup is open, close it — the
-    // options are disabled anyway and this prevents a stale popup hanging
-    // over the card while the syncing overlay is visible.
-    useEffect(() => {
-        if (isMoving && stageSelectorOpen) {
-            setStageSelectorOpen(false);
-        }
-    }, [isMoving, stageSelectorOpen]);
-    
-    // Close selector when clicking outside
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            if (
-                popupRef.current && !popupRef.current.contains(event.target as Node) &&
-                buttonRef.current && !buttonRef.current.contains(event.target as Node)
-            ) {
-                setStageSelectorOpen(false);
-            }
-        };
-        if (stageSelectorOpen) {
-            document.addEventListener('mousedown', handleClickOutside);
-        }
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [stageSelectorOpen]);
-    
-    // Update position on scroll/resize
-    useEffect(() => {
-        if (stageSelectorOpen) {
-            const handleScroll = () => updatePosition();
-            window.addEventListener('scroll', handleScroll, true);
-            window.addEventListener('resize', handleScroll);
-            return () => {
-                window.removeEventListener('scroll', handleScroll, true);
-                window.removeEventListener('resize', handleScroll);
-            };
-        }
-    }, [stageSelectorOpen, updatePosition]);
-    
-    // Get current stage index
-    const currentStageIndex = STAGE_ORDER.findIndex(s => s.id === batch.current_stage);
-    
-    // Determine which stages should be disabled (skipped)
-    const isStageDisabled = (stageId: ProductionStage): boolean => {
-        // Setting is disabled if no zircons
-        if (stageId === ProductionStage.Setting && !batch.requires_setting) return true;
-        // Assembly is disabled if not required
-        if (stageId === ProductionStage.Assembly && !batch.requires_assembly) return true;
-        return false;
-    };
-    
-    // Handle stage selection
-    const handleStageSelect = (targetStage: ProductionStage, options?: { pendingDispatch?: boolean }) => {
-        if (isStageDisabled(targetStage)) return;
-        // Allow intra-Polishing sub-stage changes
-        if (targetStage === batch.current_stage && targetStage !== ProductionStage.Polishing) return;
-        setStageSelectorOpen(false);
-        if (onMoveToStage) {
-            onMoveToStage(batch, targetStage, options);
-        }
-    };
 
     // Calculate finish for styling
     const { finish, stone } = getVariantComponents(batch.variant_suffix || '', batch.product_details?.gender);
     const finishConfig = FINISH_STYLES[finish.code] || FINISH_STYLES[''];
-    const metalContainerClass = METAL_CONTAINER_STYLES[finish.code] || METAL_CONTAINER_STYLES[''];
-    const skuContainerClass = SKU_CONTAINER_STYLES[finish.code] || SKU_CONTAINER_STYLES[''];
 
     const fallbackTimingLabel = formatGreekDurationFromMs(Date.now() - new Date(batch.stageEnteredAt || batch.created_at).getTime());
     const timingStatus = batch.workflow_kind === 'repair' ? 'normal' : (batch.timingStatus || 'normal');
-    const timeInfo = {
-        label: batch.timingLabel || fallbackTimingLabel,
-        colorClass: getProductionTimingStatusClasses(timingStatus),
-    };
-
-    // Close zoomed image on Escape
-    useEffect(() => {
-        if (!isImageZoomed) return;
-        const handler = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                setIsImageZoomed(false);
-            }
-        };
-        window.addEventListener('keydown', handler);
-        return () => window.removeEventListener('keydown', handler);
-    }, [isImageZoomed]);
+    const timingLabel = batch.timingLabel || fallbackTimingLabel;
+    const canMove = !hideActions && !isReady && !batch.on_hold && !!(onMoveToStage || onNextStage);
+    const isRepair = batch.workflow_kind === 'repair';
+    const hasBadges = isRefurbish || isRepair || batch.workflow_kind === 'consignment';
 
     return (
         <div
@@ -279,16 +159,15 @@ export const ProductionBatchCard: React.FC<BatchCardProps> = ({
             onDragStart={onDragStart ? (e) => onDragStart(e, batch.id) : undefined}
             onClick={() => onClick(batch)}
             aria-busy={isMoving || undefined}
-            className={`p-3 sm:p-4 rounded-2xl border transition-all relative flex flex-col justify-between group touch-manipulation cursor-pointer
-                    ${isSpecialCreation ? 'bg-violet-50/40 border-violet-200 ring-1 ring-violet-100/80' : metalContainerClass}
-                    ${isSelected
-                    ? 'ring-2 ring-blue-400 ring-offset-1 border-blue-300 bg-blue-50/20'
-                    : (batch.on_hold
-                    ? 'border-amber-400 bg-amber-50/30' // Visual indication of HOLD
-                    : (isRefurbish ? 'border-blue-300 ring-1 ring-blue-50' : (!isSpecialCreation ? 'border-slate-200 hover:border-emerald-400 hover:shadow-md' : 'hover:border-violet-400 hover:shadow-md')))}
-                    ${isReady ? 'opacity-90 hover:opacity-100' : ''}
-                    ${getMovementSurfaceClass(isMoving)}
-        `}
+            className={`group/card relative flex cursor-pointer touch-manipulation flex-col rounded-xl border p-2 transition-colors ${
+                isSelected
+                    ? 'border-laurel-500 bg-laurel-50 ring-1 ring-laurel-500'
+                    : batch.on_hold
+                      ? 'border-amber-300 bg-amber-50/50 hover:border-amber-400'
+                      : isSpecialCreation
+                        ? 'border-violet-300 bg-white hover:border-violet-400'
+                        : 'border-slate-200 bg-white hover:border-slate-400'
+            } ${getMovementSurfaceClass(isMoving)}`}
         >
             {/* Syncing overlay shown while a move is in flight. Keeps the card
                 visually "in transit" and blocks accidental double-clicks. */}
@@ -299,367 +178,164 @@ export const ProductionBatchCard: React.FC<BatchCardProps> = ({
                     aria-hidden="true"
                 >
                     <div className={MOVEMENT_BADGE_CLASS}>
-                        <Loader2 size={11} className="animate-spin" />
+                        <Spinner size={13} />
                         <span>{MOVEMENT_FEEDBACK_LABEL}</span>
                     </div>
                     <div className={MOVEMENT_PROGRESS_BAR_CLASS} />
                 </div>
             )}
-            {/* Header Badges */}
-            <div className="flex justify-between items-start mb-3">
-                <div className="flex flex-wrap gap-2 items-center">
+
+            <div className="flex gap-3">
+                <div className="relative h-13 w-13 shrink-0">
+                    <button
+                        type="button"
+                        aria-label={batch.product_image ? `Μεγέθυνση φωτογραφίας ${batch.sku}` : `Χωρίς φωτογραφία ${batch.sku}`}
+                        className="h-full w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-50"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            if (batch.product_image) {
+                                setIsImageZoomed(true);
+                            }
+                        }}
+                    >
+                        {batch.product_image ? (
+                            <img
+                                src={batch.product_image}
+                                className="h-full w-full object-cover"
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                            />
+                        ) : (
+                            <span className="grid h-full w-full place-items-center">
+                                <ImageIcon size={20} className="text-slate-300" />
+                            </span>
+                        )}
+                    </button>
                     {onToggleSelect && (
+                        // The padding makes the 20px box easier to hit; it sits over the corner of the photo.
                         <button
+                            type="button"
                             onClick={onToggleSelect}
-                            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all shrink-0 ${
-                                isSelected
-                                    ? 'bg-blue-500 border-blue-500 shadow-xs shadow-blue-200'
-                                    : 'bg-white border-slate-300 hover:border-blue-400 hover:shadow-xs'
-                            }`}
+                            aria-pressed={isSelected}
+                            aria-label={isSelected ? 'Αποεπιλογή παρτίδας' : 'Επιλογή παρτίδας'}
                             title={isSelected ? 'Αποεπιλογή' : 'Επιλογή παρτίδας'}
+                            className="group/select absolute -left-1.5 -top-1.5 p-1"
                         >
-                            {isSelected && <Check size={11} className="text-white" />}
-                        </button>
-                    )}
-                    {batch.on_hold ? (
-                        <div className="bg-amber-100 text-amber-700 border border-amber-200 text-[10px] font-black px-2 py-1 rounded-full flex items-center gap-1 animate-pulse">
-                            <PauseCircle size={10} className="fill-current" />
-                            <span>ΣΕ ΑΝΑΜΟΝΗ</span>
-                        </div>
-                    ) : (
-                        <div className={`text-[10px] font-black px-2 py-1 rounded-full flex items-center gap-1 border ${timeInfo.colorClass}`}>
-                            <Clock size={10} />
-                            <span>{timeInfo.label}</span>
-                        </div>
-                    )}
-                    {!batch.on_hold && timingStatus !== 'normal' && (
-                        <div className={`text-[10px] font-black px-2 py-1 rounded-full flex items-center gap-1 border ${getProductionTimingStatusClasses(timingStatus)}`}>
-                            <AlertTriangle size={10} />
-                            <span>{getProductionTimingStatusLabel(timingStatus)}</span>
-                        </div>
-                    )}
-                    {isRefurbish && (
-                        <div className="bg-blue-100 text-blue-700 border border-blue-200 text-[10px] font-black px-2 py-1 rounded-full flex items-center gap-1">
-                            <RefreshCcw size={10} /> Φρεσκάρισμα
-                        </div>
-                    )}
-                    {batch.workflow_kind === 'consignment' && (
-                        <ConsignmentBadge compact code={batch.consignment_code} />
-                    )}
-                    {batch.workflow_kind === 'repair' && (
-                        <RepairBadge compact code={batch.repair_code} />
-                    )}
-                    {onDispatch && (
-                        <div className="bg-teal-50 text-teal-700 border border-teal-200 text-[10px] font-black px-2 py-1 rounded-full flex items-center gap-1">
-                            <Truck size={10} />
-                            <span>Αναμονή</span>
-                        </div>
-                    )}
-                    {onRecallDispatch && (
-                        <div className="bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-black px-2 py-1 rounded-full flex items-center gap-1">
-                            <Hammer size={10} />
-                            <span>Στον Τεχνίτη</span>
-                        </div>
-                    )}
-                </div>
-
-                <div className="flex gap-1">
-                    <button
-                        onClick={(e) => { e.stopPropagation(); onToggleHold(batch); }}
-                        className={`p-1.5 rounded-lg transition-colors ${batch.on_hold ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'text-slate-400 hover:text-amber-600 hover:bg-amber-50'}`}
-                        title={batch.on_hold ? "Συνέχιση Παραγωγής" : "Θέση σε Αναμονή"}
-                    >
-                        {batch.on_hold ? <PlayCircle size={16} className="fill-current" /> : <PauseCircle size={16} />}
-                    </button>
-                    <button
-                        onClick={(e) => { e.stopPropagation(); onEditNote(batch); }}
-                        className={`p-1.5 rounded-lg transition-colors ${batch.notes ? 'bg-amber-100 text-amber-700' : 'text-slate-400 hover:text-amber-600 hover:bg-amber-50'}`}
-                        title={batch.notes || "Προσθήκη Σημείωσης"}
-                    >
-                        <StickyNote size={16} className={batch.notes ? "fill-current" : ""} />
-                    </button>
-                    {onViewHistory && (
-                        <button
-                            onClick={(e) => { e.stopPropagation(); onViewHistory(batch); }}
-                            className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                            title="Ιστορικό Παρτίδας"
-                        >
-                            <History size={16} />
-                        </button>
-                    )}
-                    {onArchive && (
-                        <button
-                            onClick={(e) => { e.stopPropagation(); onArchive(batch); }}
-                            className="p-1.5 text-slate-300 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
-                            title="Αρχειοθέτηση Επισκευής"
-                        >
-                            <Archive size={16} />
-                        </button>
-                    )}
-                    <button
-                        onClick={(e) => { e.stopPropagation(); onDelete(batch); }}
-                        className="p-1.5 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                        title={batch.workflow_kind === 'repair' || batch.repair_item_id ? 'Διαγραφή Επισκευής' : 'Διαγραφή Παρτίδας'}
-                    >
-                        <Trash2 size={16} />
-                    </button>
-                    {onPrint && (
-                        <button
-                            onClick={(e) => { e.stopPropagation(); onPrint(batch); }}
-                            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
-                            title="Εκτύπωση Εντολής"
-                        >
-                            <Printer size={16} />
+                            <span className={`grid h-5 w-5 place-items-center rounded-md border transition-colors ${
+                                isSelected ? 'border-laurel-600 bg-laurel-600 text-white' : 'border-slate-400 bg-white group-hover/select:border-laurel-600'
+                            }`}>
+                                {isSelected && <Check size={13} strokeWidth={3} />}
+                            </span>
                         </button>
                     )}
                 </div>
-            </div>
 
-            {/* Content */}
-            <div className="flex gap-3 items-center mb-3">
-                <button
-                    type="button"
-                    className={`w-12 h-12 rounded-xl overflow-hidden shrink-0 border relative pointer-events-auto ${isSpecialCreation ? 'bg-violet-50 border-violet-200' : 'bg-slate-50 border-slate-100'}`}
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        if (batch.product_image) {
-                            setIsImageZoomed(true);
-                        }
-                    }}
-                >
-                    {batch.product_image ? (
-                        <img
-                            src={batch.product_image}
-                            className="w-full h-full object-cover"
-                            alt="prod"
-                            loading="lazy"
-                            decoding="async"
-                        />
-                    ) : (
-                        <div className={`w-full h-full flex items-center justify-center ${isSpecialCreation ? 'bg-violet-100/50' : 'bg-slate-100'}`}>
-                            <ImageIcon size={18} className={isSpecialCreation ? 'text-violet-400' : 'text-slate-300'} />
-                        </div>
-                    )}
-                    {batch.quantity > 1 && (
-                        <div className="absolute bottom-0 left-0 bg-slate-900/95 text-white text-[9px] font-black px-1.5 py-0.5 rounded-tr-lg shadow-xs">
-                            x{formatNumber(batch.quantity)}
-                        </div>
-                    )}
-                </button>
                 <div className="min-w-0 flex-1">
-                    {/* SKU line: base + metal suffix (color) + stone suffix (color) */}
-                    <div className={`inline-flex items-center gap-0.5 flex-wrap px-2 py-0.5 rounded-md border mb-1 ${isSpecialCreation ? 'bg-violet-50/90 border-violet-200' : skuContainerClass}`}>
-                        <span className={`font-black text-sm leading-none ${isSpecialCreation ? 'text-violet-900' : 'text-slate-800'}`}>{batch.sku}</span>
-                        <span className={`font-black text-sm leading-none ${TEXT_FINISH_COLORS[finish.code] ?? 'text-slate-400'}`}>{finish.code}</span>
-                        <span className={`font-black text-sm leading-none ${TEXT_STONE_COLORS[stone.code] ?? 'text-emerald-500'}`}><StoneCodeText code={stone.code} /></span>
-                        <span className="text-[9px] font-bold opacity-70 uppercase tracking-tight hidden sm:inline-block text-slate-400">| {finishConfig.label}</span>
+                    <div className="flex items-start justify-between gap-2">
+                        {/* Base SKU + metal suffix (colour) + stone suffix (colour) */}
+                        <p className="min-w-0 wrap-break-word text-sm font-semibold leading-5 text-slate-900">
+                            {batch.sku}
+                            <span className={TEXT_FINISH_COLORS[finish.code] ?? 'text-slate-400'}>{finish.code}</span>
+                            <span className={TEXT_STONE_COLORS[stone.code] ?? 'text-emerald-500'}><StoneCodeText code={stone.code} /></span>
+                            <span className="ml-1.5 whitespace-nowrap tabular-nums" title="Τεμάχια">×{formatNumber(batch.quantity)}</span>
+                        </p>
+                        {batch.on_hold ? (
+                            <span className="flex shrink-0 items-center gap-1 text-xs font-semibold leading-5 text-amber-800">
+                                <PauseCircle size={13} aria-hidden /> Σε αναμονή
+                            </span>
+                        ) : (
+                            <span
+                                className={`flex shrink-0 items-center gap-1 text-xs tabular-nums leading-5 ${TIMING_TEXT[timingStatus] ?? TIMING_TEXT.normal}`}
+                                title={`Χρόνος στο στάδιο: ${timingLabel} · ${getProductionTimingStatusLabel(timingStatus)}`}
+                            >
+                                <Clock size={12} aria-hidden /> {timingLabel}
+                                {timingStatus !== 'normal' && <span className="sr-only">, {getProductionTimingStatusLabel(timingStatus)}</span>}
+                            </span>
+                        )}
                     </div>
-
-                    <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                        {batch.size_info && <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-sm border border-slate-200">{batch.size_info}</span>}
+                    <p className="truncate text-xs text-slate-500">
+                        {finishConfig.label}
+                        {batch.size_info && <span className="font-medium text-slate-700"> · {batch.size_info}</span>}
+                    </p>
+                    <div className="flex min-w-0 items-baseline gap-2 text-xs">
+                        {batch.customer_name && (
+                            <span className="min-w-0 truncate font-medium text-slate-700" title={batch.customer_name}>
+                                <CustomerNameLabel name={batch.customer_name} retail={batch.customer_is_retail} />
+                            </span>
+                        )}
+                        {batch.order_id && (
+                            <span className="ml-auto shrink-0 font-mono text-[11px] text-slate-500">#{formatOrderId(batch.order_id)}</span>
+                        )}
                     </div>
-                    <SpecialCreationNote sku={batch.sku} note={batch.notes} compact className="mt-1" />
                 </div>
             </div>
 
-            {/* Hold Reason Display */}
-            {batch.on_hold && batch.on_hold_reason && (
-                <div className="mb-3 bg-amber-100 border border-amber-200 rounded-lg p-2 flex gap-2">
-                    <AlertTriangle size={12} className="text-amber-600 shrink-0 mt-0.5" />
-                    <span className="text-[10px] text-amber-800 font-bold leading-tight">{batch.on_hold_reason}</span>
+            {hasBadges && (
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {isRefurbish && <StatusPill tone="info" icon={RefreshCcw}>Φρεσκάρισμα</StatusPill>}
+                    {batch.workflow_kind === 'consignment' && <ConsignmentBadge compact code={batch.consignment_code} />}
+                    {isRepair && <RepairBadge compact code={batch.repair_code} />}
                 </div>
+            )}
+
+            <SpecialCreationNote sku={batch.sku} note={batch.notes} compact className="mt-1.5" />
+
+            {batch.on_hold && batch.on_hold_reason && (
+                <p className="mt-1.5 wrap-break-word text-xs leading-snug text-amber-900">
+                    <span className="font-semibold">Λόγος:</span> {batch.on_hold_reason}
+                </p>
             )}
 
             {batch.notes && !batch.on_hold && !isSpecialCreation && (
-                <div className="mb-3 bg-yellow-50 border border-yellow-100 rounded-lg p-2 text-[10px] text-yellow-800 italic leading-tight pointer-events-none">
-                    "{batch.notes}"
-                </div>
+                <p className="pointer-events-none mt-2 flex items-start gap-1.5 text-xs leading-snug text-slate-700">
+                    <StickyNote size={13} className="mt-px shrink-0 text-amber-600" aria-hidden />
+                    <span className="line-clamp-3 min-w-0 wrap-break-word">{batch.notes}</span>
+                </p>
             )}
 
-            {/* Action Footer */}
-            {!hideActions && (
-                <div className="mt-auto pt-3 border-t border-slate-50 flex flex-col gap-2">
-                    {/* Row 1: order / client info — full width, no truncation pressure */}
-                    <div className="flex flex-col pointer-events-none">
-                        {batch.order_id && (
-                            <div className="text-[10px] font-mono font-medium text-slate-400">#{formatOrderId(batch.order_id)}</div>
-                        )}
-                        {batch.customer_name && (
-                            <div className="text-[10px] font-bold text-slate-600 truncate"><CustomerNameLabel name={batch.customer_name} retail={batch.customer_is_retail} /></div>
-                        )}
-                    </div>
-
-                    {/* Row 2: action buttons — always has full width to itself */}
-                    {!isReady && !batch.on_hold && (onMoveToStage || onNextStage) && (
-                        <div className="flex items-center gap-1.5">
-                            {onDispatch && (
-                                <button
-                                    onClick={(e) => { e.stopPropagation(); if (!isMoving) onDispatch(); }}
-                                    disabled={isMoving}
-                                    className={`flex items-center gap-1 p-1.5 rounded-lg text-xs font-bold transition-all shadow-xs active:scale-95 ${
-                                        isMoving
-                                            ? 'bg-slate-100 text-slate-300 cursor-not-allowed'
-                                            : 'bg-teal-100 hover:bg-teal-200 text-teal-700'
-                                    }`}
-                                    title="Αποστολή στον Τεχνίτη"
-                                >
-                                    {isMoving ? <Loader2 size={12} className="animate-spin" /> : <Truck size={12} />}
-                                </button>
-                            )}
-                            {onRecallDispatch && (
-                                <button
-                                    onClick={(e) => { e.stopPropagation(); if (!isMoving) onRecallDispatch(); }}
-                                    disabled={isMoving}
-                                    className={`flex items-center gap-1 p-1.5 rounded-lg text-xs font-bold transition-all shadow-xs active:scale-95 ${
-                                        isMoving
-                                            ? 'bg-slate-100 text-slate-300 cursor-not-allowed'
-                                            : 'bg-blue-100 hover:bg-blue-200 text-blue-700'
-                                    }`}
-                                    title="Επιστροφή σε Αναμονή Αποστολής"
-                                >
-                                    {isMoving ? <Loader2 size={12} className="animate-spin" /> : <Package size={12} />}
-                                </button>
-                            )}
-                            <button
-                                ref={buttonRef}
-                                onClick={handleToggle}
-                                disabled={isMoving}
-                                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all shadow-xs active:scale-95 ${
-                                    isMoving
-                                        ? 'bg-slate-100 text-slate-300 cursor-not-allowed'
-                                        : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                                }`}
-                            >
-                                {isMoving ? <Loader2 size={12} className="animate-spin" /> : <MoveRight size={12} />}
-                                {isMoving ? MOVEMENT_FEEDBACK_LABEL : (isAwaiting ? 'Παραλαβή' : 'Μετακίνηση')}
-                                {!isMoving && onMoveToStage && (stageSelectorOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
-                            </button>
-                        </div>
-                    )}
-                </div>
-            )}
-            
-            {/* Portal-style fixed position popup - rendered at root level */}
-            {stageSelectorOpen && onMoveToStage && ReactDOM.createPortal(
-                <div 
-                    ref={popupRef}
-                    className="fixed bg-white rounded-xl shadow-2xl border border-slate-200 p-2 z-9999 min-w-[140px] max-h-[280px] overflow-y-auto custom-scrollbar animate-in fade-in zoom-in-95 duration-150"
-                    style={{ 
-                        top: popupPosition.top,
-                        left: popupPosition.left,
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2 px-2 sticky top-0 bg-white pt-1">Στάδια</div>
-                    <div className="space-y-1">
-                        {STAGE_ORDER.map((stage, index) => {
-                            const isCurrent = stage.id === batch.current_stage;
-                            const isDisabled = isStageDisabled(stage.id);
-                            const isPast = index < currentStageIndex;
-                            
-                            // Get correct color key
-                            const colorKey = stage.id === ProductionStage.AwaitingDelivery ? 'AwaitingDelivery' :
-                                             stage.id === ProductionStage.Waxing ? 'Waxing' :
-                                             stage.id === ProductionStage.Casting ? 'Casting' :
-                                             stage.id === ProductionStage.Setting ? 'Setting' :
-                                             stage.id === ProductionStage.Polishing ? 'Polishing' :
-                                             stage.id === ProductionStage.Assembly ? 'Assembly' :
-                                             stage.id === ProductionStage.Labeling ? 'Labeling' : 'Ready';
-                            const stageColors = STAGE_BUTTON_COLORS[colorKey];
-                            
-                            // Split Polishing into two sub-stage buttons (side by side)
-                            if (stage.id === ProductionStage.Polishing) {
-                                const isCurrentPending = isCurrent && batch.pending_dispatch;
-                                const isCurrentDispatched = isCurrent && !batch.pending_dispatch;
-                                
-                                return (
-                                    <div key={stage.id} className="flex gap-1">
-                                        <button
-                                            onClick={() => handleStageSelect(ProductionStage.Polishing, { pendingDispatch: true })}
-                                            disabled={isDisabled}
-                                            className={`flex-1 text-center px-2 py-1.5 rounded-lg text-[10px] font-bold transition-all flex items-center justify-between
-                                                ${isCurrentPending
-                                                    ? 'bg-teal-50 text-teal-700 border-teal-200 border ring-2 ring-offset-1 ring-teal-400/30'
-                                                    : isDisabled
-                                                    ? 'bg-slate-50/50 text-slate-300/50 border border-slate-100/50 cursor-not-allowed blur-[1px] opacity-50'
-                                                    : isPast
-                                                    ? 'bg-teal-50/50 text-teal-700/70 border border-slate-100 hover:bg-teal-50'
-                                                    : 'bg-teal-50 text-teal-700 border-teal-200 border hover:shadow-md'
-                                                }
-                                            `}
-                                        >
-                                            <span>Τεχν. • Αναμονή</span>
-                                            {isCurrentPending && <span className="text-[8px]">●</span>}
-                                        </button>
-                                        <button
-                                            onClick={() => handleStageSelect(ProductionStage.Polishing, { pendingDispatch: false })}
-                                            disabled={isDisabled}
-                                            className={`flex-1 text-center px-2 py-1.5 rounded-lg text-[10px] font-bold transition-all flex items-center justify-between
-                                                ${isCurrentDispatched
-                                                    ? 'bg-blue-50 text-blue-700 border-blue-200 border ring-2 ring-offset-1 ring-blue-400/30'
-                                                    : isDisabled
-                                                    ? 'bg-slate-50/50 text-slate-300/50 border border-slate-100/50 cursor-not-allowed blur-[1px] opacity-50'
-                                                    : isPast
-                                                    ? 'bg-blue-50/50 text-blue-700/70 border border-slate-100 hover:bg-blue-50'
-                                                    : 'bg-blue-50 text-blue-700 border-blue-200 border hover:shadow-md'
-                                                }
-                                            `}
-                                        >
-                                            <span>Τεχν. • Στον Τεχν.</span>
-                                            {isCurrentDispatched && <span className="text-[8px]">●</span>}
-                                        </button>
-                                    </div>
-                                );
-                            }
-                            
-                            return (
-                                <button
-                                    key={stage.id}
-                                    onClick={() => handleStageSelect(stage.id)}
-                                    disabled={isDisabled}
-                                    className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-between
-                                        ${isCurrent 
-                                            ? `${stageColors.bg} ${stageColors.text} ${stageColors.border} border ring-2 ring-offset-1 ring-current/30` 
-                                            : isDisabled
-                                            ? 'bg-slate-50/50 text-slate-300/50 border border-slate-100/50 cursor-not-allowed blur-[1px] opacity-50'
-                                            : isPast
-                                            ? `${stageColors.bg}/50 ${stageColors.text}/70 border border-slate-100 hover:${stageColors.bg}`
-                                            : `${stageColors.bg} ${stageColors.text} ${stageColors.border} border hover:shadow-md`
-                                        }
-                                    `}
-                                >
-                                    <span>{stage.label}</span>
-                                    {isCurrent && <span className="text-[8px]">●</span>}
-                                    {isDisabled && <span className="text-[8px] opacity-50">παράλειψη</span>}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>,
-                document.body
-            )}
-
-            {/* Image zoom overlay */}
-            {isImageZoomed && batch.product_image && ReactDOM.createPortal(
-                <div
-                    className="fixed inset-0 z-600 bg-black/90 flex items-center justify-center"
-                    onClick={() => setIsImageZoomed(false)}
-                >
-                    <button
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); setIsImageZoomed(false); }}
-                        className="absolute top-4 right-4 w-11 h-11 bg-white/10 hover:bg-white/20 backdrop-blur-xs rounded-full flex items-center justify-center text-white transition-colors"
-                    >
-                        <X size={22} />
-                    </button>
-                    <img
-                        src={batch.product_image}
-                        alt={batch.sku}
-                        className="max-w-[95vw] max-h-[95vh] object-contain rounded-2xl shadow-2xl"
-                        onClick={(e) => e.stopPropagation()}
+            <div className="mt-auto flex flex-wrap items-center gap-1 pt-1">
+                {canMove && (onMoveToStage ? (
+                    <StageMoveButton batch={batch} onMoveToStage={onMoveToStage} isMoving={isMoving} label={isAwaiting ? 'Παραλαβή' : 'Μετακίνηση'} className="lg:h-7" />
+                ) : (
+                    <Button size="sm" className="lg:h-7" disabled={isMoving} onClick={(e) => { e.stopPropagation(); if (!isMoving) onNextStage?.(batch); }}>
+                        {isMoving ? MOVEMENT_FEEDBACK_LABEL : (isAwaiting ? 'Παραλαβή' : 'Μετακίνηση')}
+                    </Button>
+                ))}
+                {batch.on_hold && (
+                    <Button size="sm" className="lg:h-7" icon={PlayCircle} title="Συνέχιση παραγωγής" onClick={(e) => { e.stopPropagation(); onToggleHold(batch); }}>
+                        Συνέχιση
+                    </Button>
+                )}
+                {canMove && onDispatch && (
+                    <CardAction icon={Truck} label="Αποστολή στον Τεχνίτη" disabled={isMoving} onClick={onDispatch} className="text-teal-700 hover:bg-teal-50" />
+                )}
+                {canMove && onRecallDispatch && (
+                    <CardAction icon={Package} label="Επιστροφή σε Αναμονή Αποστολής" disabled={isMoving} onClick={onRecallDispatch} className="text-blue-700 hover:bg-blue-50" />
+                )}
+                {/* Οι σπάνιες ενέργειες φαίνονται στο πέρασμα του δείκτη ή στην εστίαση· σε οθόνη αφής φαίνονται πάντα. */}
+                <div className="ml-auto flex items-center transition-opacity [@media(hover:hover)]:opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100">
+                    {!batch.on_hold && <CardAction icon={PauseCircle} label="Θέση σε αναμονή" onClick={() => onToggleHold(batch)} />}
+                    <CardAction
+                        icon={StickyNote}
+                        label={batch.notes ? `Σημείωση: ${batch.notes}` : 'Προσθήκη σημείωσης'}
+                        onClick={() => onEditNote(batch)}
+                        className={batch.notes ? 'text-amber-700 hover:bg-amber-50' : undefined}
                     />
-                </div>,
-                document.body
+                    {onViewHistory && <CardAction icon={History} label="Ιστορικό παρτίδας" onClick={() => onViewHistory(batch)} />}
+                    {onPrint && <CardAction icon={Printer} label="Εκτύπωση εντολής" onClick={() => onPrint(batch)} />}
+                    {onArchive && <CardAction icon={Archive} label="Αρχειοθέτηση επισκευής" onClick={() => onArchive(batch)} />}
+                    <CardAction
+                        icon={Trash2}
+                        label={isRepair || batch.repair_item_id ? 'Διαγραφή επισκευής' : 'Διαγραφή παρτίδας'}
+                        onClick={() => onDelete(batch)}
+                        className="text-slate-500 hover:bg-red-50 hover:text-red-700"
+                    />
+                </div>
+            </div>
+
+            {isImageZoomed && batch.product_image && (
+                <ImageZoom src={batch.product_image} alt={batch.sku} onClose={() => setIsImageZoomed(false)} />
             )}
         </div>
     );

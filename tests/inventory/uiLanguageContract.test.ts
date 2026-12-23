@@ -30,15 +30,14 @@ describe('Greek inventory UI language contract', () => {
   it('does not expose known English inventory labels or fallbacks', () => {
     expect(source).not.toMatch(/["']Scan Stock["']/);
     expect(source).not.toMatch(/\|\|\s*["']User["']/);
-    expect(source).not.toMatch(/label:\s*["']Unisex["']/);
     expect(source).not.toContain('No results');
     expect(source).not.toContain('Add warehouse');
     expect(source).not.toContain('No Image');
   });
 
   it('keeps accented mobile quick actions', () => {
-    expect(source).toContain('Γρήγορες Ενέργειες');
-    expect(source).toContain('Σάρωση Αποθέματος');
+    expect(source).toContain('Γρήγορες ενέργειες');
+    expect(source).toContain('Σάρωση αποθέματος');
   });
 
   it('keeps mobile stock feedback canonical and operationally explicit', () => {

@@ -9,6 +9,7 @@ import {
   resourceKey, type ResourceRef, type ResourceUsageEntry,
 } from '../../features/resources/resourceUsage';
 import SkuColorizedText from '../SkuColorizedText';
+import { IconButton } from '../ui/kit';
 
 interface OpenUsage {
   resource: ResourceRef;
@@ -114,7 +115,16 @@ export function ResourceUsageProvider({ products, scopeKey, onOpenProduct, child
   );
 }
 
-export const ResourceUsageStrip = React.memo(function ResourceUsageStrip({ kind, id, label }: ResourceRef & { label: string }) {
+const STRIP_LOOK = {
+  /** Bottom edge of a card. */
+  card: 'h-11 w-full rounded-b-2xl border-t border-slate-100 bg-white px-3',
+  /** Inside a form. */
+  field: 'h-11 w-full rounded-xl border border-slate-200 bg-white px-3',
+  /** Table cell or a row of small actions: only the count. */
+  inline: 'h-8 rounded-lg px-2',
+} as const;
+
+export const ResourceUsageStrip = React.memo(function ResourceUsageStrip({ kind, id, label, variant = 'card' }: ResourceRef & { label: string; variant?: keyof typeof STRIP_LOOK }) {
   const context = useContext(UsageContext);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [nearby, setNearby] = useState(false);
@@ -142,20 +152,22 @@ export const ResourceUsageStrip = React.memo(function ResourceUsageStrip({ kind,
         event.stopPropagation();
         context?.open({ kind, id }, label, event.currentTarget);
       }}
-      className="flex h-10 w-full min-w-0 items-center gap-2 rounded-b-2xl border-t border-slate-100 bg-white px-3 text-left transition-colors hover:bg-slate-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 disabled:cursor-default disabled:hover:bg-white">
+      className={`flex min-w-0 items-center gap-2 text-left transition-colors hover:bg-slate-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-laurel-500 disabled:cursor-default disabled:hover:bg-transparent ${STRIP_LOOK[variant]}`}>
       {count === undefined ? (
-        <span className="truncate text-[11px] text-slate-400">Φόρτωση χρήσης…</span>
+        <span className="truncate text-xs text-slate-400">{variant === 'inline' ? '…' : 'Φόρτωση χρήσης…'}</span>
       ) : count === 0 ? (
-        <span className="truncate text-[11px] text-slate-400">Δεν χρησιμοποιείται</span>
+        <span className="truncate text-xs text-slate-400" title="Δεν χρησιμοποιείται">{variant === 'inline' ? 'Καμία χρήση' : 'Δεν χρησιμοποιείται'}</span>
+      ) : variant === 'inline' ? (
+        <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium tabular-nums text-slate-600">Σε {formatNumber(count)} SKU <ChevronRight size={12} className="text-slate-400" aria-hidden="true" /></span>
       ) : (
         <>
           <span className="flex shrink-0 -space-x-1.5" aria-hidden="true">
             {entries?.slice(0, 2).map(entry => <UsageImage key={entry.product.sku} product={entry.product} size={24} />)}
           </span>
-          <span className="min-w-0 flex-1 truncate text-[11px]">
+          <span className="min-w-0 flex-1 truncate text-xs">
             {first ? <SkuColorizedText sku={first.sku} suffix="" gender={first.gender} /> : null}
           </span>
-          <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold text-slate-500">Σε {formatNumber(count)} SKU</span>
+          <span className="shrink-0 whitespace-nowrap text-xs font-medium tabular-nums text-slate-500">Σε {formatNumber(count)} SKU</span>
           <ChevronRight size={12} className="shrink-0 text-slate-400" />
         </>
       )}
@@ -254,19 +266,19 @@ function UsagePopover({ active, products, dialogId, onClose, onOpenProduct }: {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }
       }}
       className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
-      <div className="flex shrink-0 items-center gap-3 border-b border-slate-100 px-3 py-2.5">
+      <div className="flex shrink-0 items-center gap-3 border-b border-slate-200 px-3 py-2">
         <div className="min-w-0 flex-1">
-          <div id={titleId} className="truncate text-xs font-bold text-slate-800">{active.label}</div>
-          <div className="text-[10px] text-slate-400">Χρησιμοποιείται σε {formatNumber(entries.length)} SKU</div>
+          <div id={titleId} className="truncate text-sm font-semibold text-slate-900">{active.label}</div>
+          <div className="text-xs text-slate-500">Χρησιμοποιείται σε {formatNumber(entries.length)} SKU</div>
         </div>
-        <button type="button" onClick={onClose} aria-label="Κλείσιμο λίστας SKU" className="rounded-lg p-2 text-slate-400 hover:bg-slate-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-slate-400"><X size={16} /></button>
+        <IconButton icon={X} label="Κλείσιμο λίστας SKU" onClick={onClose} />
       </div>
       <div className="relative mx-3 my-2 shrink-0">
-        <Search size={14} className="pointer-events-none absolute left-2.5 top-2.5 text-slate-400" />
+        <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
         <input ref={searchRef} value={search} onChange={event => setSearch(event.target.value)} aria-label="Αναζήτηση συνδεδεμένων SKU"
           onKeyDown={event => {
             if (event.key === 'ArrowDown' && rows.length) { event.preventDefault(); focusRow(0); }
-          }} placeholder="Αναζήτηση SKU…" className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-2 text-xs outline-hidden focus:border-slate-400" />
+          }} placeholder="Αναζήτηση SKU…" className="h-11 w-full rounded-lg border border-slate-200 bg-white pl-8 pr-2 text-base text-slate-900 outline-hidden transition-colors placeholder:text-slate-400 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15 sm:h-9 sm:text-sm" />
       </div>
       <div ref={scrollRef} id={variantsId} className="min-h-0 flex-1 overflow-y-auto overscroll-contain custom-scrollbar"
         onKeyDown={event => {
@@ -289,18 +301,18 @@ function UsagePopover({ active, products, dialogId, onClose, onOpenProduct }: {
               const rowStyle: React.CSSProperties = { position: 'absolute', top: 0, left: 0, width: '100%', height: item.size, transform: `translateY(${item.start}px)` };
               if (onOpenProduct && row.kind === 'product') {
                 return (
-                  <div key={row.key} style={rowStyle} className="flex min-w-0 items-stretch border-b border-slate-50">
+                  <div key={row.key} style={rowStyle} className="flex min-w-0 items-stretch border-b border-slate-100">
                     <button type="button" data-usage-row={item.index} onClick={() => openProduct(product)}
-                      className="flex min-w-0 flex-1 items-center gap-2.5 px-3 text-left hover:bg-slate-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400">
+                      className="flex min-w-0 flex-1 items-center gap-2.5 px-3 text-left hover:bg-slate-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-laurel-500">
                       <UsageImage product={product} />
                       <span className="min-w-0">
-                        <span className="block truncate text-xs"><SkuColorizedText sku={product.sku} suffix="" gender={product.gender} /></span>
-                        <span className="block truncate text-[10px] text-slate-400">{direct ? 'Άμεση χρήση' : `μέσω ${viaSku}`}</span>
+                        <span className="block truncate text-sm"><SkuColorizedText sku={product.sku} suffix="" gender={product.gender} /></span>
+                        <span className="block truncate text-xs text-slate-500">{direct ? 'Άμεση χρήση' : `μέσω ${viaSku}`}</span>
                       </span>
                     </button>
                     {variants.length > 0 && (
                       <button type="button" data-usage-row={item.index} aria-expanded={expanded} aria-controls={variantsId} aria-label={`Παραλλαγές ${product.sku}`} onClick={toggleVariants}
-                        className="flex shrink-0 items-center gap-1.5 px-3 text-[10px] text-slate-500 hover:bg-slate-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400">
+                        className="flex shrink-0 items-center gap-1.5 px-3 text-xs text-slate-500 hover:bg-slate-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-laurel-500">
                         {formatNumber(variants.length)} παραλλ.
                         <ChevronDown size={13} className={expanded ? 'rotate-180' : undefined} />
                       </button>
@@ -313,32 +325,32 @@ function UsagePopover({ active, products, dialogId, onClose, onOpenProduct }: {
                   aria-expanded={variants.length ? expanded : undefined} aria-controls={variants.length && expanded ? variantsId : undefined}
                   aria-label={`${product.sku}${!direct ? `, μέσω ${viaSku}` : ''}, ${formatNumber(variants.length)} παραλλαγές`}
                   onClick={toggleVariants}
-                  className="flex min-w-0 items-center gap-2.5 border-b border-slate-50 px-3 text-left hover:bg-slate-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400">
+                  className="flex min-w-0 items-center gap-2.5 border-b border-slate-100 px-3 text-left hover:bg-slate-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-laurel-500">
                   <UsageImage product={product} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs"><SkuColorizedText sku={product.sku} suffix="" gender={product.gender} /></span>
-                    <span className="block truncate text-[10px] text-slate-400">{direct ? 'Άμεση χρήση' : `μέσω ${viaSku}`}</span>
+                    <span className="block truncate text-sm"><SkuColorizedText sku={product.sku} suffix="" gender={product.gender} /></span>
+                    <span className="block truncate text-xs text-slate-500">{direct ? 'Άμεση χρήση' : `μέσω ${viaSku}`}</span>
                   </span>
-                  {variants.length ? <><span className="shrink-0 text-[10px] text-slate-500">{formatNumber(variants.length)} παραλλ.</span><ChevronDown size={13} className={`shrink-0 text-slate-400 ${expanded ? 'rotate-180' : ''}`} /></> : null}
+                  {variants.length ? <><span className="shrink-0 text-xs text-slate-500">{formatNumber(variants.length)} παραλλ.</span><ChevronDown size={13} className={`shrink-0 text-slate-400 ${expanded ? 'rotate-180' : ''}`} /></> : null}
                 </button>
               ) : onOpenProduct ? (
                 <button key={row.key} type="button" data-usage-row={item.index} style={rowStyle}
                   onClick={() => openProduct(product, row.variant.suffix)}
-                  className="flex items-center bg-slate-50/80 pl-14 pr-3 text-left hover:bg-slate-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400">
+                  className="flex items-center bg-slate-50 pl-14 pr-3 text-left hover:bg-slate-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-laurel-500">
                   <span className="truncate text-xs"><SkuColorizedText sku={product.sku} suffix={row.variant.suffix} gender={product.gender} /></span>
                 </button>
               ) : (
                 <div key={row.key}
                   tabIndex={-1} data-usage-row={item.index} style={rowStyle}
-                  className="flex items-center gap-2 bg-slate-50/80 pl-14 pr-3 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400">
+                  className="flex items-center gap-2 bg-slate-50 pl-14 pr-3 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-laurel-500">
                   <span className="min-w-0 flex-1 truncate text-xs"><SkuColorizedText sku={product.sku} suffix={row.variant.suffix} gender={product.gender} /></span>
                 </div>
               );
             })}
           </div>
-        ) : <p className="px-3 py-8 text-center text-xs text-slate-400">{entries.length ? 'Δεν βρέθηκαν SKU.' : 'Δεν χρησιμοποιείται'}</p>}
+        ) : <p className="px-3 py-8 text-center text-sm text-slate-500">{entries.length ? 'Δεν βρέθηκαν SKU.' : 'Δεν χρησιμοποιείται'}</p>}
       </div>
-      <div role="status" aria-live="polite" className="shrink-0 border-t border-slate-100 px-3 py-1.5 text-[10px] text-slate-400">{formatNumber(filtered.length)} βασικά SKU{search ? ` από ${formatNumber(entries.length)}` : ''}{onOpenProduct ? '' : ' · Παραλλαγές με πάτημα'}</div>
+      <div role="status" aria-live="polite" className="shrink-0 border-t border-slate-100 px-3 py-2 text-xs text-slate-500">{formatNumber(filtered.length)} βασικά SKU{search ? ` από ${formatNumber(entries.length)}` : ''}{onOpenProduct ? '' : ' · Παραλλαγές με πάτημα'}</div>
     </div>, document.body,
   );
 }

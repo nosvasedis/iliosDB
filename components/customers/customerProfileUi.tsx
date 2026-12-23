@@ -1,8 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  CalendarRange,
   ChevronDown,
-  Clock,
   CreditCard,
   ExternalLink,
   Globe,
@@ -40,15 +38,13 @@ import {
   socialDisplayHandle,
   viberLink,
   whatsappLink,
-  type SocialNetworkMeta,
 } from '../../features/customers/customerProfile';
 import { JEWELRY_KIND_OPTIONS, jewelryKindLabel } from '../../features/customers/jewelryKinds';
 import { formatRadius, RADIUS_OPTIONS } from '../../features/customers/customerAssortment';
 import { useCollections } from '../../hooks/api/useCollections';
 import { formatCurrency } from '../../utils/numberFormat';
-
-const fieldClass =
-  'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800 outline-hidden transition placeholder:font-medium placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-900/10';
+import { Button, IconButton, StatusPill } from '../ui/kit';
+import { FIELD_INPUT } from './customerUi';
 
 // ---------------------------------------------------------------------------
 // Icons
@@ -101,7 +97,8 @@ export function SocialIcon({ network, size = 16 }: { network: CustomerSocialKey;
 // Building blocks
 // ---------------------------------------------------------------------------
 
-export function CollapsiblePane({ icon: Icon, title, badge, preview, defaultOpen = false, open: controlledOpen, onToggle, children, tone = 'slate' }: {
+/** One foldable group of a form or file. Several of them sit in one `PANE_STACK` frame. */
+export function CollapsiblePane({ icon: Icon, title, badge, preview, defaultOpen = false, open: controlledOpen, onToggle, children }: {
   icon: typeof Users;
   title: string;
   badge?: React.ReactNode;
@@ -111,36 +108,33 @@ export function CollapsiblePane({ icon: Icon, title, badge, preview, defaultOpen
   open?: boolean;
   onToggle?: (open: boolean) => void;
   children: React.ReactNode;
-  tone?: 'slate' | 'pink' | 'violet' | 'emerald';
 }) {
   const [innerOpen, setInnerOpen] = useState(defaultOpen);
   const open = controlledOpen ?? innerOpen;
   const toggle = () => { const next = !open; setInnerOpen(next); onToggle?.(next); };
-  const tones = {
-    slate: 'bg-slate-100 text-slate-600',
-    pink: 'bg-linear-to-br from-fuchsia-500 via-rose-500 to-amber-400 text-white',
-    violet: 'bg-violet-100 text-violet-700',
-    emerald: 'bg-emerald-100 text-emerald-700',
-  };
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white">
-      <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition hover:bg-slate-50/70">
-        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${tones[tone]}`}><Icon size={16} /></span>
+    <section>
+      <button type="button" onClick={toggle} aria-expanded={open} className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-slate-50">
+        <Icon size={17} className="shrink-0 text-slate-400" aria-hidden />
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2 text-[13px] font-black text-slate-800">{title}{badge}</span>
-          {!open && preview && <span className="mt-0.5 block truncate text-[11px] font-semibold text-slate-400">{preview}</span>}
+          <span className="flex items-center gap-2 text-sm font-semibold text-slate-900">{title}{badge}</span>
+          {!open && preview && <span className="mt-0.5 block truncate text-xs text-slate-500">{preview}</span>}
         </span>
-        <ChevronDown size={16} className={`shrink-0 text-slate-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown size={16} className={`shrink-0 text-slate-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden />
       </button>
-      {open && <div className="border-t border-slate-100 px-3.5 py-3.5 animate-in fade-in slide-in-from-top-1 duration-150">{children}</div>}
+      {open && <div className="px-4 pb-5 pt-1 animate-in fade-in duration-200">{children}</div>}
     </section>
   );
 }
 
+const PANE_STACK = 'divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white';
+
 function CountBadge({ value }: { value: number }) {
   if (!value) return null;
-  return <span className="rounded-full bg-slate-900 px-1.5 py-px text-[10px] font-black text-white">{value}</span>;
+  return <span className="text-xs font-medium tabular-nums text-slate-500">{value}</span>;
 }
+
+const chipClass = (on: boolean) => `inline-flex min-h-10 items-center rounded-full border px-3 text-xs font-semibold transition-colors sm:min-h-8 ${on ? 'border-laurel-300 bg-laurel-100 text-laurel-800' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'}`;
 
 function Segmented<T extends string>({ value, options, onChange, allowClear = true }: {
   value: T | null | undefined;
@@ -155,7 +149,7 @@ function Segmented<T extends string>({ value, options, onChange, allowClear = tr
         return (
           <button key={opt.id} type="button" title={opt.hint} aria-pressed={active}
             onClick={() => onChange(active && allowClear ? null : opt.id)}
-            className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${active ? 'border-[#060b00] bg-[#060b00] text-white shadow-xs' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}>
+            className={chipClass(active)}>
             {opt.label}
           </button>
         );
@@ -166,9 +160,9 @@ function Segmented<T extends string>({ value, options, onChange, allowClear = tr
 
 function Label({ children, hint }: { children: React.ReactNode; hint?: React.ReactNode }) {
   return (
-    <span className="mb-1.5 flex items-baseline justify-between gap-2 text-[11px] font-bold text-slate-500">
+    <span className="mb-1.5 flex items-baseline justify-between gap-2 text-xs font-semibold text-slate-600">
       <span>{children}</span>
-      {hint && <span className="text-[10px] font-semibold text-slate-400">{hint}</span>}
+      {hint && <span className="font-normal text-slate-500">{hint}</span>}
     </span>
   );
 }
@@ -177,39 +171,37 @@ function Label({ children, hint }: { children: React.ReactNode; hint?: React.Rea
 // Read-only views
 // ---------------------------------------------------------------------------
 
-function SocialChip({ meta, url, large }: { meta: SocialNetworkMeta; url: string; large?: boolean }) {
+/** One online page or messaging account; the whole row opens it. */
+function OnlineRow({ href, icon, color, label, text, title, newTab }: { href: string; icon: React.ReactNode; color: string; label: string; text: React.ReactNode; title?: string; newTab: boolean }) {
   return (
     <a
-      href={url}
-      target="_blank"
+      href={href}
+      target={newTab ? '_blank' : undefined}
       rel="noopener noreferrer"
       onClick={e => e.stopPropagation()}
-      title={`${meta.label}: ${url}`}
-      className={`group flex min-w-0 items-center gap-2 rounded-xl border border-slate-100 bg-white text-left shadow-xs transition hover:-translate-y-0.5 hover:shadow-md ${large ? 'px-3 py-2.5' : 'px-2.5 py-2'}`}
+      title={title}
+      className="-mx-2 flex min-h-11 min-w-0 items-center gap-2.5 rounded-lg px-2 text-left transition-colors hover:bg-slate-100 sm:min-h-9"
     >
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white" style={{ background: meta.color }}>
-        <SocialIcon network={meta.key} size={15} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">{meta.label}</span>
-        <span className="block truncate text-[12px] font-black text-slate-800 group-hover:text-sky-700">{socialDisplayHandle(meta.key, url)}</span>
-      </span>
-      <ExternalLink size={13} className="shrink-0 text-slate-300 group-hover:text-sky-600" />
+      <span className="shrink-0" style={{ color }}>{icon}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">{text}</span>
+      <span className="shrink-0 text-xs text-slate-500">{label}</span>
+      <ExternalLink size={13} className="shrink-0 text-slate-400" aria-hidden />
     </a>
   );
 }
 
-/** Small round icons that open each saved page — for cards and headers. */
-export function SocialIconRow({ customer, size = 'sm', max }: { customer: Pick<Customer, 'profile'>; size?: 'sm' | 'md'; max?: number }) {
+/** Small icons that open each saved page, for cards and headers. `quiet` drops the brand colours. */
+export function SocialIconRow({ customer, size = 'sm', max, quiet = false }: { customer: Pick<Customer, 'profile'>; size?: 'sm' | 'md'; max?: number; quiet?: boolean }) {
   const links = savedSocials(readCustomerProfile(customer)).slice(0, max ?? Infinity);
   if (!links.length) return null;
-  const box = size === 'md' ? 'h-8 w-8' : 'h-7 w-7';
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className={`flex items-center ${quiet ? 'gap-0.5' : 'flex-wrap gap-1.5'}`}>
       {links.map(({ meta, url }) => (
-        <a key={meta.key} href={url} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} title={`${meta.label} · ${socialDisplayHandle(meta.key, url)}`}
-          className={`flex ${box} items-center justify-center rounded-lg text-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-sm`} style={{ background: meta.color }}>
-          <SocialIcon network={meta.key} size={size === 'md' ? 15 : 13} />
+        <a key={meta.key} href={url} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
+          title={`${meta.label} · ${socialDisplayHandle(meta.key, url)}`} aria-label={`${meta.label}: ${socialDisplayHandle(meta.key, url)}`}
+          className={`grid shrink-0 place-items-center rounded-lg transition-colors ${size === 'md' ? 'h-9 w-9' : 'h-8 w-8'} ${quiet ? 'text-slate-500 hover:bg-slate-100 hover:text-slate-900' : 'border border-slate-200 bg-white hover:border-slate-400'}`}
+          style={quiet ? undefined : { color: meta.color }}>
+          <SocialIcon network={meta.key} size={16} />
         </a>
       ))}
     </div>
@@ -233,62 +225,52 @@ export function CustomerSocialsPane({ customer, onEdit, defaultOpen }: { custome
   const total = links.length + messaging.length;
 
   return (
-    <CollapsiblePane
-      icon={Instagram}
-      tone="pink"
-      title="Social media & online"
-      badge={<CountBadge value={total} />}
-      defaultOpen={defaultOpen ?? total > 0}
-      preview={total ? (
-        <span className="flex items-center gap-1.5">
-          {links.map(({ meta }) => <span key={meta.key} style={{ color: meta.color }}><SocialIcon network={meta.key} size={13} /></span>)}
-          {messaging.map(m => <span key={m.key} style={{ color: m.color }}><MessageCircle size={13} /></span>)}
-        </span>
-      ) : 'Instagram, Facebook, TikTok, ιστοσελίδα…'}
-    >
-      {total === 0 ? (
-        <div className="flex flex-col items-center gap-2 py-2 text-center">
-          <p className="text-[12px] text-slate-400">Δεν έχουν καταχωρηθεί σελίδες.</p>
-          {onEdit && (
-            <button type="button" onClick={onEdit} className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-black">
-              <Plus size={12} /> Προσθήκη
-            </button>
-          )}
-          {mobileDigits && (
-            <div className="flex gap-1.5">
-              <a href={viberLink(mobileDigits)} className="rounded-lg bg-[#7360F2]/10 px-2.5 py-1 text-[11px] font-bold text-[#5b47e0]">Viber στο κινητό</a>
-              <a href={whatsappLink(mobileDigits)} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-[#25D366]/10 px-2.5 py-1 text-[11px] font-bold text-[#128C7E]">WhatsApp στο κινητό</a>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="grid gap-1.5">
-          {links.map(({ meta, url }) => <SocialChip key={meta.key} meta={meta} url={url} />)}
-          {messaging.map(m => (
-            <a key={m.key} href={m.href} target={m.key === 'whatsapp' ? '_blank' : undefined} rel="noopener noreferrer"
-              className="group flex items-center gap-2 rounded-xl border border-slate-100 bg-white px-2.5 py-2 shadow-xs transition hover:-translate-y-0.5 hover:shadow-md">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg text-white" style={{ background: m.color }}><MessageCircle size={15} /></span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">{m.label}</span>
-                <span className="block truncate text-[12px] font-black text-slate-800 group-hover:text-sky-700">{m.text}</span>
-              </span>
-              <ExternalLink size={13} className="text-slate-300" />
-            </a>
-          ))}
-        </div>
-      )}
-    </CollapsiblePane>
+    <div className={PANE_STACK}>
+      <CollapsiblePane
+        icon={Globe}
+        title="Social media & online"
+        badge={<CountBadge value={total} />}
+        defaultOpen={defaultOpen ?? total > 0}
+        preview={total ? (
+          <span className="flex items-center gap-1.5 text-slate-500">
+            {links.map(({ meta }) => <SocialIcon key={meta.key} network={meta.key} size={13} />)}
+            {messaging.map(m => <MessageCircle key={m.key} size={13} />)}
+          </span>
+        ) : 'Instagram, Facebook, TikTok, ιστοσελίδα…'}
+      >
+        {total === 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="w-full text-xs text-slate-500">Δεν έχουν καταχωρηθεί σελίδες.</p>
+            {onEdit && <Button size="sm" icon={Plus} onClick={onEdit}>Προσθήκη</Button>}
+            {mobileDigits && (
+              <>
+                <a href={viberLink(mobileDigits)} className={LINK_BUTTON}>Viber στο κινητό</a>
+                <a href={whatsappLink(mobileDigits)} target="_blank" rel="noopener noreferrer" className={LINK_BUTTON}>WhatsApp στο κινητό</a>
+              </>
+            )}
+          </div>
+        ) : (
+          <div>
+            {links.map(({ meta, url }) => (
+              <OnlineRow key={meta.key} href={url} newTab color={meta.color} icon={<SocialIcon network={meta.key} size={16} />} label={meta.label} text={socialDisplayHandle(meta.key, url)} title={`${meta.label}: ${url}`} />
+            ))}
+            {messaging.map(m => (
+              <OnlineRow key={m.key} href={m.href} newTab={m.key === 'whatsapp'} color={m.color} icon={<MessageCircle size={16} />} label={m.label} text={m.text} />
+            ))}
+          </div>
+        )}
+      </CollapsiblePane>
+    </div>
   );
 }
 
-function ProfileFact({ icon: Icon, label, value }: { icon: typeof Users; label: string; value: React.ReactNode }) {
+const LINK_BUTTON = 'inline-flex h-8 items-center rounded-lg px-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900';
+
+function ProfileFact({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-2.5 rounded-xl px-1.5 py-1.5">
-      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white text-slate-400 shadow-xs ring-1 ring-slate-100"><Icon size={13} /></span>
-      <div className="min-w-0">
-        <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</div>
-        <div className="wrap-break-word text-[12.5px] font-bold text-slate-800">{value}</div>
-      </div>
+    <div>
+      <dt className="text-xs text-slate-500">{label}</dt>
+      <dd className="mt-0.5 wrap-break-word text-sm font-medium text-slate-800">{value}</dd>
     </div>
   );
 }
@@ -297,18 +279,18 @@ function ProfileFact({ icon: Icon, label, value }: { icon: typeof Users; label: 
 export function CustomerProfileSummary({ customer, collectionNames }: { customer: Customer; collectionNames?: Map<number, string> }) {
   const profile = useMemo(() => readCustomerProfile(customer), [customer]);
   const contacts = profile.contacts ?? [];
-  const facts: Array<{ icon: typeof Users; label: string; value: React.ReactNode }> = [];
-  if (profile.shop_type) facts.push({ icon: Store, label: 'Τύπος καταστήματος', value: profile.shop_type });
+  const facts: Array<{ label: string; value: React.ReactNode }> = [];
+  if (profile.shop_type) facts.push({ label: 'Τύπος καταστήματος', value: profile.shop_type });
   const audience = [profile.positioning ? POSITIONING_META[profile.positioning].label : null, profile.clientele ? CLIENTELE_META[profile.clientele].label : null].filter(Boolean).join(' · ');
-  if (audience) facts.push({ icon: Users, label: 'Θέση αγοράς · κοινό', value: audience });
-  if (profile.season) facts.push({ icon: CalendarRange, label: 'Λειτουργία', value: seasonLabel(profile.season) });
-  if (profile.opening_hours) facts.push({ icon: Clock, label: 'Ωράριο', value: <span className="whitespace-pre-wrap">{profile.opening_hours}</span> });
+  if (audience) facts.push({ label: 'Θέση αγοράς · κοινό', value: audience });
+  if (profile.season) facts.push({ label: 'Λειτουργία', value: seasonLabel(profile.season) });
+  if (profile.opening_hours) facts.push({ label: 'Ωράριο', value: <span className="whitespace-pre-wrap">{profile.opening_hours}</span> });
   const terms = [
     profile.payment_method,
     profile.credit_days ? `πίστωση ${profile.credit_days} ημ.` : null,
     profile.credit_limit ? `όριο ${formatCurrency(profile.credit_limit)}` : null,
   ].filter(Boolean).join(' · ');
-  if (terms) facts.push({ icon: CreditCard, label: 'Εμπορικοί όροι', value: terms });
+  if (terms) facts.push({ label: 'Εμπορικοί όροι', value: terms });
   const ex = profile.exclusivity;
   const exActive = isExclusivityActive(ex);
 
@@ -317,40 +299,39 @@ export function CustomerProfileSummary({ customer, collectionNames }: { customer
   return (
     <div className="space-y-3">
       {contacts.length > 0 && (
-        <div className="space-y-1.5">
+        <ul className="divide-y divide-slate-200">
           {contacts.map(contact => (
-            <div key={contact.id} className="rounded-xl border border-slate-100 bg-white px-3 py-2">
-              <div className="flex items-center gap-1.5">
-                <UserRound size={13} className="shrink-0 text-slate-400" />
-                <span className="truncate text-[13px] font-black text-slate-800">{contact.name || '—'}</span>
-                {contact.role && <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-px text-[9px] font-black uppercase text-slate-500">{contact.role}</span>}
+            <li key={contact.id} className="py-2 first:pt-0">
+              <div className="flex items-baseline gap-2">
+                <span className="truncate text-sm font-semibold text-slate-900">{contact.name || '—'}</span>
+                {contact.role && <span className="shrink-0 text-xs text-slate-500">{contact.role}</span>}
               </div>
-              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] font-bold">
-                {contact.phone && <a href={`tel:${contact.phone}`} className="inline-flex items-center gap-1 text-sky-700 hover:underline"><Phone size={10} /> {contact.phone}</a>}
-                {contact.email && <a href={`mailto:${contact.email}`} className="inline-flex items-center gap-1 text-sky-700 hover:underline"><Mail size={10} /> {contact.email}</a>}
+              <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+                {contact.phone && <a href={`tel:${contact.phone}`} className="inline-flex items-center gap-1 font-medium text-sky-700 hover:underline"><Phone size={12} /> {contact.phone}</a>}
+                {contact.email && <a href={`mailto:${contact.email}`} className="inline-flex min-w-0 items-center gap-1 font-medium text-sky-700 hover:underline"><Mail size={12} className="shrink-0" /> <span className="truncate">{contact.email}</span></a>}
               </div>
-              {contact.notes && <div className="mt-0.5 text-[11px] text-slate-400">{contact.notes}</div>}
-            </div>
+              {contact.notes && <div className="mt-0.5 text-xs text-slate-500">{contact.notes}</div>}
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-      {facts.length > 0 && <div className="space-y-0.5">{facts.map(f => <ProfileFact key={f.label} {...f} />)}</div>}
+      {facts.length > 0 && <dl className="space-y-2.5">{facts.map(f => <ProfileFact key={f.label} {...f} />)}</dl>}
       {profile.tags && profile.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {profile.tags.map(tag => <span key={tag} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-100"><Tag size={9} /> {tag}</span>)}
+        <div className="flex flex-wrap gap-1.5">
+          {profile.tags.map(tag => <span key={tag} className="rounded-md bg-slate-200/70 px-2 py-0.5 text-xs font-medium text-slate-700">{tag}</span>)}
         </div>
       )}
       {ex && (ex.enabled || ex.scopes.length > 0) && (
-        <div className={`rounded-xl border px-3 py-2.5 text-xs ${exActive ? 'border-violet-200 bg-violet-50 text-violet-950' : 'border-slate-200 bg-slate-50 text-slate-500'}`}>
-          <div className="flex items-center gap-1.5 font-black">
-            <ShieldCheck size={14} className={exActive ? 'text-violet-600' : 'text-slate-400'} />
+        <div className={`rounded-xl border px-3 py-2.5 text-xs leading-relaxed ${exActive ? 'border-laurel-300 bg-laurel-50 text-slate-800' : 'border-slate-200 text-slate-500'}`}>
+          <div className="flex items-center gap-1.5 text-sm font-semibold">
+            <ShieldCheck size={15} className={exActive ? 'text-laurel-600' : 'text-slate-400'} />
             {exActive ? `Αποκλειστικότητα σε ακτίνα ${formatRadius(ex.radius_km)}` : 'Αποκλειστικότητα ανενεργή'}
           </div>
-          <div className="mt-1 font-semibold">
+          <div className="mt-1">
             {ex.scopes.length === 0 ? 'Όλοι οι κωδικοί που αγοράζει ο πελάτης.' : ex.scopes.map(s => scopeText(s, collectionNames)).join(' · ')}
           </div>
-          {ex.until && <div className="mt-0.5 text-[11px] opacity-70">Έως {new Date(ex.until).toLocaleDateString('el-GR')}</div>}
-          {ex.notes && <div className="mt-0.5 text-[11px] opacity-80">{ex.notes}</div>}
+          {ex.until && <div className="mt-0.5">Έως {new Date(ex.until).toLocaleDateString('el-GR')}</div>}
+          {ex.notes && <div className="mt-0.5">{ex.notes}</div>}
         </div>
       )}
     </div>
@@ -406,17 +387,16 @@ export function CustomerProfileEditor({ value, onChange, mobilePhone, tagSuggest
   const season = value.season ?? null;
 
   return (
-    <div className="space-y-3">
+    <div className={PANE_STACK}>
       {/* Social media */}
       <CollapsiblePane
-        icon={Instagram}
-        tone="pink"
+        icon={Globe}
         title="Social media & online"
         badge={<CountBadge value={filledSocials} />}
         defaultOpen={socialsOpen ?? filledSocials > 0}
         preview="Προαιρετικά — Instagram, Facebook, TikTok, ιστοσελίδα, Viber…"
       >
-        <p className="mb-3 text-[11px] text-slate-400">Γράψτε το όνομα χρήστη (π.χ. <b>@kosmimata</b>) ή επικολλήστε τον σύνδεσμο. Μετά την αποθήκευση κάθε σελίδα ανοίγει με ένα κλικ.</p>
+        <p className="mb-3 text-xs leading-relaxed text-slate-500">Γράψτε το όνομα χρήστη (π.χ. <b>@kosmimata</b>) ή επικολλήστε τον σύνδεσμο. Μετά την αποθήκευση κάθε σελίδα ανοίγει με ένα κλικ.</p>
         <div className="grid gap-2.5 sm:grid-cols-2">
           {SOCIAL_NETWORKS.map(meta => {
             const raw = socials[meta.key] ?? '';
@@ -425,20 +405,20 @@ export function CustomerProfileEditor({ value, onChange, mobilePhone, tagSuggest
               <label key={meta.key} className="block">
                 <Label>{meta.label}</Label>
                 <div className="flex items-center gap-1.5">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: meta.color }}><SocialIcon network={meta.key} size={15} /></span>
+                  <span className="grid w-6 shrink-0 place-items-center" style={{ color: meta.color }}><SocialIcon network={meta.key} size={17} /></span>
                   <input
-                    className={fieldClass}
+                    className={FIELD_INPUT}
                     value={raw}
                     placeholder={meta.placeholder}
                     onChange={e => set({ socials: { ...socials, [meta.key]: e.target.value } })}
                   />
                   {url ? (
                     <a href={url} target="_blank" rel="noopener noreferrer" title={`Άνοιγμα: ${url}`}
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:border-sky-300 hover:text-sky-700">
-                      <ExternalLink size={14} />
+                      aria-label={`Άνοιγμα ${meta.label}`} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900">
+                      <ExternalLink size={16} />
                     </a>
                   ) : raw.trim() ? (
-                    <span className="shrink-0 text-[10px] font-bold text-rose-500" title="Μη έγκυρος σύνδεσμος">✕</span>
+                    <span className="shrink-0 text-xs font-semibold text-red-700" title="Μη έγκυρος σύνδεσμος">Μη έγκυρο</span>
                   ) : null}
                 </div>
               </label>
@@ -447,11 +427,11 @@ export function CustomerProfileEditor({ value, onChange, mobilePhone, tagSuggest
           {(['viber', 'whatsapp'] as const).map(key => (
             <label key={key} className="block">
               <Label hint={mobilePhone && !value[key] ? (
-                <button type="button" onClick={() => set({ [key]: mobilePhone })} className="font-bold text-sky-700 hover:underline">ίδιο με κινητό</button>
+                <button type="button" onClick={() => set({ [key]: mobilePhone })} className="font-semibold text-sky-700 hover:underline">ίδιο με κινητό</button>
               ) : undefined}>{key === 'viber' ? 'Viber' : 'WhatsApp'}</Label>
               <div className="flex items-center gap-1.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: key === 'viber' ? '#7360F2' : '#25D366' }}><MessageCircle size={15} /></span>
-                <input className={fieldClass} inputMode="tel" value={value[key] ?? ''} placeholder="Αριθμός τηλεφώνου" onChange={e => set({ [key]: e.target.value })} />
+                <span className="grid w-6 shrink-0 place-items-center" style={{ color: key === 'viber' ? '#7360F2' : '#128C7E' }}><MessageCircle size={17} /></span>
+                <input className={FIELD_INPUT} inputMode="tel" value={value[key] ?? ''} placeholder="Αριθμός τηλεφώνου" onChange={e => set({ [key]: e.target.value })} />
               </div>
             </label>
           ))}
@@ -461,36 +441,33 @@ export function CustomerProfileEditor({ value, onChange, mobilePhone, tagSuggest
       {/* Contacts */}
       <CollapsiblePane icon={UserRound} title="Πρόσωπα επικοινωνίας" badge={<CountBadge value={contacts.length} />} defaultOpen={contacts.length > 0}
         preview="Ιδιοκτήτης, υπεύθυνος αγορών, λογιστήριο…">
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {contacts.map(contact => (
-            <div key={contact.id} className="rounded-xl border border-slate-100 bg-slate-50/60 p-2.5">
+            <div key={contact.id} className="border-b border-slate-200 pb-3">
               <div className="grid gap-2 sm:grid-cols-2">
-                <input className={fieldClass} placeholder="Ονοματεπώνυμο" value={contact.name} onChange={e => updateContact(contact.id, { name: e.target.value })} />
+                <input className={FIELD_INPUT} placeholder="Ονοματεπώνυμο" value={contact.name} onChange={e => updateContact(contact.id, { name: e.target.value })} />
                 <div className="flex gap-1.5">
-                  <input className={fieldClass} placeholder="Ρόλος" list="customer-contact-roles" value={contact.role ?? ''} onChange={e => updateContact(contact.id, { role: e.target.value })} />
-                  <button type="button" onClick={() => set({ contacts: contacts.filter(c => c.id !== contact.id) })} className="shrink-0 rounded-xl px-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label="Αφαίρεση επαφής"><Trash2 size={15} /></button>
+                  <input className={FIELD_INPUT} placeholder="Ρόλος" list="customer-contact-roles" value={contact.role ?? ''} onChange={e => updateContact(contact.id, { role: e.target.value })} />
+                  <IconButton icon={Trash2} label="Αφαίρεση επαφής" danger onClick={() => set({ contacts: contacts.filter(c => c.id !== contact.id) })} />
                 </div>
-                <input className={fieldClass} placeholder="Τηλέφωνο" inputMode="tel" value={contact.phone ?? ''} onChange={e => updateContact(contact.id, { phone: e.target.value })} />
-                <input className={fieldClass} placeholder="Email" type="email" value={contact.email ?? ''} onChange={e => updateContact(contact.id, { email: e.target.value })} />
-                <input className={`${fieldClass} sm:col-span-2`} placeholder="Σημείωση (π.χ. καλύτερη ώρα επικοινωνίας)" value={contact.notes ?? ''} onChange={e => updateContact(contact.id, { notes: e.target.value })} />
+                <input className={FIELD_INPUT} placeholder="Τηλέφωνο" inputMode="tel" value={contact.phone ?? ''} onChange={e => updateContact(contact.id, { phone: e.target.value })} />
+                <input className={FIELD_INPUT} placeholder="Email" type="email" value={contact.email ?? ''} onChange={e => updateContact(contact.id, { email: e.target.value })} />
+                <input className={`${FIELD_INPUT} sm:col-span-2`} placeholder="Σημείωση (π.χ. καλύτερη ώρα επικοινωνίας)" value={contact.notes ?? ''} onChange={e => updateContact(contact.id, { notes: e.target.value })} />
               </div>
             </div>
           ))}
           <datalist id="customer-contact-roles">{CONTACT_ROLES.map(r => <option key={r} value={r} />)}</datalist>
-          <button type="button" onClick={() => set({ contacts: [...contacts, { id: newContactId(), name: '' }] })}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 py-2 text-xs font-bold text-slate-600 hover:border-slate-400 hover:bg-slate-50">
-            <Plus size={14} /> Προσθήκη προσώπου
-          </button>
+          <Button size="sm" icon={Plus} onClick={() => set({ contacts: [...contacts, { id: newContactId(), name: '' }] })}>Προσθήκη προσώπου</Button>
         </div>
       </CollapsiblePane>
 
       {/* Shop profile */}
       <CollapsiblePane icon={Store} title="Προφίλ καταστήματος" defaultOpen={Boolean(value.shop_type || value.positioning || value.clientele || value.season || value.opening_hours)}
         preview="Τύπος, θέση αγοράς, κοινό, εποχικότητα, ωράριο">
-        <div className="space-y-3.5">
+        <div className="space-y-4">
           <label className="block">
             <Label>Τύπος καταστήματος</Label>
-            <input className={fieldClass} list="customer-shop-types" value={value.shop_type ?? ''} placeholder="π.χ. Κοσμηματοπωλείο" onChange={e => set({ shop_type: e.target.value })} />
+            <input className={FIELD_INPUT} list="customer-shop-types" value={value.shop_type ?? ''} placeholder="π.χ. Κοσμηματοπωλείο" onChange={e => set({ shop_type: e.target.value })} />
             <datalist id="customer-shop-types">{SHOP_TYPES.map(t => <option key={t} value={t} />)}</datalist>
           </label>
           <div>
@@ -509,13 +486,13 @@ export function CustomerProfileEditor({ value, onChange, mobilePhone, tagSuggest
               onChange={mode => set({ season: mode ? { mode, open_month: season?.open_month ?? 4, close_month: season?.close_month ?? 10 } : null })}
               options={[{ id: 'year_round', label: 'Όλο τον χρόνο' }, { id: 'seasonal', label: 'Εποχική' }]} />
             {season?.mode === 'seasonal' && (
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold text-slate-500">
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-600">
                 Από
-                <select className={`${fieldClass} w-auto`} value={season.open_month ?? 4} onChange={e => set({ season: { ...season, open_month: Number(e.target.value) } })}>
+                <select className={`${FIELD_INPUT} max-w-40`} value={season.open_month ?? 4} onChange={e => set({ season: { ...season, open_month: Number(e.target.value) } })}>
                   {MONTH_LABELS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
                 </select>
                 έως
-                <select className={`${fieldClass} w-auto`} value={season.close_month ?? 10} onChange={e => set({ season: { ...season, close_month: Number(e.target.value) } })}>
+                <select className={`${FIELD_INPUT} max-w-40`} value={season.close_month ?? 10} onChange={e => set({ season: { ...season, close_month: Number(e.target.value) } })}>
                   {MONTH_LABELS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
                 </select>
               </div>
@@ -523,7 +500,7 @@ export function CustomerProfileEditor({ value, onChange, mobilePhone, tagSuggest
           </div>
           <label className="block">
             <Label>Ωράριο / ημέρα αργίας</Label>
-            <textarea className={`${fieldClass} min-h-[60px] resize-y`} value={value.opening_hours ?? ''} placeholder="π.χ. Δευ–Σαβ 10:00–22:00, Κυριακή κλειστά" onChange={e => set({ opening_hours: e.target.value })} />
+            <textarea className={`${FIELD_INPUT} min-h-[60px] resize-y`} value={value.opening_hours ?? ''} placeholder="π.χ. Δευ–Σαβ 10:00–22:00, Κυριακή κλειστά" onChange={e => set({ opening_hours: e.target.value })} />
           </label>
         </div>
       </CollapsiblePane>
@@ -534,17 +511,17 @@ export function CustomerProfileEditor({ value, onChange, mobilePhone, tagSuggest
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="block">
             <Label>Τρόπος πληρωμής</Label>
-            <input className={fieldClass} list="customer-payment-methods" value={value.payment_method ?? ''} placeholder="π.χ. Επιταγή" onChange={e => set({ payment_method: e.target.value })} />
+            <input className={FIELD_INPUT} list="customer-payment-methods" value={value.payment_method ?? ''} placeholder="π.χ. Επιταγή" onChange={e => set({ payment_method: e.target.value })} />
             <datalist id="customer-payment-methods">{PAYMENT_METHODS.map(p => <option key={p} value={p} />)}</datalist>
           </label>
           <label className="block">
             <Label>Ημέρες πίστωσης</Label>
-            <input className={fieldClass} inputMode="numeric" value={value.credit_days ?? ''} placeholder="π.χ. 60"
+            <input className={FIELD_INPUT} inputMode="numeric" value={value.credit_days ?? ''} placeholder="π.χ. 60"
               onChange={e => { const v = e.target.value.replace(/\D/g, ''); set({ credit_days: v ? Number(v) : null }); }} />
           </label>
           <label className="block">
             <Label>Πιστωτικό όριο (€)</Label>
-            <input className={fieldClass} inputMode="decimal" value={value.credit_limit ?? ''} placeholder="π.χ. 3000"
+            <input className={FIELD_INPUT} inputMode="decimal" value={value.credit_limit ?? ''} placeholder="π.χ. 3000"
               onChange={e => { const v = e.target.value.replace(/[^\d.,]/g, '').replace(',', '.'); set({ credit_limit: v ? Number(v) : null }); }} />
           </label>
         </div>
@@ -555,13 +532,13 @@ export function CustomerProfileEditor({ value, onChange, mobilePhone, tagSuggest
         preview="Ελεύθερες ετικέτες για αναζήτηση (π.χ. Κρουαζιέρα, Λιμάνι)">
         <div className="flex flex-wrap items-center gap-1.5">
           {tags.map(tag => (
-            <span key={tag} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 py-1 pl-2.5 pr-1 text-[11px] font-bold text-indigo-800 ring-1 ring-indigo-100">
+            <span key={tag} className="inline-flex items-center gap-1 rounded-full bg-slate-200/70 py-1 pl-3 pr-1 text-xs font-medium text-slate-800">
               {tag}
-              <button type="button" onClick={() => set({ tags: tags.filter(t => t !== tag) })} className="rounded-full p-0.5 hover:bg-indigo-100" aria-label={`Αφαίρεση ${tag}`}><X size={11} /></button>
+              <button type="button" onClick={() => set({ tags: tags.filter(t => t !== tag) })} className="grid h-6 w-6 place-items-center rounded-full hover:bg-slate-300" aria-label={`Αφαίρεση ${tag}`}><X size={13} /></button>
             </span>
           ))}
           <input
-            className="min-w-40 flex-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold outline-hidden focus:border-slate-400"
+            className={`${FIELD_INPUT} min-w-40 flex-1 basis-40`}
             list="customer-tag-suggestions"
             value={tagDraft}
             placeholder="Νέα ετικέτα + Enter"
@@ -574,16 +551,16 @@ export function CustomerProfileEditor({ value, onChange, mobilePhone, tagSuggest
       </CollapsiblePane>
 
       {/* Exclusivity */}
-      <CollapsiblePane icon={ShieldCheck} tone="violet" title="Αποκλειστικότητα περιοχής"
-        badge={ex.enabled ? <span className="rounded-full bg-violet-600 px-1.5 py-px text-[10px] font-black text-white">ενεργή</span> : undefined}
+      <CollapsiblePane icon={ShieldCheck} title="Αποκλειστικότητα περιοχής"
+        badge={ex.enabled ? <StatusPill tone="brand">ενεργή</StatusPill> : undefined}
         defaultOpen={ex.enabled}
         preview="Προστασία του πελάτη από πωλήσεις ίδιων ειδών σε γειτονικά καταστήματα">
-        <div className="space-y-3.5">
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-violet-100 bg-violet-50/60 p-3">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-violet-600" checked={ex.enabled} onChange={e => setEx({ enabled: e.target.checked })} />
-            <span className="text-xs text-violet-950">
-              <b>Έχουμε συμφωνία αποκλειστικότητας με αυτό το κατάστημα.</b>
-              <span className="mt-0.5 block text-violet-800/80">Αν γειτονικός πελάτης αγοράσει προστατευμένο είδος, εμφανίζεται κρίσιμη ειδοποίηση στους Πελάτες και κατά τη δημιουργία παραγγελίας.</span>
+        <div className="space-y-4">
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl bg-slate-100 p-3">
+            <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-ink sm:h-4 sm:w-4" checked={ex.enabled} onChange={e => setEx({ enabled: e.target.checked })} />
+            <span className="text-sm text-slate-800">
+              <b className="font-semibold">Έχουμε συμφωνία αποκλειστικότητας με αυτό το κατάστημα.</b>
+              <span className="mt-0.5 block text-xs leading-relaxed text-slate-600">Αν γειτονικός πελάτης αγοράσει προστατευμένο είδος, εμφανίζεται κρίσιμη ειδοποίηση στους Πελάτες και κατά τη δημιουργία παραγγελίας.</span>
             </span>
           </label>
           {ex.enabled && (
@@ -601,27 +578,27 @@ export function CustomerProfileEditor({ value, onChange, mobilePhone, tagSuggest
                       const scope = { kind: 'jewelry_kind' as const, key: kind.id };
                       const on = hasScope(scope);
                       return <button key={kind.id} type="button" onClick={() => toggleScope(scope)} aria-pressed={on}
-                        className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 transition ${on ? 'bg-violet-600 text-white ring-violet-600' : 'bg-white text-slate-600 ring-slate-200 hover:ring-slate-300'}`}>{kind.label}</button>;
+                        className={chipClass(on)}>{kind.label}</button>;
                     })}
                   </div>
                   {collections && collections.length > 0 && (
-                    <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-xl bg-slate-50 p-2 custom-scrollbar">
+                    <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto border-t border-slate-200 pt-2 custom-scrollbar">
                       {collections.map(col => {
                         const scope = { kind: 'collection' as const, key: String(col.id) };
                         const on = hasScope(scope);
                         return <button key={col.id} type="button" onClick={() => toggleScope(scope)} aria-pressed={on}
-                          className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 transition ${on ? 'bg-violet-600 text-white ring-violet-600' : 'bg-white text-slate-600 ring-slate-200 hover:ring-slate-300'}`}>Συλλογή {col.name}</button>;
+                          className={chipClass(on)}>Συλλογή {col.name}</button>;
                       })}
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-1.5">
                     {ex.scopes.filter(s => s.kind === 'sku').map(s => (
-                      <span key={s.key} className="inline-flex items-center gap-1 rounded-full bg-violet-600 py-1 pl-2.5 pr-1 font-mono text-[11px] font-bold text-white">
+                      <span key={s.key} className="inline-flex items-center gap-1 rounded-full bg-laurel-600 py-1 pl-3 pr-1 font-mono text-xs font-semibold text-white">
                         {s.key}
-                        <button type="button" onClick={() => toggleScope(s)} className="rounded-full p-0.5 hover:bg-white/20" aria-label={`Αφαίρεση ${s.key}`}><X size={11} /></button>
+                        <button type="button" onClick={() => toggleScope(s)} className="grid h-6 w-6 place-items-center rounded-full hover:bg-white/20" aria-label={`Αφαίρεση ${s.key}`}><X size={13} /></button>
                       </span>
                     ))}
-                    <input className="w-40 rounded-xl border border-slate-200 px-3 py-1.5 font-mono text-xs font-semibold uppercase outline-hidden focus:border-slate-400"
+                    <input className={`${FIELD_INPUT} max-w-52 font-mono uppercase`}
                       placeholder="Κωδικός + Enter" value={skuDraft} onChange={e => setSkuDraft(e.target.value.toUpperCase())}
                       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const k = skuDraft.trim(); if (k && !hasScope({ kind: 'sku', key: k })) toggleScope({ kind: 'sku', key: k }); setSkuDraft(''); } }} />
                   </div>
@@ -630,11 +607,11 @@ export function CustomerProfileEditor({ value, onChange, mobilePhone, tagSuggest
               <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
                 <label className="block">
                   <Label>Ισχύει έως</Label>
-                  <input type="date" className={fieldClass} value={ex.until ?? ''} onChange={e => setEx({ until: e.target.value || null })} />
+                  <input type="date" className={FIELD_INPUT} value={ex.until ?? ''} onChange={e => setEx({ until: e.target.value || null })} />
                 </label>
                 <label className="block">
                   <Label>Σημειώσεις συμφωνίας</Label>
-                  <input className={fieldClass} value={ex.notes ?? ''} placeholder="π.χ. Ελάχιστη ετήσια αγορά 5.000 €" onChange={e => setEx({ notes: e.target.value })} />
+                  <input className={FIELD_INPUT} value={ex.notes ?? ''} placeholder="π.χ. Ελάχιστη ετήσια αγορά 5.000 €" onChange={e => setEx({ notes: e.target.value })} />
                 </label>
               </div>
             </>

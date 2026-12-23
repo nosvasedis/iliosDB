@@ -1265,6 +1265,18 @@ function buildOrderLineKey(item: Pick<OrderItem, 'sku' | 'variant_suffix' | 'siz
   ].join('::');
 }
 
+/** The VAT a document is issued with: the customer's file decides, the order only when the file says nothing. */
+export function resolveLegalVatRate(order: Pick<Order, 'vat_rate'>, customer?: Pick<Customer, 'vat_rate'> | null): number {
+  return customer?.vat_rate ?? order.vat_rate ?? 0.24;
+}
+
+/** myDATA wants every line rounded on its own, so a document can differ by cents from the order's total. */
+export function computeLegalLineAmounts(unitPrice: number, quantity: number, discountPercent: number, vatRate: number): { net: number; vat: number; gross: number } {
+  const net = roundMoney(unitPrice * quantity * (1 - discountPercent / 100));
+  const vat = roundMoney(net * vatRate);
+  return { net, vat, gross: roundMoney(net + vat) };
+}
+
 function buildLinesFromOrderItems(params: {
   documentId: string;
   items: Array<OrderItem | OrderShipmentItem>;
@@ -1283,8 +1295,9 @@ function buildLinesFromOrderItems(params: {
   return params.items.map((item, index) => {
     const product = params.products.find((p) => p.sku === item.sku);
     const unitPrice = Number((item as OrderItem).price_at_order ?? (item as OrderShipmentItem).price_at_order ?? 0);
-    const netValue = deliveryNoteOnly ? 0 : roundMoney(unitPrice * item.quantity * discountFactor);
-    const vatAmount = deliveryNoteOnly ? 0 : roundMoney(netValue * params.vatRate);
+    const { net: netValue, vat: vatAmount, gross: grossValue } = deliveryNoteOnly
+      ? { net: 0, vat: 0, gross: 0 }
+      : computeLegalLineAmounts(unitPrice, item.quantity, params.discountPercent || 0, params.vatRate);
     const incomeClassification = resolveLegalIncomeClassification({
       product,
       settings: params.settings,
@@ -1304,7 +1317,7 @@ function buildLinesFromOrderItems(params: {
       net_value: netValue,
       vat_category: vatCategory,
       vat_amount: vatAmount,
-      gross_value: roundMoney(netValue + vatAmount),
+      gross_value: grossValue,
       measurement_unit: 1,
       item_code: item.sku + (item.variant_suffix || ''),
       income_classification: incomeClassification,
@@ -1931,7 +1944,7 @@ export function buildLegalDocumentFromOrder(params: {
 }): LegalDocument {
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
-  const vatRate = params.customer?.vat_rate ?? params.order.vat_rate ?? 0.24;
+  const vatRate = resolveLegalVatRate(params.order, params.customer);
   const aadeDocumentType = getAadeDocumentTypeForKind(params.kind, params.aadeDocumentType);
   const lines = buildLinesFromOrderItems({
     documentId: id,
@@ -1992,7 +2005,7 @@ export function buildLegalDocumentFromShipment(params: {
 }): LegalDocument {
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
-  const vatRate = params.customer?.vat_rate ?? params.order.vat_rate ?? 0.24;
+  const vatRate = resolveLegalVatRate(params.order, params.customer);
   const aadeDocumentType = getAadeDocumentTypeForKind(params.kind, params.aadeDocumentType);
   const lines = buildLinesFromOrderItems({
     documentId: id,

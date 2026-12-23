@@ -16,22 +16,11 @@ export const MATERIAL_TYPE_LABELS: Record<string, string> = {
     Leather: 'Δέρμα',
 };
 
-const AVATAR_TONES = [
-    'from-violet-500 to-purple-700',
-    'from-emerald-500 to-teal-700',
-    'from-amber-400 to-orange-600',
-    'from-sky-500 to-blue-700',
-    'from-rose-500 to-pink-700',
-    'from-indigo-500 to-blue-800',
-    'from-teal-500 to-cyan-700',
-    'from-lime-500 to-emerald-700',
-];
-
-/** Stable gradient per supplier name so the same supplier always looks the same. */
-export function supplierAvatarTone(name: string): string {
-    let hash = 0;
-    for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) | 0;
-    return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
+/** The contact person, unless it only repeats the supplier's own name. */
+export function supplierContactPerson(supplier: Supplier): string | null {
+    const normalize = (value: string) => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('el-GR');
+    const person = supplier.contact_person?.trim();
+    return person && normalize(person) !== normalize(supplier.name) ? person : null;
 }
 
 export function supplierInitials(name: string): string {

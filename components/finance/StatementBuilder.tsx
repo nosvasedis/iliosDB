@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Check, ClipboardList, Factory, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, Plus, Trash2 } from 'lucide-react';
 import { ProductionStage, type Material, type Product, type ProductionBatch, type Supplier } from '../../types';
 import { useUI } from '../UIProvider';
 import { useFinanceMutation } from '../../hooks/api/useFinance';
@@ -8,7 +8,8 @@ import { buildCategoryTree, flattenTree } from '../../features/finance/categoryT
 import { addDays, formatEuro, roundMoney, toIsoDate } from '../../features/finance/financeMath';
 import { BILLABLE_STAGES, recalcLine, stageLabel, suggestStatement } from '../../features/finance/workerStatements';
 import type { FinanceBilling, FinanceStatementLine, FinanceWorkspace } from '../../features/finance/types';
-import { BillingToggle, EmptyNote, Field, ghostButton, inputClass, parseAmount, SaveButton, secondaryButton } from './financeUi';
+import { Button, IconButton, TABLE_HEAD } from '../ui/kit';
+import { BillingToggle, EmptyNote, Field, GroupField, inputClass, parseAmount, SaveButton, TD, TH, formatDay } from './financeUi';
 
 const STAGE_ORDER: string[] = [
   ProductionStage.AwaitingDelivery, ProductionStage.Waxing, ProductionStage.Casting, ProductionStage.Setting,
@@ -102,74 +103,95 @@ export default function StatementBuilder({ party, workspace, products, materials
   };
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-slate-100 p-3">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Factory size={16} className="text-slate-500" />
-          <span className="text-sm font-black text-slate-900">Εργασία από Παραγωγή</span>
-          <select value={stage} onChange={(event) => { setStage(event.target.value); setPicked(new Set()); }} className={`${inputClass} ml-auto w-auto py-1.5 text-xs`}>
+    <div className="space-y-6">
+      <section>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-sm font-semibold text-slate-900">1. Εργασία από Παραγωγή</h4>
+          <select aria-label="Στάδιο" value={stage} onChange={(event) => { setStage(event.target.value); setPicked(new Set()); }} className={`${inputClass} w-auto!`}>
             {BILLABLE_STAGES.filter((entry) => STAGE_ORDER.includes(entry.stage)).map((entry) => <option key={entry.stage} value={entry.stage}>{entry.label}</option>)}
           </select>
         </div>
         {candidates.length === 0 ? (
-          <p className="text-xs font-semibold text-slate-500">Καμία παρτίδα σε «{stageName}» χωρίς συνεργάτη τις τελευταίες 120 ημέρες.</p>
+          <p className="text-sm text-slate-500">Καμία παρτίδα σε «{stageName}» χωρίς συνεργάτη τις τελευταίες 120 ημέρες.</p>
         ) : (
           <>
-            <div className="max-h-56 space-y-1 overflow-y-auto pr-1 custom-scrollbar">
+            <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-200 custom-scrollbar">
               {candidates.map((batch) => (
-                <label key={batch.id} className="flex cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-slate-50">
-                  <input type="checkbox" checked={picked.has(batch.id)} onChange={() => setPicked((previous) => { const next = new Set(previous); if (next.has(batch.id)) next.delete(batch.id); else next.add(batch.id); return next; })} className="accent-amber-600" />
-                  <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-800">{batch.sku}{batch.variant_suffix || ''}</span>
-                  <span className="text-xs font-semibold text-slate-500">{batch.quantity} τεμ. · {(batch.updated_at || batch.created_at).slice(0, 10)}</span>
+                <label key={batch.id} className="flex cursor-pointer items-center gap-3 border-b border-slate-100 px-3 py-2 transition-colors last:border-b-0 hover:bg-slate-50">
+                  <input type="checkbox" checked={picked.has(batch.id)} onChange={() => setPicked((previous) => { const next = new Set(previous); if (next.has(batch.id)) next.delete(batch.id); else next.add(batch.id); return next; })} className="h-4 w-4 accent-ink" />
+                  <span className="min-w-0 flex-1 truncate font-mono text-sm font-medium text-slate-900">{batch.sku}{batch.variant_suffix || ''}</span>
+                  <span className="text-xs tabular-nums text-slate-500">{batch.quantity} τεμ. · {formatDay(batch.updated_at || batch.created_at)}</span>
                 </label>
               ))}
             </div>
             <div className="mt-2 flex items-center gap-2">
-              <button type="button" onClick={() => setPicked(new Set(candidates.map((batch) => batch.id)))} className={ghostButton}>Όλες</button>
-              <button type="button" disabled={picked.size === 0 || assign.isPending} onClick={addPicked} className={`${secondaryButton} ml-auto`}><Plus size={14} /> Χρέωση {picked.size || ''} στον {party.name}</button>
+              <Button variant="quiet" size="sm" onClick={() => setPicked(new Set(candidates.map((batch) => batch.id)))}>Όλες</Button>
+              <Button icon={Plus} disabled={picked.size === 0 || assign.isPending} onClick={addPicked} className="ml-auto max-w-full"><span className="truncate">Χρέωση {picked.size || ''} στον {party.name}</span></Button>
             </div>
           </>
         )}
-      </div>
+      </section>
 
-      <div className="rounded-2xl border border-slate-100">
-        <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2">
-          <ClipboardList size={16} className="text-slate-500" />
-          <span className="flex-1 text-sm font-black text-slate-900">Προς εκκαθάριση</span>
-          <span className="text-sm font-black tabular-nums text-slate-900">{formatEuro(total)}</span>
-        </div>
+      <section>
+        <h4 className="mb-3 text-sm font-semibold text-slate-900">2. Προς εκκαθάριση</h4>
         {lines.length === 0 && suggestion.unmatched.length === 0 ? (
-          <div className="p-3"><EmptyNote icon={ClipboardList} title="Τίποτα αχρέωτο" detail="Χρεώστε παρτίδες από την Παραγωγή παραπάνω." /></div>
+          <EmptyNote title="Τίποτα αχρέωτο" detail="Χρεώστε παρτίδες από την Παραγωγή παραπάνω." />
         ) : (
-          <div className="divide-y divide-slate-50">
-            {lines.map((line, index) => (
-              <div key={`${line.assignment_id}-${line.rate_card_id}-${index}`} className="grid grid-cols-[minmax(0,1fr)_5rem_5.5rem_6rem] items-center gap-2 px-3 py-2">
-                <span className="truncate text-sm font-semibold text-slate-700">{line.label}</span>
-                <input inputMode="decimal" value={String(line.units).replace('.', ',')} onChange={(event) => setOverrides((previous) => ({ ...previous, [index]: { ...previous[index], units: parseAmount(event.target.value) } }))} className={`${inputClass} py-1 text-right text-xs`} />
-                <input inputMode="decimal" value={String(line.rate).replace('.', ',')} onChange={(event) => setOverrides((previous) => ({ ...previous, [index]: { ...previous[index], rate: parseAmount(event.target.value) } }))} className={`${inputClass} py-1 text-right text-xs`} />
-                <span className="text-right text-sm font-black tabular-nums">{formatEuro(line.amount)}</span>
+          <>
+            {suggestion.unmatched.length > 0 && (
+              <ul className="mb-3 rounded-xl border border-amber-200 bg-amber-50 py-1">
+                {suggestion.unmatched.map(({ assignment, reason }) => (
+                  <li key={assignment.id} className="flex items-center gap-2 px-3 py-1 text-sm">
+                    <AlertTriangle size={16} className="shrink-0 text-amber-700" aria-hidden />
+                    <span className="flex-1 text-amber-900"><span className="font-mono font-medium">{assignment.sku}{assignment.variant_suffix || ''}</span> · {assignment.quantity} τεμ. — {reason}</span>
+                    <IconButton icon={Trash2} label="Αφαίρεση" size="sm" danger onClick={() => unassign.mutateAsync(assignment.id).catch((error) => showToast(error.message, 'error'))} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {lines.length > 0 && (
+              <div className="-mx-5 overflow-x-auto">
+                <table className="w-full min-w-xl text-sm">
+                  <thead>
+                    <tr className={`border-t ${TABLE_HEAD}`}>
+                      <th className={TH}>Εργασία</th>
+                      <th className={`${TH} text-right`}>Μονάδες</th>
+                      <th className={`${TH} text-right`}>Τιμή</th>
+                      <th className={`${TH} text-right`}>Ποσό</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines.map((line, index) => (
+                      <tr key={`${line.assignment_id}-${line.rate_card_id}-${index}`} className="border-b border-slate-100">
+                        <td className={`w-full max-w-0 ${TD}`}><span className="block truncate text-slate-800" title={line.label}>{line.label}</span></td>
+                        <td className={TD}><input aria-label="Μονάδες" inputMode="decimal" value={String(line.units).replace('.', ',')} onChange={(event) => setOverrides((previous) => ({ ...previous, [index]: { ...previous[index], units: parseAmount(event.target.value) } }))} className={`${inputClass} w-20! text-right tabular-nums`} /></td>
+                        <td className={TD}><input aria-label="Τιμή" inputMode="decimal" value={String(line.rate).replace('.', ',')} onChange={(event) => setOverrides((previous) => ({ ...previous, [index]: { ...previous[index], rate: parseAmount(event.target.value) } }))} className={`${inputClass} w-24! text-right tabular-nums`} /></td>
+                        <td className={`${TD} whitespace-nowrap text-right font-semibold tabular-nums text-slate-900`}>{formatEuro(line.amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-y border-b-slate-200 border-t-slate-400 bg-slate-50 font-semibold text-slate-900">
+                      <td colSpan={3} className={TD}>Σύνολο</td>
+                      <td className={`${TD} whitespace-nowrap text-right tabular-nums`}>{formatEuro(total)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
               </div>
-            ))}
-            {suggestion.unmatched.map(({ assignment, reason }) => (
-              <div key={assignment.id} className="flex items-center gap-2 bg-amber-50/60 px-3 py-2 text-xs">
-                <AlertTriangle size={14} className="text-amber-600" />
-                <span className="flex-1 font-semibold text-amber-900">{assignment.sku}{assignment.variant_suffix || ''} · {assignment.quantity} τεμ. — {reason}</span>
-                <button type="button" onClick={() => unassign.mutateAsync(assignment.id).catch((error) => showToast(error.message, 'error'))} className="rounded-sm p-1 text-amber-700 hover:bg-amber-100" aria-label="Αφαίρεση"><Trash2 size={13} /></button>
-              </div>
-            ))}
-          </div>
+            )}
+          </>
         )}
-      </div>
+      </section>
 
       {lines.length > 0 && (
-        <div className="grid items-end gap-3 rounded-2xl bg-slate-50 p-3 sm:grid-cols-[1fr_auto_auto]">
-          <Field label="Κατηγορία εξόδου">
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Κατηγορία εξόδου" className="min-w-56 flex-1">
             <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className={inputClass}>
               <option value="">— Επιλογή —</option>
               {flat.map((node) => <option key={node.category.id} value={node.category.id}>{'  '.repeat(node.depth)}{node.category.name}</option>)}
             </select>
           </Field>
-          <BillingToggle value={billing} onChange={setBilling} />
+          <GroupField label="Παραστατικό"><BillingToggle value={billing} onChange={setBilling} /></GroupField>
           <SaveButton busy={confirmStatement.isPending} onClick={confirm}><Check size={16} /> Εκκαθάριση {formatEuro(total)}</SaveButton>
         </div>
       )}

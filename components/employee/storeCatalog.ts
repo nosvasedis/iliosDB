@@ -1,6 +1,7 @@
 import { getProductTheme, getReligiousCollectionIds } from '../../features/products/productThemes';
 import { isVisibleProductCatalogRow } from '../../features/products/catalogVisibility';
 import { Gender, Material, MaterialType, PlatingType, Product, ProductVariant } from '../../types';
+import { matchCatalogVariant, parseCatalogQuery } from '../../features/catalog/catalogSearch';
 import { getVariantComponents } from '../../utils/pricingEngine';
 import { getCategoryGroup, skuCollator } from '../catalog/catalogUi';
 
@@ -25,7 +26,6 @@ export interface StoreCatalogFilters {
 
 interface StoreCatalogEntry {
     product: Product;
-    search: string;
     group: string;
     hasStones: boolean;
     finishes: ReadonlySet<string>;
@@ -65,11 +65,9 @@ function buildIndex(products: readonly Product[], materials: readonly Material[]
         if (product.plating_type === PlatingType.Platinum) finishes.add('H');
         if (product.plating_type === PlatingType.None) finishes.add(masterFinish.code || '');
 
-        const variantSkus: string[] = [];
         let totalStock = product.available_qty ?? product.stock_qty ?? 0;
         variants.forEach((v) => {
             finishes.add(getVariantComponents(v.suffix, product.gender).finish.code);
-            variantSkus.push(`${product.sku}${v.suffix}`);
             totalStock += v.available_qty ?? v.stock_qty ?? 0;
         });
 
@@ -77,7 +75,6 @@ function buildIndex(products: readonly Product[], materials: readonly Material[]
         groups.add(group);
         return {
             product,
-            search: `${product.sku} ${product.category} ${variantSkus.join(' ')}`.toLowerCase(),
             group,
             hasStones: (product.recipe || []).some((item) => item.type === 'raw' && stoneIds.has(item.id)),
             finishes,
@@ -101,10 +98,10 @@ export function getStoreCatalogIndex(products: readonly Product[], materials: re
 }
 
 export function selectStoreCatalog(index: StoreCatalogIndex, f: StoreCatalogFilters, collections: readonly { id: number; name: string }[] = []): Product[] {
-    const q = f.search.trim().toLowerCase();
+    const query = parseCatalogQuery(f.search);
     const religiousIds = getReligiousCollectionIds(collections);
     const out = index.entries.filter((e) => {
-        if (q && !e.search.includes(q)) return false;
+        if (matchCatalogVariant(e.product, query, STORE_RETAIL_MULTIPLIER) < 0) return false;
         if (f.group !== 'All' && e.group !== f.group) return false;
         if (f.theme && f.theme !== 'all' && getProductTheme(e.product, religiousIds) !== f.theme) return false;
         if (f.gender !== 'All' && e.product.gender !== f.gender) return false;

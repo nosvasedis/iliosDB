@@ -8,7 +8,8 @@ import { useSuppliers } from '../../hooks/api/useSuppliers';
 import { financeKeys } from '../../features/finance/keys';
 import { financeRepository } from '../../features/finance/repository';
 import { stageLabel } from '../../features/finance/workerStatements';
-import { FinanceModal, secondaryButton } from './financeUi';
+import { Button, StatusPill } from '../ui/kit';
+import { FinanceModal } from './financeUi';
 
 const LAST_WORKER_KEY = (stage: string) => `ilios:finance:last-worker:${stage}`;
 
@@ -76,7 +77,7 @@ export function useStageAssignmentPrompt() {
       onClose={() => setPending(null)}
       busy={busy}
       size="sm"
-      footer={<button type="button" onClick={() => setPending(null)} className={secondaryButton}>Παράλειψη</button>}
+      footer={<Button disabled={busy} onClick={() => setPending(null)}>Παράλειψη</Button>}
     >
       <div className="grid gap-2">
         {ordered.map((worker) => (
@@ -85,14 +86,13 @@ export function useStageAssignmentPrompt() {
             type="button"
             disabled={busy}
             onClick={() => assign(worker.id)}
-            className={`flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition hover:border-slate-900 ${worker.id === lastWorker ? 'border-amber-300 bg-amber-50' : 'border-slate-100'}`}
+            className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:border-laurel-600 disabled:opacity-50 ${worker.id === lastWorker ? 'border-laurel-400 bg-laurel-50' : 'border-slate-200 hover:bg-slate-50'}`}
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-700"><HardHat size={17} /></span>
-            <span className="flex-1 text-sm font-black text-slate-900">{worker.name}</span>
-            {worker.id === lastWorker && <span className="text-[10px] font-black uppercase text-amber-700">Τελευταίος</span>}
+            <span className="flex-1 text-sm font-semibold text-slate-900">{worker.name}</span>
+            {worker.id === lastWorker && <StatusPill tone="brand">Τελευταίος</StatusPill>}
           </button>
         ))}
-        <p className="pt-1 text-xs font-semibold text-slate-500">Η εργασία εμφανίζεται στην «Εκκαθάριση εργασιών» του Οικονομικού Ελέγχου.</p>
+        <p className="pt-1 text-xs text-slate-500">Η εργασία εμφανίζεται στην «Εκκαθάριση εργασιών» του Οικονομικού Ελέγχου.</p>
       </div>
     </FinanceModal>
   ) : null;

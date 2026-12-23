@@ -30,7 +30,6 @@ export type MobileAdminPage =
   | 'consignments'
   | 'repairs'
   | 'inventory'
-  | 'menu'
   | 'registry'
   | 'settings'
   | 'resources'

@@ -158,22 +158,22 @@ export default function LinkedProductsFan({ originSku, sets, anchor, onClose, on
             aria-label={`Συνδεδεμένα προϊόντα του ${originSku}`}
             tabIndex={-1}
             onClick={(event) => event.stopPropagation()}
-            className={`fixed z-700 flex flex-col overflow-hidden border border-slate-200/80 bg-white/95 shadow-2xl shadow-slate-900/25 outline-hidden backdrop-blur-xl animate-in fade-in duration-200 ${isNarrow ? 'inset-x-0 bottom-0 rounded-t-3xl pb-[env(safe-area-inset-bottom)] slide-in-from-bottom-6' : 'rounded-3xl zoom-in-95'}`}
+            className={`fixed z-700 flex flex-col overflow-hidden border border-slate-200 bg-white shadow-2xl outline-hidden animate-in fade-in duration-200 ${isNarrow ? 'inset-x-0 bottom-0 rounded-t-3xl pb-[env(safe-area-inset-bottom)] slide-in-from-bottom-6' : 'rounded-3xl zoom-in-95'}`}
             style={isNarrow ? undefined : { width: PANEL_WIDTH, left: position?.left ?? -9999, top: position?.top ?? -9999 }}
         >
             <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3">
                 <div className="flex min-w-0 items-center gap-2">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-600">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-laurel-100 text-laurel-700">
                         <Link2 size={14} strokeWidth={2.75} />
                     </span>
                     <div className="min-w-0">
-                        <div className="text-[13px] font-black text-slate-800">Συνδεδεμένα Προϊόντα</div>
-                        <div className="truncate text-[11px] font-bold text-slate-400">
+                        <div className="text-sm font-semibold text-slate-900">Συνδεδεμένα προϊόντα</div>
+                        <div className="truncate text-xs text-slate-500">
                             {formatCount(items.length, 'κωδικός', 'κωδικοί')} στο σετ · {formatNumber(front + 1)}/{formatNumber(items.length)}
                         </div>
                     </div>
                 </div>
-                <button type="button" onClick={onClose} aria-label="Κλείσιμο" className="rounded-full p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
+                <button type="button" onClick={onClose} aria-label="Κλείσιμο" className="grid h-10 w-10 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-700">
                     <X size={18} />
                 </button>
             </div>
@@ -185,7 +185,7 @@ export default function LinkedProductsFan({ originSku, sets, anchor, onClose, on
                             key={set.groupId}
                             type="button"
                             onClick={() => setSetIndex(index)}
-                            className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-black transition ${index === setIndex ? 'border-violet-300 bg-violet-600 text-white shadow-xs' : 'border-slate-200 bg-white text-slate-500 hover:border-violet-200 hover:text-violet-700'}`}
+                            className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${index === setIndex ? 'border-laurel-300 bg-laurel-100 text-laurel-800' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}
                             title={set.items.map((item) => item.sku).join(' · ')}
                         >
                             Σετ {formatNumber(index + 1)} · {formatNumber(set.items.length)} τμχ
@@ -231,7 +231,7 @@ export default function LinkedProductsFan({ originSku, sets, anchor, onClose, on
                                         onOpenProduct(item.sku);
                                     }
                                 }}
-                                className={`group relative cursor-pointer overflow-hidden rounded-2xl border bg-white shadow-xl transition-shadow ${isFront ? 'border-violet-300 shadow-violet-900/20 ring-2 ring-violet-500/20' : 'border-slate-200 shadow-slate-900/10 hover:border-violet-200'}`}
+                                className={`group relative cursor-pointer overflow-hidden rounded-2xl border bg-white shadow-lg transition-colors ${isFront ? 'border-laurel-500 ring-2 ring-laurel-500/20' : 'border-slate-200 hover:border-slate-300'}`}
                             >
                                 <div className="relative aspect-square overflow-hidden bg-slate-50">
                                     {item.imageUrl ? (
@@ -240,7 +240,7 @@ export default function LinkedProductsFan({ originSku, sets, anchor, onClose, on
                                         <div className="flex h-full w-full items-center justify-center text-slate-300"><ImageIcon size={32} /></div>
                                     )}
                                     {item.sku === originSku && (
-                                        <span className="absolute left-2 top-2 rounded-full bg-[#060b00]/80 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-white backdrop-blur-sm">Τρέχον</span>
+                                        <span className="absolute left-2 top-2 rounded-full bg-ink/80 px-2 py-0.5 text-[11px] font-semibold text-white">Τρέχον</span>
                                     )}
                                     {isFront && item.imageUrl && (
                                         <button
@@ -249,7 +249,7 @@ export default function LinkedProductsFan({ originSku, sets, anchor, onClose, on
                                             onPointerDown={(event) => event.stopPropagation()}
                                             onPointerUp={(event) => event.stopPropagation()}
                                             onClick={(event) => { event.stopPropagation(); onZoom(items, index); }}
-                                            className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-[#060b00]/75 text-white shadow-lg backdrop-blur-sm transition hover:scale-110"
+                                            className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-ink/75 text-white transition hover:bg-ink"
                                         >
                                             <ZoomIn size={15} strokeWidth={2.5} />
                                         </button>
@@ -259,8 +259,8 @@ export default function LinkedProductsFan({ originSku, sets, anchor, onClose, on
                                     <div className="truncate text-[15px] leading-tight">
                                         <SkuColorizedText sku={item.sku} gender={item.gender} masterClassName="text-slate-800" />
                                     </div>
-                                    {item.category && <div className="truncate text-[10px] font-bold text-slate-400">{item.category}</div>}
-                                    {item.meta && <div className="mt-1 truncate text-[11px] font-bold text-slate-600">{item.meta}</div>}
+                                    {item.category && <div className="truncate text-[11px] font-semibold text-slate-400">{item.category}</div>}
+                                    {item.meta && <div className="mt-1 truncate text-[11px] font-semibold text-slate-600">{item.meta}</div>}
                                 </div>
                             </div>
                         </div>
@@ -269,10 +269,10 @@ export default function LinkedProductsFan({ originSku, sets, anchor, onClose, on
 
                 {items.length > 1 && (
                     <>
-                        <button type="button" aria-label="Προηγούμενο" onPointerDown={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()} onClick={() => step(-1)} className="absolute left-2 top-1/2 z-60 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/90 text-slate-600 shadow-md transition hover:text-violet-700">
+                        <button type="button" aria-label="Προηγούμενο" onPointerDown={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()} onClick={() => step(-1)} className="absolute left-2 top-1/2 z-60 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/90 text-slate-600 shadow-md transition hover:text-slate-900">
                             <ChevronLeft size={18} />
                         </button>
-                        <button type="button" aria-label="Επόμενο" onPointerDown={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()} onClick={() => step(1)} className="absolute right-2 top-1/2 z-60 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/90 text-slate-600 shadow-md transition hover:text-violet-700">
+                        <button type="button" aria-label="Επόμενο" onPointerDown={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()} onClick={() => step(1)} className="absolute right-2 top-1/2 z-60 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/90 text-slate-600 shadow-md transition hover:text-slate-900">
                             <ChevronRight size={18} />
                         </button>
                     </>
@@ -286,7 +286,7 @@ export default function LinkedProductsFan({ originSku, sets, anchor, onClose, on
                             key={item.sku}
                             type="button"
                             onClick={() => setFront(index)}
-                            className={`shrink-0 rounded-lg px-2 py-1 font-mono text-[11px] font-black transition ${index === front ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-500 hover:bg-violet-50 hover:text-violet-700'}`}
+                            className={`shrink-0 rounded-lg px-2 py-1 font-mono text-[11px] font-semibold transition ${index === front ? 'bg-laurel-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
                         >
                             {item.sku}
                         </button>
@@ -296,7 +296,7 @@ export default function LinkedProductsFan({ originSku, sets, anchor, onClose, on
                     <button
                         type="button"
                         onClick={() => onOpenProduct(frontItem.sku)}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#060b00] px-3 py-2 text-xs font-black text-white shadow-xs transition hover:bg-slate-800"
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-laurel-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-laurel-700"
                     >
                         <ExternalLink size={13} /> Άνοιγμα
                     </button>

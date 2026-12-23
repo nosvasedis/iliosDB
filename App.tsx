@@ -1,9 +1,5 @@
-import React, { Suspense, useState, useEffect } from 'react';
-import {
-  Menu,
-  ShieldAlert,
-} from 'lucide-react';
-import { APP_LOGO, APP_ICON_ONLY } from './constants';
+import React, { Suspense, useCallback, useState, useEffect } from 'react';
+import { FilePlus2, PackagePlus, ShieldAlert, UserPlus } from 'lucide-react';
 import { isConfigured, isLocalMode } from './lib/supabase';
 import { useQueryClient } from '@tanstack/react-query';
 import { invalidateAfterOfflineSync } from './lib/syncInvalidation';
@@ -35,27 +31,16 @@ import { useDeliveryNavBadge } from './hooks/api/useOrderDeliveryPlans';
 import { buildPartialOrderFromBatches } from './features/orders';
 import { useConnectivityStatus } from './app-shell/useConnectivityStatus';
 import { buildAggregatedPrintData } from './features/printing';
-import { adminFooterNavItems, adminNavSections, renderNavIcon } from './surfaces/navConfig';
+import { adminNavAreas, adminSettingsItem } from './surfaces/navConfig';
 import type { AdminPage } from './surfaces/pageIds';
 import { isInspectionModeActive } from './lib/inspectionMode';
 import InspectionModeShell from './components/InspectionModeShell';
 import { InspectionModeProvider } from './components/InspectionModeProvider';
 import IliosLoader from './components/ui/IliosLoader';
-import {
-  SidebarBackdrop,
-  SidebarBrand,
-  SidebarConnectionBadge,
-  SidebarEscapeListener,
-  SidebarFooterMeta,
-  SidebarNavButton,
-  SidebarOverlayScrim,
-  SidebarSectionLabel,
-  SidebarLogoutButton,
-  SIDEBAR_HIDDEN_SCROLL_CLASS,
-  sidebarAsideClass,
-  sidebarMainClass,
-} from './components/layout/SidebarChrome';
-import { prefersCollapsedDesktopSidebar } from './features/layout/sidebarChrome';
+import NavRail from './components/navigation/NavRail';
+import { useSearchShortcut } from './components/navigation/useSearchShortcut';
+import { useRecentPages } from './features/navigation/useRecentPages';
+import { clearOpenRequest, requestOpen } from './features/navigation/openRequest';
 
 const lazyPage = <T extends React.ComponentType<any>>(factory: () => Promise<{ default: T }>) =>
   lazyWithChunkRecovery(factory, import.meta.url);
@@ -63,6 +48,7 @@ const lazyPage = <T extends React.ComponentType<any>>(factory: () => Promise<{ d
 const MobileApp = lazyPage(() => import('./MobileApp'));
 const EmployeeApp = lazyPage(() => import('./components/employee/EmployeeApp'));
 const SellerApp = lazyPage(() => import('./components/seller/SellerApp'));
+const CommandSearch = lazyPage(() => import('./components/navigation/CommandSearch'));
 const Dashboard = lazyPage(() => import('./components/Dashboard'));
 const Inventory = lazyPage(() => import('./components/Inventory'));
 const ProductRegistry = lazyPage(() => import('./components/ProductRegistry'));
@@ -82,7 +68,8 @@ const FinancePage = lazyPage(() => import('./components/finance/FinancePage'));
 const OffersPage = lazyPage(() => import('./components/OffersPage'));
 const DeliveriesPage = lazyPage(() => import('./components/DeliveriesPage'));
 const LegalDocumentsPage = lazyPage(() => import('./components/LegalDocumentsPage'));
-const CustomerServiceWorkspace = lazyPage(() => import('./components/CustomerServiceWorkspace'));
+const ConsignmentsPage = lazyPage(() => import('./components/consignments/ConsignmentsPage'));
+const RepairsPage = lazyPage(() => import('./components/repairs/RepairsPage'));
 
 const adminLoadingDetails: Record<AdminPage, string> = {
   dashboard: 'Πίνακας ελέγχου',
@@ -108,6 +95,14 @@ const adminLoadingDetails: Record<AdminPage, string> = {
   legal: 'Παραστατικά',
 };
 
+const ADMIN_PAGES: AdminPage[] = [...adminNavAreas.flatMap((area) => area.items.map((item) => item.id)), 'settings'];
+/** Pages that need the cloud database. */
+const HIDDEN_IN_LOCAL_MODE = new Set<AdminPage>(['deliveries', 'orders', 'offers', 'production', 'consignments', 'repairs', 'customers', 'suppliers', 'legal']);
+const VISIBLE_AREAS = isLocalMode
+  ? adminNavAreas
+    .map((area) => ({ ...area, items: area.items.filter((item) => !HIDDEN_IN_LOCAL_MODE.has(item.id)) }))
+    .filter((area) => area.items.length > 0)
+  : adminNavAreas;
 
 function AuthGuard({ children }: { children?: React.ReactNode }) {
   const { session, loading, profile, signOut, refreshProfile } = useAuth();
@@ -165,15 +160,18 @@ function AppContent() {
 function ErpAppContent() {
   const isMobile = useIsMobile();
   const [activePage, setActivePage] = useState<AdminPage>('dashboard');
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState(() =>
-    typeof window !== 'undefined' ? prefersCollapsedDesktopSidebar(window.innerWidth) : false
-  );
+  const [searchOpen, setSearchOpen] = useState(false);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
+  // The analysis opens from the dashboard and belongs to the finance page.
+  const navPage: AdminPage = activePage === 'analytics' ? 'finance' : activePage;
+  const recentPages = useRecentPages('ilios-recent-pages:admin', navPage, ADMIN_PAGES);
 
   const queryClient = useQueryClient();
   const { showToast } = useUI();
   const { signOut, profile } = useAuth();
   const isStore = profile?.role === 'user';
+  const usesDesktopNav = !isMobile && (profile?.role === 'admin' || (isLocalMode && !profile));
+  useSearchShortcut(() => setSearchOpen(true), usesDesktopNav);
   const loadAdminOrderData = profile?.role === 'admin' || (isLocalMode && !profile);
   const { badgeCount: deliveryBadgeCount } = useDeliveryNavBadge(loadAdminOrderData);
   const { notifications: liveNotifications, dismiss: dismissLiveNotification } = useLiveActivity(!isStore);
@@ -346,14 +344,13 @@ function ErpAppContent() {
   }
 
   const handleNav = (page: AdminPage) => {
+    clearOpenRequest();
     setActivePage(page);
-    setIsSidebarOpen(false);
   };
-
-  const toggleCollapse = () => {
-    setIsCollapsed((current) => !current);
+  const openOn = (page: AdminPage, request: Parameters<typeof requestOpen>[0]) => {
+    handleNav(page);
+    requestOpen(request);
   };
-  const railMode = isCollapsed && !isSidebarOpen;
 
   const handlePrintAggregated = (batches: ProductionBatch[], orderDetails?: { orderId: string, customerName: string }) => {
     const aggregatedData = buildAggregatedPrintData(batches, products, materials, settings, {
@@ -410,7 +407,6 @@ function ErpAppContent() {
   // DESKTOP RENDERING (ADMIN)
   // This part runs only if role is 'admin' and !isMobile, or if isLocalMode is true
   const handleLogout = () => { localStorage.removeItem('ILIOS_LOCAL_MODE'); signOut(); };
-  const hiddenInLocalMode = new Set<AdminPage>(['deliveries', 'orders', 'offers', 'production', 'consignments', 'repairs', 'customers', 'suppliers', 'legal']);
 
   const adminPageRegistry: Record<AdminPage, React.ReactNode> = {
     dashboard: <Dashboard products={products} settings={settings} onNavigate={handleNav} />,
@@ -436,8 +432,8 @@ function ErpAppContent() {
       setOrderToPrint(buildPartialOrderFromBatches(order, batches));
     }} />,
     production: <ProductionPage products={products} materials={materials} molds={molds} onPrintAggregated={handlePrintAggregated} onPrintPreparation={handlePrintPreparation} onPrintTechnician={handlePrintTechnician} onPrintAssembly={handlePrintAssembly} onPrintLabels={setPrintItems} onPrintStageBatches={handlePrintStageBatches} />,
-    consignments: <CustomerServiceWorkspace mode="consignments" />,
-    repairs: <CustomerServiceWorkspace mode="repairs" />,
+    consignments: <ConsignmentsPage />,
+    repairs: <RepairsPage />,
     customers: <CustomersPage onPrintOrder={setOrderToPrint} />,
     suppliers: <SuppliersPage />,
     sellers: <SellersPage />,
@@ -501,80 +497,48 @@ function ErpAppContent() {
         setProformaToPrint={setProformaToPrint}
       />
 
-      <div id="app-container" className="flex h-screen overflow-hidden text-[#060b00] bg-slate-50 font-sans">
-        {isSidebarOpen && <div className="fixed inset-0 bg-[#060b00]/60 backdrop-blur-xs z-40 md:hidden animate-in fade-in" onClick={() => setIsSidebarOpen(false)} />}
-        <SidebarOverlayScrim visible={!isCollapsed} onDismiss={() => setIsCollapsed(true)} />
-        <SidebarEscapeListener
-          active={isSidebarOpen || (!isCollapsed && prefersCollapsedDesktopSidebar(window.innerWidth))}
-          onEscape={() => { setIsSidebarOpen(false); if (prefersCollapsedDesktopSidebar(window.innerWidth)) setIsCollapsed(true); }}
-        />
-        <aside className={`${sidebarAsideClass(railMode, isSidebarOpen)} ${isSidebarOpen ? 'z-50' : ''}`} aria-label="Κύρια πλοήγηση">
-          <SidebarBackdrop />
-          <SidebarBrand
-            logoSrc={APP_LOGO}
-            iconSrc={APP_ICON_ONLY}
-            railMode={railMode}
-            onClose={() => setIsSidebarOpen(false)}
+      {searchOpen && (
+        <Suspense fallback={null}>
+          <CommandSearch
+            areas={VISIBLE_AREAS}
+            extraPages={[adminSettingsItem]}
+            recentPages={recentPages}
+            activePage={navPage}
+            products={products}
+            actions={[
+              ...(isLocalMode ? [] : [
+                { id: 'new-order', label: 'Νέα παραγγελία', icon: FilePlus2, keywords: 'δημιουργια', run: () => openOn('orders', { kind: 'new-order' as const }) },
+                { id: 'new-offer', label: 'Νέα προσφορά', icon: FilePlus2, keywords: 'δημιουργια', run: () => openOn('offers', { kind: 'new-offer' as const }) },
+                { id: 'new-customer', label: 'Νέος πελάτης', icon: UserPlus, keywords: 'δημιουργια', run: () => openOn('customers', { kind: 'new-customer' as const }) },
+              ]),
+              { id: 'new-product', label: 'Νέο προϊόν', icon: PackagePlus, keywords: 'δημιουργια κωδικος', run: () => openOn('registry', { kind: 'new-product' }) },
+            ]}
+            onNavigate={handleNav}
+            onOpenOrder={isLocalMode ? undefined : (id: string) => openOn('orders', { kind: 'order', id })}
+            onOpenCustomer={isLocalMode ? undefined : (id: string) => openOn('customers', { kind: 'customer', id })}
+            onOpenProduct={(product: Product) => openOn('registry', { kind: 'product', sku: product.sku })}
+            onClose={closeSearch}
           />
-          <nav className={`flex flex-1 flex-col px-2 py-1.5 ${SIDEBAR_HIDDEN_SCROLL_CLASS}`}>
-            {adminNavSections.map((section, sectionIndex) => {
-              const visibleItems = section.items.filter((item) => !isLocalMode || !hiddenInLocalMode.has(item.id));
-              if (visibleItems.length === 0) return null;
-              return (
-                <div key={section.title} role="group" aria-label={section.title}>
-                  <SidebarSectionLabel title={section.title} collapsed={railMode} first={sectionIndex === 0} />
-                  {visibleItems.map((item) => (
-                    <SidebarNavButton
-                      key={item.id}
-                      icon={renderNavIcon(item.icon, 18)}
-                      label={item.label}
-                      isActive={activePage === item.id}
-                      isCollapsed={railMode}
-                      onClick={() => handleNav(item.id)}
-                      badge={item.id === 'deliveries' ? deliveryBadgeCount : undefined}
-                    />
-                  ))}
-                </div>
-              );
-            })}
-          </nav>
-          <div className="shrink-0 border-t border-white/6 bg-black/10 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
-            {adminFooterNavItems.map((item) => (
-              <SidebarNavButton
-                key={item.id}
-                icon={renderNavIcon(item.icon, 18)}
-                label={item.label}
-                isActive={activePage === item.id}
-                isCollapsed={railMode}
-                onClick={() => handleNav(item.id)}
-              />
-            ))}
-            <SidebarLogoutButton name={profile?.full_name || undefined} railMode={railMode} onLogout={handleLogout} />
-            <SidebarFooterMeta
-              railMode={railMode}
-              isCollapsed={isCollapsed}
-              onToggle={toggleCollapse}
-              status={
-                <SidebarConnectionBadge
-                  railMode={railMode}
-                  isLocalMode={isLocalMode}
-                  isOnline={isOnline}
-                  isSyncing={isSyncing}
-                  pendingCount={pendingCount}
-                />
-              }
-            />
-          </div>
-        </aside>
-        <main className={sidebarMainClass(isCollapsed)}>
-          <header className="md:hidden bg-white/80 backdrop-blur-md p-4 shadow-xs flex items-center justify-between z-30 sticky top-0 border-b border-slate-200">
-            <button onClick={() => setIsSidebarOpen(true)} className="text-slate-600 p-1 hover:bg-slate-100 rounded-lg"><Menu size={24} /></button>
-            <div className="h-8"><img src={APP_LOGO} alt="Ilios" className="h-full w-auto object-contain" /></div>
-            <div className={`w-2 h-2 rounded-full ${isLocalMode ? 'bg-amber-500' : isOnline ? (pendingCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500') : 'bg-rose-500 animate-pulse'}`} />
-          </header>
-          <div className={`flex-1 p-4 md:p-8 relative scroll-smooth ${activePage === 'production' ? 'min-h-0 overflow-hidden' : 'overflow-y-auto'}`}>
+        </Suspense>
+      )}
+
+      <div id="app-container" className="flex h-screen overflow-hidden text-[#060b00] bg-slate-50 font-sans">
+        <NavRail
+          entries={VISIBLE_AREAS}
+          activePage={navPage}
+          onNavigate={handleNav}
+          recentPages={recentPages}
+          badges={{ deliveries: deliveryBadgeCount }}
+          onSearch={() => setSearchOpen(true)}
+          settingsItem={adminSettingsItem}
+          account={{ name: profile?.full_name || 'Διαχειριστής', workspace: 'Διαχείριση', onLogout: handleLogout }}
+          connection={{ isLocalMode, isOnline, isSyncing, pendingCount }}
+          dockStorageKey="ilios-nav-pages-docked"
+        />
+        <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+          <div className={`flex-1 p-4 md:px-7 md:py-6 relative scroll-smooth ${activePage === 'production' ? 'min-h-0 overflow-hidden' : 'overflow-y-auto'}`}>
             <div className={`max-w-[1600px] mx-auto ${activePage === 'production' ? 'flex h-full min-h-0 flex-col' : ''}`} key={activePage}>
-              <Suspense fallback={<IliosLoader variant="section" detail={adminLoadingDetails[activePage]} />}>
+              <Suspense fallback={<IliosLoader withHeader variant="section" detail={adminLoadingDetails[activePage]} />}>
               <div className={`animate-in fade-in slide-in-from-bottom-3 duration-400 ${activePage === 'production' ? 'flex min-h-0 h-full flex-col' : ''}`}>
               {adminPageRegistry[activePage]}
               </div>

@@ -1,175 +1,160 @@
-import React, { useMemo } from 'react';
-import { useAuth } from '../AuthContext';
-import { Plus, BookOpen, FolderKanban, ShoppingCart, Users, ChevronRight, Search, Clock, CheckCircle2, Factory, Wallet } from 'lucide-react';
-import { OrderStatus } from '../../types';
-import { useOrdersList } from '../../hooks/api/useOrders';
-import { formatNumber } from '../../utils/numberFormat';
-import { formatCurrency } from '../../utils/pricingEngine';
-import OrderCustomerName from '../orders/OrderCustomerName';
-import { getOrderStatusClasses, getOrderStatusLabel } from '../../features/orders/statusPresentation';
-import { isSellerOrder } from './sellerOrderScope';
+import React, { useDeferredValue, useMemo, useState } from 'react';
+import { ChevronRight, Phone, Plus } from 'lucide-react';
+import { findProducts, newestProducts, type ProductMatch } from '../../features/catalog/codeLookup';
+import { isVisibleProductCatalogRow } from '../../features/products/catalogVisibility';
+import { sortSellerCatalogVariants } from '../../features/sellerCatalog/selectors';
+import type { SellerCatalogProduct } from '../../features/sellerCatalog/types';
+import { useCustomers, useOrdersList } from '../../hooks/api/useOrders';
 import type { SellerPage } from '../../surfaces/pageIds';
+import { formatCount } from '../../utils/numberFormat';
+import { findProductByScannedCode, formatCurrency } from '../../utils/pricingEngine';
+import { useAuth } from '../AuthContext';
+import BarcodeScanner from '../BarcodeScanner';
+import { LookupResults, NewestStrip } from '../catalog/ProductLookup';
+import { HeaderPrimaryButton } from '../DesktopPageHeader';
+import OrderCustomerName from '../orders/OrderCustomerName';
+import { OrderStatusPill } from '../orders/OrderStatusPill';
+import HomeHeader from '../shell/HomeHeader';
+import { useViewport } from '../shell/viewport';
+import { useUI } from '../UIProvider';
+import { dialNumber } from './ContactList';
+import SellerProductView from './SellerProductView';
+import { netValueOf, openSellerOrders, quietCustomers, sellerMonthNet } from './sellerHome';
+import { isSellerOrder } from './sellerOrderScope';
 
 interface Props {
+    products?: SellerCatalogProduct[];
     onNavigate: (page: SellerPage) => void;
     onCreateOrder: () => void;
+    onOpenOrder: (id: string) => void;
+    onOpenCustomer: (id: string) => void;
 }
 
-function getGreeting() {
-    return new Date().getHours() < 12 ? 'Καλημέρα' : 'Καλησπέρα';
-}
+const NONE: SellerCatalogProduct[] = [];
+const ROW = 'flex min-h-16 w-full min-w-0 items-center gap-3 px-4 py-3 text-left outline-hidden transition-colors hover:bg-laurel-50/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-laurel-600';
+const PANEL = 'divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white';
+const shortDate = new Intl.DateTimeFormat('el-GR', { day: 'numeric', month: 'short' });
+const quietFor = (months: number) => (months >= 12 ? 'πάνω από χρόνο' : formatCount(Math.max(3, months), 'μήνα', 'μήνες'));
 
-const StatTile = ({ icon: Icon, label, value, tone, onClick }: {
-    icon: React.ElementType; label: string; value: string; tone: string; onClick: () => void;
-}) => (
-    <button
-        type="button"
-        onClick={onClick}
-        className={`flex min-w-0 flex-col items-start rounded-2xl border p-3 text-left transition-colors active:scale-[0.98] lg:p-4 ${tone}`}
-    >
-        <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide opacity-80 lg:text-[11px]">
-            <Icon size={12} /> <span className="truncate">{label}</span>
-        </span>
-        <span className="mt-1 truncate text-xl font-black tabular-nums lg:text-2xl">{value}</span>
-    </button>
-);
-
-const ShortcutRow = ({ icon: Icon, label, description, iconTone, onClick }: {
-    icon: React.ElementType; label: string; description: string; iconTone: string; onClick: () => void;
-}) => (
-    <button
-        type="button"
-        onClick={onClick}
-        className="flex w-full items-center gap-3 rounded-2xl border border-slate-200/70 bg-white p-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-slate-300 active:scale-[0.99] lg:p-4"
-    >
-        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconTone}`}><Icon size={19} /></span>
-        <span className="min-w-0 flex-1">
-            <span className="block truncate text-[14px] font-bold text-slate-900">{label}</span>
-            <span className="block truncate text-[11px] font-medium text-slate-500">{description}</span>
-        </span>
-        <ChevronRight size={17} className="shrink-0 text-slate-300" />
-    </button>
-);
-
-export default function SellerDashboard({ onNavigate, onCreateOrder }: Props) {
+/** The seller's day: answer about a piece at once, then the orders in motion and who to call. */
+export default function SellerDashboard({ products = NONE, onNavigate, onCreateOrder, onOpenOrder, onOpenCustomer }: Props) {
     const { user, profile } = useAuth();
+    const { showToast } = useUI();
+    const { hasRail } = useViewport();
     const { data: orders } = useOrdersList();
+    const { data: customers } = useCustomers();
+
+    const [search, setSearch] = useState('');
+    const query = useDeferredValue(search.trim());
+    const [scanning, setScanning] = useState(false);
+    const [opened, setOpened] = useState<{ product: SellerCatalogProduct; variantIndex: number } | null>(null);
+
+    const catalog = useMemo(() => products.filter(isVisibleProductCatalogRow).map((product) => ({ ...product, variants: sortSellerCatalogVariants(product.variants, product.gender) })), [products]);
+    const { matches, total } = useMemo(() => findProducts(catalog, query), [catalog, query]);
+    const newest = useMemo(() => newestProducts(catalog), [catalog]);
+    const openMatch = (match: ProductMatch<SellerCatalogProduct>) => setOpened({ product: match.product, variantIndex: match.variantIndex });
 
     const sellerId = profile?.id ?? user?.id;
     const sellerEmail = user?.email ?? '';
-    const sellerFullName = profile?.full_name ?? '';
-
-    const stats = useMemo(() => {
-        const mine = (orders || []).filter((o) => isSellerOrder(o, { id: sellerId, email: sellerEmail, fullName: sellerFullName }));
+    const sellerName = profile?.full_name ?? '';
+    const day = useMemo(() => {
         const now = new Date();
-        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-        let pending = 0, production = 0, ready = 0, monthNet = 0;
-        mine.forEach((o) => {
-            if (o.status === OrderStatus.Pending) pending += 1;
-            else if (o.status === OrderStatus.InProduction) production += 1;
-            else if (o.status === OrderStatus.Ready || o.status === OrderStatus.PartiallyDelivered) ready += 1;
-            if (o.status !== OrderStatus.Cancelled && new Date(o.created_at).getTime() >= monthStart) {
-                monthNet += o.total_price / (1 + (o.vat_rate !== undefined ? o.vat_rate : 0.24));
-            }
-        });
-        return { pending, production, ready, monthNet, recent: mine.slice(0, 5), loaded: !!orders };
-    }, [orders, sellerId, sellerEmail, sellerFullName]);
+        const mine = (orders || []).filter((order) => isSellerOrder(order, { id: sellerId, email: sellerEmail, fullName: sellerName }));
+        return {
+            open: openSellerOrders(mine),
+            monthNet: sellerMonthNet(mine, now),
+            quiet: quietCustomers({ mine, orders: orders || [], customers: customers || [], now }),
+            last: mine.reduce<string>((latest, order) => (order.created_at > latest ? order.created_at : latest), ''),
+        };
+    }, [orders, customers, sellerId, sellerEmail, sellerName]);
 
-    const firstName = (profile?.full_name || '').trim().split(/\s+/)[0] || 'Πλασιέ';
-    const monthLabel = new Intl.DateTimeFormat('el-GR', { month: 'long' }).format(new Date());
+    const handleScan = (code: string) => {
+        const match = findProductByScannedCode(code, catalog);
+        if (!match) {
+            showToast(`Ο κωδικός ${code} δεν βρέθηκε.`, 'error');
+            return;
+        }
+        setScanning(false);
+        setOpened({ product: match.product, variantIndex: Math.max(0, match.product.variants.findIndex((variant) => variant.suffix === (match.variant?.suffix || ''))) });
+    };
+
+    const month = new Intl.DateTimeFormat('el-GR', { month: 'long' }).format(new Date());
 
     return (
-        <div className="h-full overflow-y-auto overscroll-contain custom-scrollbar">
-            <div className="mx-auto w-full max-w-5xl space-y-3 p-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] min-[400px]:space-y-4 min-[400px]:p-4 lg:space-y-5 lg:p-0">
+        <div className="flex h-full min-h-0 flex-col bg-slate-50">
+            <HomeHeader
+                search={search}
+                onSearch={setSearch}
+                onScan={() => setScanning(true)}
+                // On phones the bottom bar always carries this action.
+                actions={hasRail ? <HeaderPrimaryButton icon={Plus} onClick={onCreateOrder} className="max-lg:min-h-11">Νέα παραγγελία</HeaderPrimaryButton> : undefined}
+            />
+            <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                <div className="px-3 pb-8 min-[400px]:px-4 lg:px-1">
+                    {query ? (
+                        <LookupResults matches={matches} total={total} loading={products.length === 0} onOpen={openMatch} onShowAll={() => onNavigate('catalog')} />
+                    ) : (
+                        <div className="space-y-8 lg:space-y-10">
+                            <NewestStrip items={newest} onOpen={openMatch} />
+                            <div className="grid items-start gap-8 lg:grid-cols-2 lg:gap-6">
+                                <section className="min-w-0">
+                                    <div className="mb-3 flex items-baseline justify-between gap-3">
+                                        <h2 className="font-display text-lg font-bold text-slate-900">Παραγγελίες σε εξέλιξη</h2>
+                                        {day.monthNet > 0 ? <p className="shrink-0 text-sm text-slate-500">{month}: <span className="font-semibold tabular-nums text-slate-900">{formatCurrency(day.monthNet)}</span> καθαρά</p> : null}
+                                    </div>
+                                    {day.open.length > 0 ? (
+                                        <ul className={PANEL}>
+                                            {day.open.slice(0, 6).map((order) => (
+                                                <li key={order.id}>
+                                                    <button type="button" onClick={() => onOpenOrder(order.id)} className={ROW}>
+                                                        <span className="min-w-0 flex-1">
+                                                            <span className="block truncate text-[15px] font-semibold text-slate-900"><OrderCustomerName order={order} /></span>
+                                                            <span className="mt-0.5 block text-xs tabular-nums text-slate-500">{shortDate.format(new Date(order.created_at))} · {formatCurrency(netValueOf(order))}</span>
+                                                        </span>
+                                                        <OrderStatusPill status={order.status} />
+                                                        <ChevronRight size={17} className="shrink-0 text-slate-400" aria-hidden />
+                                                    </button>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    ) : (
+                                        <div className="rounded-2xl bg-white px-5 py-6">
+                                            <p className="font-semibold text-slate-900">{orders ? 'Καμία ανοιχτή παραγγελία' : 'Φόρτωση…'}</p>
+                                            {orders ? <p className="mt-0.5 text-sm text-slate-500">{day.last ? `Η τελευταία σας ήταν στις ${new Intl.DateTimeFormat('el-GR', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(day.last))}.` : 'Η πρώτη σας παραγγελία θα εμφανιστεί εδώ.'}</p> : null}
+                                        </div>
+                                    )}
+                                    {day.open.length > 6 ? <button type="button" onClick={() => onNavigate('orders')} className="mt-2 min-h-11 px-1 text-sm font-semibold text-laurel-700 hover:text-laurel-900">Όλες οι ανοιχτές ({day.open.length})</button> : null}
+                                </section>
 
-                {/* ── Hero ─────────────────────────────────────────────────── */}
-                <section className="relative isolate overflow-hidden rounded-3xl bg-linear-to-br from-[#1c2812] via-[#0b1204] to-[#060b00] p-4 text-white shadow-lg shadow-[#060b00]/15 ring-1 ring-inset ring-white/10 min-[400px]:p-5 lg:p-7">
-                    <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 -z-10 h-56 w-56 rounded-full bg-amber-400/15 blur-3xl" />
-                    <div aria-hidden className="pointer-events-none absolute -bottom-24 left-1/3 -z-10 h-48 w-48 rounded-full bg-emerald-500/10 blur-3xl" />
-                    <div aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-linear-to-r from-emerald-400 via-teal-400 to-amber-300" />
-                    <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                        <div className="min-w-0">
-                            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300/90">Χώρος πλασιέ</p>
-                            <h1 className="mt-1 truncate text-2xl font-black leading-tight lg:text-3xl">{getGreeting()}, {firstName}</h1>
-                            <p className="mt-1 text-[12px] font-medium text-white/60 lg:text-sm">
-                                {stats.loaded
-                                    ? `${monthLabel}: ${formatCurrency(stats.monthNet)} καθαρά σε παραγγελίες`
-                                    : 'Φόρτωση στοιχείων…'}
-                            </p>
+                                {day.quiet.length > 0 ? (
+                                    <section className="min-w-0">
+                                        <h2 className="mb-3 font-display text-lg font-bold text-slate-900">Ώρα για επικοινωνία</h2>
+                                        <ul className={PANEL}>
+                                            {day.quiet.map(({ customer, months, net }) => {
+                                                const dial = dialNumber(customer.phone);
+                                                return (
+                                                    <li key={customer.id} className="flex items-center pr-2">
+                                                        <button type="button" onClick={() => onOpenCustomer(customer.id)} className={ROW}>
+                                                            <span className="min-w-0 flex-1">
+                                                                <span className="block truncate text-[15px] font-semibold text-slate-900">{customer.full_name}</span>
+                                                                <span className="mt-0.5 block truncate text-xs tabular-nums text-slate-500">Χωρίς παραγγελία {quietFor(months)} · {formatCurrency(net)} μέχρι σήμερα</span>
+                                                            </span>
+                                                        </button>
+                                                        {dial ? <a href={`tel:${dial}`} aria-label={`Κλήση ${customer.full_name}`} title={dial} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-laurel-100 text-laurel-800 outline-hidden transition-[background-color,scale] hover:bg-laurel-200 active:scale-95 focus-visible:ring-2 focus-visible:ring-laurel-600"><Phone size={18} aria-hidden /></a> : null}
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    </section>
+                                ) : null}
+                            </div>
                         </div>
-                        <button
-                            type="button"
-                            onClick={onCreateOrder}
-                            className="flex h-12 w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-amber-400 px-6 text-[15px] font-black text-[#060b00] shadow-[0_6px_20px_rgba(251,191,36,0.25)] transition-colors hover:bg-amber-300 active:scale-[0.98] lg:w-auto"
-                        >
-                            <Plus size={20} strokeWidth={2.75} /> Νέα παραγγελία
-                        </button>
-                    </div>
-                </section>
-
-                {/* ── Catalogue search shortcut ────────────────────────────── */}
-                <button
-                    type="button"
-                    onClick={() => onNavigate('catalog')}
-                    className="flex h-12 w-full items-center gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 text-left text-[14px] font-medium text-slate-400 shadow-xs active:scale-[0.99] lg:h-14"
-                >
-                    <Search size={17} className="shrink-0" />
-                    <span className="flex-1 truncate">Αναζήτηση κωδικού στον κατάλογο…</span>
-                    <ChevronRight size={17} className="shrink-0 text-slate-300" />
-                </button>
-
-                {/* ── Order stats ──────────────────────────────────────────── */}
-                <section className="grid grid-cols-2 gap-2 min-[400px]:gap-2.5 lg:grid-cols-4 lg:gap-3">
-                    <StatTile icon={Clock} label="Εκκρεμείς" value={formatNumber(stats.pending)} tone="border-amber-100 bg-amber-50 text-amber-800" onClick={() => onNavigate('orders')} />
-                    <StatTile icon={Factory} label="Σε παραγωγή" value={formatNumber(stats.production)} tone="border-indigo-100 bg-indigo-50 text-indigo-800" onClick={() => onNavigate('orders')} />
-                    <StatTile icon={CheckCircle2} label="Έτοιμες" value={formatNumber(stats.ready)} tone="border-emerald-100 bg-emerald-50 text-emerald-800" onClick={() => onNavigate('orders')} />
-                    <StatTile icon={Wallet} label="Μήνας" value={formatCurrency(stats.monthNet)} tone="border-slate-200 bg-white text-slate-800" onClick={() => onNavigate('orders')} />
-                </section>
-
-                <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-5">
-                    {/* ── Shortcuts ─────────────────────────────────────────── */}
-                    <section className="space-y-2">
-                        <h2 className="px-1 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Γρήγορη πρόσβαση</h2>
-                        <ShortcutRow icon={BookOpen} label="Κατάλογος" description="Κωδικοί, τιμές & διαθεσιμότητα" iconTone="bg-violet-50 text-violet-600" onClick={() => onNavigate('catalog')} />
-                        <ShortcutRow icon={FolderKanban} label="Συλλογές" description="Επιλεγμένες προτάσεις για πελάτες" iconTone="bg-blue-50 text-blue-600" onClick={() => onNavigate('collections')} />
-                        <ShortcutRow icon={Users} label="Πελάτες" description="Πελατολόγιο & επικοινωνία" iconTone="bg-teal-50 text-teal-600" onClick={() => onNavigate('customers')} />
-                    </section>
-
-                    {/* ── Recent orders ─────────────────────────────────────── */}
-                    <section className="space-y-2">
-                        <div className="flex items-center justify-between px-1">
-                            <h2 className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Πρόσφατες παραγγελίες</h2>
-                            <button type="button" onClick={() => onNavigate('orders')} className="text-[11px] font-bold text-slate-600 hover:text-[#060b00]">Όλες</button>
-                        </div>
-                        <div className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-                            {stats.recent.length === 0 ? (
-                                <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-slate-400">
-                                    <ShoppingCart size={26} className="opacity-30" />
-                                    <p className="text-xs font-bold">{stats.loaded ? 'Δεν υπάρχουν παραγγελίες ακόμη.' : 'Φόρτωση…'}</p>
-                                </div>
-                            ) : stats.recent.map((order) => (
-                                <button
-                                    key={order.id}
-                                    type="button"
-                                    onClick={() => onNavigate('orders')}
-                                    className="flex w-full items-center gap-3 border-b border-slate-100 px-3 py-2.5 text-left last:border-b-0 hover:bg-slate-50 lg:px-4"
-                                >
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block truncate text-[13px] font-bold text-slate-900"><OrderCustomerName order={order} /></span>
-                                        <span className="block text-[11px] font-medium text-slate-400">{new Date(order.created_at).toLocaleDateString('el-GR')}</span>
-                                    </span>
-                                    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${getOrderStatusClasses(order.status, 'seller')}`}>
-                                        {getOrderStatusLabel(order.status, 'seller')}
-                                    </span>
-                                    <span className="w-20 shrink-0 text-right text-[13px] font-bold tabular-nums text-slate-800">
-                                        {formatCurrency(order.total_price / (1 + (order.vat_rate !== undefined ? order.vat_rate : 0.24)))}
-                                    </span>
-                                </button>
-                            ))}
-                        </div>
-                    </section>
+                    )}
                 </div>
             </div>
+
+            {scanning && <BarcodeScanner onScan={handleScan} onClose={() => setScanning(false)} />}
+            {opened && <SellerProductView {...opened} products={catalog} onSelectProduct={(product, variantIndex) => setOpened({ product, variantIndex })} onClose={() => setOpened(null)} />}
         </div>
     );
 }

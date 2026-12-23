@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarClock, ChevronRight, FolderPlus, FolderTree, Paperclip, Pencil, Plus, Repeat, Search } from 'lucide-react';
+import { ChevronRight, FolderPlus, Paperclip, Pencil, Plus, Repeat } from 'lucide-react';
 import type { GlobalSettings, Material, Product, Supplier } from '../../types';
 import BookedResourceQuantitiesPanel from './BookedResourceQuantitiesPanel';
 import {
@@ -20,15 +20,23 @@ import CategoryEditorModal from './CategoryEditor';
 import ExpenseEditor from './ExpenseEditor';
 import RecurringEditor from './RecurringEditor';
 import AttachmentViewer from './AttachmentViewer';
-import { BillingBadge, CategoryGlyph, EmptyNote, ghostButton, inputClass, primaryButton, ProgressBar, SectionCard, secondaryButton } from './financeUi';
+import { Button, IconButton, SearchField, SegmentedControl, StatusPill, TABLE_HEAD, TABLE_ROW, type Tone } from '../ui/kit';
+import { BillingBadge, CategoryGlyph, EmptyNote, ProgressBar, SectionCard, formatDay } from './financeUi';
 
 type StatusFilter = 'all' | 'open' | 'expected' | 'paid';
 
-const STATUS_META: Record<FinanceExpense['status'], { label: string; tone: string }> = {
-  unpaid: { label: 'Απλήρωτο', tone: 'bg-rose-50 text-rose-700 ring-rose-100' },
-  partial: { label: 'Μερικώς', tone: 'bg-amber-50 text-amber-700 ring-amber-100' },
-  paid: { label: 'Εξοφλημένο', tone: 'bg-emerald-50 text-emerald-700 ring-emerald-100' },
-  expected: { label: 'Αναμενόμενο', tone: 'bg-sky-50 text-sky-700 ring-sky-100' },
+const STATUS_FILTERS: Array<{ value: StatusFilter; label: string }> = [
+  { value: 'all', label: 'Περιόδου' },
+  { value: 'open', label: 'Ανοιχτά' },
+  { value: 'expected', label: 'Αναμενόμενα' },
+  { value: 'paid', label: 'Εξοφλημένα' },
+];
+
+const STATUS_META: Record<FinanceExpense['status'], { label: string; tone: Tone }> = {
+  unpaid: { label: 'Απλήρωτο', tone: 'warning' },
+  partial: { label: 'Μερικώς', tone: 'warning' },
+  paid: { label: 'Εξοφλημένο', tone: 'success' },
+  expected: { label: 'Αναμενόμενο', tone: 'info' },
 };
 
 export default function ExpensesTab({ workspace, summary, parties, settings, period, billingFilter, materials, products }: {
@@ -78,7 +86,6 @@ export default function ExpensesTab({ workspace, summary, parties, settings, per
   }, [workspace.expenses, workspace.categories, scope, billingFilter, status, period, search, partyById]);
 
   const rowsTotal = rows.reduce((sum, expense) => sum + expense.amount_gross, 0);
-  const rootTotal = Math.max(1, ...tree.map((node) => summary.byCategory.get(node.category.id) || 0));
 
   const renderNode = (node: FinanceCategoryNode): React.ReactNode => {
     const { category } = node;
@@ -89,35 +96,31 @@ export default function ExpensesTab({ workspace, summary, parties, settings, per
     const budget = (category.monthly_budget || 0) * Math.max(1, summary.byMonth.length);
     return (
       <div key={category.id}>
-        <div className={`group flex items-center gap-1 rounded-xl pr-1 transition ${isSelected ? 'bg-slate-900 text-white' : 'hover:bg-slate-50'}`} style={{ paddingLeft: 4 + node.depth * 16 }}>
+        <div className={`group flex items-center gap-1 rounded-lg pr-1 transition-colors ${isSelected ? 'bg-laurel-50' : 'hover:bg-slate-50'}`} style={{ paddingLeft: 4 + node.depth * 16 }}>
           <button
             type="button"
             onClick={() => setCollapsed((previous) => { const next = new Set(previous); if (next.has(category.id)) next.delete(category.id); else next.add(category.id); return next; })}
-            className={`rounded-sm p-0.5 ${node.children.length ? '' : 'invisible'} ${isSelected ? 'text-white/70' : 'text-slate-400'}`}
-            aria-label="Ανάπτυξη"
+            className={`rounded-sm p-0.5 text-slate-500 ${node.children.length ? '' : 'invisible'}`}
+            aria-label={isCollapsed ? 'Ανάπτυξη' : 'Σύμπτυξη'}
+            aria-expanded={!isCollapsed}
           >
             <ChevronRight size={14} className={`transition-transform ${isCollapsed ? '' : 'rotate-90'}`} />
           </button>
-          <button type="button" onClick={() => setSelectedCategory(isSelected ? null : category.id)} className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left">
-            <CategoryGlyph icon={categoryIconKey(category.id, workspace.categories)} color={isSelected ? '#fbbf24' : color} size="sm" />
+          <button type="button" aria-pressed={isSelected} onClick={() => setSelectedCategory(isSelected ? null : category.id)} className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left">
+            <CategoryGlyph icon={categoryIconKey(category.id, workspace.categories)} color={color} size="sm" />
             <span className="min-w-0 flex-1">
-              <span className={`block truncate text-sm ${node.depth === 0 ? 'font-black' : 'font-semibold'} ${isSelected ? '' : 'text-slate-800'}`}>{category.name}</span>
-              {node.depth === 0 && total > 0 && (
-                <span className="mt-1 block h-1 overflow-hidden rounded-full bg-slate-100">
-                  <span className="block h-full rounded-full" style={{ width: `${(total / rootTotal) * 100}%`, backgroundColor: color }} />
-                </span>
-              )}
+              <span className={`block truncate text-sm ${isSelected || node.depth === 0 ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>{category.name}</span>
               {budget > 0 && <span className="mt-1 block"><ProgressBar ratio={total / budget} /></span>}
             </span>
-            <span className={`text-xs font-black tabular-nums ${total > 0 ? '' : 'opacity-30'}`}>{formatEuro(total, 0)}</span>
+            <span className={`text-xs tabular-nums ${total > 0 ? 'font-semibold text-slate-900' : 'text-slate-400'}`}>{formatEuro(total, 0)}</span>
           </button>
           {/* Always visible on touch screens; on desktop they appear on hover or when selected. */}
-          <div className={`flex shrink-0 items-center transition sm:opacity-0 sm:group-hover:opacity-100 ${isSelected ? 'sm:opacity-100' : ''}`}>
+          <div className={`flex shrink-0 items-center transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 ${isSelected ? 'sm:opacity-100' : ''}`}>
             <button
               type="button"
               title={`Νέα ${categoryLevelLabel(node.depth + 1).toLocaleLowerCase('el')} μέσα στην «${category.name}»`}
               onClick={() => setCategoryEditing({ parent_id: category.id })}
-              className={`rounded-lg p-1 ${isSelected ? 'text-white/70 hover:bg-white/10 hover:text-white' : 'text-slate-400 hover:bg-white hover:text-slate-900'}`}
+              className="rounded-md p-1 text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900"
             >
               <Plus size={14} />
             </button>
@@ -125,7 +128,7 @@ export default function ExpensesTab({ workspace, summary, parties, settings, per
               type="button"
               title="Επεξεργασία: όνομα, εικονίδιο, χρώμα"
               onClick={() => setCategoryEditing(category)}
-              className={`rounded-lg p-1 ${isSelected ? 'text-white/70 hover:bg-white/10 hover:text-white' : 'text-slate-400 hover:bg-white hover:text-slate-900'}`}
+              className="rounded-md p-1 text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900"
             >
               <Pencil size={13} />
             </button>
@@ -137,91 +140,113 @@ export default function ExpensesTab({ workspace, summary, parties, settings, per
   };
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[22rem_1fr]">
+    <div className="grid gap-5 lg:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[21rem_minmax(0,1fr)]">
       <SectionCard
         title="Κατηγορίες"
         subtitle={`${formatEuro(summary.total)} στην περίοδο`}
-        icon={FolderTree}
-        actions={<button type="button" onClick={() => setManagingCategories(true)} className={ghostButton}><FolderTree size={13} /> Διαχείριση</button>}
-        bodyClassName="p-2"
-        className="self-start xl:sticky xl:top-0"
+        actions={<Button variant="quiet" size="sm" onClick={() => setManagingCategories(true)}>Διαχείριση</Button>}
+        bodyClassName="border-t border-slate-100 p-2"
+        className="self-start lg:sticky lg:top-0"
       >
-        <button type="button" onClick={() => setSelectedCategory(null)} className={`mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-black ${!selectedCategory ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-50'}`}>
-          Όλα τα έξοδα <span className="tabular-nums">{formatEuro(summary.total, 0)}</span>
+        <button
+          type="button"
+          aria-pressed={!selectedCategory}
+          onClick={() => setSelectedCategory(null)}
+          className={`mb-1 flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-semibold text-slate-900 transition-colors ${!selectedCategory ? 'bg-laurel-50' : 'hover:bg-slate-50'}`}
+        >
+          Όλα τα έξοδα <span className="text-xs tabular-nums">{formatEuro(summary.total, 0)}</span>
         </button>
         <div className="max-h-[60vh] space-y-0.5 overflow-y-auto pr-1 custom-scrollbar">{tree.map(renderNode)}</div>
-        <button type="button" onClick={() => setCategoryEditing({ parent_id: null })} className="mt-1 flex w-full items-center gap-2 rounded-xl border border-dashed border-slate-200 px-3 py-2 text-xs font-black text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800">
-          <FolderPlus size={14} /> Νέο Είδος εξόδων
+        <button type="button" onClick={() => setCategoryEditing({ parent_id: null })} className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900">
+          <FolderPlus size={16} aria-hidden /> Νέο Είδος εξόδων
         </button>
-        <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 p-2 text-xs font-bold text-slate-500">
-          <div>Πάγια <div className="text-sm font-black text-slate-800 tabular-nums">{formatEuro(summary.fixed, 0)}</div></div>
-          <div>Μεταβλητά <div className="text-sm font-black text-slate-800 tabular-nums">{formatEuro(summary.variable, 0)}</div></div>
+        <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
+          <div>Πάγια <div className="text-sm font-semibold tabular-nums text-slate-900">{formatEuro(summary.fixed, 0)}</div></div>
+          <div>Μεταβλητά <div className="text-sm font-semibold tabular-nums text-slate-900">{formatEuro(summary.variable, 0)}</div></div>
         </div>
       </SectionCard>
 
       <div className="min-w-0 space-y-5">
         {expected.length > 0 && (
-          <section className="rounded-3xl border border-sky-100 bg-linear-to-br from-sky-50/80 to-white p-4 shadow-xs">
-            <div className="mb-3 flex items-center gap-2 text-sm font-black text-sky-900"><CalendarClock size={16} /> Αναμενόμενοι λογαριασμοί</div>
-            <div className="flex gap-2 overflow-x-auto pb-1 custom-scrollbar">
+          <SectionCard title="Αναμενόμενοι λογαριασμοί" subtitle="Συμπληρώστε το πραγματικό ποσό όταν έρθει ο λογαριασμός" bodyClassName="border-t border-slate-100">
+            <ul className="max-h-64 overflow-y-auto custom-scrollbar">
               {expected.map((expense) => (
-                <button key={expense.id} type="button" onClick={() => setEditing(expense)} className="min-w-48 rounded-2xl bg-white p-3 text-left shadow-xs ring-1 ring-sky-100 transition hover:ring-sky-300">
-                  <div className="truncate text-sm font-black text-slate-900">{expense.description}</div>
-                  <div className="text-xs font-semibold text-slate-500">{expense.expense_date} · ~{formatEuro(expense.amount_gross)}</div>
-                  <div className="mt-2 text-xs font-black text-sky-700">Επιβεβαίωση ποσού →</div>
-                </button>
+                <li key={expense.id} className="border-b border-slate-100 last:border-b-0">
+                  <button type="button" onClick={() => setEditing(expense)} className="flex w-full items-center gap-4 px-5 py-2.5 text-left text-sm transition-colors hover:bg-slate-50">
+                    <span className="w-22 shrink-0 tabular-nums text-slate-500">{formatDay(expense.expense_date)}</span>
+                    <span className="min-w-0 flex-1 truncate font-medium text-slate-900">{expense.description}</span>
+                    <span className="tabular-nums text-slate-600">~{formatEuro(expense.amount_gross)}</span>
+                    <span className="flex items-center gap-0.5 whitespace-nowrap text-xs font-semibold text-sky-800">Επιβεβαίωση ποσού <ChevronRight size={14} aria-hidden /></span>
+                  </button>
+                </li>
               ))}
-            </div>
-          </section>
+            </ul>
+          </SectionCard>
         )}
 
         <SectionCard
           title={selectedCategory ? categoryBreadcrumb(selectedCategory, workspace.categories) : 'Καταχωρίσεις'}
-          subtitle={`${rows.length} εγγραφές · ${formatEuro(rowsTotal)}`}
-          actions={(
-            <>
-              <div className="relative">
-                <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Αναζήτηση…" className={`${inputClass} w-44 py-1.5 pl-8 text-xs`} />
-              </div>
-              <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-black">
-                {([['all', 'Περιόδου'], ['open', 'Ανοιχτά'], ['expected', 'Αναμενόμενα'], ['paid', 'Εξοφλημένα']] as Array<[StatusFilter, string]>).map(([key, label]) => (
-                  <button key={key} type="button" onClick={() => setStatus(key)} className={`rounded-lg px-2.5 py-1.5 ${status === key ? 'bg-white shadow-xs' : 'text-slate-500'}`}>{label}</button>
-                ))}
-              </div>
-              <button type="button" onClick={() => setEditing(selectedCategory ? { category_id: selectedCategory } : {})} className={primaryButton}><Plus size={15} /> Νέο έξοδο</button>
-            </>
-          )}
+          subtitle={`${rows.length} εγγραφές`}
+          actions={selectedCategory ? <Button icon={Plus} onClick={() => setEditing({ category_id: selectedCategory })}>Νέο έξοδο εδώ</Button> : null}
           bodyClassName="p-0"
         >
+          <div className="flex flex-wrap items-center gap-2 px-5 pb-4">
+            <SegmentedControl<StatusFilter> value={status} options={STATUS_FILTERS} onChange={setStatus} label="Κατάσταση" />
+            <SearchField value={search} onChange={setSearch} label="Αναζήτηση εξόδων" placeholder="Αναζήτηση…" className="min-w-44 flex-1" />
+          </div>
           {rows.length === 0 ? (
-            <div className="p-4"><EmptyNote title="Καμία καταχώριση" detail="Πατήστε «Νέο έξοδο» για γρήγορη καταχώριση." /></div>
+            <div className="border-t border-slate-100"><EmptyNote title="Καμία καταχώριση" detail="Πατήστε «Νέο έξοδο» για γρήγορη καταχώριση." /></div>
           ) : (
-            <div className="divide-y divide-slate-100">
-              {rows.map((expense) => {
-                const category = workspace.categories.find((row) => row.id === expense.category_id);
-                const color = categoryColor(expense.category_id, workspace.categories);
-                const party = partyById.get(expense.party_id || '');
-                return (
-                  <div key={expense.id} role="button" tabIndex={0} onClick={() => setEditing(expense)} onKeyDown={(event) => { if (event.key === 'Enter') setEditing(expense); }} className="flex cursor-pointer items-center gap-3 px-4 py-3 transition hover:bg-slate-50">
-                    <CategoryGlyph icon={categoryIconKey(expense.category_id, workspace.categories)} color={color} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-black text-slate-900">{expense.description || category?.name || 'Έξοδο'}</span>
-                        {expense.attachment_key && (
-                          <button type="button" onClick={(event) => { event.stopPropagation(); setViewingAttachment(expense.attachment_key!); }} className="text-slate-400 hover:text-slate-700" aria-label="Προβολή παραστατικού"><Paperclip size={13} /></button>
-                        )}
-                      </div>
-                      <div className="truncate text-xs font-semibold text-slate-500">
-                        {expense.expense_date} · {categoryBreadcrumb(expense.category_id, workspace.categories)}{party ? ` · ${party.name}` : ''}{expense.doc_ref ? ` · ${expense.doc_ref}` : ''}
-                      </div>
-                    </div>
-                    <BillingBadge billing={expense.billing} compact />
-                    <span className={`hidden rounded-lg px-2 py-0.5 text-[10px] font-black ring-1 sm:inline ${STATUS_META[expense.status].tone}`}>{STATUS_META[expense.status].label}</span>
-                    <span className="w-24 text-right text-sm font-black tabular-nums text-slate-900">{formatEuro(expense.amount_gross)}</span>
-                  </div>
-                );
-              })}
+            <div className="overflow-x-auto border-t border-slate-200">
+              <table className="w-full min-w-2xl text-sm">
+                <thead>
+                  <tr className={TABLE_HEAD}>
+                    <th className="py-2 pl-5 pr-3">Ημερομηνία</th>
+                    <th className="px-3 py-2">Περιγραφή</th>
+                    <th className="px-3 py-2">Τ/Χ</th>
+                    <th className="px-3 py-2">Κατάσταση</th>
+                    <th className="py-2 pl-3 pr-5 text-right">Ποσό</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((expense) => {
+                    const category = workspace.categories.find((row) => row.id === expense.category_id);
+                    const party = partyById.get(expense.party_id || '');
+                    return (
+                      <tr key={expense.id} onClick={() => setEditing(expense)} className={`${TABLE_ROW} cursor-pointer`}>
+                        <td className="whitespace-nowrap py-2.5 pl-5 pr-3 tabular-nums text-slate-500">{formatDay(expense.expense_date)}</td>
+                        <td className="w-full max-w-0 px-3 py-2.5">
+                          <div className="flex items-center gap-3">
+                            <CategoryGlyph icon={categoryIconKey(expense.category_id, workspace.categories)} color={categoryColor(expense.category_id, workspace.categories)} size="sm" />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <button type="button" onClick={(event) => { event.stopPropagation(); setEditing(expense); }} className="truncate text-left font-medium text-slate-900">
+                                  {expense.description || category?.name || 'Έξοδο'}
+                                </button>
+                                {expense.attachment_key && (
+                                  <IconButton icon={Paperclip} size="sm" label="Προβολή παραστατικού" className="-my-1.5" onClick={(event) => { event.stopPropagation(); setViewingAttachment(expense.attachment_key!); }} />
+                                )}
+                              </div>
+                              <div className="truncate text-xs text-slate-500">
+                                {categoryBreadcrumb(expense.category_id, workspace.categories)}{party ? ` · ${party.name}` : ''}{expense.doc_ref ? ` · ${expense.doc_ref}` : ''}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5"><BillingBadge billing={expense.billing} compact /></td>
+                        <td className="px-3 py-2.5"><StatusPill tone={STATUS_META[expense.status].tone}>{STATUS_META[expense.status].label}</StatusPill></td>
+                        <td className="whitespace-nowrap py-2.5 pl-3 pr-5 text-right font-semibold tabular-nums text-slate-900">{formatEuro(expense.amount_gross)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-slate-400 bg-slate-50 font-semibold text-slate-900">
+                    <td colSpan={4} className="py-2.5 pl-5 pr-3">Σύνολο</td>
+                    <td className="whitespace-nowrap py-2.5 pl-3 pr-5 text-right tabular-nums">{formatEuro(rowsTotal)}</td>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           )}
         </SectionCard>
@@ -231,24 +256,24 @@ export default function ExpensesTab({ workspace, summary, parties, settings, per
         <SectionCard
           title="Επαναλαμβανόμενα έξοδα"
           subtitle="Ρεύμα, τηλέφωνα, ενοίκια: εμφανίζονται αυτόματα πριν λήξουν"
-          icon={Repeat}
-          actions={<button type="button" onClick={() => setRecurringEditing({})} className={secondaryButton}><Plus size={15} /> Νέο</button>}
-          bodyClassName="p-3"
+          actions={<Button icon={Plus} onClick={() => setRecurringEditing({})}>Νέο</Button>}
+          bodyClassName="border-t border-slate-100"
         >
           {workspace.recurring.length === 0 ? (
             <EmptyNote icon={Repeat} title="Κανένα επαναλαμβανόμενο έξοδο" detail="Π.χ. ΔΕΗ κάθε 2 μήνες, κινητό κάθε μήνα." />
           ) : (
-            <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
+            <div>
               {workspace.recurring.map((template) => {
                 const category = workspace.categories.find((row) => row.id === template.category_id);
                 return (
-                  <button key={template.id} type="button" onClick={() => setRecurringEditing(template)} className={`flex items-center gap-3 rounded-2xl border border-slate-100 p-3 text-left transition hover:border-slate-200 hover:bg-slate-50 ${template.is_active ? '' : 'opacity-50'}`}>
+                  <button key={template.id} type="button" onClick={() => setRecurringEditing(template)} className={`flex w-full items-center gap-3 border-b border-slate-100 px-5 py-2.5 text-left transition-colors last:border-b-0 hover:bg-slate-50 ${template.is_active ? '' : 'opacity-60'}`}>
                     <CategoryGlyph icon={categoryIconKey(template.category_id, workspace.categories)} color={categoryColor(template.category_id, workspace.categories)} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-black text-slate-900">{template.description || category?.name}</span>
-                      <span className="block text-xs font-semibold text-slate-500">{FREQUENCY_LABELS[template.frequency]} · ~{formatEuro(template.estimated_amount)}</span>
+                      <span className="block truncate text-sm font-medium text-slate-900">{template.description || category?.name}</span>
+                      <span className="block text-xs text-slate-500">{FREQUENCY_LABELS[template.frequency]}{template.is_active ? '' : ' · ανενεργό'}</span>
                     </span>
                     <BillingBadge billing={template.billing} compact />
+                    <span className="w-24 text-right text-sm font-semibold tabular-nums text-slate-900">~{formatEuro(template.estimated_amount)}</span>
                   </button>
                 );
               })}

@@ -6,12 +6,8 @@ import {
   Factory,
   Landmark,
   LayoutDashboard,
-  Package,
   RefreshCw,
   ShoppingBag,
-  TrendingUp,
-  Trophy,
-  UserCheck,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Gender, GlobalSettings, OrderStatus, Product, ProductionStage } from '../types';
@@ -20,6 +16,7 @@ import { productionKeys, productionRepository } from '../features/production';
 import { useAllShipmentItems, useAllShipments, useOrdersWithItems } from '../hooks/api/useOrders';
 import { getProductionStageLabel } from '../utils/productionStages';
 import DesktopPageHeader from './DesktopPageHeader';
+import { Button, IconButton, PageTabs } from './ui/kit';
 import SilverMarketPanel from './silverMarket/SilverMarketPanel';
 import FinancePeriodSelector from './FinancePeriodSelector';
 import TopVariantsAnalyticsModal from './dashboard/TopVariantsAnalyticsModal';
@@ -66,7 +63,7 @@ import { requestRegistrySku } from '../utils/registryHandoff';
 import SkuColorizedText from './SkuColorizedText';
 import SpecialCreationNote from './SpecialCreationNote';
 import type { AdminPage } from '../surfaces/pageIds';
-import { DashboardPrivacyContext, EmptyNote, KpiTile, Money, Panel, RankRow } from './dashboard/DashboardKit';
+import { DashboardPrivacyContext, EmptyNote, KpiStrip, KpiTile, Money, Panel, RankRow } from './dashboard/DashboardKit';
 import {
   AttentionStrip,
   DeliveryRemindersPanel,
@@ -309,6 +306,13 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
   const opsLoading = ordersLoading || batchesLoading || shipmentsLoading || shipmentItemsLoading;
   const attentionLoading = opsLoading || deliveryLoading || inventoryLoading;
   const comparisonLabel = comparison?.label;
+  const attentionCount = attentionItems.filter((item) => item.severity === 'critical' || item.severity === 'warning').length;
+  const tabs = DASHBOARD_TABS.map((tab) => ({
+    value: tab.id,
+    label: tab.label,
+    icon: tab.icon,
+    count: tab.id === 'overview' && attentionCount > 0 && !attentionLoading ? attentionCount : undefined,
+  }));
 
   return (
     <DashboardPrivacyContext.Provider value={hideAmounts}>
@@ -318,74 +322,36 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
           title="Πίνακας Ελέγχου"
           subtitle={`${todayLabel()} · ${periodLabel}`}
           tail={(
-            <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-              <button
-                type="button"
+            <>
+              <FinancePeriodSelector value={financePeriodMode} onChange={setFinancePeriodMode} />
+              <Button
+                icon={hideAmounts ? EyeOff : Eye}
                 onClick={() => setHideAmounts((value) => !value)}
                 aria-pressed={!hideAmounts}
                 title={hideAmounts ? 'Εμφάνιση ποσών' : 'Απόκρυψη ποσών'}
-                className={`inline-flex h-10 items-center gap-1.5 rounded-2xl border px-3 text-xs font-bold shadow-xs transition-colors ${
-                  hideAmounts
-                    ? 'border-slate-200 bg-white text-slate-500 hover:text-slate-800'
-                    : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                }`}
               >
-                {hideAmounts ? <EyeOff size={15} /> : <Eye size={15} />}
-                <span className="hidden sm:inline">{hideAmounts ? 'Ποσά κρυφά' : 'Ποσά ορατά'}</span>
-              </button>
-              <button
-                type="button"
+                {hideAmounts ? 'Ποσά κρυφά' : 'Ποσά ορατά'}
+              </Button>
+              <IconButton
+                icon={RefreshCw}
+                label="Ανανέωση δεδομένων"
+                bordered
                 onClick={refreshAll}
-                title="Ανανέωση δεδομένων"
-                aria-label="Ανανέωση δεδομένων"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-500 shadow-xs transition-colors hover:text-slate-800"
-              >
-                <RefreshCw size={15} className={isRefreshing ? 'animate-spin' : ''} />
-              </button>
-              <FinancePeriodSelector value={financePeriodMode} onChange={setFinancePeriodMode} />
-            </div>
+                className={isRefreshing ? '[&>svg]:animate-spin' : ''}
+              />
+            </>
           )}
-          tailClassName="flex min-w-0 items-center lg:shrink-0 lg:justify-end"
-          below={(
-            <nav className="flex w-full justify-center px-1" aria-label="Ενότητες πίνακα ελέγχου">
-              <div className="inline-flex max-w-full gap-1 ilios-no-scrollbar overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1.5 shadow-xs">
-                {DASHBOARD_TABS.map((tab) => {
-                  const isActive = activeTab === tab.id;
-                  const badge = tab.id === 'overview' ? attentionItems.filter((item) => item.severity === 'critical' || item.severity === 'warning').length : 0;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-bold transition-all duration-200 sm:px-5 sm:py-2.5 sm:text-sm ${
-                        isActive
-                          ? 'bg-white text-emerald-700 shadow-xs ring-1 ring-slate-200/90'
-                          : 'text-slate-500 hover:bg-white/70 hover:text-slate-700'
-                      }`}
-                      aria-current={isActive ? 'page' : undefined}
-                    >
-                      <tab.icon size={16} className={isActive ? 'text-emerald-600' : 'text-slate-400'} />
-                      {tab.label}
-                      {badge > 0 && !attentionLoading ? (
-                        <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-black tabular-nums text-amber-700">{badge}</span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-            </nav>
-          )}
+          tailClassName="flex min-w-0 flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end"
+          below={<PageTabs<DashboardTab> value={activeTab} options={tabs} onChange={setActiveTab} label="Ενότητες πίνακα ελέγχου" />}
         />
 
         {activeTab === 'overview' && (
           <div className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300">
             <AttentionStrip items={attentionItems} isLoading={attentionLoading} onSelect={handleAttentionSelect} />
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiStrip label="Βασικά μεγέθη">
               <KpiTile
                 label="Καθαρά έσοδα"
-                icon={TrendingUp}
-                tone="emerald"
                 isLoading={financeLoading}
                 value={<Money value={totals?.realizedNet ?? 0} />}
                 delta={comparison ? deltas.revenue : undefined}
@@ -397,10 +363,9 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
               />
               <KpiTile
                 label="Μικτό κέρδος"
-                icon={Trophy}
-                tone="indigo"
                 isLoading={financeLoading}
                 value={<Money value={totals?.estimatedProfit ?? 0} />}
+                valueClassName={(totals?.estimatedProfit ?? 0) < 0 ? 'text-red-700' : undefined}
                 delta={comparison ? deltas.profit : undefined}
                 deltaLabel={comparisonLabel}
                 sub={<span>Περιθώριο {formatDecimal(totals?.margin ?? 0, 1)}%</span>}
@@ -410,8 +375,6 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
               />
               <KpiTile
                 label="Ανοιχτές παραγγελίες"
-                icon={Package}
-                tone="sky"
                 isLoading={financeLoading}
                 value={<Money value={totals?.backlogNet ?? 0} />}
                 sub={<span>{formatCount(activeOrderCount, 'παραγγελία', 'παραγγελίες')} · {formatNumber(totals?.backlogPieces ?? 0)} τεμ. προς αποστολή</span>}
@@ -420,39 +383,35 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
               />
               <KpiTile
                 label="Σε παραγωγή"
-                icon={Factory}
-                tone="amber"
                 isLoading={batchesLoading}
-                value={<span className="tabular-nums">{formatNumber(inProduction.pieces)} <span className="text-base font-bold text-slate-400">τεμ.</span></span>}
+                value={<>{formatNumber(inProduction.pieces)} <span className="text-base font-medium text-slate-500">τεμ.</span></>}
                 sub={<span>{formatCount(inProduction.batches, 'παρτίδα', 'παρτίδες')} · υγεία ροής {formatNumber(productionPulse.healthScore)}%</span>}
                 hint={DASHBOARD_TERM_HINTS.inProduction}
                 onClick={() => navigate('production')}
               />
-            </div>
+            </KpiStrip>
 
-            {comparisonLabel && !financeLoading ? (
-              <p className="-mt-2 px-1 text-[11px] font-medium text-slate-400">Οι μεταβολές % συγκρίνονται {comparisonLabel}.</p>
+            {comparisonLabel && !financeLoading && (deltas.revenue !== null || deltas.profit !== null) ? (
+              <p className="-mt-3 px-1 text-xs text-slate-500">Οι μεταβολές % συγκρίνονται {comparisonLabel}.</p>
             ) : null}
 
-            <SilverMarketPanel savedPrice={settings.silver_price_gram} />
-
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
               <TrendPanel data={trend} isLoading={financeLoading} className="xl:col-span-8" onOpenAnalytics={() => navigate('analytics')} />
               <PipelinePanel steps={pipeline} isLoading={opsLoading || offersLoading || financeLoading} onNavigate={navigate} className="xl:col-span-4" />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <SilverMarketPanel savedPrice={settings.silver_price_gram} />
+
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
               <StageLoadPanel rows={stageLoad} healthScore={productionPulse.healthScore} isLoading={batchesLoading} onNavigate={navigate} compact />
               <DeliveryRemindersPanel entries={deliveryAttention} isLoading={deliveryLoading} onNavigate={navigate} />
               <ReadyOrdersPanel summary={readyOrders} isLoading={opsLoading} onNavigate={navigate} className="md:col-span-2 xl:col-span-1" />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
               <Panel
                 title="Κορυφαία SKU"
                 subtitle={`Σε τεμάχια · ${periodLabel}`}
-                icon={Trophy}
-                tone="amber"
                 isLoading={financeLoading}
                 hint={DASHBOARD_TERM_HINTS.topVariants}
                 action={{ label: 'Πλήρης ανάλυση', onClick: openTopVariants }}
@@ -460,7 +419,7 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
                 {topVariants.length === 0 ? (
                   <EmptyNote message={`Δεν βρέθηκαν πωλήσεις για ${periodLabel.toLowerCase()}.`} />
                 ) : (
-                  <div className="-mx-3">
+                  <div className="-mx-5 -mb-5">
                     {topVariants.slice(0, 6).map((row, index) => (
                       <RankRow
                         key={row.key}
@@ -468,7 +427,7 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
                         onClick={openTopVariants}
                         title={(
                           <>
-                            <SkuColorizedText sku={row.sku} suffix={row.variantSuffix} gender={row.gender} className="text-xs" />
+                            <SkuColorizedText sku={row.sku} suffix={row.variantSuffix} gender={row.gender} className="text-sm" />
                             <SpecialCreationNote sku={row.sku} note={row.itemNote} compact className="mt-0.5" />
                           </>
                         )}
@@ -483,8 +442,6 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
               <Panel
                 title="Κορυφαίοι πελάτες"
                 subtitle={`Με βάση τα καθαρά έσοδα · ${periodLabel}`}
-                icon={UserCheck}
-                tone="emerald"
                 isLoading={financeLoading}
                 hint={DASHBOARD_TERM_HINTS.topCustomers}
                 action={{ label: 'Πελάτες', onClick: () => navigate('customers') }}
@@ -492,7 +449,7 @@ export default function Dashboard({ products, settings, onNavigate }: Props) {
                 {(finance?.topCustomers.length ?? 0) === 0 ? (
                   <EmptyNote message={`Δεν βρέθηκαν πωλήσεις για ${periodLabel.toLowerCase()}.`} />
                 ) : (
-                  <div className="-mx-3">
+                  <div className="-mx-5 -mb-5">
                     {finance!.topCustomers.slice(0, 6).map((customer, index) => {
                       const share = totals && totals.realizedNet > 0 ? (customer.revenue / totals.realizedNet) * 100 : 0;
                       return (

@@ -1,5 +1,6 @@
+import Spinner from '../ui/Spinner';
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Loader2, PackagePlus, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, MapPin, PackagePlus, Trash2 } from 'lucide-react';
 import type { Product, Warehouse } from '../../types';
 import type {
   InventoryAvailability,
@@ -17,8 +18,8 @@ import {
 } from '../../features/inventory';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import { useUI } from '../UIProvider';
-import { BTN_PRIMARY, BTN_SECONDARY } from '../ui/designTokens';
-import { InventorySheet, ProductThumb, QtyStepper, SizeChips, SkuLabel, SkuQuickInput } from './ui/StockControls';
+import { Button, FilterChip, IconButton } from '../ui/kit';
+import { InventorySheet, ProductThumb, QtyStepper, SizeChips, SkuLabel, SkuQuickInput, STOCK_INPUT, StockChange } from './ui/StockControls';
 
 interface EntryLine {
   key: string;
@@ -143,6 +144,7 @@ export default function StockEntryDialog({
   const consolidation = mode === 'count' ? countConsolidationWarnings(drafts, warehouseId, availability) : [];
   const totalPieces = lines.reduce((sum, line) => sum + line.quantity, 0);
   const reason = reasonChoice === OTHER_REASON ? customReason.trim() : reasonChoice;
+  const warehouseName = warehouses.find((warehouse) => warehouse.id === warehouseId)?.name || '';
   const invalid = lines.length === 0
     || !warehouseId
     || !reason
@@ -168,7 +170,6 @@ export default function StockEntryDialog({
       try { window.localStorage.setItem(warehouseStorageKey(profileId), warehouseId); } catch { /* optional */ }
       draft.markSaved();
       await onPosted(result);
-      const warehouseName = warehouses.find((warehouse) => warehouse.id === warehouseId)?.name || '';
       showToast(
         mode === 'increase'
           ? `Προστέθηκαν ${formatInventoryInteger(totalPieces)} τεμ. στην «${warehouseName}».`
@@ -191,19 +192,24 @@ export default function StockEntryDialog({
       width="max-w-2xl"
       footer={(
         <>
-          <button type="button" onClick={onClose} disabled={saving} className={`${BTN_SECONDARY} justify-center`}>Ακύρωση</button>
-          <button type="button" onClick={submit} disabled={saving || invalid} className={`${BTN_PRIMARY} flex-1 justify-center disabled:opacity-50`}>
-            {saving ? <Loader2 size={16} className="animate-spin" /> : <PackagePlus size={16} />}
+          {warehouseName && (
+            <span className="mr-auto inline-flex min-w-0 items-center gap-1.5 text-sm font-medium text-slate-700 max-sm:w-full">
+              <MapPin size={15} className="shrink-0 text-slate-500" aria-hidden="true" /> <span className="truncate">{warehouseName}</span>
+            </span>
+          )}
+          <Button onClick={onClose} disabled={saving}>Ακύρωση</Button>
+          <Button variant="primary" onClick={submit} disabled={saving || invalid} className="max-sm:flex-1">
+            {saving ? <Spinner size={16} /> : <PackagePlus size={16} aria-hidden="true" />}
             {mode === 'increase'
               ? `Προσθήκη ${lines.length ? `${formatInventoryInteger(totalPieces)} τεμ.` : ''}`
               : `Καταχώριση απογραφής${lines.length ? ` (${lines.length})` : ''}`}
-          </button>
+          </Button>
         </>
       )}
     >
       <div className="space-y-4">
         <div className="grid gap-2 sm:grid-cols-2">
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1" role="radiogroup" aria-label="Τρόπος">
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/60 p-1" role="radiogroup" aria-label="Τρόπος">
             {(['increase', 'count'] as const).map((option) => (
               <button
                 key={option}
@@ -211,7 +217,7 @@ export default function StockEntryDialog({
                 role="radio"
                 aria-checked={mode === option}
                 onClick={() => switchMode(option)}
-                className={`rounded-lg px-3 py-2 text-sm font-black transition ${mode === option ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}
+                className={`min-h-10 rounded-lg px-3 text-sm font-semibold transition-colors sm:min-h-8 ${mode === option ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'}`}
               >
                 {option === 'increase' ? 'Προσθήκη' : 'Απογραφή'}
               </button>
@@ -221,12 +227,12 @@ export default function StockEntryDialog({
             value={warehouseId}
             onChange={(event) => setWarehouseId(event.target.value)}
             aria-label="Αποθήκη"
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-800 outline-hidden focus:border-slate-900"
+            className={`${STOCK_INPUT} font-semibold`}
           >
             {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
           </select>
         </div>
-        <p className="text-xs text-slate-500">
+        <p className="text-sm text-slate-500">
           {mode === 'increase'
             ? 'Οι ποσότητες προστίθενται στο υπάρχον απόθεμα.'
             : 'Οι ποσότητες γίνονται το νέο ακριβές απόθεμα της αποθήκης.'}
@@ -235,44 +241,44 @@ export default function StockEntryDialog({
         <SkuQuickInput products={products} onResolve={addEntry} onScan={onRequestScan} autoFocus />
 
         {lines.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
+          <div className="rounded-xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-500">
             Πληκτρολογήστε ή σαρώστε κωδικό. Το μέγεθος είναι προαιρετικό.
           </div>
         ) : (
-          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-100">
+          <ul className="divide-y divide-slate-100 border-y border-slate-200">
             {lines.map((line) => {
               const now = currentOnHand(line);
               const after = mode === 'increase' ? now + line.quantity : line.quantity;
               const editingSize = sizeEditorKey === line.key;
               return (
-                <li key={line.key} className="p-3">
-                  <div className="flex items-center gap-3">
+                <li key={line.key} className="py-3">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                     <ProductThumb product={line.product} size="sm" />
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-40 flex-1">
                       <SkuLabel product={line.product} sku={line.product.sku} variantSuffix={line.variantSuffix} className="text-sm" />
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
                         <button
                           type="button"
                           onClick={() => setSizeEditorKey(editingSize ? null : line.key)}
-                          className={`rounded-md px-1.5 py-0.5 font-bold ${line.sizeInfo ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'} hover:ring-1 hover:ring-slate-400`}
+                          aria-expanded={editingSize}
+                          className={`inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 px-2 text-xs font-semibold transition-colors hover:border-slate-300 hover:bg-slate-50 sm:min-h-6 ${line.sizeInfo ? 'text-slate-900' : 'text-slate-500'}`}
                         >
-                          {formatSizeLabel(line.sizeInfo)} ▾
+                          {formatSizeLabel(line.sizeInfo)} <ChevronDown size={13} aria-hidden="true" />
                         </button>
-                        <span className="tabular-nums">τώρα {formatInventoryInteger(now)} → <strong className="text-slate-800">{formatInventoryInteger(after)}</strong></span>
+                        <StockChange before={now} after={after} className="text-base" />
                       </div>
                     </div>
                     <QtyStepper
                       value={line.quantity}
                       min={mode === 'increase' ? 1 : 0}
                       size="sm"
+                      label={mode === 'increase' ? 'Ποσότητα προσθήκης' : 'Μετρημένη ποσότητα'}
                       onChange={(quantity) => setLines((current) => current.map((item) => (item.key === line.key ? { ...item, quantity } : item)))}
                     />
-                    <button type="button" aria-label="Αφαίρεση γραμμής" onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))} className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600">
-                      <Trash2 size={15} />
-                    </button>
+                    <IconButton icon={Trash2} label="Αφαίρεση γραμμής" danger size="sm" onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))} className="max-sm:h-10 max-sm:w-10" />
                   </div>
                   {editingSize && (
-                    <div className="mt-2 pl-12">
+                    <div className="mt-3 sm:pl-12">
                       <SizeChips
                         options={stockSizeOptions(line.product, Object.keys(sizeCounts(line)))}
                         counts={sizeCounts(line)}
@@ -291,24 +297,17 @@ export default function StockEntryDialog({
         )}
 
         {consolidation.length > 0 && (
-          <p className="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
-            <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+          <p className="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-900">
+            <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
             {consolidation.join(', ')}: έχει απόθεμα ανά μέγεθος. Η απογραφή «Χωρίς μέγεθος» θα ορίσει το σύνολο και θα μηδενίσει τα μεγέθη.
           </p>
         )}
 
         <div>
-          <p className="mb-1.5 text-xs font-black uppercase tracking-wide text-slate-400">Αιτία</p>
-          <div className="flex flex-wrap gap-1.5">
+          <p className="mb-1.5 text-xs font-semibold text-slate-600">Αιτία</p>
+          <div role="group" aria-label="Αιτία" className="flex flex-wrap gap-1.5">
             {[...REASONS[mode], OTHER_REASON].map((option) => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => setReasonChoice(option)}
-                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${reasonChoice === option ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-600 hover:border-slate-400'}`}
-              >
-                {option}
-              </button>
+              <FilterChip key={option} active={reasonChoice === option} onClick={() => setReasonChoice(option)} className="max-sm:h-10">{option}</FilterChip>
             ))}
           </div>
           {reasonChoice === OTHER_REASON && (
@@ -318,7 +317,8 @@ export default function StockEntryDialog({
               onChange={(event) => setCustomReason(event.target.value)}
               maxLength={500}
               placeholder="Γράψτε την αιτία"
-              className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-hidden focus:border-slate-900"
+              aria-label="Αιτία"
+              className={`mt-2 ${STOCK_INPUT}`}
             />
           )}
         </div>

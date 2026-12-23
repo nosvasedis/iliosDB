@@ -1,6 +1,6 @@
 import { formatDecimal, formatNumber } from '../../utils/numberFormat';
 import React, { useMemo, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, Factory, Globe, ImageIcon, Layers, Tag, TrendingUp, Weight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Factory, Globe, ImageIcon } from 'lucide-react';
 import { GlobalSettings, Material, Product, ProductVariant, ProductionType } from '../../types';
 import { calculateProductCost, estimateVariantCost, formatCurrency } from '../../utils/pricingEngine';
 import { resolveInvoiceTotalWeight } from '../../utils/invoiceTotalWeight';
@@ -31,52 +31,37 @@ interface Props {
     onZoomImage?: (product: Product) => void;
 }
 
-const imageBadgeClass = 'inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-full border border-white/15 bg-[#060b00]/80 px-2 text-[10px] font-bold text-white shadow-xs backdrop-blur-md';
-
-const MetalWeightFigures: React.FC<{
+/** Materials and weight in one quiet line; the full sum of the weight sits in the tooltip. */
+const WeightLine: React.FC<{
     weightView: ProductCardWeightPresentation;
-    muted?: boolean;
-}> = ({ weightView, muted }) => {
-    const figuresClass = `flex min-w-0 flex-wrap items-baseline justify-end gap-x-1 font-mono font-bold tabular-nums ${muted ? 'text-slate-500' : 'text-slate-600'}`;
-    const totalClass = muted ? 'text-slate-600' : 'text-slate-800';
-
-    if (weightView.primaryMode === 'skip_casting') {
-        return (
-            <div className={figuresClass} title={SKIP_CASTING_LABEL}>
-                <span className="font-sans text-[10px] font-black uppercase tracking-wide text-purple-700">{SKIP_CASTING_LABEL}</span>
-                {weightView.hasWeightBreakdown && (
-                    <>
-                        <span className="text-slate-300">·</span>
-                        {weightView.stxWeight > 0 && (
-                            <span className="text-blue-500" title="Βάρος STX">{formatRegistryWeight(weightView.stxWeight)}g</span>
-                        )}
-                        <span className={totalClass}>{formatRegistryWeight(weightView.totalWeight)}g</span>
-                    </>
-                )}
-            </div>
-        );
-    }
-
-    if (weightView.primaryMode === 'breakdown') {
-        return (
-            <div className={figuresClass} title="Βασικό + δευτερεύον + βάρος STX">
-                <span title="Βασικό βάρος">{formatRegistryWeight(weightView.baseWeight)}</span>
-                {weightView.secondaryWeight > 0 ? (
-                    <><span className="text-slate-300">+</span><span title="Δευτερεύον βάρος">{formatRegistryWeight(weightView.secondaryWeight)}</span></>
-                ) : null}
-                {weightView.stxWeight > 0 ? (
-                    <><span className="text-slate-300">+</span><span className="text-blue-500" title="Βάρος STX">{formatRegistryWeight(weightView.stxWeight)}</span></>
-                ) : null}
-                <span className="text-slate-300">=</span>
-                <span className={totalClass}>{formatRegistryWeight(weightView.totalWeight)}g</span>
-            </div>
-        );
-    }
+    /** `undefined` hides it (same as the metal weight), `null` marks missing data. */
+    invoiceTotal: number | null | undefined;
+}> = ({ weightView, invoiceTotal }) => {
+    const breakdown = [
+        `Βασικό ${formatRegistryWeight(weightView.baseWeight)}`,
+        weightView.secondaryWeight > 0 ? `δευτερεύον ${formatRegistryWeight(weightView.secondaryWeight)}` : null,
+        weightView.stxWeight > 0 ? `STX ${formatRegistryWeight(weightView.stxWeight)}` : null,
+    ].filter(Boolean).join(' + ');
+    const showMetal = !weightView.skipCasting || weightView.hasWeightBreakdown;
 
     return (
-        <div className={figuresClass} title="Βάρος">
-            <span className={totalClass}>{formatRegistryWeight(weightView.baseWeight)}g</span>
-        </div>
+        <p className="truncate text-xs tabular-nums text-slate-500">
+            {weightView.skipCasting ? <span className="font-medium text-slate-700">{SKIP_CASTING_LABEL}{showMetal ? ' · ' : ''}</span> : null}
+            {showMetal ? (
+                <span
+                    className="font-medium text-slate-700"
+                    title={weightView.hasWeightBreakdown ? `${breakdown} = ${formatRegistryWeight(weightView.totalWeight)}g` : 'Βάρος'}
+                >
+                    {formatRegistryWeight(weightView.hasWeightBreakdown ? weightView.totalWeight : weightView.baseWeight)}g
+                </span>
+            ) : null}
+            {invoiceTotal !== undefined ? (
+                <span className={invoiceTotal === null ? 'font-medium text-amber-700' : ''} title="Συνολικό βάρος">
+                    {' · σύνολο '}{invoiceTotal === null ? '—' : `${formatRegistryWeight(invoiceTotal)}g`}
+                </span>
+            ) : null}
+            {' · '}{weightView.recipeItemCountLabel}
+        </p>
     );
 };
 
@@ -160,11 +145,9 @@ const ProductCard: React.FC<Props> = React.memo(({
         weightView.totalWeight,
         invoiceTotalWeight,
     );
-    const compactSingleRow = !showInvoiceTotal && !weightView.hasWeightBreakdown;
-    const invoiceMissing = invoiceTotalWeight.source === 'missing';
-
     const originLabel = PRODUCTION_TYPE_LABELS[product.production_type];
-    const OriginIcon = product.production_type === ProductionType.Imported ? Globe : Factory;
+    const isImported = product.production_type === ProductionType.Imported;
+    const OriginIcon = isImported ? Globe : Factory;
 
     const nextView = (event: React.MouseEvent) => {
         event.stopPropagation();
@@ -179,144 +162,92 @@ const ProductCard: React.FC<Props> = React.memo(({
     return (
         <div
             onClick={() => onSelectProduct(product)}
-            className={`group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-3xl border bg-white shadow-xs shadow-slate-200/50 transition-all duration-300 hover:-translate-y-1 hover:border-emerald-200/80 hover:shadow-xl hover:shadow-emerald-900/10 ${isSelected ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-slate-200/70'}`}
+            className={`group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border bg-white transition-[border-color,box-shadow] duration-200 hover:shadow-md ${isSelected ? 'border-laurel-500 ring-2 ring-laurel-500/25' : 'border-slate-200 hover:border-slate-300'}`}
         >
-            <div className="relative aspect-square shrink-0 overflow-hidden bg-slate-50">
+            <div className="relative aspect-square shrink-0 overflow-hidden border-b border-slate-100 bg-white">
                 {product.image_url ? (
                     <img
                         src={product.image_url}
                         alt={product.sku}
                         loading="lazy"
                         decoding="async"
-                        className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                        className="h-full w-full object-cover"
                     />
                 ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-linear-to-br from-slate-50 to-slate-100 text-slate-300">
-                        <ImageIcon size={40} />
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-slate-50 text-xs text-slate-400">
+                        <ImageIcon size={32} strokeWidth={1.5} aria-hidden />
+                        Χωρίς φωτογραφία
                     </div>
                 )}
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-linear-to-t from-black/25 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100"></div>
-
-                <div className="absolute left-3 top-3 z-10 flex items-center gap-1.5">
-                    {hasVariants && (
-                        <span
-                            title={variantCount === 1 ? '1 παραλλαγή' : `${formatNumber(variantCount)} παραλλαγές`}
-                            className={imageBadgeClass}
-                        >
-                            <Layers size={11} className="text-amber-300" />
-                            <span>{formatNumber(variantCount)}</span>
-                        </span>
-                    )}
-                    {linkedSkus && linkedSkus.length > 0 && onOpenLinks && (
-                        <LinkedProductsBadge linkedSkus={linkedSkus} onOpen={(anchor) => onOpenLinks(product, anchor)} />
-                    )}
-                </div>
-
                 {product.image_url && onZoomImage && (
-                    <ImageZoomButton onZoom={() => onZoomImage(product)} className="absolute bottom-3 right-3" />
+                    <ImageZoomButton onZoom={() => onZoomImage(product)} className="absolute bottom-2 right-2" />
                 )}
-
-                <span
-                    title={originLabel}
-                    className={`absolute right-3 top-3 z-10 ${imageBadgeClass}`}
-                >
-                    <OriginIcon size={12} />
-                </span>
-
-                <div className="absolute bottom-3 left-3 z-10 max-w-[calc(100%-1.5rem)] truncate rounded-lg border border-slate-100 bg-white/90 px-2 py-1 text-[10px] font-bold text-slate-600 shadow-xs backdrop-blur-md">
-                    {product.category}
-                </div>
             </div>
 
-            <div className="relative flex min-h-0 flex-1 flex-col p-5">
-                <div className="mb-3 flex items-start justify-between">
-                    <div className="min-w-0 pr-2">
-                        <h3 className="break-all text-[16px] leading-[1.05]">
-                            <SkuColorizedText
-                                sku={displaySku}
-                                gender={product.gender}
-                                masterClassName="text-slate-800 transition-colors group-hover:text-emerald-700"
-                            />
-                        </h3>
-                        <div className="mt-1 flex items-center gap-1 truncate text-xs font-bold text-slate-400">
-                            {hasVariants && <Tag size={10} />} {displayLabel}
-                        </div>
-                        {hasVariants && variantCount > 1 && variantCount <= 10 && (
-                            <div className="mt-1.5 flex items-center gap-1" aria-hidden>
-                                {sortedVariants.map((variant, index) => (
-                                    <span key={variant.suffix || 'base'} className={`h-1 rounded-full transition-all duration-300 ${index === viewIndex % variantCount ? 'w-4 bg-emerald-500' : 'w-1.5 bg-slate-200'}`} />
-                                ))}
-                            </div>
-                        )}
-                    </div>
+            <div className="flex min-h-0 flex-1 flex-col p-3.5">
+                <div className="flex min-h-7 items-start justify-between gap-2">
+                    <h3 className="min-w-0 pt-0.5 text-base leading-tight">
+                        <button
+                            type="button"
+                            onClick={(event) => { event.stopPropagation(); onSelectProduct(product); }}
+                            className="cursor-pointer break-all text-left"
+                        >
+                            <SkuColorizedText sku={displaySku} gender={product.gender} className="cursor-pointer!" masterClassName="text-slate-900" />
+                        </button>
+                    </h3>
 
                     {hasVariants && variantCount > 1 && (
-                        <div className="flex shrink-0 items-center rounded-lg bg-slate-100 p-0.5" onClick={(event) => event.stopPropagation()}>
-                            <button onClick={prevView} className="rounded-md p-1 text-slate-400 transition-all hover:bg-white hover:text-emerald-600 hover:shadow-xs">
+                        <div
+                            className="-mr-1.5 flex shrink-0 cursor-default items-center text-slate-500"
+                            role="group"
+                            aria-label="Παραλλαγή"
+                            title={`${formatNumber(variantCount)} παραλλαγές`}
+                            onClick={(event) => event.stopPropagation()}
+                        >
+                            <button type="button" aria-label="Προηγούμενη παραλλαγή" onClick={prevView} className="grid h-7 w-6 place-items-center rounded-lg transition-colors hover:bg-slate-100 hover:text-slate-900">
                                 <ChevronLeft size={16} />
                             </button>
-                            <div className="mx-0.5 h-3 w-px bg-slate-200"></div>
-                            <button onClick={nextView} className="rounded-md p-1 text-slate-400 transition-all hover:bg-white hover:text-emerald-600 hover:shadow-xs">
+                            <span className="min-w-7 text-center text-xs font-medium tabular-nums">
+                                {formatNumber((viewIndex % variantCount) + 1)}/{formatNumber(variantCount)}
+                            </span>
+                            <button type="button" aria-label="Επόμενη παραλλαγή" onClick={nextView} className="grid h-7 w-6 place-items-center rounded-lg transition-colors hover:bg-slate-100 hover:text-slate-900">
                                 <ChevronRight size={16} />
                             </button>
                         </div>
                     )}
                 </div>
 
-                <div className="mb-4 rounded-xl border border-slate-100 bg-slate-50/70 px-2.5 py-2 text-[10px]">
-                    <div className="flex min-w-0 items-center gap-2">
-                        <div className="flex shrink-0 items-center gap-1 font-medium text-slate-400">
-                            <BookOpen size={10} />
-                            <span>{weightView.recipeItemCountLabel}</span>
-                        </div>
-                        {showInvoiceTotal ? (
-                            <div
-                                className={`ml-auto min-w-0 truncate text-[10px] font-semibold ${invoiceMissing ? 'text-amber-600' : 'text-slate-500'}`}
-                                title="Συνολικό βάρος"
-                            >
-                                <span className={invoiceMissing ? 'text-amber-600' : 'text-slate-400'}>Σύνολο</span>{' '}
-                                <span className={`font-mono font-bold tabular-nums ${invoiceMissing ? 'text-amber-600' : 'text-slate-800'}`}>
-                                    {invoiceTotalWeight.value === null ? '—' : `${formatRegistryWeight(invoiceTotalWeight.value)}g`}
-                                </span>
-                            </div>
-                        ) : compactSingleRow ? (
-                            <div className="ml-auto min-w-0">
-                                <MetalWeightFigures weightView={weightView} />
-                            </div>
-                        ) : null}
+                <p className="mt-0.5 truncate text-xs text-slate-500" title={`${displayLabel} · ${product.category}`}>
+                    <span className="font-medium text-slate-700">{displayLabel}</span> · {product.category}
+                </p>
+                <div className="mt-1 flex min-h-6 items-center gap-1.5">
+                    <div className="min-w-0 flex-1">
+                        <WeightLine weightView={weightView} invoiceTotal={showInvoiceTotal ? invoiceTotalWeight.value : undefined} />
                     </div>
-                    {!compactSingleRow && (
-                        <div className={`flex min-w-0 items-center gap-2 ${showInvoiceTotal ? 'mt-1.5 border-t border-slate-200/70 pt-1.5' : 'mt-1'}`}>
-                            {showInvoiceTotal && (
-                                <div className="flex shrink-0 items-center gap-1 font-bold uppercase tracking-wide text-slate-400">
-                                    <Weight size={10} />
-                                    <span>Βάρος</span>
-                                </div>
-                            )}
-                            <div className="ml-auto min-w-0">
-                                <MetalWeightFigures weightView={weightView} muted={showInvoiceTotal} />
-                            </div>
-                        </div>
+                    {linkedSkus && linkedSkus.length > 0 && onOpenLinks && (
+                        <LinkedProductsBadge tone="light" size="sm" linkedSkus={linkedSkus} onOpen={(anchor) => onOpenLinks(product, anchor)} />
                     )}
+                    <span role="img" title={originLabel} aria-label={originLabel} className={isImported ? 'text-violet-700' : 'text-slate-400'}>
+                        <OriginIcon size={14} aria-hidden />
+                    </span>
                 </div>
 
-                <div className="mt-auto grid shrink-0 grid-cols-2 items-end gap-4 border-t border-slate-100 pt-3">
-                    <div>
-                        <div className="mb-0.5 text-[9px] font-bold uppercase text-slate-400">Χονδρική</div>
-                        <div className={`text-xl font-black leading-none ${displayPrice > 0 ? 'text-[#060b00]' : 'text-slate-300'}`}>
-                            {displayPrice > 0 ? formatCurrency(displayPrice) : '-'}
+                <div className="mt-auto pt-3">
+                    <div className="flex items-end justify-between gap-3 border-t border-slate-100 pt-3">
+                        <div className="min-w-0">
+                            <div className="text-[11px] text-slate-500">Χονδρική</div>
+                            <div className={`text-lg font-semibold leading-tight tabular-nums ${displayPrice > 0 ? 'text-slate-900' : 'text-amber-700'}`}>
+                                {displayPrice > 0 ? formatCurrency(displayPrice) : <span className="text-sm">Χωρίς τιμή</span>}
+                            </div>
                         </div>
-                    </div>
-                    <div className="flex flex-col items-end">
-                        <div className="mb-1 text-[9px] font-bold uppercase text-slate-400">Περιθώριο</div>
-                        <div className={`inline-flex items-center justify-end gap-1 rounded-full px-2 py-0.5 text-xs font-black ${displayPrice <= 0 ? 'text-slate-300' : margin < 30 ? 'bg-rose-50 text-rose-600 ring-1 ring-rose-100' : margin < 50 ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-100' : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100'}`}>
-                            {displayPrice > 0 ? (
-                                <>
-                                    <TrendingUp size={12} />
+                        {displayPrice > 0 && (
+                            <div className="shrink-0 text-right">
+                                <div className="text-[11px] text-slate-500">Περιθώριο</div>
+                                <div className={`text-sm font-semibold leading-6 tabular-nums ${margin < 30 ? 'text-red-700' : margin < 50 ? 'text-amber-700' : 'text-emerald-700'}`}>
                                     {formatDecimal(margin, 0)}%
-                                </>
-                            ) : '-'}
-                        </div>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>

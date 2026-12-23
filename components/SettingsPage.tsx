@@ -1,3 +1,4 @@
+import Spinner from './ui/Spinner';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { APP_BUILD_ID, requestAppRestart } from '../lib/appUpdates';
 import { formatNumber } from '../utils/numberFormat';
@@ -6,7 +7,7 @@ import SilverMarketPanel from './silverMarket/SilverMarketPanel';
 
 import React, { useCallback, useMemo, useState, useRef, useEffect } from 'react';
 import { GlobalSettings, Product } from '../types';
-import { Save, Loader2, Settings as SettingsIcon, Key, Download, Database, RefreshCw, Trash2, HardDrive, Upload, Tag, AlertTriangle, Clock, Image as ImageIcon, X, Search, Play, CheckSquare, Coins, MonitorSmartphone, Wrench, ChevronRight, Eye, EyeOff, WifiOff, Cloud, Server, Unplug, Printer, RotateCcw, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Save, Settings as SettingsIcon, Check, Download, Database, RefreshCw, Trash2, Upload, Tag, AlertTriangle, Clock, Image as ImageIcon, Search, Play, CheckSquare, Coins, MonitorSmartphone, Wrench, Eye, EyeOff, WifiOff, Unplug, RotateCcw, CheckCircle2, AlertCircle } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { supabase, CLOUDFLARE_WORKER_URL, workerAuthHeaders, GEMINI_API_KEY, api, getLocalImageStoragePreference, setLocalImageStoragePreference, getConnectionSummary, clearConfiguration } from '../lib/supabase';
 import { offlineDb } from '../lib/offlineDb';
@@ -24,6 +25,9 @@ import DesktopPageHeader from './DesktopPageHeader';
 import { useSettings } from '../hooks/api/useSettings';
 import { compressImage } from '../utils/imageHelpers';
 import IliosLoader from './ui/IliosLoader';
+import EmptyState from './ui/EmptyState';
+import { Button, DIALOG, DialogFooter, DialogHeader, IconButton, OVERLAY, SearchField, StatusPill } from './ui/kit';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { BELOW_TAB_CONTAINER, belowTabButton } from './ui/designTokens';
 import { DEFAULT_PRICING_RULES, validatePricingRules } from '../utils/pricingRules';
 import { LABEL_PRINT_STORAGE_KEYS, LabelPrintSettings, readLabelPrintSettings } from '../features/printing';
@@ -87,75 +91,74 @@ const parseNumberInput = (raw: string) => (raw === '' ? NaN : Number(raw));
 //  Building blocks
 // ──────────────────────────────────────────────
 
-type Tone = 'amber' | 'purple' | 'emerald' | 'blue' | 'indigo' | 'rose' | 'slate';
-
-const TONE_TILE: Record<Tone, string> = {
-    amber: 'bg-amber-100 text-amber-700',
-    purple: 'bg-purple-100 text-purple-700',
-    emerald: 'bg-emerald-100 text-emerald-700',
-    blue: 'bg-blue-100 text-blue-700',
-    indigo: 'bg-indigo-100 text-indigo-700',
-    rose: 'bg-rose-100 text-rose-700',
-    slate: 'bg-slate-100 text-slate-700',
-};
-
-function SettingsCard({ icon: Icon, tone, title, description, actions, children, className = '' }: {
-    icon: LucideIcon; tone: Tone; title: string; description?: string; actions?: React.ReactNode; children: React.ReactNode; className?: string;
+function SettingsSection({ title, description, danger = false, children }: {
+    title: string; description?: string; danger?: boolean; children: React.ReactNode;
 }) {
     return (
-        <section className={`overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs ${className}`}>
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 bg-slate-50/70 p-5 md:px-6">
-                <div className="flex items-start gap-3">
-                    <div className={`rounded-2xl p-3 ${TONE_TILE[tone]}`}><Icon size={20} /></div>
-                    <div>
-                        <h2 className="text-base font-bold text-slate-800">{title}</h2>
-                        {description ? <p className="mt-1 text-sm leading-relaxed text-slate-500">{description}</p> : null}
-                    </div>
-                </div>
-                {actions}
+        <section className={`overflow-hidden rounded-2xl border bg-white ${danger ? 'border-red-300' : 'border-slate-200'}`}>
+            <div className={`border-b px-5 py-3.5 ${danger ? 'border-red-200 bg-red-50' : 'border-slate-100'}`}>
+                <h2 className={`flex items-center gap-2 text-base font-semibold ${danger ? 'text-red-800' : 'text-slate-900'}`}>
+                    {danger ? <AlertTriangle size={17} aria-hidden /> : null}{title}
+                </h2>
+                {description ? <p className={`mt-0.5 text-sm ${danger ? 'text-red-800' : 'text-slate-500'}`}>{description}</p> : null}
             </div>
-            <div className="p-5 md:p-6">{children}</div>
+            <div className="divide-y divide-slate-100">{children}</div>
         </section>
     );
 }
 
-function NumberField({ label, value, unit, onChange, step = '0.01', min = 0, invalid, hint }: {
-    label: string; value: number; unit: string; onChange: (value: number) => void; step?: string; min?: number; invalid?: boolean; hint?: string;
+const ROW = 'flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4 sm:flex-nowrap';
+
+function RowText({ title, description }: { title: string; description?: string }) {
+    return (
+        <span className="block min-w-0 flex-1 basis-56">
+            <span className="block text-sm font-semibold text-slate-900">{title}</span>
+            {description ? <span className="mt-0.5 block max-w-2xl text-sm leading-relaxed text-slate-500">{description}</span> : null}
+        </span>
+    );
+}
+
+/** One setting: its name, what it does, and its control on the right. */
+function SettingRow({ title, description, control, disabled }: { title: string; description?: string; control: React.ReactNode; disabled?: boolean }) {
+    return (
+        <div className={`${ROW} ${disabled ? 'opacity-50' : ''}`}>
+            <RowText title={title} description={description} />
+            <div className="min-w-0 max-w-full shrink-0">{control}</div>
+        </div>
+    );
+}
+
+function NumberField({ label, name, value, unit, onChange, step = '0.01', min = 0, invalid }: {
+    label: string; /** Accessible name, when the visible label alone is not unique. */ name?: string; value: number; unit: string; onChange: (value: number) => void; step?: string; min?: number; invalid?: boolean;
 }) {
     return (
         <label className="block text-xs font-semibold text-slate-600">
             {label}
-            <span className={`mt-2 flex items-center gap-2 rounded-xl border bg-white px-3 transition focus-within:ring-2 ${invalid ? 'border-red-300 focus-within:border-red-400 focus-within:ring-red-100' : 'border-slate-200 focus-within:border-amber-400 focus-within:ring-amber-100'}`}>
+            <span className={`mt-1.5 flex h-10 items-center gap-2 rounded-xl border bg-white px-3 transition-colors focus-within:ring-3 ${invalid ? 'border-red-400 focus-within:border-red-500 focus-within:ring-red-500/15' : 'border-slate-200 focus-within:border-laurel-500 focus-within:ring-laurel-500/15 hover:border-slate-300'}`}>
                 <input
                     type="number" min={min} step={step}
                     value={numberInputValue(value)}
                     onChange={event => onChange(parseNumberInput(event.target.value))}
+                    aria-label={name}
                     aria-invalid={invalid || undefined}
-                    className="min-w-0 w-full bg-transparent py-3 font-mono text-base font-semibold text-slate-900 outline-hidden"
+                    className="h-full w-full min-w-0 bg-transparent text-right text-sm font-semibold tabular-nums text-slate-900 outline-hidden"
                 />
-                <span className="shrink-0 text-xs font-medium text-slate-400">{unit}</span>
+                <span className="shrink-0 text-xs font-medium text-slate-500">{unit}</span>
             </span>
-            {hint ? <span className="mt-1.5 block text-[11px] font-medium text-slate-400">{hint}</span> : null}
         </label>
     );
 }
 
-function ToggleRow({ icon: Icon, title, description, checked, onChange, disabled }: {
-    icon?: LucideIcon; title: string; description?: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean;
+function ToggleRow({ title, description, checked, onChange, disabled }: {
+    title: string; description?: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean;
 }) {
     return (
-        <label className={`flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 transition ${disabled ? 'opacity-50' : 'cursor-pointer hover:border-slate-300'}`}>
-            <span className="flex min-w-0 items-start gap-3">
-                {Icon ? <Icon size={18} className="mt-0.5 shrink-0 text-slate-400" /> : null}
-                <span className="min-w-0">
-                    <span className="block text-sm font-bold text-slate-800">{title}</span>
-                    {description ? <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">{description}</span> : null}
-                </span>
-            </span>
+        <label className={`flex items-center justify-between gap-6 px-5 py-4 transition-colors ${disabled ? 'opacity-50' : 'cursor-pointer hover:bg-slate-50'}`}>
+            <RowText title={title} description={description} />
             <span className="relative inline-flex shrink-0">
                 <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} />
-                <span className="h-6 w-11 rounded-full bg-slate-300 transition peer-checked:bg-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-300 peer-focus-visible:ring-offset-2" />
-                <span className="pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition peer-checked:translate-x-5" />
+                <span className="h-6 w-11 rounded-full bg-slate-300 transition-colors peer-checked:bg-laurel-600 peer-focus-visible:ring-3 peer-focus-visible:ring-laurel-500/40" />
+                <span className="pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform peer-checked:translate-x-5" />
             </span>
         </label>
     );
@@ -165,78 +168,82 @@ function Segmented<T extends string>({ label, value, options, onChange, disabled
     label: string; value: T; options: Array<{ value: T; label: string }>; onChange: (value: T) => void; disabled?: boolean;
 }) {
     return (
-        <div className={disabled ? 'opacity-50' : ''}>
-            <p className="text-xs font-semibold text-slate-600">{label}</p>
-            <div role="radiogroup" aria-label={label} className="mt-2 inline-flex w-full rounded-xl border border-slate-200/60 bg-slate-100 p-1">
-                {options.map(option => (
-                    <button
-                        key={option.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={value === option.value}
-                        disabled={disabled}
-                        onClick={() => onChange(option.value)}
-                        className={`flex-1 rounded-lg px-3 py-2 text-sm font-bold transition-all duration-200 ${value === option.value ? 'bg-white text-[#060b00] shadow-xs ring-1 ring-slate-200/90' : 'text-slate-500 hover:text-slate-700'}`}
-                    >
-                        {option.label}
-                    </button>
-                ))}
+        <div role="radiogroup" aria-label={label} className="inline-flex items-center gap-0.5 rounded-xl bg-slate-200/60 p-1">
+            {options.map(option => (
+                <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={value === option.value}
+                    disabled={disabled}
+                    onClick={() => onChange(option.value)}
+                    className={`h-8 min-w-24 rounded-lg px-3 text-sm font-semibold transition-colors ${value === option.value ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'}`}
+                >
+                    {option.label}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+function ActionRow({ icon: Icon, title, description, action, onClick, disabled, busy, status, primary, danger }: {
+    icon: LucideIcon; title: string; description: string; /** Text of the button. */ action: string; onClick: () => void; disabled?: boolean; busy?: boolean; status?: React.ReactNode; primary?: boolean; danger?: boolean;
+}) {
+    return (
+        <div className={ROW}>
+            <RowText title={title} description={description} />
+            <div className="flex shrink-0 items-center gap-3">
+                {status}
+                <Button
+                    variant={primary ? 'primary' : 'secondary'}
+                    onClick={onClick}
+                    disabled={disabled}
+                    className={danger ? 'border-red-300 text-red-700 hover:border-red-400 hover:bg-red-50' : ''}
+                >
+                    {busy ? <Spinner size={16} aria-hidden /> : <Icon size={16} className={primary ? 'text-laurel-700' : undefined} aria-hidden />}
+                    {action}
+                </Button>
             </div>
         </div>
     );
 }
 
-function ActionTile({ icon: Icon, tone, title, description, onClick, disabled, busy, trailing }: {
-    icon: LucideIcon; tone: Tone; title: string; description: string; onClick: () => void; disabled?: boolean; busy?: boolean; trailing?: React.ReactNode;
-}) {
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            disabled={disabled}
-            className="group flex w-full items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-            <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-transform group-hover:scale-105 ${TONE_TILE[tone]}`}>
-                {busy ? <Loader2 size={18} className="animate-spin" /> : <Icon size={18} />}
-            </span>
-            <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-slate-800">{title}</span>
-                <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">{description}</span>
-            </span>
-            {trailing}
-            <ChevronRight size={18} className="shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-500" />
-        </button>
-    );
-}
-
 function InfoRow({ label, value, ok }: { label: string; value: React.ReactNode; ok?: boolean }) {
     return (
-        <div className="flex items-center justify-between gap-4 py-3">
-            <span className="text-sm font-medium text-slate-500">{label}</span>
-            <span className={`flex min-w-0 items-center gap-1.5 truncate text-sm font-bold ${ok === false ? 'text-amber-700' : 'text-slate-800'}`}>
-                {ok === true ? <CheckCircle2 size={15} className="shrink-0 text-emerald-500" /> : ok === false ? <AlertCircle size={15} className="shrink-0 text-amber-500" /> : null}
+        <div className="flex items-center justify-between gap-6 px-5 py-3">
+            <span className="shrink-0 text-sm text-slate-600">{label}</span>
+            <span className={`flex min-w-0 items-center gap-1.5 text-sm font-semibold tabular-nums ${ok === false ? 'text-amber-800' : 'text-slate-900'}`}>
+                {ok === true ? <CheckCircle2 size={15} className="shrink-0 text-emerald-600" aria-hidden /> : ok === false ? <AlertCircle size={15} className="shrink-0 text-amber-600" aria-hidden /> : null}
                 <span className="truncate">{value}</span>
             </span>
         </div>
     );
 }
 
-/** Scaled outline of a label so width/height edits are easy to sanity-check. */
-function LabelPreview({ width, height, tone }: { width: number; height: number; tone: 'purple' | 'amber' }) {
+/** Width and height of a label, with its outline to scale so an edit is easy to sanity-check. */
+function LabelSize({ name, width, height, onWidth, onHeight }: {
+    name: string; width: number; height: number; onWidth: (value: number) => void; onHeight: (value: number) => void;
+}) {
     const valid = isPositive(width) && isPositive(height);
-    const scale = valid ? Math.min(220 / width, 96 / height) : 0;
+    const scale = valid ? Math.min(148 / width, 56 / height) : 0;
     return (
-        <div className="flex h-32 items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-[radial-gradient(rgba(15,23,42,0.06)_1px,transparent_1px)] bg-size-[12px_12px]">
-            {valid ? (
-                <div
-                    className={`flex items-center justify-center rounded-md border-2 bg-white font-mono text-[10px] font-bold shadow-xs ${tone === 'purple' ? 'border-purple-300 text-purple-700' : 'border-amber-300 text-amber-700'}`}
-                    style={{ width: Math.max(24, width * scale), height: Math.max(14, height * scale) }}
-                >
-                    {formatDecimal(width, 1)} × {formatDecimal(height, 1)}
-                </div>
-            ) : (
-                <span className="text-xs font-semibold text-red-500">Μη έγκυρες διαστάσεις</span>
-            )}
+        <div className="flex flex-wrap items-center gap-4">
+            <div className="flex h-16 w-40 items-center justify-center">
+                {valid ? (
+                    <div
+                        className="rounded-xs border border-slate-400 bg-white"
+                        style={{ width: Math.max(24, width * scale), height: Math.max(6, height * scale) }}
+                        role="img"
+                        aria-label={`Αναλογίες ετικέτας ${formatDecimal(width, 1)} × ${formatDecimal(height, 1)} mm`}
+                    />
+                ) : (
+                    <span className="text-xs font-semibold text-red-700">Μη έγκυρες διαστάσεις</span>
+                )}
+            </div>
+            <div className="grid w-60 grid-cols-2 gap-3">
+                <NumberField label="Πλάτος" name={`${name}, πλάτος`} unit="mm" step="0.5" value={width} invalid={!isPositive(width)} onChange={onWidth} />
+                <NumberField label="Ύψος" name={`${name}, ύψος`} unit="mm" step="0.5" value={height} invalid={!isPositive(height)} onChange={onHeight} />
+            </div>
         </div>
     );
 }
@@ -293,6 +300,7 @@ export default function SettingsPage() {
     const [isMaintenanceAction, setIsMaintenanceAction] = useState(false);
     const [isAuditLogsOpen, setIsAuditLogsOpen] = useState(false);
     const [isImageOptimizationOpen, setIsImageOptimizationOpen] = useState(false);
+    useEscapeToClose(() => setIsImageOptimizationOpen(false), !isImageOptimizationOpen || isMaintenanceAction);
     const [imageOptimizationFilter, setImageOptimizationFilter] = useState('');
     const [imageOptimizationPreview, setImageOptimizationPreview] = useState<Product[]>([]);
     const [selectedImageUrls, setSelectedImageUrls] = useState<Set<string>>(new Set());
@@ -329,7 +337,7 @@ export default function SettingsPage() {
     }, [imageOptimizationFilter, imageOptimizationPreview]);
 
     if (loadingSettings || !settings) {
-        return <IliosLoader variant="section" detail="Ρυθμίσεις" />;
+        return <IliosLoader withHeader variant="section" detail="Ρυθμίσεις" />;
     }
 
     const pricingError = validatePricingRules({ ...DEFAULT_PRICING_RULES, ...settings.pricing_rules });
@@ -882,11 +890,11 @@ export default function SettingsPage() {
     };
 
     const renderPricingTab = () => (
-        <div className="space-y-6">
+        <div className="space-y-5">
             <SilverMarketPanel
                 savedPrice={settingsData?.silver_price_gram}
                 controls={(
-                    <div className="space-y-3">
+                    <div className="space-y-4">
                         <NumberField
                             label="Επεξεργασία τιμής προγράμματος"
                             unit="€/g"
@@ -895,12 +903,12 @@ export default function SettingsPage() {
                             invalid={!!silverError}
                             onChange={value => updateSettings({ silver_price_gram: value })}
                         />
-                        {silverError && <p role="alert" className="rounded-lg bg-red-50 p-2 text-xs text-red-700">{silverError}</p>}
-                        <div className="border-t border-slate-200 pt-3 text-xs">
-                            <p className="mb-0.5 font-medium text-slate-600">Βάση τελευταίου επανυπολογισμού</p>
-                            <span className="font-mono font-bold text-slate-800">{formatDecimal(silverBase, 3)} €/g</span>
+                        {silverError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{silverError}</p>}
+                        <div className="text-xs leading-relaxed">
+                            <p className="text-slate-500">Βάση τελευταίου επανυπολογισμού</p>
+                            <p className="text-sm font-semibold tabular-nums text-slate-900">{formatDecimal(silverBase, 3)} €/g</p>
                             {silverDelta !== null && (
-                                <p className={`mt-1 font-semibold ${Math.abs(silverDelta) < 0.0005 ? 'text-slate-600' : silverDelta > 0 ? 'text-amber-800' : 'text-emerald-800'}`}>
+                                <p className={`mt-1 ${Math.abs(silverDelta) < 0.0005 ? 'text-slate-500' : 'font-semibold text-amber-800'}`}>
                                     {Math.abs(silverDelta) < 0.0005 ? 'Ίδια με τη βάση του καταλόγου.' : `${silverDelta > 0 ? '+' : ''}${formatDecimal(silverDelta * 100, 1)}% σε σχέση με τη βάση. Ενημερώστε τις τιμές από την «Τιμολόγηση».`}
                                 </p>
                             )}
@@ -914,175 +922,176 @@ export default function SettingsPage() {
     );
 
     const renderLabelsTab = () => (
-        <div className="space-y-6">
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                <SettingsCard icon={Tag} tone="amber" title="Ετικέτα χονδρικής" description="Διαστάσεις της ετικέτας για κοσμήματα χονδρικής.">
-                    <div className="space-y-4">
-                        <LabelPreview width={settings.barcode_width_mm} height={settings.barcode_height_mm} tone="amber" />
-                        <div className="grid grid-cols-2 gap-3">
-                            <NumberField label="Πλάτος" unit="mm" step="0.5" value={settings.barcode_width_mm} invalid={!isPositive(settings.barcode_width_mm)} onChange={value => updateSettings({ barcode_width_mm: value })} />
-                            <NumberField label="Ύψος" unit="mm" step="0.5" value={settings.barcode_height_mm} invalid={!isPositive(settings.barcode_height_mm)} onChange={value => updateSettings({ barcode_height_mm: value })} />
-                        </div>
-                    </div>
-                </SettingsCard>
-                <SettingsCard icon={Tag} tone="purple" title="Ετικέτα λιανικής" description="Διαστάσεις της ετικέτας για πώληση λιανικής.">
-                    <div className="space-y-4">
-                        <LabelPreview width={settings.retail_barcode_width_mm} height={settings.retail_barcode_height_mm} tone="purple" />
-                        <div className="grid grid-cols-2 gap-3">
-                            <NumberField label="Πλάτος" unit="mm" step="0.5" value={settings.retail_barcode_width_mm} invalid={!isPositive(settings.retail_barcode_width_mm)} onChange={value => updateSettings({ retail_barcode_width_mm: value })} />
-                            <NumberField label="Ύψος" unit="mm" step="0.5" value={settings.retail_barcode_height_mm} invalid={!isPositive(settings.retail_barcode_height_mm)} onChange={value => updateSettings({ retail_barcode_height_mm: value })} />
-                        </div>
-                    </div>
-                </SettingsCard>
-            </div>
-            {labelsError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{labelsError}</p>}
+        <div className="space-y-5">
+            <SettingsSection title="Διαστάσεις ετικετών">
+                <SettingRow
+                    title="Ετικέτα χονδρικής"
+                    description="Για κοσμήματα χονδρικής."
+                    control={(
+                        <LabelSize
+                            name="Ετικέτα χονδρικής"
+                            width={settings.barcode_width_mm}
+                            height={settings.barcode_height_mm}
+                            onWidth={value => updateSettings({ barcode_width_mm: value })}
+                            onHeight={value => updateSettings({ barcode_height_mm: value })}
+                        />
+                    )}
+                />
+                <SettingRow
+                    title="Ετικέτα λιανικής"
+                    description="Για πώληση λιανικής."
+                    control={(
+                        <LabelSize
+                            name="Ετικέτα λιανικής"
+                            width={settings.retail_barcode_width_mm}
+                            height={settings.retail_barcode_height_mm}
+                            onWidth={value => updateSettings({ retail_barcode_width_mm: value })}
+                            onHeight={value => updateSettings({ retail_barcode_height_mm: value })}
+                        />
+                    )}
+                />
+            </SettingsSection>
+            {labelsError && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700">{labelsError}</p>}
 
-            <SettingsCard
-                icon={Printer}
-                tone="slate"
+            <SettingsSection
                 title="Προεπιλογές εκτύπωσης"
                 description="Οι αρχικές επιλογές στην Εκτύπωση ετικετών και στο Μητρώο. Ισχύουν για αυτή τη συσκευή και αλλάζουν και από την ίδια την εκτύπωση."
             >
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                    <Segmented
-                        label="Τύπος ετικέτας"
-                        value={devicePrefs.labels.format}
-                        options={[{ value: 'standard', label: 'Χονδρική' }, { value: 'retail', label: 'Λιανική' }]}
-                        onChange={format => updateLabelPrefs({ format })}
-                    />
-                    <Segmented
-                        label="Τιμή που τυπώνεται"
-                        value={devicePrefs.labels.priceTier}
-                        disabled={!devicePrefs.labels.showPrice}
-                        options={[{ value: 'wholesale', label: 'Χονδρικής' }, { value: 'retail', label: 'Λιανικής' }]}
-                        onChange={priceTier => updateLabelPrefs({ priceTier })}
-                    />
-                    <ToggleRow title="Εμφάνιση τιμής" description="Τυπώνει την τιμή πάνω στην ετικέτα." checked={devicePrefs.labels.showPrice} onChange={showPrice => updateLabelPrefs({ showPrice })} />
-                    <ToggleRow title="Κωδικοποιημένη τιμή" description="Τυπώνει κωδικό αντί για ποσό, π.χ. 32,20 € → 132209." checked={devicePrefs.labels.codifiedPrice} disabled={!devicePrefs.labels.showPrice} onChange={codifiedPrice => updateLabelPrefs({ codifiedPrice })} />
-                </div>
-            </SettingsCard>
+                <SettingRow
+                    title="Τύπος ετικέτας"
+                    control={(
+                        <Segmented
+                            label="Τύπος ετικέτας"
+                            value={devicePrefs.labels.format}
+                            options={[{ value: 'standard', label: 'Χονδρική' }, { value: 'retail', label: 'Λιανική' }]}
+                            onChange={format => updateLabelPrefs({ format })}
+                        />
+                    )}
+                />
+                <ToggleRow title="Εμφάνιση τιμής" description="Τυπώνει την τιμή πάνω στην ετικέτα." checked={devicePrefs.labels.showPrice} onChange={showPrice => updateLabelPrefs({ showPrice })} />
+                <SettingRow
+                    title="Τιμή που τυπώνεται"
+                    disabled={!devicePrefs.labels.showPrice}
+                    control={(
+                        <Segmented
+                            label="Τιμή που τυπώνεται"
+                            value={devicePrefs.labels.priceTier}
+                            disabled={!devicePrefs.labels.showPrice}
+                            options={[{ value: 'wholesale', label: 'Χονδρικής' }, { value: 'retail', label: 'Λιανικής' }]}
+                            onChange={priceTier => updateLabelPrefs({ priceTier })}
+                        />
+                    )}
+                />
+                <ToggleRow title="Κωδικοποιημένη τιμή" description="Τυπώνει κωδικό αντί για ποσό, π.χ. 32,20 € → 132209." checked={devicePrefs.labels.codifiedPrice} disabled={!devicePrefs.labels.showPrice} onChange={codifiedPrice => updateLabelPrefs({ codifiedPrice })} />
+            </SettingsSection>
         </div>
     );
 
     const renderDeviceTab = () => (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <SettingsCard icon={connection.localMode ? Server : Cloud} tone="blue" title="Σύνδεση" description="Πώς είναι συνδεδεμένη αυτή η συσκευή.">
-                <div className="divide-y divide-slate-100">
-                    <InfoRow label="Λειτουργία" value={connection.localMode ? 'Τοπική (χωρίς cloud)' : 'Cloud'} />
-                    {!connection.localMode && <InfoRow label="Βάση δεδομένων" value={connection.databaseHost || '—'} ok={!!connection.databaseHost} />}
-                    <InfoRow label="Κατάσταση δικτύου" value={isOnline ? 'Online' : 'Offline'} ok={isOnline} />
-                    <InfoRow label="Εκκρεμείς αλλαγές" value={pendingSyncCount === null ? '—' : formatNumber(pendingSyncCount)} ok={pendingSyncCount === null ? undefined : pendingSyncCount === 0} />
-                    <InfoRow label="Έκδοση εφαρμογής" value={<span className="font-mono">{APP_BUILD_ID}</span>} />
-                </div>
-            </SettingsCard>
+        <div className="space-y-5">
+            <SettingsSection title="Σύνδεση">
+                <InfoRow label="Λειτουργία" value={connection.localMode ? 'Τοπική (χωρίς cloud)' : 'Cloud'} />
+                {!connection.localMode && <InfoRow label="Βάση δεδομένων" value={connection.databaseHost || '—'} ok={!!connection.databaseHost} />}
+                <InfoRow label="Κατάσταση δικτύου" value={isOnline ? 'Σε σύνδεση' : 'Εκτός σύνδεσης'} ok={isOnline} />
+                <InfoRow label="Εκκρεμείς αλλαγές" value={pendingSyncCount === null ? '—' : formatNumber(pendingSyncCount)} ok={pendingSyncCount === null ? undefined : pendingSyncCount === 0} />
+                <InfoRow label="Έκδοση εφαρμογής" value={<span className="font-mono">{APP_BUILD_ID}</span>} />
+            </SettingsSection>
 
-            <div className="space-y-6">
-                <SettingsCard icon={Key} tone="indigo" title="Κλειδί Gemini API" description="Χρησιμοποιείται για τις λειτουργίες AI (περιγραφές, ανάλυση εικόνων).">
-                    {connection.geminiKeyFromEnv ? (
-                        <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">Το κλειδί ορίζεται από τη διαμόρφωση της εγκατάστασης και δεν αλλάζει από εδώ.</p>
+            <SettingsSection title="Σε αυτή τη συσκευή">
+                <ToggleRow
+                    title="Τοπική αποθήκευση νέων εικόνων"
+                    description="Οι νέες φωτογραφίες προϊόντων αποθηκεύονται στη βάση (WebP) αντί για το cloud, μειώνοντας τις κλήσεις στο διαδίκτυο. Χωρίς σύνδεση αυτό γίνεται πάντα."
+                    checked={devicePrefs.localImages}
+                    onChange={localImages => setDevicePrefs(prev => ({ ...prev, localImages }))}
+                />
+                <SettingRow
+                    title="Κλειδί Gemini API"
+                    description={connection.geminiKeyFromEnv
+                        ? 'Για τις λειτουργίες AI (περιγραφές, ανάλυση εικόνων). Το κλειδί ορίζεται από τη διαμόρφωση της εγκατάστασης και δεν αλλάζει από εδώ.'
+                        : 'Για τις λειτουργίες AI (περιγραφές, ανάλυση εικόνων). Αποθηκεύεται μόνο σε αυτή τη συσκευή. Η αλλαγή ισχύει μετά από επανεκκίνηση.'}
+                    control={connection.geminiKeyFromEnv ? (
+                        <span className="text-sm font-medium text-slate-500">Από την εγκατάσταση</span>
                     ) : (
-                        <>
-                            <span className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 transition focus-within:border-amber-400 focus-within:ring-2 focus-within:ring-amber-100">
-                                <input
-                                    type={showGeminiKey ? 'text' : 'password'}
-                                    value={localGeminiKey}
-                                    onChange={(e) => setLocalGeminiKey(e.target.value)}
-                                    placeholder="AIzaSy..."
-                                    autoComplete="off"
-                                    spellCheck={false}
-                                    aria-label="Κλειδί Gemini API"
-                                    className="min-w-0 w-full bg-transparent py-3 font-mono text-sm text-slate-900 outline-hidden"
-                                />
-                                <button type="button" onClick={() => setShowGeminiKey(v => !v)} aria-label={showGeminiKey ? 'Απόκρυψη κλειδιού' : 'Εμφάνιση κλειδιού'} className="shrink-0 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600">
-                                    {showGeminiKey ? <EyeOff size={16} /> : <Eye size={16} />}
-                                </button>
-                            </span>
-                            <p className="mt-2 text-xs text-slate-500">Αποθηκεύεται μόνο σε αυτή τη συσκευή. Η αλλαγή ισχύει μετά από επανεκκίνηση.</p>
-                        </>
+                        <span className="flex h-10 w-80 max-w-full items-center gap-1 rounded-xl border border-slate-200 bg-white pl-3 pr-1 transition-colors focus-within:border-laurel-500 focus-within:ring-3 focus-within:ring-laurel-500/15 hover:border-slate-300">
+                            <input
+                                type={showGeminiKey ? 'text' : 'password'}
+                                value={localGeminiKey}
+                                onChange={(e) => setLocalGeminiKey(e.target.value)}
+                                placeholder="AIzaSy..."
+                                autoComplete="off"
+                                spellCheck={false}
+                                aria-label="Κλειδί Gemini API"
+                                className="h-full w-full min-w-0 bg-transparent font-mono text-sm text-slate-900 outline-hidden placeholder:text-slate-400"
+                            />
+                            <IconButton icon={showGeminiKey ? EyeOff : Eye} label={showGeminiKey ? 'Απόκρυψη κλειδιού' : 'Εμφάνιση κλειδιού'} size="sm" onClick={() => setShowGeminiKey(v => !v)} />
+                        </span>
                     )}
-                </SettingsCard>
-
-                <SettingsCard icon={HardDrive} tone="emerald" title="Εικόνες σε αυτή τη συσκευή">
-                    <ToggleRow
-                        title="Τοπική αποθήκευση νέων εικόνων"
-                        description="Οι νέες φωτογραφίες προϊόντων αποθηκεύονται στη βάση (WebP) αντί για το cloud, μειώνοντας τις κλήσεις στο διαδίκτυο. Χωρίς σύνδεση αυτό γίνεται πάντα."
-                        checked={devicePrefs.localImages}
-                        onChange={localImages => setDevicePrefs(prev => ({ ...prev, localImages }))}
-                    />
-                </SettingsCard>
-            </div>
+                />
+            </SettingsSection>
         </div>
     );
 
     const renderDataTab = () => (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <SettingsCard icon={Database} tone="blue" title="Αντίγραφα ασφαλείας & εξαγωγή" description="Πλήρες backup για επαναφορά ή πακέτο μεταφοράς για άλλο ERP.">
-                <div className="space-y-3">
-                    <ActionTile
-                        icon={Download}
-                        tone="blue"
-                        title="Δημιουργία backup / εξαγωγή"
-                        description="Επιλογή περιεχομένου, κρυπτογράφηση, ERP & PRISMA Win."
-                        busy={isExporting}
-                        disabled={isExporting || isMaintenanceAction}
-                        onClick={() => { setBackupManagerMode('export'); setIsBackupManagerOpen(true); }}
-                    />
-                    <ActionTile
-                        icon={Upload}
-                        tone="indigo"
-                        title="Επαναφορά από backup"
-                        description="Από αρχείο .iliosbackup / .json ή από αυτόματο backup."
-                        disabled={isMaintenanceAction || isExporting}
-                        onClick={() => fileInputRef.current?.click()}
-                    />
-                </div>
-            </SettingsCard>
+        <div className="space-y-5">
+            <SettingsSection title="Αντίγραφα ασφαλείας & εξαγωγή" description="Πλήρες backup για επαναφορά ή πακέτο μεταφοράς για άλλο ERP.">
+                <ActionRow
+                    title="Δημιουργία backup / εξαγωγή"
+                    description="Επιλογή περιεχομένου, κρυπτογράφηση, ERP & PRISMA Win."
+                    action="Δημιουργία"
+                    icon={Download}
+                    primary
+                    busy={isExporting}
+                    disabled={isExporting || isMaintenanceAction}
+                    onClick={() => { setBackupManagerMode('export'); setIsBackupManagerOpen(true); }}
+                />
+                <ActionRow
+                    title="Επαναφορά από backup"
+                    description="Από αρχείο .iliosbackup / .json ή από αυτόματο backup. Πριν από την εφαρμογή βλέπετε τι θα αντικατασταθεί."
+                    action="Επιλογή αρχείου"
+                    icon={Upload}
+                    disabled={isMaintenanceAction || isExporting}
+                    onClick={() => fileInputRef.current?.click()}
+                />
+            </SettingsSection>
 
-            <SettingsCard icon={Clock} tone="slate" title="Ιστορικό ενεργειών" description="Ποιος άλλαξε τι και πότε στο σύστημα.">
-                <ActionTile icon={Clock} tone="slate" title="Άνοιγμα ιστορικού" description="Αναζήτηση στο αρχείο καταγραφής ενεργειών." onClick={() => setIsAuditLogsOpen(true)} />
-            </SettingsCard>
+            <SettingsSection title="Ιστορικό">
+                <ActionRow title="Ιστορικό ενεργειών" description="Ποιος άλλαξε τι και πότε στο σύστημα." action="Άνοιγμα" icon={Clock} onClick={() => setIsAuditLogsOpen(true)} />
+            </SettingsSection>
         </div>
     );
 
     const renderMaintenanceTab = () => (
-        <div className="space-y-6">
-            <SettingsCard icon={Wrench} tone="emerald" title="Εργαλεία συντήρησης" description="Ασφαλείς ενέργειες που μπορείτε να εκτελέσετε οποτεδήποτε.">
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    <ActionTile
-                        icon={isOnline ? RefreshCw : WifiOff}
-                        tone="emerald"
-                        title="Συγχρονισμός εκκρεμοτήτων"
-                        description={isOnline ? 'Ανεβάζει τώρα τις αλλαγές που περιμένουν στην ουρά.' : 'Απαιτείται σύνδεση στο διαδίκτυο.'}
-                        busy={isMaintenanceAction}
-                        disabled={isMaintenanceAction || !isOnline}
-                        onClick={handleForceSync}
-                        trailing={pendingSyncCount ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-black text-amber-700">{formatNumber(pendingSyncCount)}</span> : null}
-                    />
-                    <ActionTile
-                        icon={ImageIcon}
-                        tone="emerald"
-                        title="Βελτιστοποίηση εικόνων προϊόντων"
-                        description="Συμπίεση βαριών εικόνων στο cloud χωρίς αλλαγή στα προϊόντα."
-                        disabled={isMaintenanceAction || !isOnline}
-                        onClick={openImageOptimizationModal}
-                    />
-                </div>
-            </SettingsCard>
+        <div className="space-y-8">
+            <SettingsSection title="Εργαλεία συντήρησης" description="Ασφαλείς ενέργειες που μπορείτε να εκτελέσετε οποτεδήποτε.">
+                <ActionRow
+                    title="Συγχρονισμός εκκρεμοτήτων"
+                    description={isOnline ? 'Ανεβάζει τώρα τις αλλαγές που περιμένουν στην ουρά.' : 'Απαιτείται σύνδεση στο διαδίκτυο.'}
+                    action="Συγχρονισμός"
+                    icon={isOnline ? RefreshCw : WifiOff}
+                    busy={isMaintenanceAction}
+                    disabled={isMaintenanceAction || !isOnline}
+                    onClick={handleForceSync}
+                    status={pendingSyncCount ? <StatusPill tone="warning">{formatNumber(pendingSyncCount)} σε αναμονή</StatusPill> : null}
+                />
+                <ActionRow
+                    title="Βελτιστοποίηση εικόνων προϊόντων"
+                    description="Συμπίεση βαριών εικόνων στο cloud χωρίς αλλαγή στα προϊόντα."
+                    action="Άνοιγμα"
+                    icon={ImageIcon}
+                    disabled={isMaintenanceAction || !isOnline}
+                    onClick={openImageOptimizationModal}
+                />
+            </SettingsSection>
 
-            <section className="overflow-hidden rounded-3xl border border-rose-200 bg-white shadow-xs">
-                <div className="flex items-start gap-3 border-b border-rose-100 bg-rose-50/60 p-5 md:px-6">
-                    <div className="rounded-2xl bg-rose-100 p-3 text-rose-700"><AlertTriangle size={20} /></div>
-                    <div>
-                        <h2 className="text-base font-bold text-slate-800">Ζώνη κινδύνου</h2>
-                        <p className="mt-1 text-sm leading-relaxed text-slate-500">Χρησιμοποιήστε τις μόνο αν κάτι έχει κολλήσει. Ζητείται επιβεβαίωση πριν από κάθε ενέργεια.</p>
-                    </div>
-                </div>
-                <div className="grid grid-cols-1 gap-3 p-5 md:grid-cols-3 md:p-6">
-                    <ActionTile icon={AlertTriangle} tone="amber" title="Εκκαθάριση ουράς" description="Διαγράφει εκκρεμείς αλλαγές που δεν έχουν ανέβει." disabled={isMaintenanceAction} onClick={handleClearSyncQueue} />
-                    <ActionTile icon={Trash2} tone="rose" title="Εκκαθάριση cache" description="Σβήνει όλα τα τοπικά δεδομένα αυτής της συσκευής." disabled={isMaintenanceAction} onClick={handleWipeCache} />
-                    <ActionTile icon={Unplug} tone="rose" title="Αλλαγή σύνδεσης" description="Αφαιρεί τα στοιχεία σύνδεσης από αυτή τη συσκευή." disabled={isMaintenanceAction || isSaving} onClick={handleResetConnection} />
-                </div>
-            </section>
+            <SettingsSection
+                danger
+                title="Ζώνη κινδύνου"
+                description="Χρησιμοποιήστε τις μόνο αν κάτι έχει κολλήσει. Ζητείται επιβεβαίωση πριν από κάθε ενέργεια."
+            >
+                <ActionRow danger title="Εκκαθάριση ουράς" description="Διαγράφει εκκρεμείς αλλαγές που δεν έχουν ανέβει." action="Εκκαθάριση ουράς" icon={AlertTriangle} disabled={isMaintenanceAction} onClick={handleClearSyncQueue} />
+                <ActionRow danger title="Εκκαθάριση cache" description="Σβήνει όλα τα τοπικά δεδομένα αυτής της συσκευής." action="Εκκαθάριση cache" icon={Trash2} disabled={isMaintenanceAction} onClick={handleWipeCache} />
+                <ActionRow danger title="Αλλαγή σύνδεσης" description="Αφαιρεί τα στοιχεία σύνδεσης από αυτή τη συσκευή." action="Αλλαγή σύνδεσης" icon={Unplug} disabled={isMaintenanceAction || isSaving} onClick={handleResetConnection} />
+            </SettingsSection>
         </div>
     );
 
@@ -1095,17 +1104,16 @@ export default function SettingsPage() {
     };
 
     return (
-        <div className="max-w-5xl mx-auto space-y-6 pb-8">
+        <div className="max-w-5xl mx-auto space-y-5 pb-8">
             <DesktopPageHeader
                 icon={SettingsIcon}
                 title="Ρυθμίσεις Συστήματος"
-                subtitle="Παράμετροι τιμολόγησης και διαχείριση δεδομένων."
                 below={(
                     <div role="tablist" aria-label="Ενότητες ρυθμίσεων" className={BELOW_TAB_CONTAINER}>
                         {SETTINGS_TABS.map(({ id, label, icon: TabIcon }) => (
                             <button key={id} type="button" role="tab" aria-selected={activeTab === id} onClick={() => setActiveTab(id)} className={belowTabButton(activeTab === id)}>
-                                <TabIcon size={16} /> {label}
-                                {tabErrors[id] ? <span className="h-2 w-2 rounded-full bg-red-500" aria-label="Χρειάζεται διόρθωση" /> : null}
+                                <TabIcon size={16} className={activeTab === id ? 'text-laurel-600' : undefined} aria-hidden /> {label}
+                                {tabErrors[id] ? <span className="h-2 w-2 rounded-full bg-red-600" role="img" aria-label="Χρειάζεται διόρθωση" /> : null}
                             </button>
                         ))}
                     </div>
@@ -1119,17 +1127,17 @@ export default function SettingsPage() {
             <input type="file" accept=".json,.iliosbackup" className="hidden" ref={fileInputRef} onChange={handleRestoreFilePick} />
 
             {isDirty && (
-                <div className="sticky bottom-6 z-30 animate-in fade-in slide-in-from-bottom-2">
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-700 bg-slate-900 p-3 pl-5 text-white shadow-2xl">
-                        <span className="flex items-center gap-2 text-sm font-bold">
-                            <span className="h-2 w-2 rounded-full bg-amber-400" /> Υπάρχουν μη αποθηκευμένες αλλαγές
+                <div className="sticky bottom-4 z-30 animate-in fade-in slide-in-from-bottom-2 duration-200">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-laurel-900 p-2.5 pl-5 text-white shadow-lg">
+                        <span role="status" className="flex items-center gap-2 text-sm font-semibold">
+                            <span className="h-2 w-2 rounded-full bg-amber-400" aria-hidden /> Υπάρχουν μη αποθηκευμένες αλλαγές
                         </span>
-                        <div className="flex items-center gap-2">
-                            <button type="button" onClick={handleDiscardChanges} disabled={isSaving} className="flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-400 transition hover:bg-white/10 hover:text-white disabled:opacity-50">
-                                <RotateCcw size={16} /> Απόρριψη
+                        <div className="flex items-center gap-1">
+                            <button type="button" onClick={handleDiscardChanges} disabled={isSaving} className="inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-white/75 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50">
+                                <RotateCcw size={16} aria-hidden /> Απόρριψη
                             </button>
-                            <button type="button" onClick={handleSaveSettings} disabled={isSaving} className="flex items-center gap-2 rounded-xl bg-linear-to-br from-emerald-400 to-teal-500 px-5 py-2.5 text-sm font-bold text-[#060b00] shadow-lg transition hover:brightness-105 disabled:opacity-50">
-                                {isSaving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />} Αποθήκευση
+                            <button type="button" onClick={handleSaveSettings} disabled={isSaving} className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-200 disabled:opacity-50">
+                                {isSaving ? <Spinner size={16} aria-hidden /> : <Save size={16} aria-hidden />} Αποθήκευση
                             </button>
                         </div>
                     </div>
@@ -1137,131 +1145,111 @@ export default function SettingsPage() {
             )}
 
             {isImageOptimizationOpen && (
-                <div className="fixed inset-0 z-220 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
-                    <div className="bg-white w-full max-w-5xl max-h-[88vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden">
-                        <div className="p-6 border-b border-slate-100 bg-slate-50 flex items-center justify-between gap-4 shrink-0">
-                            <div className="flex items-center gap-3">
-                                <div className="p-2 bg-emerald-100 text-emerald-700 rounded-xl">
-                                    <ImageIcon size={24} />
-                                </div>
-                                <div>
-                                    <h3 className="text-xl font-bold text-slate-800">Βελτιστοποίηση Εικόνων Προϊόντων</h3>
-                                    <p className="text-sm text-slate-500">Έλεγχος, επιλογή και συμπίεση εικόνων χωρίς να αλλάζουν τα προϊόντα.</p>
-                                </div>
-                            </div>
-                            <button onClick={() => setIsImageOptimizationOpen(false)} disabled={isMaintenanceAction} className="p-2 hover:bg-slate-200 rounded-full text-slate-400 transition-colors">
-                                <X size={20} />
-                            </button>
-                        </div>
+                <div className={`fixed inset-0 z-220 flex items-center justify-center p-4 ${OVERLAY}`}>
+                    <div role="dialog" aria-modal="true" aria-labelledby="image-optimization-title" className={`${DIALOG} h-[calc(100dvh-2rem)] w-full max-w-5xl`}>
+                        <DialogHeader
+                            icon={ImageIcon}
+                            titleId="image-optimization-title"
+                            title="Βελτιστοποίηση εικόνων προϊόντων"
+                            description="Έλεγχος, επιλογή και συμπίεση εικόνων χωρίς να αλλάζουν τα προϊόντα."
+                            onClose={() => setIsImageOptimizationOpen(false)}
+                            closeDisabled={isMaintenanceAction}
+                        />
 
-                        <div className="p-6 grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6 overflow-hidden">
-                            <div className="min-h-0 flex flex-col gap-4">
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                    <button onClick={() => handleOptimizeProductImages('smart')} disabled={isMaintenanceAction} className="flex items-center justify-center gap-2 p-3 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 disabled:opacity-50">
-                                        {isMaintenanceAction ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />} Αυτόματος έλεγχος
-                                    </button>
-                                    <button onClick={loadImageOptimizationPreview} disabled={isMaintenanceAction} className="flex items-center justify-center gap-2 p-3 rounded-xl bg-slate-100 text-slate-700 font-bold hover:bg-slate-200 disabled:opacity-50">
-                                        <Search size={16} /> Φόρτωση λίστας
-                                    </button>
-                                    <button onClick={() => handleOptimizeProductImages('selected')} disabled={isMaintenanceAction || selectedImageUrls.size === 0} className="flex items-center justify-center gap-2 p-3 rounded-xl bg-indigo-600 text-white font-bold hover:bg-indigo-700 disabled:opacity-50">
-                                        <CheckSquare size={16} /> Επιλεγμένες ({formatNumber(selectedImageUrls.size)})
-                                    </button>
+                        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_18rem] lg:divide-x lg:divide-slate-200 lg:overflow-hidden">
+                            <div className="flex min-h-0 flex-col">
+                                <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 px-5 py-3">
+                                    <SearchField value={imageOptimizationFilter} onChange={setImageOptimizationFilter} label="Φίλτρο κωδικού" placeholder="Φίλτρο SKU, π.χ. DM, KN, SK…" className="min-w-48 flex-1" />
+                                    <Button icon={Search} onClick={loadImageOptimizationPreview} disabled={isMaintenanceAction}>Φόρτωση λίστας</Button>
                                 </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-center">
-                                    <div className="relative">
-                                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                                        <input
-                                            type="text"
-                                            value={imageOptimizationFilter}
-                                            onChange={(e) => setImageOptimizationFilter(e.target.value)}
-                                            placeholder="Φίλτρο SKU, π.χ. DM, KN, SK..."
-                                            className="w-full pl-10 p-3 bg-slate-50 border border-slate-200 rounded-xl outline-hidden focus:ring-4 focus:ring-emerald-500/20 text-sm font-medium"
-                                        />
-                                    </div>
-                                    <label className="flex items-center gap-2 text-sm font-bold text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-3">
-                                        <input
-                                            type="checkbox"
-                                            checked={forceSelectedOptimization}
-                                            onChange={(e) => setForceSelectedOptimization(e.target.checked)}
-                                            className="w-4 h-4 accent-emerald-500"
-                                        />
-                                        Αναγκαστικά για επιλεγμένες
-                                    </label>
-                                </div>
-
-                                <div className="border border-slate-100 rounded-2xl overflow-hidden min-h-[320px] bg-slate-50">
-                                    <div className="max-h-[42vh] overflow-y-auto p-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                                        {imageOptimizationPreview.length > 0 && (
-                                            <div className="col-span-full text-xs font-bold text-slate-500 px-1">
-                                                Εμφανίζονται {formatNumber(filteredImageOptimizationPreview.length)} από {formatNumber(imageOptimizationPreview.length)} εικόνες{imageOptimizationFilter.trim() ? ` για "${imageOptimizationFilter.trim().toUpperCase()}"` : ''}.
+                                <div className="custom-scrollbar min-h-64 flex-1 overflow-y-auto p-5">
+                                    {imageOptimizationPreview.length === 0 ? (
+                                        <EmptyState icon={ImageIcon} title="Φορτώστε λίστα για χειροκίνητη επιλογή." hint="Μετά τη φόρτωση, το φίλτρο SKU ενημερώνει άμεσα τη λίστα." variant="plain" />
+                                    ) : filteredImageOptimizationPreview.length === 0 ? (
+                                        <EmptyState icon={Search} title="Δεν βρέθηκαν εικόνες για αυτό το φίλτρο." variant="plain" />
+                                    ) : (
+                                        <>
+                                            <p className="mb-3 text-xs tabular-nums text-slate-500">
+                                                Εμφανίζονται {formatNumber(filteredImageOptimizationPreview.length)} από {formatNumber(imageOptimizationPreview.length)} εικόνες{imageOptimizationFilter.trim() ? ` για «${imageOptimizationFilter.trim().toUpperCase()}»` : ''}.
+                                            </p>
+                                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                                                {filteredImageOptimizationPreview.map(product => {
+                                                    const imageUrl = product.image_url || '';
+                                                    const selected = selectedImageUrls.has(imageUrl);
+                                                    return (
+                                                        <button
+                                                            key={`${product.sku}-${imageUrl}`}
+                                                            type="button"
+                                                            aria-pressed={selected}
+                                                            onClick={() => toggleSelectedImageUrl(imageUrl)}
+                                                            className={`overflow-hidden rounded-xl border bg-white text-left transition-colors ${selected ? 'border-laurel-500 ring-2 ring-laurel-500/25' : 'border-slate-200 hover:border-slate-300'}`}
+                                                        >
+                                                            <span className="block aspect-square overflow-hidden bg-slate-100">
+                                                                <img src={imageUrl} alt={product.sku} className="h-full w-full object-cover" loading="lazy" decoding="async" />
+                                                            </span>
+                                                            <span className="flex items-center justify-between gap-2 p-2">
+                                                                <span className="truncate font-mono text-xs font-semibold text-slate-900">{product.sku}</span>
+                                                                <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-sm border ${selected ? 'border-laurel-600 bg-laurel-600 text-white' : 'border-slate-300'}`} aria-hidden>
+                                                                    {selected && <Check size={12} />}
+                                                                </span>
+                                                            </span>
+                                                        </button>
+                                                    );
+                                                })}
                                             </div>
-                                        )}
-                                        {imageOptimizationPreview.length === 0 ? (
-                                            <div className="col-span-full h-64 flex flex-col items-center justify-center text-slate-400 gap-2">
-                                                <ImageIcon size={36} className="text-slate-300" />
-                                                <p className="font-bold">Φορτώστε λίστα για χειροκίνητη επιλογή.</p>
-                                                <p className="text-xs text-slate-500">Μετά τη φόρτωση, το φίλτρο SKU ενημερώνει άμεσα τη λίστα.</p>
-                                            </div>
-                                        ) : filteredImageOptimizationPreview.length === 0 ? (
-                                            <div className="col-span-full h-64 flex flex-col items-center justify-center text-slate-400 gap-2">
-                                                <Search size={36} className="text-slate-300" />
-                                                <p className="font-bold">Δεν βρέθηκαν εικόνες για αυτό το φίλτρο.</p>
-                                            </div>
-                                        ) : filteredImageOptimizationPreview.map(product => {
-                                            const imageUrl = product.image_url || '';
-                                            const selected = selectedImageUrls.has(imageUrl);
-                                            return (
-                                                <button
-                                                    key={`${product.sku}-${imageUrl}`}
-                                                    onClick={() => toggleSelectedImageUrl(imageUrl)}
-                                                    className={`text-left bg-white rounded-xl border overflow-hidden shadow-xs transition-all ${selected ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-slate-100 hover:border-slate-300'}`}
-                                                >
-                                                    <div className="aspect-square bg-slate-100 overflow-hidden">
-                                                        <img src={imageUrl} alt={product.sku} className="w-full h-full object-cover" loading="lazy" decoding="async" />
-                                                    </div>
-                                                    <div className="p-2 flex items-center justify-between gap-2">
-                                                        <span className="text-xs font-black text-slate-800 truncate">{product.sku}</span>
-                                                        <span className={`w-4 h-4 rounded-sm border flex items-center justify-center shrink-0 ${selected ? 'bg-emerald-500 border-emerald-500' : 'border-slate-300'}`}>
-                                                            {selected && <CheckSquare size={12} className="text-white" />}
-                                                        </span>
-                                                    </div>
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
+                                        </>
+                                    )}
                                 </div>
                             </div>
 
-                            <div className="min-h-0 flex flex-col gap-4">
-                                <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-4 text-sm text-emerald-900">
-                                    <div className="font-black mb-2">Κριτήρια αυτόματου ελέγχου</div>
-                                    <p>Αλλάζει μόνο εικόνες πάνω από {formatNumber(Math.round(IMAGE_OPTIMIZATION_MIN_BYTES / 1024))}KB ή με πλευρά πάνω από {formatNumber(IMAGE_OPTIMIZATION_MAX_EDGE)}px. Οι επιλεγμένες μπορούν να γίνουν αναγκαστικά.</p>
+                            <div className="custom-scrollbar min-h-0 border-t border-slate-200 lg:overflow-y-auto lg:border-t-0">
+                                <div className="border-b border-slate-200 p-5">
+                                    <h3 className="text-sm font-semibold text-slate-900">Κριτήρια αυτόματου ελέγχου</h3>
+                                    <p className="mt-1 text-sm leading-relaxed text-slate-600">Αλλάζει μόνο εικόνες πάνω από {formatNumber(Math.round(IMAGE_OPTIMIZATION_MIN_BYTES / 1024))}KB ή με πλευρά πάνω από {formatNumber(IMAGE_OPTIMIZATION_MAX_EDGE)}px. Οι επιλεγμένες μπορούν να γίνουν αναγκαστικά.</p>
                                 </div>
-
-                                <div className="bg-white border border-slate-100 rounded-2xl overflow-hidden flex-1 min-h-0">
-                                    <div className="p-4 border-b border-slate-100 font-black text-slate-800 flex items-center gap-2">
-                                        <Clock size={16} /> Ιστορικό Βελτιστοποιήσεων
-                                    </div>
-                                    <div className="max-h-[44vh] overflow-y-auto p-3 space-y-2 bg-slate-50">
-                                        {imageOptimizationHistory.length === 0 ? (
-                                            <div className="text-sm text-slate-400 font-bold text-center py-10">Δεν υπάρχει ιστορικό ακόμα.</div>
-                                        ) : imageOptimizationHistory.map(entry => (
-                                            <div key={entry.id} className="bg-white border border-slate-100 rounded-xl p-3 text-xs">
-                                                <div className="font-black text-slate-800">{entry.mode}</div>
-                                                <div className="text-slate-500 mt-1">{new Date(entry.date).toLocaleString('el-GR')}</div>
-                                                <div className="grid grid-cols-2 gap-2 mt-2 text-slate-600 font-bold">
-                                                    <span>Έλεγχος: {formatNumber(entry.checked)}</span>
-                                                    <span>Κέρδος: {formatDecimal(Number(entry.savedMb), 1)} MB</span>
-                                                    <span>ΟΚ: {formatNumber(entry.optimized)}</span>
-                                                    <span>Skip/Fail: {formatNumber(entry.skipped)}/{formatNumber(entry.failed)}</span>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
+                                <div className="p-5">
+                                    <h3 className="text-sm font-semibold text-slate-900">Ιστορικό βελτιστοποιήσεων</h3>
+                                    {imageOptimizationHistory.length === 0 ? (
+                                        <p className="mt-2 text-sm text-slate-500">Δεν υπάρχει ιστορικό ακόμα.</p>
+                                    ) : (
+                                        <ul className="mt-1 divide-y divide-slate-100">
+                                            {imageOptimizationHistory.map(entry => (
+                                                <li key={entry.id} className="py-3 text-xs tabular-nums text-slate-600">
+                                                    <p className="flex items-baseline justify-between gap-2">
+                                                        <span className="font-semibold text-slate-900">{entry.mode}</span>
+                                                        <span className="shrink-0 font-semibold text-slate-900">{formatDecimal(Number(entry.savedMb), 1)} MB</span>
+                                                    </p>
+                                                    <p className="mt-0.5 text-slate-500">{new Date(entry.date).toLocaleString('el-GR')}</p>
+                                                    <p className="mt-1">
+                                                        Ελέγχθηκαν {formatNumber(entry.checked)} · έγιναν {formatNumber(entry.optimized)} · παραλείφθηκαν {formatNumber(entry.skipped)}
+                                                        {entry.failed > 0 && <span className="font-semibold text-red-700"> · απέτυχαν {formatNumber(entry.failed)}</span>}
+                                                    </p>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
                                 </div>
                             </div>
                         </div>
+
+                        <DialogFooter>
+                            <label className="mr-auto flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                                <input
+                                    type="checkbox"
+                                    checked={forceSelectedOptimization}
+                                    onChange={(e) => setForceSelectedOptimization(e.target.checked)}
+                                    className="h-4 w-4 accent-ink"
+                                />
+                                Αναγκαστικά για επιλεγμένες
+                            </label>
+                            <Button onClick={() => handleOptimizeProductImages('selected')} disabled={isMaintenanceAction || selectedImageUrls.size === 0}>
+                                <CheckSquare size={16} aria-hidden /> Επιλεγμένες ({formatNumber(selectedImageUrls.size)})
+                            </Button>
+                            <Button variant="primary" onClick={() => handleOptimizeProductImages('smart')} disabled={isMaintenanceAction}>
+                                {isMaintenanceAction ? <Spinner size={16} aria-hidden /> : <Play size={16} aria-hidden />} Αυτόματος έλεγχος
+                            </Button>
+                        </DialogFooter>
                     </div>
                 </div>
             )}

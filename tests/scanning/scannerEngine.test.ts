@@ -163,4 +163,23 @@ describe('aim-and-hold scan gating', () => {
     const released = expireScanLock(stillThere.state, acceptedAt + 200 + SCAN_LOCK_TIMING.releaseMs + 1);
     expect(released.releaseText).toBeNull();
   });
+
+  it('waits for the camera to rest: a code that keeps moving is never read', () => {
+    let state = EMPTY_SCAN_LOCK;
+    let confirmed = false;
+    let now = 1_000;
+    const see = (x: number) => {
+      const result = observeScanLock(state, 'RN150P', now, SCAN_LOCK_TIMING, { x, y: 200, size: 100 });
+      state = result.state;
+      confirmed ||= result.confirmed;
+      now += 100;
+    };
+    for (let i = 0; i < 30; i += 1) see(100 + i * 12);
+    expect(confirmed).toBe(false);
+    // Now it rests, with the small tremor of a hand.
+    const rested = now;
+    for (let i = 0; i < 12 && !confirmed; i += 1) see(460 + (i % 2) * 5);
+    expect(confirmed).toBe(true);
+    expect(now - rested).toBeLessThan(1_000);
+  });
 });

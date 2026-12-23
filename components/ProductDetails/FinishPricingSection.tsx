@@ -1,88 +1,104 @@
 import { formatNumber } from '../../utils/numberFormat';
 import React from 'react';
-import { ArrowUpRight, Calculator, Coins, Wand2 } from 'lucide-react';
+import { ArrowUpRight, Calculator, Coins } from 'lucide-react';
 import { Product, ProductVariant } from '../../types';
 import { FINISH_CODES } from '../../constants';
 import { formatCurrency, formatDecimal } from '../../utils/pricingEngine';
-import { DetailsButton, DetailsSection, getMarginTone } from './detailsUi';
+import { TABLE_HEAD, TABLE_NUMBER, TABLE_ROW } from '../ui/kit';
+import { FINISH_DOTS } from './DetailsHeader';
+import { DetailsButton, DetailsSection, detailsMonoInputClass, getMarginTone } from './detailsUi';
 import type { SkuPricing } from './useSkuPricing';
 
-const FINISH_COLORS: Record<string, { bg: string, border: string, label: string, input: string, euro: string, dot: string }> = {
-    '':  { bg: 'bg-slate-50/80',  border: 'border-slate-200',  label: 'text-slate-600',  input: 'border-slate-200 text-slate-800 focus:ring-slate-400/20',  euro: 'text-slate-400',  dot: 'bg-linear-to-br from-slate-300 to-slate-500' },
-    'P': { bg: 'bg-stone-50/80',  border: 'border-stone-200',  label: 'text-stone-700',  input: 'border-stone-200 text-stone-800 focus:ring-stone-400/20',  euro: 'text-stone-400',  dot: 'bg-linear-to-br from-stone-400 to-stone-600' },
-    'X': { bg: 'bg-amber-50/80',  border: 'border-amber-200',  label: 'text-amber-700',  input: 'border-amber-200 text-amber-900 focus:ring-amber-400/20',  euro: 'text-amber-400',  dot: 'bg-linear-to-br from-amber-400 to-yellow-600' },
-    'D': { bg: 'bg-orange-50/80', border: 'border-orange-200', label: 'text-orange-700', input: 'border-orange-200 text-orange-900 focus:ring-orange-400/20', euro: 'text-orange-400', dot: 'bg-linear-to-br from-orange-400 to-rose-500' },
-    'H': { bg: 'bg-cyan-50/80',   border: 'border-cyan-200',   label: 'text-cyan-700',   input: 'border-cyan-200 text-cyan-900 focus:ring-cyan-400/20',   euro: 'text-cyan-400',   dot: 'bg-linear-to-br from-cyan-300 to-sky-500' },
-};
+const HEAD_CELL = 'px-3 py-2 font-semibold';
 
-function FinishPriceCard({
-    code,
+/** Prices as a calculation, one line per finish: κόστος + κέρδος = χονδρική, then λιανική and περιθώριο. */
+export function PriceTable({ firstColumn, showSuggestion = false, retailMultiplier, children }: {
+    firstColumn: string;
+    showSuggestion?: boolean;
+    retailMultiplier: number;
+    children: React.ReactNode;
+}) {
+    return (
+        <div className="overflow-x-auto rounded-xl border border-slate-200">
+            <table className="w-full min-w-xl text-sm">
+                <thead className={TABLE_HEAD}>
+                    <tr>
+                        <th className={HEAD_CELL}>{firstColumn}</th>
+                        <th className={`${HEAD_CELL} text-right`}>Κόστος</th>
+                        <th className={`${HEAD_CELL} text-right`}>+ Κέρδος</th>
+                        <th className={`${HEAD_CELL} text-right`}>= Χονδρική</th>
+                        <th className={`${HEAD_CELL} text-right`}>Λιανική ×{formatDecimal(retailMultiplier, 2)}</th>
+                        <th className={`${HEAD_CELL} text-right`}>Περιθώριο</th>
+                        {showSuggestion && <th className={`${HEAD_CELL} text-right`}>Πρόταση</th>}
+                    </tr>
+                </thead>
+                <tbody>{children}</tbody>
+            </table>
+        </div>
+    );
+}
+
+export function PriceRow({
+    label,
+    dotClass,
     price,
     cost,
     variantCount,
-    suggested,
+    suggested = 0,
     retailMultiplier,
-    showSuggestion,
+    showSuggestion = false,
     onChange,
 }: {
-    code: string;
+    label: string;
+    dotClass?: string;
     price: number;
     cost: number;
     variantCount?: number;
-    suggested: number;
+    suggested?: number;
     retailMultiplier: number;
-    showSuggestion: boolean;
+    showSuggestion?: boolean;
     /** `manual` is false when the user accepts the formula suggestion. */
     onChange: (value: number, manual: boolean) => void;
 }) {
-    const fc = FINISH_COLORS[code] || FINISH_COLORS[''];
-    const label = FINISH_CODES[code] || (code === '' ? 'Λουστρέ' : code);
     const margin = price > 0 ? ((price - cost) / price) * 100 : 0;
     const tone = getMarginTone(margin);
     const matchesSuggestion = Math.abs(suggested - price) < 0.005;
 
     return (
-        <div className={`${fc.bg} rounded-xl border ${fc.border} p-3.5 transition-shadow hover:shadow-md`}>
-            <div className="mb-2 flex items-center justify-between gap-2">
-                <span className={`flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide ${fc.label}`}>
-                    <span className={`h-2.5 w-2.5 rounded-full ${fc.dot} shadow-xs`} /> {label}
+        <tr className={TABLE_ROW}>
+            <td className="px-3 py-2">
+                <span className="flex items-center gap-2 font-medium text-slate-900">
+                    {dotClass && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`} aria-hidden />}
+                    {label}
+                    {typeof variantCount === 'number' && (
+                        <span className="whitespace-nowrap text-xs font-normal text-slate-500">{formatNumber(variantCount)} κωδ.</span>
+                    )}
                 </span>
-                {typeof variantCount === 'number' && (
-                    <span className="rounded-sm bg-white/80 px-1.5 py-0.5 text-[10px] font-bold text-slate-500 ring-1 ring-slate-200/70">
-                        {formatNumber(variantCount)} κωδ.
-                    </span>
-                )}
-            </div>
-            <div className="relative">
-                <input
-                    type="number" step="0.01"
-                    aria-label={`Χονδρική ${label}`}
-                    className={`w-full rounded-lg border bg-white p-2.5 pr-7 font-mono text-base font-bold shadow-xs outline-hidden focus:ring-2 ${fc.input}`}
-                    value={price}
-                    onChange={e => onChange(parseFloat(e.target.value) || 0, true)}
-                />
-                <span className={`absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold ${fc.euro}`}>€</span>
-            </div>
-            <div className="mt-2 flex items-center justify-between text-[11px]">
-                <span className="text-slate-500">Λιανική <span className="font-mono font-bold text-violet-700">{price > 0 ? formatCurrency(price * retailMultiplier) : '—'}</span></span>
-            </div>
-            <div className="mt-1 flex items-center justify-between text-[11px]">
-                <span className="text-slate-500">Κόστος <span className="font-mono font-bold text-slate-700">{formatCurrency(cost)}</span></span>
-                {price > 0 && <span className={`rounded-sm px-1.5 py-0.5 font-bold ${tone.bg} ${tone.text}`}>{formatDecimal(margin, 0)}%</span>}
-            </div>
+            </td>
+            <td className={`px-3 py-2 text-slate-700 ${TABLE_NUMBER}`}>{formatCurrency(cost)}</td>
+            <td className={`px-3 py-2 ${TABLE_NUMBER} ${price > 0 && price < cost ? 'font-semibold text-red-700' : 'text-slate-700'}`}>{price > 0 ? formatCurrency(price - cost) : '—'}</td>
+            <td className="px-3 py-2">
+                <div className="relative ml-auto w-28">
+                    <input
+                        type="number" step="0.01"
+                        aria-label={`Χονδρική ${label}`}
+                        className={`${detailsMonoInputClass} pr-7 text-right`}
+                        value={price}
+                        onChange={e => onChange(parseFloat(e.target.value) || 0, true)}
+                    />
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">€</span>
+                </div>
+            </td>
+            <td className={`px-3 py-2 text-slate-700 ${TABLE_NUMBER}`}>{price > 0 ? formatCurrency(price * retailMultiplier) : '—'}</td>
+            <td className={`px-3 py-2 font-semibold ${TABLE_NUMBER} ${price > 0 ? tone.text : 'text-slate-400'}`}>{price > 0 ? `${formatDecimal(margin, 1)}%` : '—'}</td>
             {showSuggestion && (
-                <button
-                    type="button"
-                    onClick={() => onChange(suggested, false)}
-                    disabled={matchesSuggestion}
-                    className="mt-2 flex h-7 w-full items-center justify-between rounded-md bg-white/80 px-2 text-[11px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-200 transition-colors hover:bg-sky-50 hover:ring-sky-300 disabled:text-slate-400 disabled:ring-slate-200 animate-in fade-in slide-in-from-top-1"
-                    title="Εφαρμογή προτεινόμενης τιμής"
-                >
-                    <span className="flex items-center gap-1"><ArrowUpRight size={12} /> {matchesSuggestion ? 'Ίδια με πρόταση' : 'Εφαρμογή πρότασης'}</span>
-                    <span className="font-mono font-bold">{formatDecimal(suggested, 2)}€</span>
-                </button>
+                <td className="px-3 py-2 text-right">
+                    <DetailsButton icon={ArrowUpRight} onClick={() => onChange(suggested, false)} disabled={matchesSuggestion} title="Εφαρμογή προτεινόμενης τιμής">
+                        {matchesSuggestion ? 'Ίδια με πρόταση' : `Εφαρμογή ${formatDecimal(suggested, 2)}€`}
+                    </DetailsButton>
+                </td>
             )}
-        </div>
+        </tr>
     );
 }
 
@@ -120,8 +136,7 @@ export default function FinishPricingSection({
 
     return (
         <DetailsSection
-            tone="commerce"
-            icon={Coins}
+                        icon={Coins}
             title="Τιμές χονδρικής"
             subtitle={hasVariants ? 'Ανά φινίρισμα — εφαρμόζεται σε όλες τις παραλλαγές της ομάδας' : 'Βασική τιμή πώλησης'}
             actions={(
@@ -130,10 +145,11 @@ export default function FinishPricingSection({
                 </DetailsButton>
             )}
         >
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-5">
+            <PriceTable firstColumn="Φινίρισμα" showSuggestion={showRepriceTool} retailMultiplier={retailMultiplier}>
                 {!hasVariants && (
-                    <FinishPriceCard
-                        code=""
+                    <PriceRow
+                        label={FINISH_CODES['']}
+                        dotClass={FINISH_DOTS['']}
                         price={product.selling_price}
                         cost={masterCost}
                         suggested={getSuggestedPriceForFinishGroup('', 'formula', targetMargin)}
@@ -145,9 +161,10 @@ export default function FinishPricingSection({
                 {hasVariants && sortedFinishCodes.map(code => {
                     const group = finishGroups[code];
                     return (
-                        <FinishPriceCard
+                        <PriceRow
                             key={code}
-                            code={code}
+                            label={FINISH_CODES[code] || (code === '' ? 'Λουστρέ' : code)}
+                            dotClass={FINISH_DOTS[code] || FINISH_DOTS['']}
                             price={group[0]?.selling_price || 0}
                             cost={group[0]?.active_price || 0}
                             variantCount={group.length}
@@ -158,34 +175,32 @@ export default function FinishPricingSection({
                         />
                     );
                 })}
-            </div>
+            </PriceTable>
 
             {showRepriceTool && (
-                <div className="mt-4 grid gap-4 rounded-xl border border-blue-100 bg-blue-50/40 p-4 animate-in slide-in-from-top-2 md:grid-cols-[1fr_auto]">
-                    <div>
-                        <h4 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-blue-700">
-                            <Wand2 size={13} /> Μαζική ανατιμολόγηση
-                        </h4>
-                        <label className="mb-1.5 block text-[10px] font-bold uppercase text-slate-500">Στόχος περιθωρίου</label>
-                        <div className="flex items-center gap-3">
+                <div className="mt-4 rounded-xl bg-slate-50 p-4 animate-in fade-in">
+                    <div className="flex flex-wrap items-end gap-4">
+                        <label className="min-w-56 flex-1">
+                            <span className="mb-1.5 flex items-center justify-between text-xs font-semibold text-slate-600">
+                                Στόχος περιθωρίου <span className="text-sm tabular-nums text-slate-900">{formatNumber(targetMargin)}%</span>
+                            </span>
                             <input
                                 type="range" min="10" max="90" step="5"
                                 value={targetMargin}
                                 onChange={e => setTargetMargin(parseInt(e.target.value))}
-                                className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-slate-200 accent-emerald-500"
+                                className="block h-10 w-full cursor-pointer accent-laurel-500"
                             />
-                            <span className="w-14 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-center text-xs font-bold text-slate-700 shadow-xs">{formatNumber(targetMargin)}%</span>
+                        </label>
+                        <div className="flex flex-wrap gap-2">
+                            <DetailsButton size="md" onClick={() => handleApplyAllSuggestions('margin')}>
+                                Εφαρμογή περιθωρίου {formatNumber(targetMargin)}%
+                            </DetailsButton>
+                            <DetailsButton size="md" icon={Calculator} onClick={() => handleApplyAllSuggestions('formula')}>
+                                Τύπος Ilios (Smart)
+                            </DetailsButton>
                         </div>
                     </div>
-                    <div className="flex flex-col justify-end gap-2 md:w-64">
-                        <DetailsButton size="md" onClick={() => handleApplyAllSuggestions('margin')}>
-                            Εφαρμογή περιθωρίου {formatNumber(targetMargin)}%
-                        </DetailsButton>
-                        <DetailsButton size="md" variant="success" icon={Calculator} onClick={() => handleApplyAllSuggestions('formula')}>
-                            Τύπος Ilios (Smart)
-                        </DetailsButton>
-                    </div>
-                    <p className="text-[10px] text-slate-500 md:col-span-2">Υπολογίζει ξεχωριστά για κάθε παραλλαγή βάσει υλικών & βάρους. Οι αλλαγές ισχύουν μετά την αποθήκευση.</p>
+                    <p className="mt-2 text-xs text-slate-500">Υπολογίζει ξεχωριστά για κάθε παραλλαγή βάσει υλικών & βάρους. Οι αλλαγές ισχύουν μετά την αποθήκευση.</p>
                 </div>
             )}
         </DetailsSection>

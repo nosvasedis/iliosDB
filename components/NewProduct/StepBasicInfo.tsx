@@ -1,12 +1,13 @@
 import { ComponentFamilyBadge } from '../catalog/ProductClassificationFilters';
 import { getProductCategoryBreadcrumb, getProductCategoryPath } from '../../utils/productCategories';
 import React from 'react';
-import { Hammer, Globe, Tag, ImageIcon, Lightbulb, Info, Scale, AlertTriangle, RotateCcw, Upload, Palette, ClipboardList, Check } from 'lucide-react';
+import { Hammer, Globe, ImageIcon, Lightbulb, Scale, AlertTriangle, RotateCcw, Upload, Check } from 'lucide-react';
 import { ProductionType, Gender, PlatingType } from '../../types';
 import { useNewProductState } from '../../hooks/useNewProductState';
 import { MoldsSection } from './MoldsSection';
 import { FINISH_CODES } from '../../constants';
 import { ACCEPTED_IMAGE_INPUT_TYPES } from '../../utils/imageHelpers';
+import { SegmentedControl, StatusPill } from '../ui/kit';
 import { Panel, StepHeader, Toggle, npInputClass, npLabelClass } from './wizardUi';
 
 interface Props {
@@ -14,12 +15,12 @@ interface Props {
     suppliers?: any[];
 }
 
-const FINISH_CHIP: Record<string, string> = {
-    X: 'bg-amber-100 text-amber-800 border-amber-300',
-    H: 'bg-cyan-100 text-cyan-800 border-cyan-300',
-    D: 'bg-orange-100 text-orange-800 border-orange-300',
-    P: 'bg-stone-100 text-stone-800 border-stone-300',
-    '': 'bg-emerald-100 text-emerald-800 border-emerald-300',
+const FINISH_DOT: Record<string, string> = {
+    X: 'bg-amber-500',
+    H: 'bg-cyan-500',
+    D: 'bg-orange-500',
+    P: 'bg-stone-600',
+    '': 'bg-slate-400',
 };
 
 const GENDER_OPTIONS = [
@@ -33,56 +34,48 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
     const weightSource = state.invoiceTotalWeightResult.source;
 
     return (
-        <div className="animate-in fade-in slide-in-from-right-4 duration-300">
+        <div className="animate-in fade-in duration-200">
             <StepHeader
-                step={1}
-                icon={ClipboardList}
                 title="Βασικά στοιχεία"
                 subtitle="Ταυτότητα, βάρη και διαθέσιμα φινιρίσματα."
                 aside={
-                    <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
-                        {[
-                            { type: ProductionType.InHouse, label: 'Εργαστήριο', icon: Hammer },
-                            { type: ProductionType.Imported, label: 'Εισαγωγή', icon: Globe },
-                        ].map(({ type, label, icon: Icon }) => (
-                            <button
-                                key={type}
-                                type="button"
-                                onClick={() => setters.setProductionType(type)}
-                                className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-black transition-all ${state.productionType === type ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-700'}`}
-                            >
-                                <Icon size={14} /> {label}
-                            </button>
-                        ))}
-                    </div>
+                    <SegmentedControl<ProductionType>
+                        label="Τρόπος παραγωγής"
+                        value={state.productionType}
+                        onChange={setters.setProductionType}
+                        options={[
+                            { value: ProductionType.InHouse, label: 'Εργαστήριο', icon: Hammer },
+                            { value: ProductionType.Imported, label: 'Εισαγωγή', icon: Globe },
+                        ]}
+                    />
                 }
             />
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
                 {/* Photo */}
                 <div>
-                    <div className="group relative aspect-square w-full cursor-pointer overflow-hidden rounded-2xl border-2 border-dashed border-slate-300 bg-linear-to-br from-slate-50 to-white shadow-xs transition-all hover:border-emerald-400 hover:shadow-md">
+                    <div className="group relative aspect-square w-full cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 transition-colors focus-within:border-laurel-500 focus-within:ring-3 focus-within:ring-laurel-500/15 hover:border-slate-300">
                         {state.imagePreview ? (
                             <>
                                 <img src={state.imagePreview} className="h-full w-full object-cover" alt="" />
-                                <div className="pointer-events-none absolute inset-0 flex items-end justify-center bg-linear-to-t from-black/50 via-transparent to-transparent pb-4 opacity-0 transition-opacity group-hover:opacity-100">
-                                    <span className="flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1.5 text-[11px] font-bold text-slate-700"><Upload size={12} /> Αλλαγή</span>
+                                <div className="pointer-events-none absolute inset-0 flex items-end justify-center pb-4">
+                                    <span className="flex items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-sm"><Upload size={13} aria-hidden /> Αλλαγή</span>
                                 </div>
                             </>
                         ) : (
-                            <div className="pointer-events-none flex h-full flex-col items-center justify-center gap-2 text-slate-400">
-                                <div className="grid h-14 w-14 place-items-center rounded-2xl bg-white shadow-xs ring-1 ring-slate-200 transition-colors group-hover:text-emerald-500"><ImageIcon size={26} /></div>
-                                <span className="text-xs font-bold">Μεταφόρτωση φωτογραφίας</span>
-                                <span className="text-[10px] font-medium text-slate-400">Κλικ ή σύρετε εδώ</span>
+                            <div className="pointer-events-none flex h-full flex-col items-center justify-center gap-2 text-slate-600">
+                                <div className="grid h-14 w-14 place-items-center rounded-2xl bg-white text-slate-500 ring-1 ring-slate-200"><ImageIcon size={26} /></div>
+                                <span className="text-sm font-semibold">Μεταφόρτωση φωτογραφίας</span>
+                                <span className="text-xs text-slate-500">Κλικ ή σύρετε εδώ</span>
                             </div>
                         )}
-                        <input type="file" accept={ACCEPTED_IMAGE_INPUT_TYPES} onChange={actions.handleImageSelect} className="absolute inset-0 z-10 cursor-pointer opacity-0" />
+                        <input type="file" aria-label="Μεταφόρτωση φωτογραφίας" accept={ACCEPTED_IMAGE_INPUT_TYPES} onChange={actions.handleImageSelect} className="absolute inset-0 z-10 cursor-pointer opacity-0" />
                     </div>
                 </div>
 
-                <div className="space-y-6">
+                <div className="space-y-8">
                     {/* Identity */}
-                    <Panel title="Ταυτότητα προϊόντος" icon={Tag} tone="blue" bodyClassName="space-y-5">
+                    <Panel title="Ταυτότητα προϊόντος" bodyClassName="space-y-5">
                         <div>
                             <label className={npLabelClass}>SKU *</label>
                             <input
@@ -90,11 +83,11 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
                                 value={state.sku}
                                 onChange={(e) => setters.setSku(e.target.value.toUpperCase())}
                                 placeholder="π.χ. DA752"
-                                className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 font-mono text-2xl font-black uppercase tracking-wide text-slate-900 outline-hidden transition-all placeholder:text-slate-200 focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
+                                className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 font-mono text-2xl font-semibold uppercase text-slate-900 outline-hidden transition-colors placeholder:text-slate-300 hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15"
                             />
                             {state.detectedSuffix && (
-                                <div className="mt-2 flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-800 animate-in fade-in slide-in-from-top-1">
-                                    <Lightbulb size={13} className="shrink-0" /> Ανιχνεύθηκε ρίζα <strong className="font-mono">{state.detectedMasterSku}{state.bridge}</strong> με φινίρισμα <strong>{state.platingMasterLabel}</strong>.
+                                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+                                    <Lightbulb size={15} className="shrink-0 text-laurel-600" aria-hidden /> Ανιχνεύθηκε ρίζα <strong className="font-mono">{state.detectedMasterSku}{state.bridge}</strong> με φινίρισμα <strong>{state.platingMasterLabel}</strong>.
                                 </div>
                             )}
                         </div>
@@ -118,13 +111,14 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div>
                                 <label className={npLabelClass}>Φύλο *</label>
-                                <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+                                <div className="grid h-10 grid-cols-3 gap-0.5 rounded-xl bg-slate-200/60 p-1">
                                     {GENDER_OPTIONS.map((g) => (
                                         <button
                                             key={g.value}
                                             type="button"
                                             onClick={() => { setters.setGender(g.value); setters.setIsGenderManuallySet(true); }}
-                                            className={`rounded-lg py-2 text-xs font-bold transition-all ${state.gender === g.value ? 'bg-white text-blue-700 shadow-xs ring-1 ring-blue-100' : 'text-slate-500 hover:text-slate-800'}`}
+                                            aria-pressed={state.gender === g.value}
+                                            className={`rounded-lg text-sm font-semibold transition-colors ${state.gender === g.value ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'}`}
                                         >
                                             {g.label}
                                         </button>
@@ -134,7 +128,7 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
                             <div>
                                 <label className={npLabelClass}>Κατηγορία *</label>
                                 <input type="text" value={state.category} onChange={(e) => { setters.setCategory(e.target.value); setters.setIsCategoryManuallySet(true); }} className={npInputClass} placeholder="π.χ. Δαχτυλίδι" />
-                                {getProductCategoryPath(state.category).length > 1 && <p className="mt-1.5 text-xs font-medium text-indigo-600">{getProductCategoryBreadcrumb(state.category)}</p>}
+                                {getProductCategoryPath(state.category).length > 1 && <p className="mt-1.5 text-xs text-slate-500">{getProductCategoryBreadcrumb(state.category)}</p>}
                             </div>
                         </div>
                     </Panel>
@@ -142,19 +136,17 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
                     {/* Technical */}
                     <Panel
                         title="Τεχνικά χαρακτηριστικά"
-                        icon={Hammer}
-                        tone="slate"
                         bodyClassName="space-y-5"
                     >
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            <Toggle id="assemblyToggle" tone="violet" checked={state.isAssembly} onChange={setters.setIsAssembly} label="Χωρίς χύτευση" description="Συναρμολόγηση από υλικά — βάρος 0" />
+                            <Toggle id="assemblyToggle" checked={state.isAssembly} onChange={setters.setIsAssembly} label="Χωρίς χύτευση" description="Συναρμολόγηση από υλικά — βάρος 0" />
                             {state.productionType === ProductionType.InHouse && (
-                                <Toggle id="stxToggle" tone="indigo" checked={state.isSTX} onChange={(v) => { setters.setIsSTX(v); setters.setIsSTXManuallySet(true); }} label="Εξάρτημα (STX)" description="Χωρίς τιμή πώλησης" />
+                                <Toggle id="stxToggle" checked={state.isSTX} onChange={(v) => { setters.setIsSTX(v); setters.setIsSTXManuallySet(true); }} label="Εξάρτημα (STX)" description="Χωρίς τιμή πώλησης" />
                             )}
                         </div>
 
                         {state.isSTX && (
-                            <div className="animate-in fade-in slide-in-from-top-1">
+                            <div className="animate-in fade-in">
                                 <label className={npLabelClass}>Περιγραφή εξαρτήματος</label>
                                 <input
                                     type="text"
@@ -174,11 +166,11 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
                                     {state.productionType === ProductionType.InHouse && state.selectedMolds.length > 0 && !state.isAssembly && (
                                         <button
                                             onClick={actions.calculateWeightFromMolds}
-                                            className="flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-amber-700 transition-colors hover:bg-amber-100"
+                                            className="flex items-center gap-1 rounded-md px-1.5 text-xs text-laurel-700 transition-colors hover:bg-laurel-50"
                                             title="Υπολογισμός από Λάστιχα"
                                             type="button"
                                         >
-                                            <Scale size={10} /> Από λάστιχα
+                                            <Scale size={12} aria-hidden /> Από λάστιχα
                                         </button>
                                     )}
                                 </label>
@@ -189,29 +181,29 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
                                         value={state.weight}
                                         onChange={e => setters.setWeight(parseFloat(e.target.value) || 0)}
                                         disabled={state.isAssembly}
-                                        className={`${npInputClass} pr-8 font-mono text-base`}
+                                        className={`${npInputClass} pr-8 font-semibold tabular-nums`}
                                     />
-                                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">g</span>
+                                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">g</span>
                                 </div>
                             </div>
                             <div>
                                 <label className={npLabelClass}>{state.secondaryWeightLabel}</label>
                                 <div className="relative">
-                                    <input type="number" step="0.01" value={state.secondaryWeight} onChange={e => setters.setSecondaryWeight(parseFloat(e.target.value) || 0)} className={`${npInputClass} pr-8 font-mono text-base`} />
-                                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">g</span>
+                                    <input type="number" step="0.01" value={state.secondaryWeight} onChange={e => setters.setSecondaryWeight(parseFloat(e.target.value) || 0)} className={`${npInputClass} pr-8 font-semibold tabular-nums`} />
+                                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">g</span>
                                 </div>
                             </div>
                         </div>
 
-                        <div className={`rounded-xl border p-4 ${weightSource === 'missing' ? 'border-amber-200 bg-amber-50/70' : 'border-emerald-200 bg-emerald-50/50'}`}>
+                        <div className={weightSource === 'missing' ? 'rounded-xl border border-amber-200 bg-amber-50 p-4' : 'border-t border-slate-100 pt-5'}>
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div>
-                                    <label className="block text-xs font-black uppercase tracking-wide text-slate-700">Συνολικό βάρος (g)</label>
-                                    <p className="mt-0.5 text-[11px] text-slate-500">Για παραστατικά — δεν επηρεάζει κόστος, ασήμι ή παραγωγή.</p>
+                                    <label className="block text-sm font-semibold text-slate-800">Συνολικό βάρος (g)</label>
+                                    <p className="mt-0.5 text-xs text-slate-500">Για παραστατικά — δεν επηρεάζει κόστος, ασήμι ή παραγωγή.</p>
                                 </div>
-                                <span className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase ${weightSource === 'manual' ? 'bg-blue-100 text-blue-700' : weightSource === 'automatic' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                                <StatusPill tone={weightSource === 'missing' ? 'warning' : 'neutral'}>
                                     {weightSource === 'manual' ? 'Χειροκίνητο' : weightSource === 'automatic' ? 'Αυτόματο' : 'Ελλιπές'}
-                                </span>
+                                </StatusPill>
                             </div>
                             <div className="mt-3 flex flex-wrap items-center gap-2">
                                 <input
@@ -220,20 +212,20 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
                                     step="0.01"
                                     value={state.invoiceTotalWeight ?? ''}
                                     onChange={e => setters.setInvoiceTotalWeight(e.target.value === '' ? null : Number(e.target.value))}
-                                    className={`${npInputClass} max-w-xs font-mono`}
+                                    className={`${npInputClass} max-w-48 font-semibold tabular-nums`}
                                     placeholder={state.invoiceTotalWeightResult.value === null ? 'Χειροκίνητη τιμή' : state.invoiceTotalWeightResult.value.toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 />
                                 {state.invoiceTotalWeight !== null && (
-                                    <button type="button" onClick={() => setters.setInvoiceTotalWeight(null)} className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50">
+                                    <button type="button" onClick={() => setters.setInvoiceTotalWeight(null)} className="flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-600 hover:bg-slate-50">
                                         <RotateCcw size={13} /> Αυτόματο
                                     </button>
                                 )}
                                 {state.invoiceTotalWeightResult.value !== null && (
-                                    <span className="text-xs font-bold text-slate-600">= {state.invoiceTotalWeightResult.value.toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}gr</span>
+                                    <span className="text-sm font-semibold tabular-nums text-slate-700">= {state.invoiceTotalWeightResult.value.toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}gr</span>
                                 )}
                             </div>
                             {state.invoiceTotalWeightResult.missingItems.length > 0 && (
-                                <div className="mt-3 flex gap-2 text-xs text-amber-800">
+                                <div className="mt-3 flex gap-2 text-sm text-amber-900">
                                     <AlertTriangle size={15} className="mt-0.5 shrink-0" />
                                     <ul className="list-disc space-y-1 pl-4">
                                         {state.invoiceTotalWeightResult.missingItems.map(item => <li key={item}>{item}</li>)}
@@ -244,7 +236,7 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
                     </Panel>
 
                     {/* Finishes */}
-                    <Panel title="Διαθέσιμα φινιρίσματα" subtitle="Προεπιλογή για το βήμα των παραλλαγών" icon={Palette} tone="amber">
+                    <Panel title="Διαθέσιμα φινιρίσματα" subtitle="Προεπιλογή για το βήμα των παραλλαγών">
                         <div className="flex flex-wrap gap-2">
                             {Object.entries(FINISH_CODES).map(([code, label]) => {
                                 if (code === 'S' || code === 'E' || code === 'T' || code === 'O') return null; // Only available finishes
@@ -260,21 +252,22 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
                                                 setters.setPlating(code as PlatingType);
                                             }
                                         }}
-                                        className={`inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-xs font-bold transition-all active:scale-95 ${isSelected
-                                            ? `${FINISH_CHIP[code]} shadow-xs`
-                                            : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-800'
+                                        className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold transition-colors ${isSelected
+                                            ? 'border-laurel-500 bg-laurel-50 text-slate-900'
+                                            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
                                             }`}
                                     >
-                                        {isSelected && <Check size={13} strokeWidth={3} />}
+                                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${FINISH_DOT[code]}`} aria-hidden />
                                         {label}
-                                        {code && <span className="font-mono text-[10px] opacity-50">{code}</span>}
+                                        {code && <span className="font-mono text-xs text-slate-500">{code}</span>}
+                                        {isSelected && <Check size={14} strokeWidth={3} className="text-laurel-700" aria-hidden />}
                                     </button>
                                 );
                             })}
                         </div>
-                        <div className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-400">
-                            <Info size={12} /> Το <strong className="text-slate-600">{state.platingMasterLabel}</strong> θα οριστεί ως Master.
-                        </div>
+                        <p className="mt-3 text-xs text-slate-500">
+                            Το <strong className="text-slate-800">{state.platingMasterLabel}</strong> θα οριστεί ως Master.
+                        </p>
                     </Panel>
                 </div>
             </div>

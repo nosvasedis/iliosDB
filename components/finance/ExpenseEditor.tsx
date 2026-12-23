@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarClock, Camera, Check, FileText, Layers, Paperclip, Plus, Receipt, Search, Trash2, Wallet } from 'lucide-react';
+import { CalendarClock, Camera, Check, FileText, Paperclip, Plus, Receipt, Trash2 } from 'lucide-react';
 import type { GlobalSettings, Supplier } from '../../types';
 import { useUI } from '../UIProvider';
 import { useFinanceMutation } from '../../hooks/api/useFinance';
 import { financeRepository } from '../../features/finance/repository';
 import { categoryBreadcrumb, categoryColor, flattenTree, buildCategoryTree, inheritedCategoryValue, categoryIconKey } from '../../features/finance/categoryTree';
 import { computeAmounts, recentCategoryIds } from '../../features/finance/expenseLedger';
-import { addDays, formatEuro, PAYMENT_METHOD_LABELS, roundMoney, toIsoDate } from '../../features/finance/financeMath';
+import { addDays, formatEuro, roundMoney, toIsoDate } from '../../features/finance/financeMath';
 import type { FinanceBilling, FinanceCategory, FinanceExpense, FinanceExpenseLine, FinancePaymentMethod, FinanceWorkspace } from '../../features/finance/types';
 import { uploadFinanceAttachment } from '../../features/finance/attachments';
 import CategoryEditorModal from './CategoryEditor';
@@ -17,12 +17,14 @@ import {
   CategoryGlyph,
   Field,
   FinanceModal,
-  ghostButton,
+  GroupField,
   inputClass,
   parseAmount,
+  PaymentMethodPicker,
   SaveButton,
   secondaryButton,
 } from './financeUi';
+import { Button, FilterChip, IconButton, SearchField, SegmentedControl } from '../ui/kit';
 
 const VAT_OPTIONS = [0.24, 0.13, 0.06, 0];
 
@@ -200,50 +202,46 @@ export default function ExpenseEditor({ workspace, parties, settings, initial = 
       size="lg"
       footer={(
         <>
-          {!isNew && <button type="button" onClick={handleDelete} className={`${secondaryButton} mr-auto text-rose-600`}><Trash2 size={15} /> Διαγραφή</button>}
+          {!isNew && <Button variant="danger-quiet" icon={Trash2} className="mr-auto" disabled={busy} onClick={handleDelete}>Διαγραφή</Button>}
           <div className="mr-2 text-right">
-            <div className="text-[11px] font-black uppercase tracking-wide text-slate-400">Σύνολο</div>
-            <div className="text-xl font-black tabular-nums text-slate-900">{formatEuro(amounts.gross)}</div>
+            <div className="text-xs text-slate-500">Σύνολο</div>
+            <div className="text-xl font-semibold tabular-nums text-slate-900">{formatEuro(amounts.gross)}</div>
           </div>
           <SaveButton busy={save.isPending} onClick={submit}><Check size={16} /> {isExpected ? 'Επιβεβαίωση' : 'Αποθήκευση'}</SaveButton>
         </>
       )}
     >
-      <div className="grid gap-5 lg:grid-cols-[1.1fr_1fr]">
+      <div className="grid gap-x-8 gap-y-5 md:grid-cols-[1.1fr_1fr]">
         <div className="space-y-4">
-          <div>
-            <span className="mb-1.5 block text-[11px] font-black uppercase tracking-wide text-slate-500">Κατηγορία</span>
+          <GroupField label="Κατηγορία">
             {!pickingCategory && selected ? (
-              <button type="button" onClick={() => setPickingCategory(true)} className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-xs transition hover:border-slate-300">
+              <button type="button" onClick={() => setPickingCategory(true)} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-slate-300 hover:bg-slate-50">
                 <CategoryGlyph icon={categoryIconKey(categoryId, workspace.categories)} color={color} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-black text-slate-900">{selected.name}</span>
-                  <span className="block truncate text-xs font-semibold text-slate-500">{categoryBreadcrumb(categoryId, workspace.categories)}</span>
+                  <span className="block truncate text-sm font-semibold text-slate-900">{selected.name}</span>
+                  <span className="block truncate text-xs text-slate-500">{categoryBreadcrumb(categoryId, workspace.categories)}</span>
                 </span>
-                <span className="text-xs font-black text-slate-400">Αλλαγή</span>
+                <span className="text-xs font-semibold text-slate-600">Αλλαγή</span>
               </button>
             ) : (
-              <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/60 p-3">
+              <div className="space-y-3 rounded-xl border border-slate-200 p-3">
                 {recent.length > 0 && !categorySearch && (
                   <div className="flex flex-wrap gap-1.5">
                     {recent.map((id) => {
                       const category = workspace.categories.find((row) => row.id === id)!;
                       return (
-                        <button key={id} type="button" onClick={() => chooseCategory(id)} className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-slate-700 shadow-xs ring-1 ring-slate-200 hover:ring-slate-300">
-                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: categoryColor(id, workspace.categories) }} />
+                        <button key={id} type="button" onClick={() => chooseCategory(id)} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50">
+                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: categoryColor(id, workspace.categories) }} aria-hidden />
                           {category.name}
                         </button>
                       );
                     })}
                   </div>
                 )}
-                <div className="relative">
-                  <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input autoFocus value={categorySearch} onChange={(event) => setCategorySearch(event.target.value)} placeholder="Αναζήτηση κατηγορίας…" className={`${inputClass} pl-9`} />
-                </div>
+                <SearchField autoFocus value={categorySearch} onChange={setCategorySearch} label="Αναζήτηση κατηγορίας" placeholder="Αναζήτηση κατηγορίας…" />
                 <div className="max-h-56 space-y-0.5 overflow-y-auto pr-1 custom-scrollbar">
                   {searchResults.map((node) => (
-                    <div key={node.category.id} className={`group flex items-center rounded-xl transition hover:bg-white ${node.category.id === categoryId ? 'bg-white ring-1 ring-slate-200' : ''}`}>
+                    <div key={node.category.id} className={`group flex items-center rounded-lg transition-colors ${node.category.id === categoryId ? 'bg-laurel-50' : 'hover:bg-slate-50'}`}>
                       <button
                         type="button"
                         onClick={() => chooseCategory(node.category.id)}
@@ -251,7 +249,7 @@ export default function ExpenseEditor({ workspace, parties, settings, initial = 
                         style={{ paddingLeft: categorySearch ? 8 : 8 + node.depth * 18 }}
                       >
                         <CategoryGlyph icon={categoryIconKey(node.category.id, workspace.categories)} color={categoryColor(node.category.id, workspace.categories)} size="sm" />
-                        <span className={`truncate ${node.depth === 0 ? 'font-black text-slate-900' : 'font-semibold text-slate-700'}`}>
+                        <span className={`truncate ${node.depth === 0 ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>
                           {categorySearch ? categoryBreadcrumb(node.category.id, workspace.categories) : node.category.name}
                         </span>
                       </button>
@@ -259,28 +257,25 @@ export default function ExpenseEditor({ workspace, parties, settings, initial = 
                         type="button"
                         title={`Νέα υποκατηγορία μέσα στην «${node.category.name}»`}
                         onClick={() => setCreatingCategory({ parent_id: node.category.id })}
-                        className="mr-1 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-900 sm:opacity-0 sm:group-hover:opacity-100"
+                        aria-label={`Νέα υποκατηγορία μέσα στην «${node.category.name}»`}
+                        className="mr-1 rounded-md p-1 text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 sm:opacity-0 sm:focus-visible:opacity-100 sm:group-hover:opacity-100"
                       >
                         <Plus size={13} />
                       </button>
                     </div>
                   ))}
                   {searchResults.length === 0 && (
-                    <p className="px-2 py-3 text-center text-xs font-semibold text-slate-400">Δεν υπάρχει «{categorySearch}».</p>
+                    <p className="px-2 py-3 text-center text-sm text-slate-500">Δεν υπάρχει «{categorySearch}».</p>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setCreatingCategory({ parent_id: null, name: categorySearch.trim() || undefined })}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 px-3 py-2 text-xs font-black text-slate-600 transition hover:border-slate-400 hover:bg-white"
-                >
-                  <Plus size={13} /> {categorySearch.trim() ? `Νέα κατηγορία «${categorySearch.trim()}»` : 'Νέα κατηγορία'}
-                </button>
+                <Button size="sm" icon={Plus} className="w-full" onClick={() => setCreatingCategory({ parent_id: null, name: categorySearch.trim() || undefined })}>
+                  <span className="truncate">{categorySearch.trim() ? `Νέα κατηγορία «${categorySearch.trim()}»` : 'Νέα κατηγορία'}</span>
+                </Button>
               </div>
             )}
-          </div>
+          </GroupField>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 lg:grid-cols-2">
             <Field label="Προμηθευτής / Συνεργάτης">
               <select value={partyId} onChange={(event) => chooseParty(event.target.value)} className={inputClass}>
                 <option value="">— Χωρίς —</option>
@@ -289,12 +284,12 @@ export default function ExpenseEditor({ workspace, parties, settings, initial = 
                 ))}
               </select>
             </Field>
-            <Field label="Παραστατικό">
+            <GroupField label="Παραστατικό">
               <BillingToggle value={billing} onChange={chooseBilling} />
-            </Field>
+            </GroupField>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3">
             <Field label="Ημερομηνία"><input type="date" value={date} onChange={(event) => setDate(event.target.value)} className={inputClass} /></Field>
             <Field label="Λήξη πληρωμής"><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} className={inputClass} /></Field>
             <Field label="Αρ. παραστατικού"><input value={docRef} onChange={(event) => setDocRef(event.target.value)} placeholder="π.χ. ΤΔΑ 1542" className={inputClass} /></Field>
@@ -304,92 +299,87 @@ export default function ExpenseEditor({ workspace, parties, settings, initial = 
           </Field>
         </div>
 
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-slate-200 p-3">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-[11px] font-black uppercase tracking-wide text-slate-500">Ποσό</span>
-              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-black">
-                <button type="button" onClick={() => setUseLines(false)} className={`rounded-md px-2.5 py-1 ${!useLines ? 'bg-white shadow-xs' : 'text-slate-500'}`}>Σύνολο</button>
-                <button type="button" onClick={() => setUseLines(true)} className={`flex items-center gap-1 rounded-md px-2.5 py-1 ${useLines ? 'bg-white shadow-xs' : 'text-slate-500'}`}><Layers size={12} /> Γραμμές</button>
-              </div>
+        <div className="space-y-5">
+          <div role="group" aria-label="Ποσό">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-600">Ποσό</span>
+              <SegmentedControl
+                size="sm"
+                label="Τρόπος καταχώρισης ποσού"
+                value={useLines ? 'lines' : 'total'}
+                onChange={(value) => setUseLines(value === 'lines')}
+                options={[{ value: 'total', label: 'Σύνολο' }, { value: 'lines', label: 'Γραμμές' }]}
+              />
             </div>
             {useLines ? (
               <div className="space-y-2">
                 {lines.map((line, index) => (
                   <div key={index} className="grid grid-cols-[1fr_4.5rem_5.5rem_auto] items-center gap-1.5">
-                    <input value={line.label} onChange={(event) => updateLine(index, { label: event.target.value })} placeholder="Είδος" className={`${inputClass} py-2`} />
-                    <input inputMode="decimal" value={line.qty ? String(line.qty).replace('.', ',') : ''} onChange={(event) => updateLine(index, { qty: parseAmount(event.target.value) })} placeholder={line.unit || 'Ποσ.'} className={`${inputClass} py-2 text-right`} />
-                    <input inputMode="decimal" value={line.unit_price ? String(line.unit_price).replace('.', ',') : ''} onChange={(event) => updateLine(index, { unit_price: parseAmount(event.target.value) })} placeholder="€/μον." className={`${inputClass} py-2 text-right`} />
-                    <button type="button" onClick={() => setLines((previous) => previous.filter((_, position) => position !== index))} className="rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-500" aria-label="Αφαίρεση γραμμής"><Trash2 size={14} /></button>
+                    <input value={line.label} onChange={(event) => updateLine(index, { label: event.target.value })} placeholder="Είδος" className={inputClass} />
+                    <input inputMode="decimal" value={line.qty ? String(line.qty).replace('.', ',') : ''} onChange={(event) => updateLine(index, { qty: parseAmount(event.target.value) })} placeholder={line.unit || 'Ποσ.'} className={`${inputClass} text-right tabular-nums`} />
+                    <input inputMode="decimal" value={line.unit_price ? String(line.unit_price).replace('.', ',') : ''} onChange={(event) => updateLine(index, { unit_price: parseAmount(event.target.value) })} placeholder="€/μον." className={`${inputClass} text-right tabular-nums`} />
+                    <IconButton icon={Trash2} label="Αφαίρεση γραμμής" size="sm" danger onClick={() => setLines((previous) => previous.filter((_, position) => position !== index))} />
                   </div>
                 ))}
                 <div className="flex items-center justify-between">
-                  <button type="button" onClick={() => setLines((previous) => [...previous, { label: '', qty: 1, unit_price: 0 }])} className={ghostButton}><Plus size={13} /> Γραμμή</button>
-                  <span className="text-xs font-bold text-slate-500">Καθαρό {formatEuro(linesTotal)}</span>
+                  <Button variant="quiet" size="sm" icon={Plus} onClick={() => setLines((previous) => [...previous, { label: '', qty: 1, unit_price: 0 }])}>Γραμμή</Button>
+                  <span className="text-sm font-medium tabular-nums text-slate-700">Καθαρό {formatEuro(linesTotal)}</span>
                 </div>
                 {linkKind === 'metal' && settings?.silver_price_gram ? (
-                  <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-500">
+                  <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
                     Τιμή ασημιού στις ρυθμίσεις: <b className="text-slate-800">{formatEuro(settings.silver_price_gram)}/g</b>
                     {lines[0]?.unit_price && Math.abs(lines[0].unit_price - settings.silver_price_gram) / settings.silver_price_gram > 0.03
-                      ? <span className="ml-1 font-black text-amber-700">· διαφέρει {Math.round(((lines[0].unit_price - settings.silver_price_gram) / settings.silver_price_gram) * 100)}%</span>
+                      ? <span className="ml-1 font-semibold text-amber-700">· διαφέρει {Math.round(((lines[0].unit_price - settings.silver_price_gram) / settings.silver_price_gram) * 100)}%</span>
                       : null}
                   </p>
                 ) : null}
               </div>
             ) : (
-              <AmountInput value={grossInput} onChange={setGrossInput} autoFocus={!!initial.category_id} className="py-3 text-2xl" />
+              <AmountInput value={grossInput} onChange={setGrossInput} autoFocus={!!initial.category_id} large />
             )}
             {billing === 'T' && (
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-black uppercase tracking-wide text-slate-400">ΦΠΑ</span>
+                <span className="mr-1 text-xs font-semibold text-slate-600">ΦΠΑ</span>
                 {VAT_OPTIONS.map((rate) => (
-                  <button key={rate} type="button" onClick={() => setVatRate(rate)} className={`rounded-lg px-2 py-1 text-xs font-black ${vatRate === rate ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500 hover:text-slate-800'}`}>
-                    {Math.round(rate * 100)}%
-                  </button>
+                  <FilterChip key={rate} active={vatRate === rate} onClick={() => setVatRate(rate)}>{Math.round(rate * 100)}%</FilterChip>
                 ))}
-                <span className="ml-auto text-xs font-bold text-slate-500 tabular-nums">Καθ. {formatEuro(amounts.net)} · ΦΠΑ {formatEuro(amounts.vat)}</span>
+                <span className="ml-auto text-xs tabular-nums text-slate-600">Καθ. {formatEuro(amounts.net)} · ΦΠΑ {formatEuro(amounts.vat)}</span>
               </div>
             )}
           </div>
 
-          <div className="rounded-2xl border border-slate-200 p-3">
+          <div className="border-t border-slate-100 pt-4">
             <label className="flex cursor-pointer items-center gap-3">
-              <input type="checkbox" checked={paidNow} onChange={(event) => setPaidNow(event.target.checked)} className="h-5 w-5 rounded-md accent-emerald-600" />
+              <input type="checkbox" checked={paidNow} onChange={(event) => setPaidNow(event.target.checked)} className="h-5 w-5 accent-ink" />
               <span className="flex-1">
-                <span className="flex items-center gap-1.5 text-sm font-black text-slate-800"><Wallet size={15} /> Πληρώθηκε τώρα</span>
-                <span className="text-xs font-semibold text-slate-500">{initial.paid_amount ? `Έχουν ήδη πληρωθεί ${formatEuro(initial.paid_amount)}` : 'Καταχωρίζει και την πληρωμή'}</span>
+                <span className="block text-sm font-semibold text-slate-900"> Πληρώθηκε τώρα</span>
+                <span className="text-xs text-slate-500">{initial.paid_amount ? `Έχουν ήδη πληρωθεί ${formatEuro(initial.paid_amount)}` : 'Καταχωρίζει και την πληρωμή'}</span>
               </span>
             </label>
             {paidNow && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {(Object.keys(PAYMENT_METHOD_LABELS) as FinancePaymentMethod[]).map((key) => (
-                  <button key={key} type="button" onClick={() => setMethod(key)} className={`rounded-lg px-2.5 py-1.5 text-xs font-black ${method === key ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                    {PAYMENT_METHOD_LABELS[key]}
-                  </button>
-                ))}
-              </div>
+              <div className="mt-3"><PaymentMethodPicker value={method} onChange={setMethod} /></div>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-slate-200 p-3">
-            <label className={`${secondaryButton} cursor-pointer`}>
+          <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+            <label className={`${secondaryButton} cursor-pointer focus-within:ring-3 focus-within:ring-laurel-500/30`}>
               <Camera size={15} /> {uploading ? 'Ανέβασμα…' : attachmentKey ? 'Αλλαγή φωτογραφίας' : 'Φωτογραφία απόδειξης'}
-              <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => handleFile(event.target.files?.[0])} />
+              <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(event) => handleFile(event.target.files?.[0])} />
             </label>
-            {attachmentKey ? <span className="flex items-center gap-1 text-xs font-black text-emerald-700"><Paperclip size={13} /> Επισυνάφθηκε</span> : <span className="text-xs font-semibold text-slate-400">Προαιρετικό</span>}
+            {attachmentKey ? <span className="flex items-center gap-1 text-xs font-semibold text-emerald-700"><Paperclip size={13} /> Επισυνάφθηκε</span> : <span className="text-xs text-slate-500">Προαιρετικό</span>}
           </div>
 
           <Field label="Σημειώσεις">
             <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} className={inputClass} />
           </Field>
           {isExpected && (
-            <p className="flex items-center gap-2 rounded-xl bg-sky-50 px-3 py-2 text-xs font-bold text-sky-800">
-              <CalendarClock size={14} /> Εκτίμηση από επαναλαμβανόμενο έξοδο. Συμπληρώστε το πραγματικό ποσό και επιβεβαιώστε.
+            <p className="flex items-center gap-2 rounded-xl bg-sky-50 px-3 py-2.5 text-sm text-sky-900">
+              <CalendarClock size={16} className="shrink-0" aria-hidden /> Εκτίμηση από επαναλαμβανόμενο έξοδο. Συμπληρώστε το πραγματικό ποσό και επιβεβαιώστε.
             </p>
           )}
           {initial.source_kind && initial.source_kind !== 'manual' && !isExpected && (
-            <p className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600">
-              <FileText size={14} /> Δημιουργήθηκε αυτόματα ({initial.source_kind === 'supplier_order' ? 'εντολή αγοράς' : initial.source_kind === 'worker_statement' ? 'εκκαθάριση συνεργάτη' : initial.source_kind === 'commission' ? 'προμήθεια πλασιέ' : 'επαναλαμβανόμενο'}).
+            <p className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
+              <FileText size={16} className="shrink-0" aria-hidden /> Δημιουργήθηκε αυτόματα ({initial.source_kind === 'supplier_order' ? 'εντολή αγοράς' : initial.source_kind === 'worker_statement' ? 'εκκαθάριση συνεργάτη' : initial.source_kind === 'commission' ? 'προμήθεια πλασιέ' : 'επαναλαμβανόμενο'}).
             </p>
           )}
         </div>

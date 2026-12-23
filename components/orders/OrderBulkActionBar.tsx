@@ -1,7 +1,8 @@
+import Spinner from '../ui/Spinner';
 import { formatNumber } from '../../utils/numberFormat';
 import React from 'react';
 import ReactDOM from 'react-dom';
-import { Archive, ArchiveRestore, Ban, Loader2, Printer, Tag, UserCheck, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Ban, Printer, Tag, UserCheck, X, type LucideIcon } from 'lucide-react';
 
 export function OrderBulkActionBar({
     count,
@@ -33,81 +34,76 @@ export function OrderBulkActionBar({
     const visibleProgress = isProcessing ? Math.max(12, progressPercent) : 0;
     const ArchiveIcon = archiveMode === 'restore' ? ArchiveRestore : Archive;
     const archiveLabel = archiveMode === 'restore' ? 'Ανάκτηση' : 'Αρχειοθέτηση';
+    const blocked = isProcessing || count === 0;
 
     return ReactDOM.createPortal(
-        <div className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] inset-x-0 flex justify-center z-300 pointer-events-none px-4">
-            <div className="relative overflow-hidden bg-slate-900/95 backdrop-blur-md text-white rounded-2xl shadow-2xl px-4 py-3 flex flex-wrap items-center gap-3 pointer-events-auto animate-in slide-in-from-bottom-4 duration-200 border border-white/10 max-w-2xl w-full">
+        <div className="pointer-events-none fixed inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] max-md:bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] z-300 flex justify-center px-4">
+            <div
+                role="toolbar"
+                aria-label="Ενέργειες επιλεγμένων παραγγελιών"
+                className="pointer-events-auto relative flex max-w-full flex-wrap items-center justify-center gap-1 overflow-hidden rounded-2xl bg-laurel-900 p-2 text-white shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-200"
+            >
                 {isProcessing && (
                     <div
-                        className="absolute inset-x-0 bottom-0 h-0.5 bg-linear-to-r from-emerald-400 via-teal-300 to-emerald-500 transition-[width] duration-300"
+                        className="absolute left-0 bottom-0 h-0.5 bg-laurel-400 transition-[width] duration-300"
                         style={{ width: `${visibleProgress}%` }}
                     />
                 )}
-                <div className="flex items-center gap-2 shrink-0">
-                    <div className="w-7 h-7 bg-blue-500 rounded-full flex items-center justify-center text-xs font-black shadow-lg shadow-blue-500/40">
-                        {formatNumber(count)}
-                    </div>
-                    <span className="text-sm font-bold text-white/70 whitespace-nowrap">
-                        {isProcessing ? 'Επεξεργασία…' : 'επιλεγμένες παραγγελίες'}
-                    </span>
+                <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-sm text-slate-300" aria-live="polite">
+                    {isProcessing ? (
+                        <><Spinner size={15} aria-hidden /> Επεξεργασία…</>
+                    ) : (
+                        <><span className="font-semibold tabular-nums text-white">{formatNumber(count)}</span> {count === 1 ? 'επιλεγμένη' : 'επιλεγμένες'}</>
+                    )}
                 </div>
-                <div className="w-px h-6 bg-white/20 shrink-0 hidden sm:block" />
-                <button
-                    type="button"
-                    onClick={onArchive}
-                    disabled={isProcessing || count === 0}
-                    className="shrink-0 px-4 py-1.5 bg-blue-500 hover:bg-blue-400 disabled:bg-white/10 disabled:text-white/30 text-white rounded-xl text-sm font-black transition-all flex items-center gap-1.5 active:scale-95 shadow-lg shadow-blue-500/30"
-                >
-                    {isProcessing ? <Loader2 size={14} className="animate-spin" /> : <ArchiveIcon size={14} />}
-                    {archiveLabel}
-                </button>
-                <button
-                    type="button"
-                    onClick={onPrint}
-                    disabled={isProcessing || count === 0}
-                    className="shrink-0 p-1.5 hover:bg-white/10 rounded-lg text-white/70 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                    title="Εκτύπωση παραγγελιών"
-                >
-                    <Printer size={16} />
-                </button>
-                <button
-                    type="button"
-                    onClick={onTag}
-                    disabled={isProcessing || count === 0}
-                    className="shrink-0 p-1.5 hover:bg-white/10 rounded-lg text-white/70 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                    title="Προσθήκη ετικέτας"
-                >
-                    <Tag size={16} />
-                </button>
-                <button
-                    type="button"
-                    onClick={onSeller}
-                    disabled={isProcessing || count === 0}
-                    className="shrink-0 p-1.5 hover:bg-sky-500/20 rounded-lg text-sky-300 hover:text-sky-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                    title="Ανάθεση πλασιέ"
-                >
-                    <UserCheck size={16} />
-                </button>
-                <button
-                    type="button"
+                <BarButton icon={ArchiveIcon} label={archiveLabel} onClick={onArchive} disabled={blocked} />
+                <BarButton icon={Printer} label="Εκτύπωση" title="Εκτύπωση παραγγελιών" onClick={onPrint} disabled={blocked} />
+                <BarButton icon={Tag} label="Ετικέτα" title="Προσθήκη ετικέτας" onClick={onTag} disabled={blocked} />
+                <BarButton icon={UserCheck} label="Πλασιέ" title="Ανάθεση πλασιέ" onClick={onSeller} disabled={blocked} />
+                <BarButton
+                    icon={Ban}
+                    label="Ακύρωση"
+                    title={canCancel ? 'Ακύρωση παραγγελιών' : 'Δεν γίνεται ακύρωση σε παραδοθείσες ή ήδη ακυρωμένες'}
                     onClick={onCancel}
                     disabled={isProcessing || !canCancel}
-                    className="shrink-0 p-1.5 hover:bg-orange-500/20 rounded-lg text-orange-400 hover:text-orange-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                    title={canCancel ? 'Ακύρωση παραγγελιών' : 'Δεν γίνεται ακύρωση σε παραδοθείσες ή ήδη ακυρωμένες'}
-                >
-                    <Ban size={16} />
-                </button>
+                    danger
+                />
                 <button
                     type="button"
                     onClick={onClear}
                     disabled={isProcessing}
-                    className="shrink-0 p-1.5 hover:bg-white/10 rounded-lg text-white/50 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed ml-auto"
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-300 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                     title="Αποεπιλογή όλων"
+                    aria-label="Αποεπιλογή όλων"
                 >
-                    <X size={16} />
+                    <X size={17} aria-hidden />
                 </button>
             </div>
         </div>,
         document.body,
+    );
+}
+
+/** Icon with text on desktop, icon only on a phone. */
+function BarButton({ icon: Icon, label, title = label, onClick, disabled, danger = false }: {
+    icon: LucideIcon;
+    label: string;
+    title?: string;
+    onClick: () => void;
+    disabled: boolean;
+    danger?: boolean;
+}) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            disabled={disabled}
+            title={title}
+            aria-label={title}
+            className={`inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 md:px-3 ${danger ? 'text-red-300 hover:bg-red-500/20 hover:text-red-200' : 'text-white hover:bg-white/10'}`}
+        >
+            <Icon size={17} aria-hidden />
+            <span className="hidden md:inline">{label}</span>
+        </button>
     );
 }

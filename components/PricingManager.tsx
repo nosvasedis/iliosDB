@@ -1,3 +1,4 @@
+import Spinner from './ui/Spinner';
 import { protectOperation } from '../lib/appUpdates';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { formatCount, formatNumber } from '../utils/numberFormat';
@@ -5,7 +6,7 @@ import { getPricingRules } from '../utils/pricingRules';
 
 import React, { useState, useMemo } from 'react';
 import { Product, GlobalSettings, Material, PriceSnapshot, PriceSnapshotItem } from '../types';
-import { RefreshCw, CheckCircle, AlertCircle, Loader2, Euro, ArrowRight, TrendingUp, Percent, History, Save, X, RotateCcw, Eye, Trash2, ArrowUpRight, ArrowDownRight, Anchor, Info, Tag, Layers, Search, Lock, ChevronDown, ChevronUp, Wand2 } from 'lucide-react';
+import { RefreshCw, CheckCircle, Euro, TrendingUp, Percent, History, Save, X, RotateCcw, Eye, Trash2, ArrowUpRight, ArrowDownRight, Search, Lock, ChevronDown, ChevronUp, Wand2 } from 'lucide-react';
 import { formatCurrency, formatDecimal, getIliosSuggestedPriceForProduct } from '../utils/pricingEngine';
 import {
   buildBulkPricingPreview,
@@ -28,6 +29,7 @@ import { useUI } from './UIProvider';
 import DesktopPageHeader from './DesktopPageHeader';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import EmptyState from './ui/EmptyState';
+import { Button, FilterChip, IconButton, PageTabs, ProgressBar, SearchField, SegmentedControl, TABLE_HEAD, TABLE_NUMBER, TABLE_ROW } from './ui/kit';
 
 interface Props {
   products: Product[];
@@ -41,6 +43,30 @@ type MarkupMode = 'adjust' | 'target' | 'formula';
 interface SnapshotComparisonItem extends PriceSnapshotItem {
     currentPrice: number;
     diff: number;
+}
+
+/** Shared by the head and the rows, so the amounts line up. */
+const PRICE_GRID =
+  'grid grid-cols-[minmax(0,1.6fr)_minmax(0,0.75fr)_minmax(0,0.75fr)_minmax(0,0.85fr)_minmax(0,0.6fr)_5.5rem] items-center gap-3 px-4';
+
+function Step({ number, title, children }: { number: number; title: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0 px-4 py-3">
+      <h2 className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-600">
+        <span className="grid h-5 w-5 place-items-center rounded-full bg-slate-100 text-[11px] tabular-nums text-slate-700">{number}</span>
+        {title}
+      </h2>
+      {children}
+    </div>
+  );
+}
+
+function SilverValue({ value }: { value: number }) {
+  return (
+    <p className="text-xl font-semibold leading-tight tabular-nums text-slate-900">
+      {formatDecimal(value, 3)} <span className="text-sm font-medium text-slate-500">€/g</span>
+    </p>
+  );
 }
 
 export default function PricingManager({ products, settings, materials }: Props) {
@@ -250,7 +276,7 @@ export default function PricingManager({ products, settings, materials }: Props)
   const rowVirtualizer = useVirtualizer({
     count: filteredList.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 64, // Height of row
+    estimateSize: () => 56, // Height of row
     overscan: 20
   });
 
@@ -451,489 +477,424 @@ export default function PricingManager({ products, settings, materials }: Props)
       }
   };
 
+  const cancelPreview = () => {
+    setIsCalculated(false);
+    setCalculatedData([]);
+    setForceApplyFormula(false);
+    setIncludeManualPrices(false);
+    setListFilter('all');
+  };
+
+  const silverChange = settings.silver_price_gram - settings.last_calc_silver_price;
+  const silverChanged = Number.isFinite(silverChange) && Math.abs(silverChange) >= 0.0005;
+  const priceName = mode === 'cost' ? 'Κόστος' : 'Χονδρική';
+
   return (
-    <div className="space-y-2 h-[calc(100dvh-4rem)] flex flex-col min-h-0">
+    <div className="flex h-[calc(100dvh-4rem)] min-h-0 flex-col gap-4">
       <DesktopPageHeader
         icon={Euro}
         title="Διαχείριση Τιμών"
         padding="compact"
-        roundedClassName="rounded-2xl"
-        tail={(
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex rounded-xl bg-slate-100 p-0.5 border border-slate-200/50 shadow-xs">
-              <button
-                type="button"
-                onClick={() => switchMode('cost')}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all duration-200 ${mode === 'cost' ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-100' : 'text-slate-500 hover:text-slate-700'}`}
-              >
-                <RefreshCw size={14} /> Κόστος (Ασήμι)
-              </button>
-              <button
-                type="button"
-                onClick={() => switchMode('selling')}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all duration-200 ${mode === 'selling' ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-100' : 'text-slate-500 hover:text-slate-700'}`}
-              >
-                <TrendingUp size={14} /> Χονδρική
-              </button>
-              <button
-                type="button"
-                onClick={() => switchMode('history')}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all duration-200 ${mode === 'history' ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-100' : 'text-slate-500 hover:text-slate-700'}`}
-              >
-                <History size={14} /> Ιστορικό
-              </button>
-            </div>
-            {mode !== 'history' && (
-              <button
-                type="button"
-                onClick={handleCreateSnapshot}
-                disabled={isSnapshotting}
-                className="flex items-center gap-1.5 rounded-xl border border-dashed border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 transition-all hover:border-blue-400 hover:text-blue-600 disabled:opacity-60"
-              >
-                {isSnapshotting ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                Αντίγραφο
-              </button>
-            )}
-          </div>
-        )}
-        below={mode !== 'history' ? (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {mode === 'cost' ? (
-              <>
-                <div className="flex items-center gap-2 text-xs">
-                  <Anchor size={12} className="text-slate-400" />
-                  <span className="font-bold text-slate-400 uppercase tracking-wide">Βάση:</span>
-                  <span className="font-mono font-bold text-slate-600">{formatDecimal(settings.last_calc_silver_price, 3)} €/g</span>
-                </div>
-                <ArrowRight size={14} className="text-slate-300 hidden sm:block" />
-                <div className="flex items-center gap-2 text-xs">
-                  <TrendingUp size={12} className="text-emerald-500" />
-                  <span className="font-bold text-emerald-600 uppercase tracking-wide">Τρέχουσα:</span>
-                  <span className="font-mono font-black text-emerald-800">{formatDecimal(settings.silver_price_gram, 3)} €/g</span>
-                </div>
-                <span className="hidden lg:inline text-[10px] text-slate-400 max-w-xs truncate" title="Σύγκριση κόστους με βάση την τρέχουσα τιμή ασημιού">
-                  <Info size={10} className="inline mr-1" />
-                  Σύγκριση με βάση {formatDecimal(settings.last_calc_silver_price, 2)}€/g
-                </span>
-              </>
-            ) : (
-              <>
-                <div className="flex bg-slate-100 p-0.5 rounded-lg">
-                  <button
-                    type="button"
-                    onClick={() => { setMarkupMode('adjust'); setMarkupPercent(0); }}
-                    className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${markupMode === 'adjust' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
-                  >
-                    Αναπροσαρμογή
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setMarkupMode('target'); setMarkupPercent(60); }}
-                    className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${markupMode === 'target' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
-                  >
-                    Στόχος
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setMarkupMode('formula'); setMarkupPercent(0); }}
-                    className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${markupMode === 'formula' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
-                  >
-                    Τύπος Ilios
-                  </button>
-                </div>
-                {markupMode !== 'formula' ? (
-                  <div className="relative w-24">
-                    <input
-                      type="number"
-                      value={markupPercent}
-                      onChange={(e) => setMarkupPercent(parseFloat(e.target.value) || 0)}
-                      className="w-full py-1.5 pl-2 pr-7 border border-amber-200 rounded-lg bg-white text-slate-900 font-mono text-sm font-bold focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-hidden"
-                      placeholder="0"
-                    />
-                    <Percent className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
-                  </div>
-                ) : (
-                  <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 border border-emerald-100 px-2 py-1 rounded-lg">
-                    (Μη-Μέταλλο ×{formatNumber(getPricingRules(settings).ilios_labor_material_multiplier)}) + Ασήμι + (Βάρος ×{formatNumber(getPricingRules(settings).ilios_weight_surcharge)})
-                  </span>
-                )}
-                {manualPriceCount > 0 && (
-                  <span className="text-[10px] text-amber-700 font-bold flex items-center gap-1">
-                    <Lock size={10} /> {formatNumber(manualPriceCount)} χειροκίνητες
-                  </span>
-                )}
-              </>
-            )}
-
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              {!isCalculated ? (
-                <button
-                  type="button"
-                  onClick={handleRecalculate}
-                  className={`px-4 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 text-white shadow-xs transition-all hover:-translate-y-px ${mode === 'cost' ? 'bg-slate-900 hover:bg-slate-800' : 'bg-amber-500 hover:bg-amber-600'}`}
-                >
-                  {mode === 'cost' ? <RefreshCw size={14} /> : <TrendingUp size={14} />}
-                  {mode === 'cost' ? 'Υπολογισμός Κόστους' : 'Υπολογισμός Τιμών'}
-                </button>
-              ) : (
-                <>
-                  {isCommitting && progress && (
-                    <div className="w-28 bg-slate-100 rounded-full h-2 overflow-hidden relative">
-                      <div className="bg-emerald-500 h-full transition-all duration-300" style={{ width: `${(progress.current / progress.total) * 100}%` }} />
-                      {progress.failed > 0 && <div className="absolute top-0 right-0 h-full bg-red-500" style={{ width: `${(progress.failed / progress.total) * 100}%` }} />}
-                    </div>
-                  )}
-                  {mode === 'selling' && markupMode === 'formula' && (
-                    <label className="flex items-center gap-1.5 text-[10px] text-slate-600 cursor-pointer whitespace-nowrap">
-                      <input type="checkbox" checked={forceApplyFormula} onChange={e => setForceApplyFormula(e.target.checked)} className="rounded-sm border-slate-300 text-emerald-600 focus:ring-emerald-500" />
-                      Σε όλους
-                    </label>
-                  )}
-                  {mode === 'selling' && (
-                    <label className="flex items-center gap-1.5 text-[10px] text-slate-600 cursor-pointer whitespace-nowrap">
-                      <input type="checkbox" checked={includeManualPrices} onChange={e => setIncludeManualPrices(e.target.checked)} className="rounded-sm border-slate-300 text-amber-600 focus:ring-amber-500" />
-                      Χειροκίνητες
-                    </label>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => { setIsCalculated(false); setCalculatedData([]); setForceApplyFormula(false); setIncludeManualPrices(false); setListFilter('all'); }}
-                    disabled={isCommitting}
-                    className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-500 hover:bg-slate-100 transition-colors disabled:opacity-50"
-                  >
-                    Ακύρωση
-                  </button>
-                  <button
-                    type="button"
-                    onClick={commitPrices}
-                    disabled={isCommitting || pendingCommitCount === 0}
-                    className="px-4 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 bg-emerald-600 text-white shadow-xs hover:bg-emerald-700 transition-all disabled:opacity-70"
-                  >
-                    {isCommitting ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle size={14} />}
-                    {isCommitting
-                      ? `${progress ? Math.round((progress.current / progress.total) * 100) : 0}%...`
-                      : `Εφαρμογή (${formatNumber(pendingCommitCount)})`}
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
+        tail={mode !== 'history' ? (
+          <Button
+            onClick={handleCreateSnapshot}
+            disabled={isSnapshotting}
+            title="Αποθηκεύει τις σημερινές τιμές χονδρικής, ώστε να μπορείτε να επιστρέψετε σε αυτές"
+          >
+            {isSnapshotting ? <Spinner size={16} /> : <Save size={16} />}
+            Αντίγραφο τιμών
+          </Button>
         ) : undefined}
+        below={(
+          <PageTabs<Mode>
+            label="Ενότητες τιμών"
+            value={mode}
+            onChange={switchMode}
+            options={[
+              { value: 'cost', label: 'Κόστος (ασήμι)', icon: RefreshCw },
+              { value: 'selling', label: 'Χονδρική', icon: TrendingUp },
+              { value: 'history', label: 'Ιστορικό', icon: History },
+            ]}
+          />
+        )}
       />
 
       {mode !== 'history' && (
-            <div className="flex-1 min-h-0 overflow-hidden bg-white rounded-2xl shadow-lg border border-slate-100 flex flex-col">
-                <div className="px-3 py-2 bg-slate-50 border-b border-slate-100 flex flex-wrap items-center gap-2 shrink-0">
-                    <div className="flex items-center gap-2 text-xs font-bold text-slate-600">
-                        {isCalculated ? <Layers size={14} className="text-emerald-500"/> : <AlertCircle size={14}/>}
-                        {isCalculated ? 'Προεπισκόπηση' : 'Όλοι οι Κωδικοί'}
-                        <span className="bg-white px-1.5 py-0.5 rounded-sm text-[10px] border border-slate-200 font-mono">{formatNumber(filteredList.length)}</span>
-                    </div>
+        <>
+          {/* The sequence: what applies today → what changes → what it does, with the button that does it. */}
+          <section
+            aria-label="Αλλαγή τιμών"
+            className="grid shrink-0 grid-cols-1 divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white md:grid-cols-[minmax(0,0.75fr)_minmax(0,1.35fr)_minmax(0,1.3fr)] md:divide-x md:divide-y-0"
+          >
+            <Step number={1} title={mode === 'cost' ? 'Σημερινή βάση' : 'Σημερινές τιμές'}>
+              {mode === 'cost' ? (
+                <>
+                  <SilverValue value={settings.last_calc_silver_price} />
+                  <p className="mt-1 text-xs text-slate-500">Τιμή ασημιού του τελευταίου υπολογισμού</p>
+                </>
+              ) : (
+                <>
+                  <p className="text-xl font-semibold leading-tight tabular-nums text-slate-900">
+                    {formatNumber(flattenedInventory.length)} <span className="text-sm font-medium text-slate-500">κωδικοί</span>
+                  </p>
+                  {manualPriceCount > 0 && (
+                    <p className="mt-1 flex items-start gap-1 text-xs font-medium text-amber-800">
+                      <Lock size={13} className="mt-px shrink-0" aria-hidden /> {formatNumber(manualPriceCount)} χειροκίνητες, προστατεύονται
+                    </p>
+                  )}
+                </>
+              )}
+            </Step>
 
-                    {isCalculated && previewSummary && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-sm border border-emerald-200">
-                                ↑ {formatNumber(previewSummary.willUpdate)} ενημέρωση
-                            </span>
-                            <span className="text-[10px] font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded-sm border border-amber-200 flex items-center gap-1">
-                                <Lock size={10}/> {formatNumber(previewSummary.manualProtected)} προστατευμένες
-                            </span>
-                            <span className="text-[10px] font-bold bg-slate-100 text-slate-500 px-2 py-0.5 rounded-sm border border-slate-200">
-                                = {formatNumber(previewSummary.unchanged)} χωρίς αλλαγή
-                            </span>
-                        </div>
+            <Step number={2} title={mode === 'cost' ? 'Νέα βάση' : 'Αλλαγή'}>
+              {mode === 'cost' ? (
+                <>
+                  <SilverValue value={settings.silver_price_gram} />
+                  <p className={`mt-1 text-xs ${silverChanged ? 'font-semibold text-amber-800' : 'text-slate-500'}`}>
+                    {silverChanged
+                      ? `${silverChange > 0 ? '+' : ''}${formatDecimal(silverChange, 3)} €/g από τη βάση${settings.last_calc_silver_price > 0 ? ` (${silverChange > 0 ? '+' : ''}${formatDecimal((silverChange / settings.last_calc_silver_price) * 100, 1)}%)` : ''}`
+                      : 'Ίδια με τη σημερινή βάση'}
+                  </p>
+                </>
+              ) : (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <SegmentedControl<MarkupMode>
+                    size="sm"
+                    label="Τρόπος αλλαγής"
+                    value={markupMode}
+                    onChange={(next) => { setMarkupMode(next); setMarkupPercent(next === 'target' ? 60 : 0); }}
+                    options={[
+                      { value: 'adjust', label: 'Αναπροσαρμογή' },
+                      { value: 'target', label: 'Στόχος' },
+                      { value: 'formula', label: 'Τύπος Ilios' },
+                    ]}
+                  />
+                  {markupMode !== 'formula' ? (
+                    <label className="flex items-center gap-2 text-xs text-slate-500">
+                      <span className="relative block w-24">
+                        <input
+                          type="number"
+                          value={markupPercent}
+                          onChange={(e) => setMarkupPercent(parseFloat(e.target.value) || 0)}
+                          aria-label={markupMode === 'adjust' ? 'Ποσοστό αναπροσαρμογής' : 'Στόχος περιθωρίου'}
+                          className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-3 pr-7 text-sm font-semibold tabular-nums text-slate-900 outline-hidden transition-colors hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15"
+                          placeholder="0"
+                        />
+                        <Percent className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={14} aria-hidden />
+                      </span>
+                      {markupMode === 'adjust' ? 'στις σημερινές τιμές' : 'περιθώριο'}
+                    </label>
+                  ) : (
+                    <p className="text-xs text-slate-600">
+                      (Μη-Μέταλλο ×{formatNumber(getPricingRules(settings).ilios_labor_material_multiplier)}) + Ασήμι + (Βάρος ×{formatNumber(getPricingRules(settings).ilios_weight_surcharge)})
+                    </p>
+                  )}
+                </div>
+              )}
+            </Step>
+
+            <Step number={3} title={isCalculated ? 'Εφαρμογή' : 'Προεπισκόπηση'}>
+              {!isCalculated ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="min-w-0 flex-1 basis-40 text-xs text-slate-500">Δείτε πρώτα τις νέες τιμές. Τίποτα δεν αλλάζει πριν από την εφαρμογή.</p>
+                  <Button variant="primary" icon={mode === 'cost' ? RefreshCw : TrendingUp} onClick={handleRecalculate}>
+                    {mode === 'cost' ? 'Υπολογισμός κόστους' : 'Υπολογισμός τιμών'}
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {mode === 'selling' && (
+                    <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-700">
+                      {markupMode === 'formula' && (
+                        <label className="flex cursor-pointer items-center gap-2">
+                          <input type="checkbox" checked={forceApplyFormula} onChange={e => setForceApplyFormula(e.target.checked)} className="h-4 w-4 accent-ink" />
+                          Σε όλους τους κωδικούς
+                        </label>
+                      )}
+                      <label className="flex cursor-pointer items-center gap-2">
+                        <input type="checkbox" checked={includeManualPrices} onChange={e => setIncludeManualPrices(e.target.checked)} className="h-4 w-4 accent-ink" />
+                        Και οι χειροκίνητες
+                      </label>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                    {isCommitting && progress ? (
+                      <div className="min-w-32 flex-1">
+                        <ProgressBar value={(progress.current / progress.total) * 100} label="Πρόοδος ενημέρωσης" />
+                        <p className="mt-1 text-xs tabular-nums text-slate-500">
+                          {formatNumber(progress.current)} από {formatNumber(progress.total)}
+                          {progress.failed > 0 && <span className="font-semibold text-red-700"> · {formatNumber(progress.failed)} απέτυχαν</span>}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="min-w-0 flex-1 basis-32 text-xs text-slate-600">
+                        {pendingCommitCount > 0
+                          ? <>Θα γραφτεί νέα τιμή σε <strong className="font-semibold text-slate-900">{formatCount(pendingCommitCount, 'κωδικό', 'κωδικούς')}</strong>.</>
+                          : 'Καμία τιμή δεν χρειάζεται αλλαγή.'}
+                      </p>
                     )}
-
-                    {!isCalculated && mode === 'selling' && manualPriceCount > 0 && (
-                        <span className="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-sm border border-amber-200 flex items-center gap-1 font-bold">
-                            <Lock size={10} /> {formatNumber(manualPriceCount)} χειροκίνητες
-                        </span>
-                    )}
-
-                    <div className="ml-auto flex flex-wrap items-center gap-1.5">
-                        {isCalculated && (
-                            <div className="flex flex-wrap gap-1">
-                                {([
-                                    ['all', 'Όλα'],
-                                    ['changes', 'Με αλλαγές'],
-                                    ['manual', 'Χειροκίνητες'],
-                                    ['unchanged', 'Χωρίς αλλαγές'],
-                                ] as const).map(([value, label]) => (
-                                    <button
-                                        key={value}
-                                        type="button"
-                                        onClick={() => setListFilter(value)}
-                                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all ${listFilter === value ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-100'}`}
-                                    >
-                                        {label}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                        <select
-                            value={sortBy}
-                            onChange={(e) => setSortBy(e.target.value as PricingSortBy)}
-                            className="text-[10px] font-bold bg-white border border-slate-200 rounded-md px-2 py-1 outline-hidden"
-                        >
-                            <option value="sku">Κωδικός (Α-Ω)</option>
-                            <option value="diff_desc">Μεγαλύτερη διαφορά</option>
-                            <option value="margin_asc">Μικρότερο περιθώριο</option>
-                        </select>
-                        {isCalculated && mode === 'cost' && (
-                            <span className="text-[10px] bg-amber-50 px-2 py-0.5 rounded-sm text-amber-700 font-bold border border-amber-100 whitespace-nowrap">Νέα βάση: {formatNumber(settings.silver_price_gram)}€/g</span>
-                        )}
-                        <div className="relative w-44">
-                            <Search className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" size={12}/>
-                            <input
-                                type="text"
-                                placeholder="Αναζήτηση..."
-                                value={searchTerm}
-                                onChange={e => setSearchTerm(e.target.value)}
-                                className="w-full pl-7 py-1 text-[11px] bg-white border border-slate-200 rounded-md outline-hidden focus:ring-2 focus:ring-emerald-500/20"
-                            />
-                        </div>
+                    <div className="flex items-center gap-1">
+                      <Button variant="quiet" onClick={cancelPreview} disabled={isCommitting}>Ακύρωση</Button>
+                      <Button variant="primary" onClick={commitPrices} disabled={isCommitting || pendingCommitCount === 0}>
+                        {isCommitting ? <Spinner size={16} /> : <CheckCircle size={16} />}
+                        {isCommitting
+                          ? `${progress ? Math.round((progress.current / progress.total) * 100) : 0}%`
+                          : `Εφαρμογή (${formatNumber(pendingCommitCount)})`}
+                      </Button>
                     </div>
+                  </div>
                 </div>
+              )}
+            </Step>
+          </section>
 
-                {isCalculated && manualProtectedItems.length > 0 && (
-                    <div className="mx-3 mt-1 rounded-xl border border-amber-200 bg-amber-50/40 shrink-0 overflow-hidden">
-                        <button
-                            type="button"
-                            onClick={() => setManualPanelOpen((open) => !open)}
-                            className="w-full px-3 py-1.5 flex items-center justify-between text-left hover:bg-amber-50 transition-colors"
-                        >
-                            <span className="text-xs font-black text-amber-800 flex items-center gap-1.5">
-                                <Lock size={14} />
-                                Προστατευόμενες ({formatNumber(manualProtectedItems.length)})
-                            </span>
-                            {manualPanelOpen ? <ChevronUp size={14} className="text-amber-700" /> : <ChevronDown size={14} className="text-amber-700" />}
-                        </button>
-                        {manualPanelOpen && (
-                            <div className="px-3 pb-2 space-y-1 max-h-32 overflow-y-auto custom-scrollbar">
-                                {manualProtectedItems.map((item) => (
-                                    <div key={item.id} className="flex items-center justify-between gap-2 p-2 bg-white rounded-lg border border-amber-100">
-                                        <div className="min-w-0">
-                                            <div className="font-mono font-bold text-slate-800 text-xs">{item.sku}</div>
-                                            <div className="text-[9px] text-slate-500 truncate">{item.name}</div>
-                                        </div>
-                                        <div className="text-right shrink-0">
-                                            <div className="text-[10px] text-slate-500">{formatCurrency(item.currentPrice)}</div>
-                                            {item.suggestedPrice != null && (
-                                                <div className="text-[10px] text-emerald-700 font-bold">Τύπος: {formatCurrency(item.suggestedPrice)}</div>
-                                            )}
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={() => handleSingleUpdate(item, { applyFormula: true })}
-                                            disabled={processingSingleId === item.id}
-                                            className="shrink-0 px-2 py-1 rounded-md bg-emerald-600 text-white text-[9px] font-bold hover:bg-emerald-700 flex items-center gap-1 disabled:opacity-60"
-                                        >
-                                            {processingSingleId === item.id ? <Loader2 size={10} className="animate-spin" /> : <Wand2 size={10} />}
-                                            Τύπος
-                                        </button>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
+          <section aria-label="Κωδικοί και τιμές" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2.5">
+              {isCalculated && previewSummary ? (
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Φίλτρο προεπισκόπησης">
+                  <FilterChip active={listFilter === 'all'} onClick={() => setListFilter('all')} count={previewSummary.total}>Όλα</FilterChip>
+                  <FilterChip active={listFilter === 'changes'} onClick={() => setListFilter('changes')} count={previewSummary.willUpdate} dot="bg-emerald-600">Με αλλαγές</FilterChip>
+                  <FilterChip active={listFilter === 'manual'} onClick={() => setListFilter('manual')} count={previewSummary.manualProtected} dot="bg-amber-500">Χειροκίνητες</FilterChip>
+                  <FilterChip active={listFilter === 'unchanged'} onClick={() => setListFilter('unchanged')} count={previewSummary.unchanged}>Χωρίς αλλαγές</FilterChip>
+                </div>
+              ) : (
+                <h2 className="px-1 text-sm font-semibold text-slate-900">
+                  Όλοι οι κωδικοί <span className="font-medium tabular-nums text-slate-500">{formatNumber(filteredList.length)}</span>
+                </h2>
+              )}
+              <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
+                {isCalculated && searchTerm.trim() && (
+                  <span role="status" className="text-xs tabular-nums text-slate-500">{formatCount(filteredList.length, 'αποτέλεσμα', 'αποτελέσματα')}</span>
                 )}
-
-                <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_20px_minmax(0,0.8fr)_minmax(0,0.7fr)_minmax(0,0.6fr)_80px] gap-2 px-3 py-1.5 bg-white border-b border-slate-100 text-[9px] font-black uppercase tracking-widest text-slate-400 shrink-0">
-                    <div className="pl-3">Κωδικός</div>
-                    <div className="text-right">Τρέχουσα</div>
-                    <div />
-                    <div className="text-right">Νέα</div>
-                    <div className="text-right">Διαφορά</div>
-                    <div className="text-right">{mode === 'selling' ? 'Περιθώριο' : ''}</div>
-                    <div className="text-right pr-1">Ενέργειες</div>
-                </div>
-                
-                <div className="flex-1 overflow-auto custom-scrollbar" ref={parentRef}>
-                    <div 
-                        style={{ height: `${rowVirtualizer.getTotalSize()}px`, width: '100%', position: 'relative' }}
-                    >
-                        {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-                            const item = filteredList[virtualRow.index];
-                            const diff = item.newPrice - item.currentPrice;
-                            const isProcessing = processingSingleId === item.id;
-                            
-                            const margin = mode === 'selling' ? getPricingItemMargin(item) : 0;
-                            const rowClass = item.status === 'manual_protected'
-                                ? 'bg-amber-50/80 hover:bg-amber-100/80'
-                                : item.hasChange
-                                    ? 'bg-emerald-50/60 hover:bg-emerald-100/60'
-                                    : 'hover:bg-slate-50/80';
-
-                            return (
-                                <div 
-                                    key={virtualRow.key}
-                                    className={`absolute top-0 left-0 w-full grid grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_20px_minmax(0,0.8fr)_minmax(0,0.7fr)_minmax(0,0.6fr)_80px] gap-2 items-center border-b border-slate-50 transition-colors ${rowClass}`}
-                                    style={{ 
-                                        height: `${virtualRow.size}px`, 
-                                        transform: `translateY(${virtualRow.start}px)`
-                                    }}
-                                >
-                                    <div className="px-4 pl-8 flex flex-col justify-center min-w-0">
-                                        <div className="font-mono font-bold text-slate-700 flex items-center gap-2 flex-wrap">
-                                            {item.sku}
-                                            {item.isVariant && <span className="text-[10px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded-sm border border-blue-100 font-bold">Παρ.</span>}
-                                            {item.isManualPrice && (
-                                                <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-sm border border-amber-200 font-bold flex items-center gap-1">
-                                                    <Lock size={10} /> Χειροκίνητη
-                                                </span>
-                                            )}
-                                        </div>
-                                        <div className="text-[10px] text-slate-400 truncate">{item.name}</div>
-                                        <div className="text-[9px] text-slate-400 truncate">{item.category}</div>
-                                    </div>
-                                    <div className="px-2 text-right flex flex-col justify-center">
-                                        <span className="text-slate-500 font-mono text-xs">{formatCurrency(item.currentPrice)}</span>
-                                        <span className="text-[9px] text-slate-400 uppercase font-bold">{mode === 'cost' ? 'Κόστος' : 'Τιμή'}</span>
-                                    </div>
-                                    <div className="flex items-center justify-center text-slate-300"><ArrowRight size={14}/></div>
-                                    <div className="px-2 text-right flex flex-col justify-center">
-                                        <span className={`font-black font-mono text-sm ${item.hasChange || item.status === 'manual_protected' ? 'text-slate-800' : 'text-slate-400'}`}>{formatCurrency(item.newPrice)}</span>
-                                    </div>
-                                    <div className="px-2 text-right flex flex-col justify-center">
-                                        {Math.abs(diff) > 0.01 && (
-                                            <div className={`text-xs font-bold flex items-center justify-end gap-1 ${diff > 0 ? (mode === 'cost' ? 'text-rose-500' : 'text-emerald-500') : (mode === 'cost' ? 'text-emerald-500' : 'text-rose-500')}`}>
-                                                {diff > 0 ? <ArrowUpRight size={12}/> : <ArrowDownRight size={12}/>}
-                                                {formatDecimal(Math.abs(diff), 2)}€
-                                            </div>
-                                        )}
-                                        {item.status === 'manual_protected' && item.suggestedPrice != null && Math.abs(item.suggestedPrice - item.currentPrice) > 0.01 && (
-                                            <div className="text-[9px] text-amber-600 font-bold">Τύπος: {formatCurrency(item.suggestedPrice)}</div>
-                                        )}
-                                    </div>
-                                    <div className="px-2 text-right flex flex-col justify-center">
-                                        {mode === 'selling' && (
-                                            <span className={`font-black text-xs ${margin < 30 ? 'text-rose-500' : 'text-emerald-600'}`}>{formatDecimal(margin, 1)}%</span>
-                                        )}
-                                    </div>
-                                    <div className="px-2 pr-4 text-right flex items-center justify-end gap-1">
-                                        {item.isManualPrice && isCalculated && (
-                                            <button
-                                                onClick={() => handleSingleUpdate(item, { applyFormula: true })}
-                                                disabled={isProcessing}
-                                                className="p-1.5 rounded-lg text-amber-500 hover:text-emerald-600 hover:bg-emerald-50 transition-colors"
-                                                title="Εφαρμογή τύπου"
-                                            >
-                                                {isProcessing ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14}/>}
-                                            </button>
-                                        )}
-                                        <button 
-                                            onClick={() => handleSingleUpdate(item, { forceManual: true })}
-                                            disabled={isProcessing || (item.isManualPrice && !isCalculated)}
-                                            className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors disabled:opacity-40"
-                                            title="Ενημέρωση"
-                                        >
-                                            {isProcessing ? <Loader2 size={16} className="animate-spin text-emerald-500"/> : <RefreshCw size={16}/>}
-                                        </button>
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-                {filteredList.length === 0 && (
-                    <EmptyState icon={Search} title="Δεν βρέθηκαν αποτελέσματα." variant="plain" size="compact" />
-                )}
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as PricingSortBy)}
+                  aria-label="Ταξινόμηση"
+                  className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-hidden transition-colors hover:border-slate-300 focus:border-laurel-500"
+                >
+                  <option value="sku">Κωδικός (Α-Ω)</option>
+                  <option value="diff_desc">Μεγαλύτερη διαφορά</option>
+                  <option value="margin_asc">Μικρότερο περιθώριο</option>
+                </select>
+                <SearchField value={searchTerm} onChange={setSearchTerm} label="Αναζήτηση κωδικού" placeholder="Αναζήτηση…" className="w-52" />
+              </div>
             </div>
+
+            {isCalculated && manualProtectedItems.length > 0 && (
+              <div className="shrink-0 border-b border-amber-200 bg-amber-50">
+                <button
+                  type="button"
+                  aria-expanded={manualPanelOpen}
+                  onClick={() => setManualPanelOpen((open) => !open)}
+                  className="flex w-full items-center gap-2 px-4 py-2 text-left text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100"
+                >
+                  <Lock size={14} aria-hidden />
+                  <span className="flex-1">Προστατευόμενες χειροκίνητες τιμές ({formatNumber(manualProtectedItems.length)})</span>
+                  {manualPanelOpen ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
+                </button>
+                {manualPanelOpen && (
+                  <ul className="custom-scrollbar max-h-40 divide-y divide-slate-100 overflow-y-auto border-t border-amber-200 bg-white">
+                    {manualProtectedItems.map((item) => (
+                      <li key={item.id} className="flex items-center gap-4 px-4 py-2">
+                        <div className="min-w-0 flex-1 truncate text-xs text-slate-500">
+                          <span className="mr-2 font-mono text-sm font-semibold text-slate-900">{item.sku}</span>{item.name}
+                        </div>
+                        <span className="shrink-0 text-sm tabular-nums text-slate-700">{formatCurrency(item.currentPrice)}</span>
+                        <span className="w-32 shrink-0 text-right text-xs tabular-nums text-slate-500">
+                          {item.suggestedPrice != null ? `Τύπος: ${formatCurrency(item.suggestedPrice)}` : ''}
+                        </span>
+                        <Button
+                          size="sm"
+                          onClick={() => handleSingleUpdate(item, { applyFormula: true })}
+                          disabled={processingSingleId === item.id}
+                          title="Αντικατάσταση με την τιμή του τύπου Ilios"
+                        >
+                          {processingSingleId === item.id ? <Spinner size={14} /> : <Wand2 size={14} />}
+                          Τύπος
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            <div className="custom-scrollbar min-h-0 flex-1 overflow-auto" ref={parentRef}>
+              <div className={`${PRICE_GRID} sticky top-0 z-10 h-9 border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500`}>
+                <div>Κωδικός</div>
+                <div className="text-right">{isCalculated ? `${priceName} σήμερα` : priceName}</div>
+                <div className="text-right">Νέα τιμή</div>
+                <div className="text-right">Διαφορά</div>
+                <div className="text-right">{mode === 'selling' ? 'Περιθώριο' : ''}</div>
+                <div className="text-right">Ενέργειες</div>
+              </div>
+              {filteredList.length === 0 ? (
+                <EmptyState icon={Search} title="Δεν βρέθηκαν αποτελέσματα." variant="plain" size="compact" />
+              ) : (
+                <div style={{ height: `${rowVirtualizer.getTotalSize()}px`, width: '100%', position: 'relative' }}>
+                  {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                    const item = filteredList[virtualRow.index];
+                    const diff = item.newPrice - item.currentPrice;
+                    const isProcessing = processingSingleId === item.id;
+                    const margin = mode === 'selling' ? getPricingItemMargin(item) : 0;
+                    const isProtected = item.status === 'manual_protected';
+
+                    return (
+                      <div
+                        key={virtualRow.key}
+                        className={`${PRICE_GRID} absolute left-0 top-0 w-full border-b border-slate-100 transition-colors ${isProtected ? 'bg-amber-50/60 hover:bg-amber-50' : 'hover:bg-slate-50'}`}
+                        style={{
+                          height: `${virtualRow.size}px`,
+                          transform: `translateY(${virtualRow.start}px)`
+                        }}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="truncate font-mono text-sm font-semibold text-slate-900">{item.sku}</span>
+                            {item.isManualPrice && (
+                              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-amber-800">
+                                <Lock size={12} aria-hidden /> Χειροκίνητη
+                              </span>
+                            )}
+                          </div>
+                          <div className="truncate text-xs text-slate-500">
+                            {item.isVariant ? 'Παραλλαγή · ' : ''}{item.name !== item.category ? `${item.name} · ` : ''}{item.category}
+                          </div>
+                        </div>
+                        <div className="text-right text-sm tabular-nums text-slate-600">{formatCurrency(item.currentPrice)}</div>
+                        <div className={`text-right text-sm tabular-nums ${item.hasChange ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>
+                          {isCalculated ? formatCurrency(item.newPrice) : '—'}
+                        </div>
+                        <div className="text-right text-xs tabular-nums">
+                          {Math.abs(diff) > 0.01 && (
+                            <div className={`flex items-center justify-end gap-1 text-sm font-semibold ${(diff > 0) === (mode === 'cost') ? 'text-red-700' : 'text-emerald-700'}`}>
+                              {diff > 0 ? <ArrowUpRight size={14} aria-hidden /> : <ArrowDownRight size={14} aria-hidden />}
+                              {diff > 0 ? '+' : '−'}{formatDecimal(Math.abs(diff), 2)}€
+                            </div>
+                          )}
+                          {isProtected && item.suggestedPrice != null && Math.abs(item.suggestedPrice - item.currentPrice) > 0.01 && (
+                            <div className="font-medium text-amber-800">Τύπος: {formatCurrency(item.suggestedPrice)}</div>
+                          )}
+                        </div>
+                        <div className="text-right text-sm tabular-nums">
+                          {mode === 'selling' && (
+                            <span className={margin < 30 ? 'font-semibold text-red-700' : 'text-slate-700'}>{formatDecimal(margin, 1)}%</span>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-end gap-0.5">
+                          {item.isManualPrice && isCalculated && (
+                            <IconButton
+                              icon={isProcessing ? Spinner : Wand2}
+                              label="Εφαρμογή τύπου"
+                              size="sm"
+                              onClick={() => handleSingleUpdate(item, { applyFormula: true })}
+                              disabled={isProcessing}
+                            />
+                          )}
+                          <IconButton
+                            icon={isProcessing ? Spinner : RefreshCw}
+                            label="Ενημέρωση μόνο αυτού του κωδικού"
+                            size="sm"
+                            onClick={() => handleSingleUpdate(item, { forceManual: true })}
+                            disabled={isProcessing || (item.isManualPrice && !isCalculated)}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        </>
       )}
 
       {mode === 'history' && (
-          <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 lg:grid-cols-3 gap-4 animate-in fade-in">
-              <div className="lg:col-span-1 bg-white rounded-3xl border border-slate-100 shadow-xs overflow-hidden flex flex-col">
-                  <div className="p-6 border-b border-slate-100 bg-slate-50/50">
-                      <h3 className="font-bold text-slate-800 flex items-center gap-2"><History size={18} className="text-blue-500"/> Λίστα Αντιγράφων</h3>
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 md:grid-cols-[minmax(17rem,1fr)_minmax(0,2fr)]">
+          <section aria-label="Λίστα αντιγράφων" className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            <h2 className="flex h-14 shrink-0 items-center border-b border-slate-200 px-4 text-base font-semibold text-slate-900">Αντίγραφα τιμών</h2>
+            <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto">
+              {loadingSnapshots ? <Spinner className="mx-auto mt-10 text-slate-400" /> : snapshots?.map(snap => {
+                const isSelected = selectedSnapshot?.id === snap.id;
+                return (
+                  <div
+                    key={snap.id}
+                    onClick={() => viewSnapshotDetails(snap)}
+                    className={`cursor-pointer border-b border-l-2 border-b-slate-100 px-4 py-3 transition-colors ${isSelected ? 'border-l-laurel-500 bg-laurel-50' : 'border-l-transparent hover:bg-slate-50'}`}
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-sm font-semibold tabular-nums text-slate-900">{new Date(snap.created_at).toLocaleDateString('el-GR')}</span>
+                      <span className="text-xs tabular-nums text-slate-500">{formatCount(snap.item_count, 'είδος', 'είδη')}</span>
+                    </div>
+                    <p className="mt-0.5 text-sm text-slate-600">{snap.notes}</p>
+                    <div className="-ml-2.5 mt-1.5 flex items-center gap-1">
+                      <Button size="sm" variant="quiet" icon={Eye} onClick={(e) => { e.stopPropagation(); viewSnapshotDetails(snap); }}>Προβολή</Button>
+                      <Button size="sm" variant="danger-quiet" icon={RotateCcw} onClick={(e) => { e.stopPropagation(); handleRevert(snap); }}>Επαναφορά</Button>
+                      <IconButton icon={Trash2} label="Διαγραφή αντιγράφου" size="sm" danger className="ml-auto" onClick={(e) => { e.stopPropagation(); handleDeleteSnapshot(snap); }} />
+                    </div>
                   </div>
-                  <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
-                      {loadingSnapshots ? <Loader2 className="animate-spin mx-auto mt-10 text-slate-300"/> : snapshots?.map(snap => (
-                          <div 
-                            key={snap.id} 
-                            onClick={() => viewSnapshotDetails(snap)}
-                            className={`p-4 rounded-2xl border cursor-pointer transition-all relative group ${selectedSnapshot?.id === snap.id ? 'bg-blue-50 border-blue-200' : 'bg-white border-slate-100 hover:border-slate-200 shadow-xs'}`}
-                          >
-                              <button 
-                                onClick={(e) => { e.stopPropagation(); handleDeleteSnapshot(snap); }}
-                                className="absolute top-4 right-4 p-1.5 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all opacity-0 group-hover:opacity-100"
-                              >
-                                  <Trash2 size={16}/>
-                              </button>
+                );
+              })}
+              {snapshots?.length === 0 && <EmptyState icon={History} title="Δεν υπάρχουν αντίγραφα." variant="plain" size="compact" />}
+            </div>
+          </section>
 
-                              <div className="flex justify-between items-start mb-2 mr-6">
-                                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{new Date(snap.created_at).toLocaleDateString('el-GR')}</span>
-                                  <span className="text-[10px] bg-slate-100 px-2 py-0.5 rounded-sm font-black text-slate-500">{formatCount(snap.item_count, 'είδος', 'είδη')}</span>
-                              </div>
-                              <p className="font-bold text-slate-800 text-sm mb-3">{snap.notes}</p>
-                              <div className="flex gap-2">
-                                  <button onClick={(e) => { e.stopPropagation(); handleRevert(snap); }} className="flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-rose-50 text-rose-600 rounded-lg text-xs font-bold hover:bg-rose-100 transition-colors">
-                                      <RotateCcw size={12}/> Επαναφορά
-                                  </button>
-                                  <button onClick={(e) => { e.stopPropagation(); viewSnapshotDetails(snap); }} className="flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-xs font-bold hover:bg-blue-100 transition-colors">
-                                      <Eye size={12}/> Προβολή
-                                  </button>
-                              </div>
-                          </div>
-                      ))}
-                      {snapshots?.length === 0 && <div className="text-center py-20 text-slate-400 italic">Δεν υπάρχουν αντίγραφα.</div>}
+          <section aria-label="Σύγκριση αντιγράφου" className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            {selectedSnapshot ? (
+              <>
+                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-2.5">
+                  <div className="min-w-0">
+                    <h2 className="text-base font-semibold text-slate-900">Σύγκριση με τις σημερινές τιμές</h2>
+                    <p className="truncate text-xs text-slate-500">{new Date(selectedSnapshot.created_at).toLocaleString('el-GR')} · {selectedSnapshot.notes}</p>
                   </div>
-              </div>
-
-              <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-100 shadow-xs overflow-hidden flex flex-col">
-                  {selectedSnapshot ? (
-                      <>
-                        <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-                            <div>
-                                <h3 className="font-bold text-slate-800">Σύγκριση Αντιγράφου με Τρέχουσες Τιμές</h3>
-                                <p className="text-xs text-slate-500">{new Date(selectedSnapshot.created_at).toLocaleString('el-GR')} • {selectedSnapshot.notes}</p>
-                            </div>
-                            <button onClick={() => setSelectedSnapshot(null)} className="p-2 hover:bg-slate-200 rounded-full"><X size={20}/></button>
-                        </div>
-                        <div className="flex-1 overflow-auto custom-scrollbar">
-                            {isLoadingSnapshotItems ? <div className="flex justify-center p-20"><Loader2 className="animate-spin text-blue-500"/></div> : (
-                                <table className="w-full text-left text-sm">
-                                    <thead className="bg-slate-50 text-slate-500 font-bold uppercase text-[10px] sticky top-0 shadow-xs">
-                                        <tr>
-                                            <th className="p-4 pl-8">Κωδικός / Παράλλαγη</th>
-                                            <th className="p-4 text-right">Τιμή Αντιγράφου</th>
-                                            <th className="p-4 text-right">Τρέχουσα Τιμή</th>
-                                            <th className="p-4 text-right pr-8">Διαφορά</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-50">
-                                        {comparisonItems.map(item => {
-                                            const hasDiff = Math.abs(item.diff) > 0.01;
-                                            return (
-                                                <tr key={item.id} className="hover:bg-slate-50/50 transition-colors group">
-                                                    <td className="p-4 pl-8 font-mono text-slate-700 font-bold">{item.product_sku}{item.variant_suffix || ''}</td>
-                                                    <td className="p-4 text-right font-bold text-slate-500">{formatDecimal(item.price, 2)}€</td>
-                                                    <td className="p-4 text-right font-black text-slate-800">{formatDecimal(item.currentPrice, 2)}€</td>
-                                                    <td className={`p-4 text-right pr-8 font-bold ${hasDiff ? (item.diff > 0 ? 'text-emerald-600' : 'text-rose-500') : 'text-slate-300'}`}>
-                                                        {hasDiff ? (
-                                                            <div className="flex items-center justify-end gap-1">
-                                                                {item.diff > 0 ? <ArrowUpRight size={14}/> : <ArrowDownRight size={14}/>}
-                                                                {formatDecimal(Math.abs(item.diff), 2)}€
-                                                            </div>
-                                                        ) : '-'}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            )}
-                        </div>
-                      </>
-                  ) : (
-                      <div className="flex-1 flex flex-col items-center justify-center text-slate-300 p-20 text-center">
-                          <History size={64} className="mb-4 opacity-20"/>
-                          <p className="font-bold text-lg">Επιλέξτε ένα Αντίγραφο</p>
-                          <p className="text-sm">Για να δείτε πώς έχουν αλλάξει οι τιμές από τότε μέχρι σήμερα.</p>
-                      </div>
+                  <IconButton icon={X} label="Κλείσιμο σύγκρισης" onClick={() => setSelectedSnapshot(null)} />
+                </div>
+                <div className="custom-scrollbar min-h-0 flex-1 overflow-auto">
+                  {isLoadingSnapshotItems ? <div className="flex justify-center p-20"><Spinner className="text-slate-400" /></div> : (
+                    <table className="w-full text-left text-sm">
+                      <thead className={`sticky top-0 ${TABLE_HEAD}`}>
+                        <tr>
+                          <th className="px-4 py-2.5">Κωδικός / Παραλλαγή</th>
+                          <th className="px-4 py-2.5 text-right">Τιμή αντιγράφου</th>
+                          <th className="px-4 py-2.5 text-right">Σημερινή τιμή</th>
+                          <th className="px-4 py-2.5 text-right">Διαφορά</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {comparisonItems.map(item => {
+                          const hasDiff = Math.abs(item.diff) > 0.01;
+                          return (
+                            <tr key={item.id} className={TABLE_ROW}>
+                              <td className="px-4 py-2.5 font-mono font-semibold text-slate-900">{item.product_sku}{item.variant_suffix || ''}</td>
+                              <td className={`px-4 py-2.5 text-slate-600 ${TABLE_NUMBER}`}>{formatDecimal(item.price, 2)}€</td>
+                              <td className={`px-4 py-2.5 font-semibold text-slate-900 ${TABLE_NUMBER}`}>{formatDecimal(item.currentPrice, 2)}€</td>
+                              <td className={`px-4 py-2.5 ${TABLE_NUMBER} ${hasDiff ? (item.diff > 0 ? 'font-semibold text-emerald-700' : 'font-semibold text-red-700') : 'text-slate-400'}`}>
+                                {hasDiff ? (
+                                  <span className="inline-flex items-center justify-end gap-1">
+                                    {item.diff > 0 ? <ArrowUpRight size={14} aria-hidden /> : <ArrowDownRight size={14} aria-hidden />}
+                                    {item.diff > 0 ? '+' : '−'}{formatDecimal(Math.abs(item.diff), 2)}€
+                                  </span>
+                                ) : '—'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   )}
-              </div>
-          </div>
+                </div>
+              </>
+            ) : (
+              <EmptyState
+                icon={History}
+                title="Επιλέξτε ένα αντίγραφο"
+                hint="Για να δείτε πώς έχουν αλλάξει οι τιμές από τότε μέχρι σήμερα."
+                variant="plain"
+                className="flex-1"
+              />
+            )}
+          </section>
+        </div>
       )}
     </div>
   );

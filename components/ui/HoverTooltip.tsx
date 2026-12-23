@@ -57,14 +57,14 @@ export function HoverTooltip({ label, hint, children }: Props) {
             <div
               id={tooltipId}
               role="tooltip"
-              className="pointer-events-none fixed z-200 -translate-x-1/2 -translate-y-full animate-in fade-in zoom-in-95 duration-100"
+              className="pointer-events-none fixed z-200 -translate-x-1/2 -translate-y-full animate-in fade-in duration-100"
               style={{ top: pos.top, left: pos.left }}
             >
-              <div className="max-w-[16rem] rounded-xl bg-slate-900 px-3 py-2 text-center shadow-xl ring-1 ring-black/10">
-                <div className="whitespace-nowrap text-xs font-black text-white">{label}</div>
-                {hint && <div className="mt-0.5 text-[10px] font-semibold leading-snug text-slate-400">{hint}</div>}
+              <div className="w-max max-w-[18rem] rounded-lg bg-ink px-2.5 py-1.5 text-center shadow-lg">
+                <div className="text-xs font-semibold text-white">{label}</div>
+                {hint && <div className="mt-0.5 text-[11px] leading-snug text-slate-300">{hint}</div>}
               </div>
-              <div className="mx-auto -mt-1 h-2 w-2 rotate-45 bg-slate-900" />
+              <div className="mx-auto -mt-1 h-2 w-2 rotate-45 bg-ink" />
             </div>,
             document.body,
           )

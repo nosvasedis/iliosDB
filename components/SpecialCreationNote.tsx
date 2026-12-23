@@ -28,7 +28,7 @@ export default function SpecialCreationNote({ sku, note, className = '', compact
         missing
           ? 'border-rose-200 bg-rose-50 text-rose-800'
           : 'border-violet-200 bg-violet-50 text-violet-800'
-      } ${compact ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-1 text-[10px]'} font-bold leading-relaxed ${className}`}
+      } ${compact ? 'px-1.5 py-0.5 text-[11px] print:text-[9px] in-[.print-view]:text-[9px]' : 'px-2 py-1 text-xs print:text-[10px] in-[.print-view]:text-[10px]'} font-bold leading-relaxed ${className}`}
       data-sp-note={missing ? 'missing' : 'present'}
     >
       <Icon size={compact ? 10 : 12} className="mt-0.5 shrink-0" />

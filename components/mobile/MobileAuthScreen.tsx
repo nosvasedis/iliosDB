@@ -1,13 +1,27 @@
+import Spinner from '../ui/Spinner';
 
 import React, { useState } from 'react';
 import { supabase, clearConfiguration } from '../../lib/supabase';
-import { APP_ICON_ONLY } from '../../constants';
-import { Loader2, Mail, Lock, User, ArrowRight, ShieldCheck, Settings } from 'lucide-react';
+import BrandMark from '../ui/BrandMark';
+import { AlertCircle, Settings, ShieldCheck } from 'lucide-react';
 import { useUI } from '../UIProvider';
+import { Button, Field, INPUT } from '../ui/kit';
+
+/** 16px text: smaller makes the phone zoom into the field. */
+const AUTH_INPUT = `${INPUT} h-12 text-base!`;
+
+/** Same wording as the desktop sign-in; anything else is shown as it came. */
+const AUTH_ERRORS: Record<string, string> = {
+  'Invalid login credentials': 'Λάθος ηλ. ταχυδρομείο ή κωδικός.',
+  'Email not confirmed': 'Το ηλ. ταχυδρομείο δεν έχει επιβεβαιωθεί ακόμη.',
+  'User already registered': 'Υπάρχει ήδη λογαριασμός με αυτό το ηλ. ταχυδρομείο.',
+  'Failed to fetch': 'Δεν υπάρχει σύνδεση με τον διακομιστή. Ελέγξτε το διαδίκτυο και δοκιμάστε ξανά.',
+};
 
 export default function MobileAuthScreen() {
   const [isLogin, setIsLogin] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const { showToast, confirm } = useUI();
 
   // Form State
@@ -18,6 +32,7 @@ export default function MobileAuthScreen() {
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    setAuthError(null);
 
     try {
       if (isLogin) {
@@ -36,7 +51,7 @@ export default function MobileAuthScreen() {
         showToast("Ο λογαριασμός δημιουργήθηκε! Αναμένετε έγκριση.", "success");
       }
     } catch (error: any) {
-      showToast(error.message, "error");
+      setAuthError(AUTH_ERRORS[error.message] ?? error.message);
     } finally {
       setIsLoading(false);
     }
@@ -55,90 +70,56 @@ export default function MobileAuthScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-[#060b00] flex flex-col justify-between p-6 relative">
-       {/* Reset Config Button */}
-       <button 
-           onClick={handleResetConfig} 
-           className="absolute top-6 right-6 text-white/30 hover:text-white transition-colors"
-           title="Settings"
-       >
-           <Settings size={20} />
-       </button>
+    <main className="flex min-h-dvh flex-col bg-slate-50 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]">
+      <button
+        type="button"
+        onClick={handleResetConfig}
+        className="-mr-2 inline-flex h-11 items-center gap-2 self-end rounded-xl px-3 text-sm font-medium text-slate-500 active:bg-slate-200/60"
+      >
+        <Settings size={16} aria-hidden /> Επαναφορά σύνδεσης
+      </button>
 
-       <div className="flex-1 flex flex-col justify-center">
-          <div className="flex flex-col items-center mb-10">
-             <div className="w-24 h-24 bg-white/10 backdrop-blur-md rounded-3xl flex items-center justify-center shadow-2xl mb-6 border border-white/10 p-4">
-                <img src={APP_ICON_ONLY} alt="Logo" className="w-full h-full object-contain drop-shadow-md" />
-             </div>
-             <h1 className="text-3xl font-black text-white tracking-tight text-center">Ilios ERP</h1>
-             <p className="text-slate-400 text-sm mt-2 font-medium">Εφαρμογή Κινητής Παραγωγής</p>
-          </div>
+      <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-6">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <BrandMark size={76} />
+          <h1 className="mt-3 font-display text-2xl font-bold text-slate-900">Ilios Kosmima ERP</h1>
+        </div>
 
+        <div className="rounded-3xl border border-slate-200 bg-white p-5">
+          <h2 className="mb-4 font-display text-xl font-bold text-slate-900">{isLogin ? 'Είσοδος' : 'Νέος λογαριασμός'}</h2>
           <form onSubmit={handleAuth} className="space-y-4">
-             {!isLogin && (
-                <div className="bg-white/5 border border-white/10 rounded-2xl p-1 focus-within:bg-white/10 focus-within:border-white/30 transition-all">
-                   <div className="relative flex items-center">
-                       <User className="text-slate-400 ml-4" size={20}/>
-                       <input 
-                         type="text" 
-                         required={!isLogin}
-                         value={fullName}
-                         onChange={e => setFullName(e.target.value)}
-                         className="w-full pl-4 p-4 bg-transparent outline-hidden text-white font-bold placeholder-slate-500"
-                         placeholder="Ονοματεπώνυμο"
-                       />
-                   </div>
-                </div>
-             )}
+            {!isLogin && (
+              <Field label="Ονοματεπώνυμο">
+                <input type="text" required={!isLogin} autoComplete="name" value={fullName} onChange={e => setFullName(e.target.value)} className={AUTH_INPUT} />
+              </Field>
+            )}
+            <Field label="Ηλ. ταχυδρομείο">
+              <input type="email" required autoComplete="email" inputMode="email" autoCapitalize="none" value={email} onChange={e => setEmail(e.target.value)} className={AUTH_INPUT} />
+            </Field>
+            <Field label="Κωδικός">
+              <input type="password" required autoComplete={isLogin ? 'current-password' : 'new-password'} value={password} onChange={e => setPassword(e.target.value)} className={AUTH_INPUT} />
+            </Field>
 
-             <div className="bg-white/5 border border-white/10 rounded-2xl p-1 focus-within:bg-white/10 focus-within:border-white/30 transition-all">
-                <div className="relative flex items-center">
-                    <Mail className="text-slate-400 ml-4" size={20}/>
-                    <input 
-                      type="email" 
-                      required
-                      value={email}
-                      onChange={e => setEmail(e.target.value)}
-                      className="w-full pl-4 p-4 bg-transparent outline-hidden text-white font-bold placeholder-slate-500"
-                      placeholder="Email"
-                    />
-                </div>
-             </div>
+            {authError && (
+              <p role="alert" className="flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700">
+                <AlertCircle size={17} className="mt-0.5 shrink-0" aria-hidden /> {authError}
+              </p>
+            )}
 
-             <div className="bg-white/5 border border-white/10 rounded-2xl p-1 focus-within:bg-white/10 focus-within:border-white/30 transition-all">
-                <div className="relative flex items-center">
-                    <Lock className="text-slate-400 ml-4" size={20}/>
-                    <input 
-                      type="password" 
-                      required
-                      value={password}
-                      onChange={e => setPassword(e.target.value)}
-                      className="w-full pl-4 p-4 bg-transparent outline-hidden text-white font-bold placeholder-slate-500"
-                      placeholder="Κωδικός"
-                    />
-                </div>
-             </div>
-
-             <button 
-               type="submit" 
-               disabled={isLoading}
-               className="w-full bg-white text-[#060b00] py-5 rounded-2xl font-black text-lg hover:bg-slate-200 transition-all shadow-xl active:scale-95 mt-4 flex items-center justify-center gap-3"
-             >
-                {isLoading ? <Loader2 className="animate-spin"/> : (isLogin ? 'Είσοδος' : 'Δημιουργία')}
-                {!isLoading && <ArrowRight size={20}/>}
-             </button>
+            <Button type="submit" variant="primary" size="lg" disabled={isLoading} className="w-full">
+              {isLoading ? <Spinner size={18} aria-label="Σύνδεση σε εξέλιξη" /> : (isLogin ? 'Είσοδος' : 'Εγγραφή')}
+            </Button>
           </form>
 
-          <div className="mt-8 text-center">
-             <button onClick={() => setIsLogin(!isLogin)} className="text-sm font-bold text-slate-400 active:text-white transition-colors py-2 px-4">
-                 {isLogin ? 'Νέος Χρήστης; Εγγραφή' : 'Έχω λογαριασμό. Είσοδος'}
-             </button>
-          </div>
-       </div>
+          <button type="button" onClick={() => { setIsLogin(!isLogin); setAuthError(null); }} className="mt-2 block min-h-11 w-full rounded-lg text-center text-sm font-medium text-slate-600 active:bg-slate-50">
+            {isLogin ? 'Δεν έχετε λογαριασμό; Εγγραφή' : 'Έχετε ήδη λογαριασμό; Είσοδος'}
+          </button>
+        </div>
+      </div>
 
-       <div className="mt-auto pt-6 flex items-center justify-center gap-2 text-[10px] text-slate-600 font-bold uppercase tracking-widest">
-          <ShieldCheck size={12}/> Secure Mobile Access
-       </div>
-    </div>
+      <p className="flex items-center justify-center gap-2 text-xs text-slate-500">
+        <ShieldCheck size={14} aria-hidden /> Ασφαλής σύνδεση · Ιδιωτική πρόσβαση
+      </p>
+    </main>
   );
 }

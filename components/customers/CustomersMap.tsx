@@ -1,9 +1,10 @@
+import Spinner from '../ui/Spinner';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { L } from './leafletSetup';
 import 'leaflet.markercluster';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import {
-  AlertTriangle, Check, ExternalLink, Globe, Landmark, Loader2, Mail, MapPin, Maximize2, Move, Phone, Plane, RotateCcw, Search, Store, WifiOff, X,
+  AlertTriangle, Check, Globe, Landmark, Mail, MapPin, Maximize2, Move, Phone, Plane, RotateCcw, Store, WifiOff, X,
 } from 'lucide-react';
 import type { Customer } from '../../types';
 import {
@@ -23,6 +24,7 @@ import type { LatLng } from '../../features/customers/greekRegions';
 import { formatCurrency } from '../../utils/numberFormat';
 import { normalizedIncludes } from '../../utils/greekSearch';
 import { geocodeAddress, type GeocodeResult } from '../../features/customers/addressGeocoding';
+import { Button, IconButton, SearchField } from '../ui/kit';
 import { ActivityBadge, CustomerAvatar, locationText } from './customerUi';
 
 export interface CustomersMapProps {
@@ -92,6 +94,8 @@ function readBasemap(): BasemapId {
   }
 }
 
+const MAP_BUTTON = 'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900';
+
 const tuple = (c: LatLng): L.LatLngTuple => [c[0], c[1]];
 
 const escapeHtml = (value: string) =>
@@ -138,26 +142,24 @@ const MAP_CSS = `
 .cm-root .leaflet-container{font-family:inherit;background:#dfe9ef}
 .cm-pin-icon,.cm-cluster-icon{background:transparent!important;border:0!important}
 .cm-pin{position:relative;width:36px;height:46px;transform-origin:50% 40px;transition:transform .16s ease}
-.cm-pin:hover{transform:scale(1.1)}
 .cm-pin::before{content:'';position:absolute;left:50%;top:37px;width:14px;height:5px;margin-left:-7px;border-radius:50%;background:rgba(15,23,42,.28);filter:blur(1.5px)}
-.cm-pin-head{position:absolute;left:4px;top:1px;width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--pin);border:2px solid #fff;box-shadow:0 4px 12px rgba(15,23,42,.3);display:flex;align-items:center;justify-content:center}
-.cm-pin-head span{transform:rotate(45deg);color:#fff;font-weight:800;font-size:10px;letter-spacing:.02em;line-height:1}
+.cm-pin-head{position:absolute;left:4px;top:1px;width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--pin);border:2px solid #fff;box-shadow:0 1px 4px rgba(18,23,12,.35);display:flex;align-items:center;justify-content:center}
+.cm-pin-head span{transform:rotate(45deg);color:#fff;font-weight:700;font-size:10px;line-height:1}
 .cm-pin.is-approx .cm-pin-head{border-style:dashed;opacity:.88}
 .cm-pin.is-approx::after{content:'';position:absolute;left:50%;top:35px;width:26px;height:10px;margin-left:-13px;border-radius:50%;border:1.5px dashed var(--pin);opacity:.75}
-.cm-pin.is-exact .cm-pin-head{box-shadow:0 0 0 3px rgba(255,255,255,.65),0 4px 12px rgba(15,23,42,.3)}
+.cm-pin.is-exact .cm-pin-head{box-shadow:0 0 0 3px rgba(255,255,255,.65),0 1px 4px rgba(18,23,12,.35)}
 .cm-pin.is-selected{transform:scale(1.28)}
-.cm-pin.is-selected .cm-pin-head{box-shadow:0 0 0 4px rgba(6,11,0,.2),0 6px 16px rgba(15,23,42,.35)}
+.cm-pin.is-selected .cm-pin-head{box-shadow:0 0 0 3px #b1842c,0 2px 8px rgba(18,23,12,.35)}
 .cm-pin.is-editing .cm-pin-head{background:#060b00;animation:cm-bounce 1.2s ease-in-out infinite}
 @keyframes cm-bounce{0%,100%{margin-top:0}50%{margin-top:-5px}}
-.cm-cluster{border-radius:9999px;padding:4px;display:flex;box-shadow:0 6px 18px rgba(15,23,42,.28);transition:transform .15s ease}
-.cm-cluster:hover{transform:scale(1.08)}
-.cm-cluster span{flex:1;display:flex;align-items:center;justify-content:center;border-radius:9999px;background:#060b00;color:#fff;font-weight:800;font-size:12px;border:2px solid #fff}
-.cm-root .leaflet-tooltip.cm-tooltip{font-weight:700;font-size:11px;border:0;border-radius:8px;padding:4px 8px;box-shadow:0 4px 14px rgba(15,23,42,.18);color:#0f172a}
-.cm-root .leaflet-control-zoom{border:0!important;box-shadow:0 4px 14px rgba(15,23,42,.16);border-radius:12px;overflow:hidden}
-.cm-root .leaflet-control-zoom a{width:34px;height:34px;line-height:34px;color:#0f172a;font-weight:700}
-.cm-root .leaflet-control-attribution{font-size:9px;background:rgba(255,255,255,.75);border-top-left-radius:8px}
+.cm-cluster{border-radius:9999px;padding:4px;display:flex;box-shadow:0 1px 5px rgba(18,23,12,.35)}
+.cm-cluster span{flex:1;display:flex;align-items:center;justify-content:center;border-radius:9999px;background:#060b00;color:#fff;font-weight:600;font-size:12px;border:2px solid #fff}
+.cm-root .leaflet-tooltip.cm-tooltip{font-weight:600;font-size:12px;border:0;border-radius:8px;padding:4px 8px;box-shadow:0 1px 6px rgba(18,23,12,.25);color:#12170c}
+.cm-root .leaflet-control-zoom{border:1px solid #dfe3d9!important;box-shadow:none;border-radius:10px;overflow:hidden}
+.cm-root .leaflet-control-zoom a{width:34px;height:34px;line-height:34px;color:#353b2e;font-weight:600}
+.cm-root .leaflet-control-attribution{font-size:10px;background:rgba(255,255,255,.85);border-top-left-radius:8px}
 .cm-root.cm-placing .leaflet-container{cursor:crosshair}
-.cm-pin-badge{position:absolute;right:-2px;top:-4px;font-style:normal;font-size:7px;font-weight:900;line-height:1;padding:2px 3px;border-radius:9999px;background:#fff;color:#334155;box-shadow:0 1px 4px rgba(15,23,42,.25)}
+.cm-pin-badge{position:absolute;right:-2px;top:-4px;font-style:normal;font-size:8px;font-weight:700;line-height:1;padding:2px 3px;border-radius:9999px;background:#fff;color:#334155;box-shadow:0 1px 4px rgba(15,23,42,.25)}
 `;
 
 export default function CustomersMap({
@@ -503,63 +505,60 @@ export default function CustomersMap({
 
   return (
     // `isolate`: keep the map's overlays (z-500+) and Leaflet panes below page modals.
-    <div className={`cm-root isolate flex min-h-0 gap-4 ${editing ? 'cm-placing' : ''} ${className}`}>
+    <div className={`cm-root isolate flex min-h-0 gap-5 ${editing ? 'cm-placing' : ''} ${className}`}>
       <style>{MAP_CSS}</style>
 
-      <div className={`relative min-h-0 flex-1 overflow-hidden bg-slate-100 ${compact ? 'rounded-2xl' : 'rounded-3xl border border-slate-200 shadow-xs'}`}>
+      <div className={`relative min-h-0 flex-1 overflow-hidden bg-slate-100 ${'rounded-2xl border border-slate-200'}`}>
         <div ref={containerRef} className="absolute inset-0 z-0" role="application" aria-label="Χάρτης πελατών" />
 
         {/* Top-right controls */}
         <div className="pointer-events-none absolute right-3 top-3 z-500 flex flex-col items-end gap-2">
-          <div className="pointer-events-auto flex overflow-hidden rounded-xl bg-white/95 shadow-lg ring-1 ring-slate-200 backdrop-blur-sm">
-            <button type="button" onClick={() => fitToPoints()} className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50" title="Προσαρμογή στους πελάτες που εμφανίζονται">
-              <Maximize2 size={14} /> {compact ? null : 'Προσαρμογή'}
+          <div className="pointer-events-auto flex items-center rounded-xl border border-slate-200 bg-white p-1">
+            <button type="button" onClick={() => fitToPoints()} className={MAP_BUTTON} aria-label="Προσαρμογή στους πελάτες που εμφανίζονται" title="Προσαρμογή στους πελάτες που εμφανίζονται">
+              <Maximize2 size={15} /> {compact ? null : 'Προσαρμογή'}
             </button>
-            <span className="w-px bg-slate-200" />
-            <button type="button" onClick={showGreece} className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50" title="Όλη η Ελλάδα">
-              <Globe size={14} /> {compact ? null : 'Ελλάδα'}
+            <button type="button" onClick={showGreece} className={MAP_BUTTON} aria-label="Όλη η Ελλάδα" title="Όλη η Ελλάδα">
+              <Globe size={15} /> {compact ? null : 'Ελλάδα'}
             </button>
             {abroadCount > 0 && (
-              <>
-                <span className="w-px bg-slate-200" />
-                <button type="button" onClick={() => fitToPoints(true, true)} className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-violet-700 transition hover:bg-violet-50" title="Εμφάνιση και των πελατών εξωτερικού">
-                  <Plane size={14} /> {compact ? abroadCount : `Εξωτερικό (${abroadCount})`}
-                </button>
-              </>
+              <button type="button" onClick={() => fitToPoints(true, true)} className={MAP_BUTTON} aria-label="Εμφάνιση και των πελατών εξωτερικού" title="Εμφάνιση και των πελατών εξωτερικού">
+                <Plane size={15} /> {compact ? abroadCount : `Εξωτερικό (${abroadCount})`}
+              </button>
             )}
           </div>
-          <div className="pointer-events-auto flex overflow-hidden rounded-xl bg-white/95 p-0.5 shadow-lg ring-1 ring-slate-200 backdrop-blur-sm">
+          <div className="pointer-events-auto flex rounded-xl border border-slate-200 bg-white p-1" role="group" aria-label="Υπόβαθρο χάρτη">
             {BASEMAPS.map(b => (
               <button
                 key={b.id}
                 type="button"
+                aria-pressed={basemap === b.id}
                 onClick={() => chooseBasemap(b.id)}
-                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${basemap === b.id ? 'bg-[#060b00] text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                className={`h-8 rounded-lg px-2.5 text-xs font-semibold transition-colors ${basemap === b.id ? 'bg-slate-200/80 text-slate-900' : 'text-slate-500 hover:text-slate-900'}`}
               >
                 {b.label}
               </button>
             ))}
           </div>
-          <div className="pointer-events-auto rounded-full bg-[#060b00]/90 px-3 py-1 text-[11px] font-bold text-white shadow-lg">
+          <div className="pointer-events-auto rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium tabular-nums text-slate-600">
             {located.length} {located.length === 1 ? 'σημείο' : 'σημεία'}{unlocated.length ? ` · ${unlocated.length} χωρίς θέση` : ''}
           </div>
         </div>
 
         {/* Legend */}
         <div className="pointer-events-none absolute bottom-3 left-3 z-500">
-          <div className="pointer-events-auto rounded-2xl bg-white/95 px-3 py-2 shadow-lg ring-1 ring-slate-200 backdrop-blur-sm">
+          <div className="pointer-events-auto rounded-xl border border-slate-200 bg-white px-3 py-2">
             <div className={`flex ${compact ? 'flex-col gap-1' : 'items-center gap-3'}`}>
               {ACTIVITY_ORDER.map(a => (
-                <span key={a} className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600" title={ACTIVITY_META[a].hint}>
-                  <span className="h-2.5 w-2.5 rounded-full ring-2 ring-white" style={{ background: ACTIVITY_META[a].color }} />
+                <span key={a} className="flex items-center gap-1.5 text-xs text-slate-700" title={ACTIVITY_META[a].hint}>
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: ACTIVITY_META[a].color }} />
                   {ACTIVITY_META[a].label}
                 </span>
               ))}
             </div>
             {!compact && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-1.5 text-[10px] font-medium text-slate-400">
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-1.5 text-xs text-slate-500">
                 <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-4 rounded-full border border-dashed border-slate-400" /> θέση κατά προσέγγιση</span>
-                <span className="flex items-center gap-1.5"><span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white text-[8px] font-black text-slate-700 ring-1 ring-slate-300">ΦΕ</span> φορολογική έδρα (χωρίς κατάστημα)</span>
+                <span className="flex items-center gap-1.5"><span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white text-[8px] font-bold text-slate-700 ring-1 ring-slate-300">ΦΕ</span> φορολογική έδρα (χωρίς κατάστημα)</span>
               </div>
             )}
           </div>
@@ -567,14 +566,14 @@ export default function CustomersMap({
 
         {editing && (
           <div className="pointer-events-none absolute left-1/2 top-3 z-600 -translate-x-1/2">
-            <div className="flex items-center gap-2 rounded-full bg-[#060b00] px-4 py-2 text-xs font-bold text-white shadow-xl">
+            <div className="flex items-center gap-2 rounded-xl bg-laurel-600 px-4 py-2 text-xs font-semibold text-white">
               <Move size={14} /> Γράψτε διεύθυνση, σύρετε την πινέζα ή κάντε κλικ στον χάρτη
             </div>
           </div>
         )}
 
         {tilesOffline && (
-          <div className="absolute inset-x-3 top-16 z-550 mx-auto flex max-w-md items-start gap-2 rounded-2xl bg-amber-50 p-3 text-xs font-semibold text-amber-800 shadow-lg ring-1 ring-amber-200">
+          <div className="absolute inset-x-3 top-16 z-550 mx-auto flex max-w-md items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-900">
             <WifiOff size={16} className="mt-0.5 shrink-0" />
             Το υπόβαθρο του χάρτη δεν φορτώνει (χωρίς σύνδεση στο internet;). Οι πινέζες εμφανίζονται κανονικά.
           </div>
@@ -582,18 +581,18 @@ export default function CustomersMap({
 
         {located.length === 0 && !editing && (
           <div className="pointer-events-none absolute inset-0 z-450 flex items-center justify-center">
-            <div className="rounded-2xl bg-white/95 px-5 py-4 text-center shadow-xl ring-1 ring-slate-200">
+            <div className="rounded-2xl border border-slate-200 bg-white px-5 py-4 text-center">
               <MapPin className="mx-auto mb-1 text-slate-300" size={26} />
-              <div className="text-sm font-bold text-slate-700">Κανένας πελάτης στον χάρτη</div>
-              <div className="text-xs text-slate-400">Αλλάξτε τα φίλτρα ή συμπληρώστε διευθύνσεις καταστημάτων.</div>
+              <div className="text-sm font-semibold text-slate-900">Κανένας πελάτης στον χάρτη</div>
+              <div className="text-xs text-slate-500">Αλλάξτε τα φίλτρα ή συμπληρώστε διευθύνσεις καταστημάτων.</div>
             </div>
           </div>
         )}
 
         {card && (
           <div className={compact
-            ? 'custom-scrollbar absolute inset-x-2 bottom-2 z-700 max-h-[75%] overflow-y-auto rounded-3xl'
-            : 'custom-scrollbar absolute left-3 top-3 z-700 max-h-[calc(100%-1.5rem)] w-[340px] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl'}
+            ? 'custom-scrollbar absolute inset-x-2 bottom-2 z-700 max-h-[75%] overflow-y-auto rounded-2xl'
+            : 'custom-scrollbar absolute left-3 top-3 z-700 max-h-[calc(100%-1.5rem)] w-[340px] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl'}
           >
             {card}
           </div>
@@ -601,19 +600,10 @@ export default function CustomersMap({
       </div>
 
       {!compact && (
-        <aside className="hidden w-[300px] shrink-0 flex-col overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-xs xl:flex">
+        <aside className="hidden w-[300px] shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white xl:flex">
           <div className="border-b border-slate-100 p-4">
-            <div className="text-sm font-black text-slate-800">Καταστήματα στον χάρτη</div>
-            <div className="text-[11px] font-medium text-slate-400">Πατήστε για εστίαση στην πινέζα.</div>
-            <div className="relative mt-3">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                value={listQuery}
-                onChange={e => setListQuery(e.target.value)}
-                placeholder="Γρήγορη εύρεση…"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-8 pr-3 text-xs font-semibold outline-hidden focus:border-slate-400 focus:bg-white"
-              />
-            </div>
+            <h2 className="text-sm font-semibold text-slate-900" title="Πατήστε για εστίαση στην πινέζα.">Καταστήματα στον χάρτη</h2>
+            <SearchField className="mt-2" label="Εύρεση στον χάρτη" value={listQuery} onChange={setListQuery} placeholder="Γρήγορη εύρεση…" />
           </div>
           <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto p-2">
             {listPoints.map(point => {
@@ -623,12 +613,12 @@ export default function CustomersMap({
                   key={point.id}
                   type="button"
                   onClick={() => focusPoint(point.id)}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition ${active ? 'bg-slate-900 text-white' : 'hover:bg-slate-50'}`}
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors ${active ? 'bg-laurel-50' : 'hover:bg-slate-100'}`}
                 >
-                  <CustomerAvatar name={point.entry.customer.full_name} seed={point.entry.customer.id} size={30} className="rounded-xl ring-0" />
+                  <CustomerAvatar name={point.entry.customer.full_name} seed={point.entry.customer.id} size={30} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-bold">{point.entry.customer.full_name}</span>
-                    <span className={`block truncate text-[10px] ${active ? 'text-slate-400' : 'text-slate-400'}`}>
+                    <span className="block truncate text-sm font-medium text-slate-900">{point.entry.customer.full_name}</span>
+                    <span className="block truncate text-xs text-slate-500">
                       {point.place.kind === 'branch' ? `${point.place.label} · ` : ''}{locationText(point.place.location) ?? '—'}
                     </span>
                   </span>
@@ -636,29 +626,23 @@ export default function CustomersMap({
                 </button>
               );
             })}
-            {listPoints.length === 0 && <div className="p-4 text-center text-xs italic text-slate-400">Κανένα αποτέλεσμα.</div>}
+            {listPoints.length === 0 && <div className="p-4 text-center text-sm text-slate-500">Κανένα αποτέλεσμα.</div>}
 
             {unlocated.length > 0 && (
               <div className="mt-3 border-t border-slate-100 pt-3">
-                <div className="flex items-center gap-1.5 px-2 pb-1 text-[10px] font-black uppercase tracking-wide text-amber-600">
-                  <AlertTriangle size={12} /> Χωρίς τοποθεσία ({unlocated.length})
+                <div className="flex items-center gap-1.5 px-2 pb-1 text-xs font-semibold text-amber-700">
+                  <AlertTriangle size={14} /> Χωρίς τοποθεσία ({unlocated.length})
                 </div>
                 {unlocated.map(point => (
                   <div key={point.id} className="flex items-center gap-2 rounded-xl px-2 py-1.5">
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs font-bold text-slate-700">{point.entry.customer.full_name}</span>
-                      <span className="block truncate text-[10px] text-slate-400">
+                      <span className="block truncate text-sm font-medium text-slate-800">{point.entry.customer.full_name}</span>
+                      <span className="block truncate text-xs text-slate-500">
                         {point.place.kind === 'branch' ? `${point.place.label} · ` : ''}{point.place.address || 'Χωρίς διεύθυνση'}
                       </span>
                     </span>
                     {canEditLocation && (
-                      <button
-                        type="button"
-                        onClick={() => startEditing(point)}
-                        className="shrink-0 rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700 hover:bg-slate-200"
-                      >
-                        Τοποθέτηση
-                      </button>
+                      <Button size="sm" onClick={() => startEditing(point)}>Τοποθέτηση</Button>
                     )}
                   </div>
                 ))}
@@ -724,43 +708,39 @@ function AddressLocator({ initialQuery, country, onLocate }: { initialQuery: str
   useEffect(() => () => abortRef.current?.abort(), []);
 
   return (
-    <div className="mx-4 mt-3 rounded-2xl bg-sky-50/70 p-2.5 ring-1 ring-sky-100">
+    <div className="mx-4 mt-3 border-t border-slate-200 pt-3">
       <form onSubmit={e => { e.preventDefault(); setTouched(false); run(query); }} className="flex gap-1.5">
-        <div className="relative min-w-0 flex-1">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-sky-500" />
-          <input
-            autoFocus
-            value={query}
-            onChange={e => { setQuery(e.target.value); setTouched(true); }}
-            placeholder="Διεύθυνση, π.χ. Ματογιάννη 12, Μύκονος"
-            className="w-full rounded-xl border border-sky-200 bg-white py-2 pl-8 pr-2 text-xs font-semibold text-slate-800 outline-hidden focus:border-sky-400"
-            aria-label="Αναζήτηση διεύθυνσης για την πινέζα"
-          />
-        </div>
-        <button type="submit" disabled={status === 'loading' || query.trim().length < 3}
-          className="flex shrink-0 items-center gap-1 rounded-xl bg-sky-600 px-2.5 text-[11px] font-bold text-white hover:bg-sky-700 disabled:opacity-50">
-          {status === 'loading' ? <Loader2 size={13} className="animate-spin" /> : <MapPin size={13} />} Εύρεση
-        </button>
+        <SearchField
+          autoFocus
+          className="flex-1"
+          value={query}
+          onChange={next => { setQuery(next); setTouched(true); }}
+          placeholder="Διεύθυνση, π.χ. Ματογιάννη 12, Μύκονος"
+          label="Αναζήτηση διεύθυνσης για την πινέζα"
+        />
+        <Button type="submit" className="px-3!" disabled={status === 'loading' || query.trim().length < 3}>
+          {status === 'loading' ? <Spinner size={15} /> : null} Εύρεση
+        </Button>
       </form>
-      {status === 'empty' && <p className="mt-1.5 text-[11px] font-semibold text-amber-700">Δεν βρέθηκε. Δοκιμάστε μόνο οδό και πόλη, ή σύρετε την πινέζα.</p>}
-      {status === 'error' && <p className="mt-1.5 text-[11px] font-semibold text-rose-700">Η αναζήτηση δεν είναι διαθέσιμη (σύνδεση;). Σύρετε την πινέζα χειροκίνητα.</p>}
+      {status === 'empty' && <p className="mt-1.5 text-xs font-medium text-amber-800">Δεν βρέθηκε. Δοκιμάστε μόνο οδό και πόλη, ή σύρετε την πινέζα.</p>}
+      {status === 'error' && <p className="mt-1.5 text-xs font-medium text-red-700">Η αναζήτηση δεν είναι διαθέσιμη (σύνδεση;). Σύρετε την πινέζα χειροκίνητα.</p>}
       {results.length > 0 && (
         <ul className="mt-1.5 max-h-36 space-y-0.5 overflow-y-auto custom-scrollbar">
           {results.map(r => (
             <li key={r.id}>
               <button type="button" onClick={() => { setActiveId(r.id); onLocate(r.coords, r.precise); }}
-                className={`flex w-full items-start gap-1.5 rounded-lg px-2 py-1 text-left transition ${activeId === r.id ? 'bg-white shadow-xs ring-1 ring-sky-200' : 'hover:bg-white/70'}`}>
-                {activeId === r.id ? <Check size={12} className="mt-0.5 shrink-0 text-sky-600" /> : <MapPin size={12} className="mt-0.5 shrink-0 text-slate-400" />}
+                className={`flex w-full items-start gap-1.5 rounded-lg px-2 py-1.5 text-left transition-colors ${activeId === r.id ? 'bg-laurel-50' : 'hover:bg-slate-100'}`}>
+                {activeId === r.id ? <Check size={12} className="mt-0.5 shrink-0 text-laurel-600" /> : <MapPin size={12} className="mt-0.5 shrink-0 text-slate-400" />}
                 <span className="min-w-0">
-                  <span className="block truncate text-[11px] font-bold text-slate-800">{r.label}</span>
-                  <span className="block truncate text-[10px] text-slate-500">{r.detail}{r.precise ? '' : ' · κατά προσέγγιση'}</span>
+                  <span className="block truncate text-xs font-medium text-slate-900">{r.label}</span>
+                  <span className="block truncate text-xs text-slate-500">{r.detail}{r.precise ? '' : ' · κατά προσέγγιση'}</span>
                 </span>
               </button>
             </li>
           ))}
         </ul>
       )}
-      <p className="mt-1.5 text-[10px] text-slate-400">Η πινέζα μετακινείται αυτόματα· διορθώστε τη σύροντάς την και πατήστε «Αποθήκευση θέσης».</p>
+      <p className="mt-1.5 text-xs text-slate-500">Η πινέζα μετακινείται αυτόματα· διορθώστε τη σύροντάς την και πατήστε «Αποθήκευση θέσης».</p>
     </div>
   );
 }
@@ -776,55 +756,53 @@ function SelectedCustomerCard({
   const branch = place.branchId ? customerBranches(customer).find(b => b.id === place.branchId) : null;
   const phone = branch?.phone || customer.phone;
   return (
-    <div className="overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-slate-200">
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
       <div className="flex items-start gap-3 p-4 pb-3">
-        <CustomerAvatar name={customer.full_name} seed={customer.id} size={44} />
+        <CustomerAvatar name={customer.full_name} seed={customer.id} size={40} />
         <div className="min-w-0 flex-1">
-          <div className="line-clamp-2 text-sm font-black leading-tight text-slate-900">{customer.full_name}</div>
+          <div className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{customer.full_name}</div>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            {customer.customer_code && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-500">#{customer.customer_code}</span>}
+            {customer.customer_code && <span className="font-mono text-xs text-slate-400">#{customer.customer_code}</span>}
             <ActivityBadge activity={entry.activity} tier={entry.tier} />
           </div>
         </div>
-        <button type="button" onClick={onClose} className="rounded-full p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" aria-label="Κλείσιμο">
-          <X size={16} />
-        </button>
+        <IconButton icon={X} label="Κλείσιμο" size="sm" onClick={onClose} />
       </div>
 
-      <div className="space-y-1.5 px-4 text-xs text-slate-600">
+      <div className="space-y-2 px-4 text-xs text-slate-600">
         <div className="flex items-start gap-2">
-          {place.kind === 'branch' ? <Store size={13} className="mt-0.5 shrink-0 text-sky-500" /> : <Landmark size={13} className="mt-0.5 shrink-0 text-slate-400" />}
+          {place.kind === 'branch' ? <Store size={13} className="mt-0.5 shrink-0 text-slate-400" /> : <Landmark size={13} className="mt-0.5 shrink-0 text-slate-400" />}
           <span className="min-w-0">
-            <span className="font-bold text-slate-800">{place.label}</span>
-            {shopCount > 1 && <span className="text-slate-400"> · 1 από {shopCount} καταστήματα</span>}
-            {place.address && <span className="block text-[11px] text-slate-500">{place.address}</span>}
+            <span className="font-semibold text-slate-900">{place.label}</span>
+            {shopCount > 1 && <span className="text-slate-500"> · 1 από {shopCount} καταστήματα</span>}
+            {place.address && <span className="block text-slate-500">{place.address}</span>}
           </span>
         </div>
         <div className="flex items-start gap-2">
-          <MapPin size={13} className="mt-0.5 shrink-0 text-sky-500" />
+          <MapPin size={13} className="mt-0.5 shrink-0 text-slate-400" />
           <span className="min-w-0">
-            <span className="font-bold text-slate-800">{where ?? 'Χωρίς περιοχή'}</span>
-            {location.periferiaLabel && <span className="text-slate-400"> · {location.periferiaLabel}</span>}
-            <span className="block text-[10px] text-slate-400">{PRECISION_LABEL[location.precision]}{location.postalCode ? ` · ΤΚ ${location.postalCode}` : ''}</span>
+            <span className="font-semibold text-slate-900">{where ?? 'Χωρίς περιοχή'}</span>
+            {location.periferiaLabel && <span className="text-slate-500"> · {location.periferiaLabel}</span>}
+            <span className="block text-slate-500">{PRECISION_LABEL[location.precision]}{location.postalCode ? ` · ΤΚ ${location.postalCode}` : ''}</span>
           </span>
         </div>
         {phone && (
-          <a href={`tel:${phone}`} className="flex items-center gap-2 font-semibold text-slate-700 hover:text-sky-700">
+          <a href={`tel:${phone}`} className="flex items-center gap-2 font-medium text-slate-700 hover:text-slate-900 hover:underline">
             <Phone size={13} className="text-slate-400" /> {phone}
           </a>
         )}
         {customer.email && !compact && (
-          <a href={`mailto:${customer.email}`} className="flex items-center gap-2 truncate font-semibold text-slate-700 hover:text-sky-700">
+          <a href={`mailto:${customer.email}`} className="flex items-center gap-2 truncate font-medium text-slate-700 hover:text-slate-900 hover:underline">
             <Mail size={13} className="text-slate-400" /> <span className="truncate">{customer.email}</span>
           </a>
         )}
       </div>
 
-      <div className="mx-4 mt-3 grid grid-cols-3 divide-x divide-slate-100 rounded-2xl bg-slate-50 py-2 text-center">
-        <div><div className="text-sm font-black text-slate-800">{entry.orderCount}</div><div className="text-[9px] font-bold uppercase text-slate-400">Παραγγ.</div></div>
-        <div title="Χωρίς ΦΠΑ, από 1 Ιανουαρίου έως σήμερα"><div className="truncate px-1 text-sm font-black text-slate-800">{formatCurrency(entry.yearRevenue)}</div><div className="text-[9px] font-bold uppercase text-slate-400">Τζίρος φέτος</div></div>
-        <div><div className="text-sm font-black text-slate-800">{formatDaysAgo(entry.daysSinceLastOrder)}</div><div className="text-[9px] font-bold uppercase text-slate-400">Τελευταία</div></div>
-      </div>
+      <dl className="mx-4 mt-3 grid grid-cols-[auto_1fr_auto] gap-x-4 border-t border-slate-200 pt-3 text-xs">
+        <div><dt className="text-slate-500">Παραγγ.</dt><dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{entry.orderCount}</dd></div>
+        <div title="Χωρίς ΦΠΑ, από 1 Ιανουαρίου έως σήμερα"><dt className="text-slate-500">Τζίρος φέτος</dt><dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(entry.yearRevenue)}</dd></div>
+        <div className="text-right"><dt className="text-slate-500">Τελευταία</dt><dd className="mt-0.5 text-sm font-medium text-slate-700">{formatDaysAgo(entry.daysSinceLastOrder)}</dd></div>
+      </dl>
 
       {editing && (
         <AddressLocator
@@ -836,35 +814,27 @@ function SelectedCustomerCard({
       )}
 
       {error && (
-        <div className="mx-4 mt-3 flex items-start gap-2 rounded-xl bg-rose-50 p-2 text-[11px] font-semibold text-rose-700">
-          <AlertTriangle size={13} className="mt-0.5 shrink-0" /> {error}
+        <div role="alert" className="mx-4 mt-3 flex items-start gap-2 rounded-xl bg-red-50 p-2.5 text-xs font-medium text-red-700">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" /> {error}
         </div>
       )}
 
       <div className="flex flex-wrap gap-2 p-4">
         {editing ? (
           <>
-            <button type="button" onClick={onSave} disabled={saving} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#060b00] px-3 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-black disabled:opacity-60">
-              {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Αποθήκευση θέσης
-            </button>
-            <button type="button" onClick={onCancelEditing} disabled={saving} className="rounded-xl bg-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200">
-              Ακύρωση
-            </button>
+            <Button variant="primary" className="flex-1" onClick={onSave} disabled={saving}>
+              {saving ? <Spinner size={15} /> : null} Αποθήκευση θέσης
+            </Button>
+            <Button onClick={onCancelEditing} disabled={saving}>Ακύρωση</Button>
           </>
         ) : (
           <>
-            <button type="button" onClick={onOpen} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#060b00] px-3 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-black">
-              <ExternalLink size={14} /> Καρτέλα πελάτη
-            </button>
+            <Button variant="primary" className="flex-1" onClick={onOpen}>Καρτέλα πελάτη</Button>
             {canEditLocation && (
-              <button type="button" onClick={onStartEditing} className="flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200" title="Μετακίνηση πινέζας στην ακριβή θέση">
-                <Move size={14} /> {location.coords ? 'Μετακίνηση' : 'Τοποθέτηση'}
-              </button>
+              <Button icon={Move} className="px-3!" onClick={onStartEditing} title="Μετακίνηση πινέζας στην ακριβή θέση">{location.coords ? 'Μετακίνηση' : 'Τοποθέτηση'}</Button>
             )}
             {canEditLocation && location.precision === 'exact' && (
-              <button type="button" onClick={onReset} disabled={saving} className="flex items-center gap-1.5 rounded-xl px-2 py-2.5 text-xs font-bold text-slate-500 transition hover:bg-slate-100" title="Αυτόματη θέση από τη διεύθυνση">
-                {saving ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
-              </button>
+              <IconButton icon={RotateCcw} label="Αυτόματη θέση από τη διεύθυνση" onClick={onReset} disabled={saving} />
             )}
           </>
         )}

@@ -1,10 +1,12 @@
+import Spinner from '../../ui/Spinner';
 import React, { useEffect, useRef } from 'react';
-import { AlertTriangle, Archive, ArrowRight, BadgeCheck, ClipboardCheck, Edit3, Hourglass, Loader2, Plus, Printer, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
+import { AlertTriangle, Archive, ArrowRight, BadgeCheck, ClipboardCheck, Edit3, Hourglass, Plus, Printer, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
 import type { LegalDocument } from '../../../types';
 import { getLegalDocumentDisplayNumber, getLegalDocumentKindLabel } from '../../../utils/legalDocuments';
 import { SBZ_UNKNOWN_MESSAGE } from '../../../features/legal/sbz';
 import { formatNumber } from '../../../utils/numberFormat';
-import { ActionButton, Chip, DocumentActions, documentStatusGroupClass, iconToneClass } from './ui';
+import { DIALOG } from '../../ui/kit';
+import { ActionButton, Chip, DocumentActions, documentStatusGroupClass, iconTextToneClass } from './ui';
 import { DRAFT_ISSUE_SECTION_LABEL, type DraftIssue, type DraftIssueSection } from './draftIssues';
 
 const SECTION_ORDER: DraftIssueSection[] = ['customer', 'document', 'delivery', 'lines', 'issuer'];
@@ -34,13 +36,13 @@ export function IssueReviewCard({
   const tone = errorCount ? 'red' : warningCount ? 'amber' : 'emerald';
 
   return (
-    <section id="legal-final-check" className="@container/review scroll-mt-6 rounded-2xl border border-slate-200/80 bg-white shadow-xs 2xl:scroll-mt-52">
+    <section id="legal-final-check" className="scroll-mt-6 rounded-2xl border border-slate-200 bg-white">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
         <div className="flex items-center gap-2.5">
-          <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${iconToneClass[tone]}`}><ClipboardCheck size={16} /></span>
+          <ClipboardCheck size={18} className={`shrink-0 ${iconTextToneClass[tone]}`} aria-hidden />
           <div>
-            <h3 className="text-sm font-black text-slate-900">Έλεγχος & έκδοση</h3>
-            <p className="text-xs font-medium text-slate-500">
+            <h3 className="text-base font-semibold text-slate-900">Έλεγχος & έκδοση</h3>
+            <p className="text-sm text-slate-500">
               {!editable
                 ? 'Το παραστατικό δεν είναι πλέον πρόχειρο.'
                 : errorCount
@@ -51,15 +53,15 @@ export function IssueReviewCard({
         </div>
         {editable && issues.length > 0 ? (
           <div className={documentStatusGroupClass}>
-            {errorCount > 0 && <Chip tone="red"><XCircle size={11} /> {formatNumber(errorCount)} {errorCount === 1 ? 'σφάλμα' : 'σφάλματα'}</Chip>}
-            {warningCount > 0 && <Chip tone="amber"><AlertTriangle size={11} /> {formatNumber(warningCount)} {warningCount === 1 ? 'προειδοποίηση' : 'προειδοποιήσεις'}</Chip>}
+            {errorCount > 0 && <Chip tone="red"><XCircle size={13} /> {formatNumber(errorCount)} {errorCount === 1 ? 'σφάλμα' : 'σφάλματα'}</Chip>}
+            {warningCount > 0 && <Chip tone="amber"><AlertTriangle size={13} /> {formatNumber(warningCount)} {warningCount === 1 ? 'προειδοποίηση' : 'προειδοποιήσεις'}</Chip>}
           </div>
         ) : null}
       </header>
       <div className="space-y-4 p-4 sm:p-5">
         {!editable ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-black text-emerald-700">
+            <div className="flex items-center gap-2 text-sm font-semibold text-emerald-800">
               <ShieldCheck size={16} /> {locked || 'Κλειδωμένο παραστατικό'}
             </div>
             {onOpenArchive ? (
@@ -69,34 +71,34 @@ export function IssueReviewCard({
             ) : null}
           </div>
         ) : issues.length === 0 ? (
-          <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-800">
-            <BadgeCheck size={20} className="shrink-0" />
+          <div className="flex items-start gap-3 rounded-xl bg-emerald-50 px-4 py-3 text-emerald-900">
+            <BadgeCheck size={20} className="mt-0.5 shrink-0 text-emerald-700" />
             <div>
-              <div className="text-sm font-black">Έτοιμο για έκδοση μέσω SBZ</div>
-              <div className="text-xs font-medium text-emerald-700">Η έκδοση αποστέλλει το παραστατικό στον πάροχο και του αποδίδει MARK. Μετά δεν αλλάζει· διορθώνεται μόνο με πιστωτικό.</div>
+              <div className="text-sm font-semibold">Έτοιμο για έκδοση μέσω SBZ</div>
+              <div className="text-sm text-emerald-900">Η έκδοση αποστέλλει το παραστατικό στον πάροχο και του αποδίδει MARK. Μετά δεν αλλάζει· διορθώνεται μόνο με πιστωτικό.</div>
             </div>
           </div>
         ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="divide-y divide-slate-100">
             {grouped.map(({ section, items }) => (
-              <div key={section} className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/50">
-                <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
-                  <span className="text-[11px] font-black uppercase tracking-wide text-slate-500">{DRAFT_ISSUE_SECTION_LABEL[section]}</span>
-                  <span className="text-[11px] font-bold text-slate-400">{formatNumber(items.length)}</span>
-                </div>
-                <ul className="divide-y divide-slate-100">
+              <div key={section} className="min-w-0 py-3 first:pt-0 last:pb-0">
+                <h4 className="mb-1 flex items-center gap-2 text-xs font-semibold text-slate-500">
+                  {DRAFT_ISSUE_SECTION_LABEL[section]}
+                  <span className="font-medium tabular-nums">{formatNumber(items.length)}</span>
+                </h4>
+                <ul>
                   {items.map((issue) => (
                     <li key={issue.id}>
                       <button
                         type="button"
                         onClick={() => onJump(issue)}
-                        className="group flex w-full items-start gap-2 px-3 py-2 text-left transition hover:bg-white"
+                        className="group -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-start gap-2.5 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-slate-50 sm:min-h-0 sm:py-2"
                       >
                         {issue.severity === 'error'
                           ? <XCircle size={15} className="mt-0.5 shrink-0 text-red-600" />
                           : <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-600" />}
-                        <span className={`min-w-0 flex-1 text-[13px] font-bold leading-snug ${issue.severity === 'error' ? 'text-red-800' : 'text-amber-900'}`}>{issue.message}</span>
-                        <span className="mt-0.5 inline-flex shrink-0 items-center gap-0.5 text-[11px] font-black text-slate-400 transition group-hover:text-emerald-700">
+                        <span className={`min-w-0 flex-1 text-sm font-medium leading-snug ${issue.severity === 'error' ? 'text-red-800' : 'text-amber-900'}`}>{issue.message}</span>
+                        <span className="mt-0.5 inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-slate-500 transition-colors group-hover:text-slate-900">
                           {section === 'issuer' ? 'Ρυθμίσεις' : 'Διόρθωση'} <ArrowRight size={12} />
                         </span>
                       </button>
@@ -108,14 +110,11 @@ export function IssueReviewCard({
           </div>
         )}
         {editable && actions ? (
-          <div className="grid items-center gap-3 border-t border-slate-100 pt-4 @min-[60rem]/review:grid-cols-[minmax(0,1fr)_37rem] @min-[60rem]/review:gap-5">
-            <p className="flex items-start gap-2 text-xs font-medium leading-relaxed text-slate-500">
-              <Archive size={15} className="mt-0.5 shrink-0 text-slate-400" />
-              <span>Τα αποθηκευμένα πρόχειρα βρίσκονται στο <strong className="font-bold text-slate-700">Αρχείο → Πρόχειρα</strong>.</span>
+          <div className="space-y-3 border-t border-slate-100 pt-4">
+            <DocumentActions>{actions}</DocumentActions>
+            <p className="text-xs text-slate-500 sm:text-right">
+              Τα αποθηκευμένα πρόχειρα βρίσκονται στο <strong className="font-semibold text-slate-700">Αρχείο → Πρόχειρα</strong>.
             </p>
-            <div className="w-full max-w-[37rem] justify-self-end">
-              <DocumentActions>{actions}</DocumentActions>
-            </div>
           </div>
         ) : null}
       </div>
@@ -126,14 +125,14 @@ export function IssueReviewCard({
 /** Full-width overlay while a document is being sent: blocks every other action until the provider answers. */
 export function IssuingOverlay({ document }: { document: LegalDocument }) {
   return (
-    <div className="fixed inset-0 z-260 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs print:hidden" role="alertdialog" aria-modal="true" aria-live="assertive" aria-label="Έκδοση σε εξέλιξη">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-2xl">
-        <Loader2 size={34} className="mx-auto animate-spin text-emerald-600" />
-        <div className="mt-3 text-lg font-black text-slate-950">Αποστολή στον πάροχο…</div>
-        <div className="mt-1 text-sm font-medium text-slate-500">
+    <div className="fixed inset-0 z-260 flex items-center justify-center bg-slate-950/60 p-4 print:hidden" role="alertdialog" aria-modal="true" aria-live="assertive" aria-label="Έκδοση σε εξέλιξη">
+      <div className={`${DIALOG} w-full max-w-md p-6 text-center`}>
+        <Spinner size={34} className="mx-auto text-slate-700" />
+        <div className="mt-3 font-display text-lg font-bold text-slate-900">Αποστολή στον πάροχο…</div>
+        <div className="mt-1 text-sm text-slate-600">
           {getLegalDocumentKindLabel(document.document_kind, document.aade_document_type)} για {document.counterpart.name || 'πελάτη'}.
         </div>
-        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
+        <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-950">
           Μην κλείσετε τη σελίδα και μην πατήσετε ξανά έκδοση. Η απάντηση της myDATA έρχεται σε λίγα δευτερόλεπτα.
         </div>
       </div>
@@ -168,57 +167,56 @@ export function IssueOutcomePanel({
 
   const tone = accepted ? 'emerald' : failed ? 'red' : 'amber';
   const heroClass = accepted
-    ? 'from-emerald-600 to-emerald-700'
-    : failed ? 'from-red-600 to-red-700' : 'from-amber-500 to-amber-600';
+    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+    : failed ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-800';
   const Icon = accepted ? BadgeCheck : failed ? XCircle : Hourglass;
   const title = accepted ? 'Αποδεκτό από τη myDATA' : failed ? 'Ο πάροχος δεν δέχθηκε το παραστατικό' : 'Ελέγχεται η έκδοση';
 
   return (
-    <section className="mx-auto max-w-3xl overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm" aria-live="polite">
-      <div className={`bg-linear-to-br ${heroClass} px-6 py-6 text-white`}>
-        <div className="flex items-start gap-4">
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white/15 ring-1 ring-white/25"><Icon size={26} /></span>
-          <div className="min-w-0">
-            <div className="text-xs font-black uppercase tracking-[0.16em] text-white/75">{getLegalDocumentKindLabel(document.document_kind, document.aade_document_type)}</div>
-            <h2 className="text-2xl font-black leading-tight">{title}</h2>
-            <div className="mt-1 text-sm font-semibold text-white/85">{document.counterpart.name || 'Χωρίς πελάτη'}</div>
+    <section className="mx-auto max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white" aria-live="polite">
+      <div className={`flex items-start gap-3 border-b px-5 py-5 sm:px-6 ${heroClass}`}>
+        <Icon size={28} className="mt-0.5 shrink-0" aria-hidden />
+        <div className="min-w-0">
+          <h2 className="font-display text-xl font-bold leading-tight">{title}</h2>
+          <div className="mt-1 text-sm text-slate-700">
+            {getLegalDocumentKindLabel(document.document_kind, document.aade_document_type)} · <span className="font-semibold text-slate-900">{document.counterpart.name || 'Χωρίς πελάτη'}</span>
           </div>
         </div>
       </div>
-      <dl className="grid grid-cols-2 gap-px bg-slate-100 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-b border-slate-100 px-5 py-4 sm:grid-cols-4 sm:px-6">
         {[
           ['Αριθμός', getLegalDocumentDisplayNumber(document)],
           ['MARK', document.aade_mark || '—'],
           ['Σύνολο', Number(document.totals.gross || 0).toLocaleString('el-GR', { style: 'currency', currency: 'EUR' })],
           ['Ημερομηνία', document.issue_date ? document.issue_date.slice(0, 10).split('-').reverse().join('/') : '—'],
         ].map(([label, value]) => (
-          <div key={label} className="min-w-0 bg-white px-4 py-3">
-            <dt className="text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</dt>
-            <dd className="truncate font-mono text-sm font-black text-slate-900">{value}</dd>
+          <div key={label} className="min-w-0">
+            <dt className="text-xs text-slate-500">{label}</dt>
+            <dd className="mt-0.5 break-words font-mono text-sm font-semibold text-slate-900">{value}</dd>
           </div>
         ))}
       </dl>
       <div className="space-y-4 p-5 sm:p-6">
         {accepted ? (
-          <p className="text-sm font-medium leading-relaxed text-slate-600">
+          <p className="text-sm leading-relaxed text-slate-700">
             Το παραστατικό πήρε MARK και κλειδώθηκε. Εκτυπώστε το τώρα για να συνοδεύσει το εμπόρευμα. Για οποιαδήποτε διόρθωση εκδίδεται πιστωτικό από το Αρχείο.
           </p>
         ) : failed ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-800">
+          <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
             {document.last_error || 'Δείτε το μήνυμα του παρόχου, διορθώστε και ξαναστείλτε.'}
           </div>
         ) : (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900">
+          <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950">
             {document.last_error || SBZ_UNKNOWN_MESSAGE}
           </div>
         )}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {accepted ? (
             <button
               ref={printRef}
               type="button"
               onClick={onPrint}
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-base font-black text-white shadow-xs shadow-emerald-900/10 transition hover:bg-emerald-700 focus-visible:ring-4 focus-visible:ring-emerald-200 active:scale-[0.98]"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-laurel-600 px-6 py-2.5 text-base font-semibold text-white transition-colors hover:bg-laurel-700 focus-visible:ring-4 focus-visible:ring-laurel-500/40"
             >
               <Printer size={18} /> Εκτύπωση
             </button>
@@ -226,13 +224,13 @@ export function IssueOutcomePanel({
             <ActionButton size="lg" onClick={onReopen}><Edit3 size={18} /> Διόρθωση και νέα αποστολή</ActionButton>
           ) : (
             <ActionButton size="lg" onClick={onReconcile} disabled={reconciling}>
-              {reconciling ? <Loader2 size={18} className="animate-spin" /> : <RefreshCw size={18} />} Έλεγχος κατάστασης
+              {reconciling ? <Spinner size={18} /> : <RefreshCw size={18} />} Έλεγχος κατάστασης
             </ActionButton>
           )}
           <ActionButton variant="secondary" size="lg" onClick={onOpenArchive}><Archive size={18} /> Αρχείο</ActionButton>
           <ActionButton variant="quiet" size="lg" onClick={onNew}><Plus size={18} /> Νέο παραστατικό</ActionButton>
         </div>
-        <div className={`text-[11px] font-bold ${tone === 'amber' ? 'text-amber-700' : 'text-slate-400'}`}>
+        <div className={`text-xs ${tone === 'amber' ? 'font-semibold text-amber-800' : 'text-slate-500'}`}>
           {accepted
             ? 'Η έκδοση ολοκληρώθηκε μία φορά. Δεν υπάρχει κουμπί νέας αποστολής για αυτό το παραστατικό.'
             : failed

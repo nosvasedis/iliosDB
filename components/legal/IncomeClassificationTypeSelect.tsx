@@ -23,7 +23,7 @@ export default function IncomeClassificationTypeSelect({
 }: IncomeClassificationTypeSelectProps) {
   if (documentType === '9.3') {
     return (
-      <span className={`text-[10px] font-medium text-slate-400 ${className}`}>
+      <span className={`text-xs text-slate-500 ${className}`}>
         Διακίνηση (χωρίς Ε3)
       </span>
     );
@@ -37,7 +37,7 @@ export default function IncomeClassificationTypeSelect({
       <select
         value={currentValue}
         onChange={(event) => onChange(event.target.value)}
-        className={`w-full min-w-40 rounded-lg border border-slate-200 px-1 py-1 text-[10px] outline-hidden focus:border-sky-500 focus:ring-1 focus:ring-sky-100 ${selectClassName}`}
+        className={`w-full min-w-40 h-10 rounded-lg border border-slate-200 bg-white px-2 text-base text-slate-800 outline-hidden transition-colors hover:border-slate-300 focus:border-laurel-500 focus:ring-2 focus:ring-laurel-500/20 sm:h-8 sm:text-xs ${selectClassName}`}
         title="Χαρακτηρισμός εσόδου myDATA (classificationType)"
       >
         {!currentValue && <option value="">— Επιλογή χαρακτηρισμού —</option>}
@@ -50,7 +50,7 @@ export default function IncomeClassificationTypeSelect({
       </select>
       {showCategoryHint && category && (
         <div
-          className="mt-0.5 truncate text-[9px] font-medium text-slate-400"
+          className="mt-0.5 truncate text-[11px] text-slate-500"
           title={formatAadeIncomeCategoryLabel(category)}
         >
           {formatAadeIncomeCategoryLabel(category)}

@@ -3,9 +3,15 @@ import { formatDecimal } from '../../utils/numberFormat';
 import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/supabase';
-import { Search, Euro, TrendingUp, Tag } from 'lucide-react';
+import { Euro, SearchX } from 'lucide-react';
 import { formatCurrency } from '../../utils/pricingEngine';
 import MobileScreenHeader from './MobileScreenHeader';
+import SkuColorizedText from '../SkuColorizedText';
+import EmptyState from '../ui/EmptyState';
+import IliosLoader from '../ui/IliosLoader';
+import { Button, SearchField } from '../ui/kit';
+
+const LIST_LIMIT = 50;
 
 export default function MobilePricing() {
     const { data: products } = useQuery({ queryKey: ['products'], queryFn: api.getProducts });
@@ -52,7 +58,7 @@ export default function MobilePricing() {
                     flatList.push({
                         sku: p.sku,
                         category: p.category,
-                        description: 'Master',
+                        description: 'Βασικό',
                         cost,
                         price,
                         margin,
@@ -63,63 +69,54 @@ export default function MobilePricing() {
         });
 
         // Limit for performance
-        return flatList.slice(0, 50);
+        return flatList.slice(0, LIST_LIMIT);
     }, [products, search]);
 
     return (
         <div className="flex h-full min-h-0 flex-col bg-slate-50">
-            <MobileScreenHeader icon={Euro} title="Τιμολόγηση" subtitle="Κόστος & χονδρική" iconClassName="text-lime-700" />
+            <MobileScreenHeader icon={Euro} title="Τιμολόγηση" />
 
-            <div className="flex min-h-0 flex-1 flex-col px-4 pb-24 pt-3">
-            <div className="relative mb-4 shrink-0">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                <input 
-                    type="text" 
-                    placeholder="Αναζήτηση..." 
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="w-full pl-10 p-3 bg-white border border-slate-200 rounded-xl outline-hidden focus:ring-2 focus:ring-emerald-500/20 shadow-xs font-medium"
-                />
+            <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-3">
+                <SearchField size="lg" label="Αναζήτηση κωδικού" placeholder="Κωδικός, κατηγορία, περιγραφή…" value={search} onChange={setSearch} />
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-3 pb-24 custom-scrollbar">
-                {pricingList.map(item => (
-                    <div key={item.sku} className="bg-white p-3 rounded-xl border border-slate-100 shadow-xs">
-                        <div className="flex justify-between items-start mb-2">
-                            <div>
-                                <div className="font-black text-slate-800 text-base flex items-center gap-2">
-                                    {item.sku}
-                                    {item.isVariant && <span className="text-[10px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded-sm border border-blue-100 font-bold">VAR</span>}
-                                </div>
-                                <div className="text-[10px] text-slate-500 flex items-center gap-1">
-                                    <Tag size={10}/> {item.category} • {item.description}
-                                </div>
-                            </div>
-                            <div className="text-right">
-                                <div className="font-black text-slate-900 text-lg">{formatCurrency(item.price)}</div>
-                                <div className="text-[10px] text-slate-400 uppercase font-bold">Χονδρική</div>
-                            </div>
-                        </div>
-                        <div className="flex gap-4 border-t border-slate-50 pt-2">
-                            <div className="flex-1">
-                                <div className="text-[9px] text-slate-400 font-bold uppercase mb-0.5">Κόστος</div>
-                                <div className="text-xs font-bold text-slate-600 font-mono">{formatCurrency(item.cost)}</div>
-                            </div>
-                            <div className="flex-1 text-right">
-                                <div className="text-[9px] text-slate-400 font-bold uppercase mb-0.5">Περιθώριο</div>
-                                <div className={`text-xs font-black flex items-center justify-end gap-1 ${item.margin < 30 ? 'text-red-500' : 'text-emerald-500'}`}>
-                                    <TrendingUp size={10}/> {formatDecimal(item.margin, 1)}%
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                ))}
-                {pricingList.length === 0 && (
-                    <div className="text-center py-10 text-slate-400 text-sm font-medium">
-                        Δεν βρέθηκαν προϊόντα.
-                    </div>
+            <div className="min-h-0 flex-1 overflow-y-auto pb-4">
+                {!products ? (
+                    <IliosLoader variant="section" detail="Τιμολόγηση" />
+                ) : pricingList.length === 0 ? (
+                    <EmptyState
+                        icon={SearchX}
+                        variant="plain"
+                        title="Δεν βρέθηκαν προϊόντα."
+                        action={search ? <Button className="h-11" onClick={() => setSearch('')}>Καθαρισμός αναζήτησης</Button> : undefined}
+                    />
+                ) : (
+                    <>
+                        <ul className="divide-y divide-slate-100 border-b border-slate-200 bg-white">
+                            {pricingList.map(item => (
+                                <li key={item.sku} className="flex items-start justify-between gap-3 px-4 py-3">
+                                    <div className="min-w-0">
+                                        <SkuColorizedText sku={item.sku} className="text-base" />
+                                        <div className="truncate text-xs text-slate-500">{item.category} · {item.description}</div>
+                                        <div className="mt-1 text-xs tabular-nums text-slate-500">Κόστος <span className="font-medium text-slate-700">{formatCurrency(item.cost)}</span></div>
+                                    </div>
+                                    <div className="shrink-0 text-right">
+                                        <div className="text-xs text-slate-500">Χονδρική</div>
+                                        <div className={`text-base font-semibold leading-tight tabular-nums ${item.price > 0 ? 'text-slate-900' : 'text-amber-700'}`}>{item.price > 0 ? formatCurrency(item.price) : 'Χωρίς τιμή'}</div>
+                                        {item.price > 0 && (
+                                            <div className="mt-1 text-xs text-slate-500">
+                                                Περιθώριο <span className={`font-semibold tabular-nums ${item.margin < 30 ? 'text-red-700' : item.margin < 50 ? 'text-amber-700' : 'text-emerald-700'}`}>{formatDecimal(item.margin, 1)}%</span>
+                                            </div>
+                                        )}
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                        {pricingList.length === LIST_LIMIT && (
+                            <p className="px-4 py-4 text-center text-xs text-slate-500">Εμφανίζονται οι πρώτοι {LIST_LIMIT} κωδικοί. Αναζητήστε για συγκεκριμένο κωδικό.</p>
+                        )}
+                    </>
                 )}
-            </div>
             </div>
         </div>
     );

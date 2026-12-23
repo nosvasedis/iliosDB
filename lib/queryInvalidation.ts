@@ -17,7 +17,8 @@ export type RealtimeInvalidationDomain =
     | 'offers'
     | 'inventory'
     | 'legal'
-    | 'customerService'
+    | 'consignments'
+    | 'repairs'
     | 'finance';
 
 const PRODUCT_GRAPH_TABLES = new Set([
@@ -76,20 +77,20 @@ const REALTIME_TABLE_DOMAINS: Record<string, RealtimeInvalidationDomain[]> = {
     proforma_document_lines: ['legal'],
     price_snapshots: ['pricing'],
     price_snapshot_items: ['pricing'],
-    consignments: ['customerService', 'inventory'],
-    consignment_lines: ['customerService'],
-    consignment_allocations: ['customerService'],
-    consignment_settlements: ['customerService', 'inventory', 'legal'],
-    consignment_payments: ['customerService'],
-    consignment_returns: ['customerService', 'inventory', 'production'],
-    consignment_events: ['customerService'],
-    repair_intakes: ['customerService'],
-    repair_items: ['customerService', 'production'],
-    repair_cycles: ['customerService', 'production'],
-    repair_cost_lines: ['customerService', 'inventory'],
-    repair_charges: ['customerService', 'legal'],
-    repair_attachments: ['customerService'],
-    repair_events: ['customerService'],
+    consignments: ['consignments', 'inventory'],
+    consignment_lines: ['consignments'],
+    consignment_allocations: ['consignments'],
+    consignment_settlements: ['consignments', 'inventory', 'legal'],
+    consignment_payments: ['consignments'],
+    consignment_returns: ['consignments', 'inventory', 'production'],
+    consignment_events: ['consignments'],
+    repair_intakes: ['repairs'],
+    repair_items: ['repairs', 'production'],
+    repair_cycles: ['repairs', 'production'],
+    repair_cost_lines: ['repairs', 'inventory'],
+    repair_charges: ['repairs', 'legal'],
+    repair_attachments: ['repairs'],
+    repair_events: ['repairs'],
     finance_categories: ['finance'],
     finance_recurring: ['finance'],
     finance_expenses: ['finance'],
@@ -217,8 +218,12 @@ export function invalidateLegal(queryClient: QueryClient): Promise<void> {
     ]).then(() => undefined);
 }
 
-export function invalidateCustomerService(queryClient: QueryClient): Promise<void> {
-    return queryClient.invalidateQueries({ queryKey: ['customer-service'] }).then(() => undefined);
+export function invalidateConsignments(queryClient: QueryClient): Promise<void> {
+    return queryClient.invalidateQueries({ queryKey: ['consignments'] }).then(() => undefined);
+}
+
+export function invalidateRepairs(queryClient: QueryClient): Promise<void> {
+    return queryClient.invalidateQueries({ queryKey: ['repairs'] }).then(() => undefined);
 }
 
 /** Refetch the production batch list only (no stage-history table). */
@@ -353,7 +358,8 @@ export function refetchRealtimeActiveQueries(queryClient: QueryClient): Promise<
         'deliveries',
         'resources',
         'inventory',
-        'customerService',
+        'consignments',
+        'repairs',
     ]);
 }
 
@@ -434,8 +440,9 @@ function refetchActiveRealtimeDomain(
                 queryClient.refetchQueries({ queryKey: ['proforma_document_lines'], type: 'active' }),
                 queryClient.refetchQueries({ queryKey: ['legal_aade_credentials'], type: 'active' }),
             ]).then(() => undefined);
-        case 'customerService':
-            return queryClient.refetchQueries({ queryKey: ['customer-service'], type: 'active' }).then(() => undefined);
+        case 'consignments':
+        case 'repairs':
+            return queryClient.refetchQueries({ queryKey: [domain], type: 'active' }).then(() => undefined);
         case 'finance':
             return queryClient.refetchQueries({ queryKey: ['finance'], type: 'active' }).then(() => undefined);
         default:
@@ -483,8 +490,10 @@ export function invalidateRealtimeDomain(
             return invalidateInventory(queryClient);
         case 'legal':
             return invalidateLegal(queryClient);
-        case 'customerService':
-            return invalidateCustomerService(queryClient);
+        case 'consignments':
+            return invalidateConsignments(queryClient);
+        case 'repairs':
+            return invalidateRepairs(queryClient);
         case 'finance':
             return queryClient.invalidateQueries({ queryKey: ['finance'] }).then(() => undefined);
         default:

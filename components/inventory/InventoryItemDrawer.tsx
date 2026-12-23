@@ -1,5 +1,6 @@
+import Spinner from '../ui/Spinner';
 import React, { useMemo, useState } from 'react';
-import { ArrowLeftRight, Check, ExternalLink, Handshake, Loader2, PackagePlus, RotateCcw } from 'lucide-react';
+import { ArrowLeftRight, Check, ExternalLink, PackagePlus, RotateCcw } from 'lucide-react';
 import type { Product, Warehouse } from '../../types';
 import type { InventoryAvailability, InventoryEvent } from '../../features/inventory';
 import {
@@ -12,20 +13,22 @@ import {
 } from '../../features/inventory';
 import { useInventoryItemEvents } from '../../hooks/api/useInventory';
 import { useUI } from '../UIProvider';
-import { BTN_PRIMARY, BTN_SECONDARY } from '../ui/designTokens';
+import { Button, IconButton, MetricStrip } from '../ui/kit';
 import { MovementReversalDialog } from './InventoryAdminDialogs';
-import { InventorySheet, ProductThumb, QtyStepper, SkuLabel } from './ui/StockControls';
+import { InventorySheet, ProductThumb, QtyStepper, SkuLabel, StockChange } from './ui/StockControls';
 
 interface BucketRowProps {
   row: InventoryAvailability;
   destinations: Warehouse[];
+  /** Pieces of the same size already in another warehouse, to preview a transfer. */
+  onHandAt: (warehouseId: string) => number;
   isAdmin: boolean;
   canOperate: boolean;
   onChanged: () => Promise<unknown>;
 }
 
 /** One warehouse × size balance with inline correction and transfer. */
-function BucketRow({ row, destinations, isAdmin, canOperate, onChanged }: BucketRowProps) {
+function BucketRow({ row, destinations, onHandAt, isAdmin, canOperate, onChanged }: BucketRowProps) {
   const { showToast } = useUI();
   const [target, setTarget] = useState(row.onHand);
   const [transferOpen, setTransferOpen] = useState(false);
@@ -33,6 +36,7 @@ function BucketRow({ row, destinations, isAdmin, canOperate, onChanged }: Bucket
   const [destinationId, setDestinationId] = useState(destinations[0]?.id || '');
   const [saving, setSaving] = useState(false);
   const changed = target !== row.onHand;
+  const destinationName = destinations.find((warehouse) => warehouse.id === destinationId)?.name;
 
   const saveCount = async () => {
     if (target < row.reserved) {
@@ -80,38 +84,53 @@ function BucketRow({ row, destinations, isAdmin, canOperate, onChanged }: Bucket
   };
 
   return (
-    <li className="py-2">
-      <div className="flex items-center gap-2">
-        <span className="w-28 shrink-0 text-sm font-bold text-slate-700">{formatSizeLabel(row.sizeInfo)}</span>
-        <span className="min-w-0 flex-1 text-xs text-slate-500">
-          {row.reserved > 0 && <>δεσμ. {formatInventoryInteger(row.reserved)} · </>}
-          διαθ. <strong className="text-emerald-700">{formatInventoryInteger(row.available)}</strong>
+    <li className="py-2.5">
+      <div className="flex items-center gap-3">
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium text-slate-900">{formatSizeLabel(row.sizeInfo)}</span>
+          <span className="block text-xs tabular-nums text-slate-500">
+            {row.reserved > 0 && <>δεσμευμένα {formatInventoryInteger(row.reserved)} · </>}
+            διαθέσιμα <strong className="font-semibold text-slate-800">{formatInventoryInteger(row.available)}</strong>
+          </span>
         </span>
+        {canOperate && destinations.length > 0 && row.available > 0 && !changed && (
+          <IconButton icon={ArrowLeftRight} label="Μεταφορά σε άλλη αποθήκη" active={transferOpen} aria-expanded={transferOpen} size="sm" onClick={() => setTransferOpen((open) => !open)} className="max-sm:h-11 max-sm:w-11" />
+        )}
         {isAdmin ? (
           <QtyStepper value={target} onChange={setTarget} min={row.reserved} size="sm" disabled={saving} label={`Απόθεμα ${formatSizeLabel(row.sizeInfo)}`} />
         ) : (
-          <span className="w-12 text-right text-base font-black tabular-nums text-slate-900">{formatInventoryInteger(row.onHand)}</span>
+          <span className="w-12 text-right text-base font-semibold tabular-nums text-slate-900">{formatInventoryInteger(row.onHand)}</span>
         )}
-        {changed ? (
-          <button type="button" onClick={saveCount} disabled={saving} aria-label="Αποθήκευση" className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white disabled:opacity-50">
-            {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={15} />}
-          </button>
-        ) : canOperate && destinations.length > 0 && row.available > 0 ? (
-          <button type="button" onClick={() => setTransferOpen((open) => !open)} aria-label="Μεταφορά" title="Μεταφορά σε άλλη αποθήκη" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100">
-            <ArrowLeftRight size={15} />
-          </button>
-        ) : <span className="w-8" />}
       </div>
+      {changed && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2">
+          <span className="min-w-0 flex-1 text-sm text-slate-700">
+            {row.warehouseName} <StockChange before={row.onHand} after={target} className="ml-1 text-base" />
+          </span>
+          <Button variant="quiet" size="sm" onClick={() => setTarget(row.onHand)} disabled={saving} className="max-sm:h-11">Αναίρεση</Button>
+          <Button variant="primary" size="sm" onClick={saveCount} disabled={saving} className="max-sm:h-11">
+            {saving ? <Spinner size={14} /> : <Check size={14} aria-hidden="true" />} Αποθήκευση
+          </Button>
+        </div>
+      )}
       {transferOpen && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-2">
-          <QtyStepper value={transferQty} onChange={setTransferQty} min={1} max={row.available} size="sm" />
-          <span className="text-xs font-bold text-slate-500">προς</span>
-          <select value={destinationId} onChange={(event) => setDestinationId(event.target.value)} aria-label="Αποθήκη προορισμού" className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-bold">
-            {destinations.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
-          </select>
-          <button type="button" onClick={transfer} disabled={saving} className={`${BTN_PRIMARY} justify-center px-3 py-1.5 disabled:opacity-50`}>
-            {saving ? <Loader2 size={14} className="animate-spin" /> : 'Μεταφορά'}
-          </button>
+        <div className="mt-2 space-y-2 rounded-xl bg-slate-50 px-3 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <QtyStepper value={transferQty} onChange={setTransferQty} min={1} max={row.available} size="sm" label="Ποσότητα μεταφοράς" />
+            <span className="text-sm text-slate-500">προς</span>
+            <select value={destinationId} onChange={(event) => setDestinationId(event.target.value)} aria-label="Αποθήκη προορισμού" className="h-11 min-w-40 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-base font-medium text-slate-900 outline-hidden focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15 sm:h-9 sm:text-sm">
+              {destinations.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
+            </select>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <dl className="min-w-0 text-sm text-slate-700">
+              <div className="flex flex-wrap items-center gap-x-2"><dt>{row.warehouseName}</dt><dd><StockChange before={row.onHand} after={row.onHand - transferQty} /></dd></div>
+              {destinationName && <div className="flex flex-wrap items-center gap-x-2"><dt>{destinationName}</dt><dd><StockChange before={onHandAt(destinationId)} after={onHandAt(destinationId) + transferQty} /></dd></div>}
+            </dl>
+            <Button variant="primary" size="sm" onClick={transfer} disabled={saving} className="ml-auto max-sm:h-11">
+              {saving ? <Spinner size={14} /> : null} Μεταφορά
+            </Button>
+          </div>
         </div>
       )}
     </li>
@@ -179,63 +198,54 @@ export default function InventoryItemDrawer({
         <span className="flex items-center gap-3">
           <ProductThumb product={product} />
           <span className="min-w-0">
-            <SkuLabel product={product} sku={productSku} variantSuffix={variantSuffix} className="text-lg" />
-            {product?.category && <span className="block truncate text-xs font-semibold text-slate-500">{product.category}</span>}
+            <SkuLabel product={product} sku={productSku} variantSuffix={variantSuffix} className="font-sans text-lg" />
+            {product?.category && <span className="block truncate font-sans text-sm font-normal text-slate-500">{product.category}</span>}
           </span>
         </span>
       )}
       onClose={onClose}
       width="max-w-xl"
-      footer={(
+      footer={(isAdmin || (product && onProductSelect)) && (
         <>
           {product && onProductSelect && (
-            <button type="button" onClick={() => onProductSelect(product)} className={`${BTN_SECONDARY} justify-center`}><ExternalLink size={15} /> Καρτέλα</button>
+            <Button icon={ExternalLink} onClick={() => onProductSelect(product)}>Καρτέλα</Button>
           )}
           {isAdmin && (
-            <button type="button" onClick={() => onAddStock()} className={`${BTN_PRIMARY} flex-1 justify-center`}><PackagePlus size={16} /> Καταχώριση</button>
+            <Button variant="primary" icon={PackagePlus} onClick={() => onAddStock()} className="max-sm:flex-1">Καταχώριση</Button>
           )}
         </>
       )}
     >
       <div className="space-y-5">
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-xl bg-slate-50 p-2.5">
-            <p className="text-[10px] font-black uppercase text-slate-400">Στην αποθήκη</p>
-            <p className="text-xl font-black tabular-nums text-slate-900">{formatInventoryInteger(onHand)}</p>
-          </div>
-          <div className="rounded-xl bg-emerald-50 p-2.5">
-            <p className="text-[10px] font-black uppercase text-emerald-600">Διαθέσιμα</p>
-            <p className="text-xl font-black tabular-nums text-emerald-700">{formatInventoryInteger(available)}</p>
-            {reserved > 0 && <p className="text-[10px] font-bold text-indigo-600">{formatInventoryInteger(reserved)} δεσμ.</p>}
-          </div>
-          <button
-            type="button"
-            onClick={onOpenConsignments}
-            disabled={!onOpenConsignments}
-            className="rounded-xl bg-violet-50 p-2.5 enabled:hover:bg-violet-100"
-          >
-            <p className="flex items-center justify-center gap-1 text-[10px] font-black uppercase text-violet-600"><Handshake size={11} /> Σε πελάτες</p>
-            <p className="text-xl font-black tabular-nums text-violet-700">{formatInventoryInteger(atCustomers)}</p>
-          </button>
-        </div>
+        <MetricStrip
+          label="Σύνολα κωδικού"
+          items={[
+            { id: 'on-hand', label: 'Στην αποθήκη', value: formatInventoryInteger(onHand) },
+            { id: 'available', label: 'Διαθέσιμα', value: formatInventoryInteger(available), hint: reserved > 0 ? `${formatInventoryInteger(reserved)} δεσμευμένα` : undefined },
+            { id: 'customers', label: 'Σε πελάτες', value: formatInventoryInteger(atCustomers), tone: atCustomers > 0 ? 'external' : 'neutral', hint: onOpenConsignments ? 'Άνοιγμα παρακαταθηκών' : undefined, onClick: onOpenConsignments },
+          ]}
+        />
 
         {byWarehouse.size === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
+          <p className="py-4 text-center text-sm text-slate-500">
             Δεν υπάρχει απόθεμα σε καμία αποθήκη.
-          </div>
+          </p>
         ) : (
           Array.from(byWarehouse.entries()).map(([warehouseId, list]) => (
             <section key={warehouseId}>
-              <div className="flex items-center justify-between border-b border-slate-100 pb-1">
-                <h3 className="text-sm font-black text-slate-900">{warehouseNames.get(warehouseId)}</h3>
-                <span className="text-sm font-black tabular-nums text-slate-500">{formatInventoryInteger(list.reduce((sum, row) => sum + row.onHand, 0))}</span>
+              <div className="flex items-baseline justify-between gap-3 border-b border-slate-200 pb-1.5">
+                <h3 className="text-sm font-semibold text-slate-900">{warehouseNames.get(warehouseId)}</h3>
+                <span className="text-sm font-semibold tabular-nums text-slate-900">{formatInventoryInteger(list.reduce((sum, row) => sum + row.onHand, 0))}</span>
               </div>
-              <ul className="divide-y divide-slate-50">
+              <ul className="divide-y divide-slate-100">
                 {list.map((row) => (
                   <BucketRow
                     key={`${row.warehouseId}:${row.sizeInfo}:${row.onHand}`}
                     row={row}
                     destinations={manualWarehouses.filter((warehouse) => warehouse.id !== row.warehouseId)}
+                    onHandAt={(destination) => manualRows
+                      .filter((candidate) => candidate.warehouseId === destination && candidate.sizeInfo === row.sizeInfo)
+                      .reduce((sum, candidate) => sum + candidate.onHand, 0)}
                     isAdmin={isAdmin}
                     canOperate={canOperate}
                     onChanged={onChanged}
@@ -247,30 +257,28 @@ export default function InventoryItemDrawer({
         )}
 
         <section>
-          <h3 className="mb-1 text-xs font-black uppercase tracking-wide text-slate-400">Τελευταίες κινήσεις</h3>
+          <h3 className="border-b border-slate-200 pb-1.5 text-sm font-semibold text-slate-900">Τελευταίες κινήσεις</h3>
           {eventsQuery.isLoading ? (
-            <p className="flex items-center gap-2 py-3 text-sm text-slate-500"><Loader2 size={14} className="animate-spin" /> Φόρτωση…</p>
+            <p className="flex items-center gap-2 py-3 text-sm text-slate-500"><Spinner size={14} /> Φόρτωση…</p>
           ) : events.length === 0 ? (
             <p className="py-3 text-sm text-slate-500">Καμία κίνηση ακόμη.</p>
           ) : (
-            <ul className="divide-y divide-slate-50">
+            <ul className="divide-y divide-slate-100">
               {events.map((event) => {
                 const reversalState = getInventoryEventReversalState(event, events, isAdmin);
                 return (
                   <li key={event.id} className="flex items-center gap-2 py-2 text-sm">
-                    <span className={`w-12 shrink-0 text-right font-black tabular-nums ${event.onHandDelta > 0 ? 'text-emerald-700' : event.onHandDelta < 0 ? 'text-rose-700' : 'text-slate-400'}`}>
+                    <span className={`w-12 shrink-0 text-right font-semibold tabular-nums ${event.onHandDelta > 0 ? 'text-emerald-700' : event.onHandDelta < 0 ? 'text-red-700' : 'text-slate-400'}`}>
                       {event.onHandDelta > 0 ? '+' : ''}{formatInventoryInteger(event.onHandDelta)}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className={`block truncate font-bold ${reversalState.isReversed ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{getInventoryOperationLabel(event.operationType)}</span>
+                      <span className={`block truncate font-medium ${reversalState.isReversed ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{getInventoryOperationLabel(event.operationType)}</span>
                       <span className="block truncate text-xs text-slate-500">
                         {warehouseNames.get(event.warehouseId) || '—'} · {formatSizeLabel(event.sizeInfo)} · {formatInventoryDateTime(event.createdAt)}
                       </span>
                     </span>
                     {reversalState.canReverse && (
-                      <button type="button" onClick={() => setReversal(event)} aria-label="Ακύρωση κίνησης" title="Ακύρωση κίνησης" className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600">
-                        <RotateCcw size={14} />
-                      </button>
+                      <IconButton icon={RotateCcw} label="Ακύρωση κίνησης" danger size="sm" onClick={() => setReversal(event)} className="max-sm:h-11 max-sm:w-11" />
                     )}
                   </li>
                 );

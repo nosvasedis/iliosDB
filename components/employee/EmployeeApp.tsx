@@ -13,7 +13,8 @@ import { ViewportProvider } from '../shell/viewport';
 const EmployeeCustomers = lazy(() => import('./EmployeeCustomers'));
 const EmployeeProduction = lazy(() => import('./EmployeeProduction'));
 const EmployeeInventory = lazy(() => import('./EmployeeInventory'));
-const CustomerServiceWorkspace = lazy(() => import('../CustomerServiceWorkspace'));
+const ConsignmentsPage = lazy(() => import('../consignments/ConsignmentsPage'));
+const RepairsPage = lazy(() => import('../repairs/RepairsPage'));
 
 type PrintItem = { product: Product; variant?: ProductVariant; quantity: number, format?: 'standard' | 'simple' | 'retail' };
 
@@ -46,23 +47,23 @@ function StoreWorkspace({ setPrintItems, connectivity }: Props) {
         setVisited((prev) => (prev.has(page) ? prev : new Set(prev).add(page)));
     }, []);
 
-    const loadingView = (detail: string) => <IliosLoader variant="section" detail={detail} className="h-full min-h-full bg-slate-50" />;
-    const scrollPage = (node: React.ReactNode) => <div className="h-full overflow-y-auto overscroll-contain p-3 custom-scrollbar sm:p-4 lg:p-0">{node}</div>;
+    const loadingView = (detail: string) => <IliosLoader withHeader variant="section" detail={detail} className="h-full min-h-full bg-slate-50" />;
+    const scrollPage = (node: React.ReactNode) => <div className="h-full overflow-y-auto overscroll-contain custom-scrollbar md:p-4 lg:p-0">{node}</div>;
 
     const renderPage = (page: EmployeePage): React.ReactNode => {
         switch (page) {
             case 'dashboard':
-                return <EmployeeDashboard onNavigate={navigate} />;
+                return <EmployeeDashboard onNavigate={navigate} setPrintItems={setPrintItems} />;
             case 'production':
                 return <EmployeeProduction />;
             case 'consignments':
-                return scrollPage(<CustomerServiceWorkspace mode="consignments" />);
+                return scrollPage(<ConsignmentsPage />);
             case 'repairs':
-                return scrollPage(<CustomerServiceWorkspace mode="repairs" />);
+                return scrollPage(<RepairsPage />);
             case 'registry':
                 return <EmployeeRegistry setPrintItems={setPrintItems} />;
             case 'customers':
-                return <EmployeeCustomers />;
+                return <EmployeeCustomers onNavigate={navigate} />;
             case 'collections':
                 return <EmployeeCollections setPrintItems={setPrintItems} />;
             case 'inventory':
@@ -81,7 +82,6 @@ function StoreWorkspace({ setPrintItems, connectivity }: Props) {
             barItems={STORE_BAR_ITEMS}
             workspaceLabel="Κατάστημα"
             connectivity={connectivity}
-            storageKey="ilios-store-sidebar-collapsed"
         >
             <div className="relative h-full">
                 {keepAlive.map((page) => {

@@ -14,7 +14,7 @@ export type DashboardPieSlice = { name: string; value: number };
 const GENDER_LABELS: Record<Gender, string> = {
   [Gender.Men]: 'Ανδρικά',
   [Gender.Women]: 'Γυναικεία',
-  [Gender.Unisex]: 'Ουδέτερο',
+  [Gender.Unisex]: 'Unisex',
 };
 
 function productMap(products: Product[]): Map<string, Product> {

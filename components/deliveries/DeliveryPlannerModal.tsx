@@ -1,13 +1,16 @@
+import Spinner from '../ui/Spinner';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import { getOrderCustomerPhone } from '../../utils/orderCustomer';
 import OrderCustomerName from '../orders/OrderCustomerName';
-import React, { useEffect, useMemo, useState } from 'react';
-import { Bell, ChevronDown, Lightbulb, Plus, Trash2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarRange, ChevronDown, Lightbulb, Plus, Trash2 } from 'lucide-react';
 import { Customer, DeliveryHolidayAnchor, DeliveryPlanningMode, Order, OrderDeliveryPlan, OrderDeliveryReminder, OrderStatus } from '../../types';
-import { DELIVERY_ACTION_LABELS, DELIVERY_ACTION_COLORS, DELIVERY_HOLIDAY_LABELS, DELIVERY_MODE_LABELS, formatGreekShortDateTime, getOrderDisplayName, ORDER_STATUS_LABELS, REMINDER_ACTION_DROPDOWN_OPTIONS } from '../../utils/deliveryLabels';
+import { DELIVERY_ACTION_LABELS, DELIVERY_HOLIDAY_LABELS, DELIVERY_MODE_LABELS, formatGreekShortDateTime, getOrderDisplayName, ORDER_STATUS_LABELS, REMINDER_ACTION_DROPDOWN_OPTIONS } from '../../utils/deliveryLabels';
 import { buildDefaultReminderDrafts, buildSingleCallReminder, computeDeliveryPlanWindow } from '../../utils/deliveryScheduling';
 import { analyzeDeliveryContext } from '../../utils/deliveryIntelligence';
 import { getHolidayPeriod } from '../../utils/orthodoxHoliday';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
+import { Button, DIALOG, DialogFooter, DialogHeader, Field, IconButton, INPUT, OVERLAY, SHEET } from '../ui/kit';
 
 interface Props {
   isOpen: boolean;
@@ -47,9 +50,15 @@ export default function DeliveryPlannerModal({ isOpen, onClose, onSave, orders, 
   const [contactPhoneOverride, setContactPhoneOverride] = useState(existingPlan?.contact_phone_override || '');
   const [reminders, setReminders] = useState<Array<{ id: string; trigger_at: string; action_type: OrderDeliveryReminder['action_type']; reason: string; source: OrderDeliveryReminder['source']; sort_order: number }>>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  // Το δεύτερο κλικ μπορεί να έρθει πριν ξανασχεδιαστεί το κουμπί ως ανενεργό.
+  const savingRef = useRef(false);
   const plannerDraft = { orderId, targetAt, wantCallReminder, internalNotes, mode, monthValue, windowStart, windowEnd, holidayAnchor, holidayYear, holidayOffsetDays, contactPhoneOverride, reminders };
-  const plannerRestart = useRestartDraft('Προγραμματισμός παράδοσης', plannerDraft, { enabled: isOpen, identity: existingPlan?.id || selectedOrder?.id });
-
+  const plannerRestart = useRestartDraft('Προγραμματισμός παράδοσης', plannerDraft, { enabled: isOpen, busy: saving, identity: existingPlan?.id || selectedOrder?.id });
+  // Με αλλαγές που δεν αποθηκεύτηκαν ή όσο αποθηκεύει, το Escape δεν κλείνει το παράθυρο.
+  useEscapeToClose(() => { if (!plannerRestart.dirty && !saving) onClose(); }, !isOpen);
+  useEffect(() => { if (isOpen) setSaveError(null); }, [isOpen]);
 
   const order = useMemo(() => orders.find((candidate) => candidate.id === orderId) || null, [orders, orderId]);
   const customer = useMemo(() => customers.find((candidate) => candidate.id === order?.customer_id), [customers, order]);
@@ -119,12 +128,7 @@ export default function DeliveryPlannerModal({ isOpen, onClose, onSave, orders, 
 
   if (!isOpen) return null;
 
-  const containerClasses = mobile
-    ? 'fixed inset-0 z-170 bg-slate-900/50 backdrop-blur-xs flex items-end'
-    : 'fixed inset-0 z-170 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4';
-  const panelClasses = mobile
-    ? 'w-full bg-white rounded-t-[2.5rem] p-5 pb-safe max-h-[92vh] overflow-y-auto animate-in slide-in-from-bottom-full duration-300'
-    : 'w-full max-w-2xl bg-white rounded-4xl shadow-2xl p-6 max-h-[92vh] overflow-y-auto animate-in zoom-in-95 duration-200';
+  const input = `${INPUT} h-11 max-sm:text-base sm:h-10`;
 
   const useAdvancedValidation = advancedOpen;
   const effectiveModeForValidation = useAdvancedValidation ? mode : 'exact';
@@ -169,7 +173,7 @@ export default function DeliveryPlannerModal({ isOpen, onClose, onSave, orders, 
   };
 
   const handleSave = async () => {
-    if (!order) return;
+    if (!order || savingRef.current) return;
     const now = new Date().toISOString();
     const useAdvanced = advancedOpen;
     const effectiveMode = useAdvanced ? mode : 'exact';
@@ -236,108 +240,115 @@ export default function DeliveryPlannerModal({ isOpen, onClose, onSave, orders, 
       updated_at: now
     }));
 
-    await onSave(finalPlan, finalReminders);
-    onClose();
+    savingRef.current = true;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await onSave(finalPlan, finalReminders);
+      onClose();
+    } catch (error: any) {
+      setSaveError(error?.message || 'Ελέγξτε τη σύνδεση και δοκιμάστε ξανά.');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   return (
-    <div className={containerClasses}>
-      <div className={panelClasses}>
-        <div className="flex items-start justify-between gap-3 mb-6">
-          <div>
-            <div className="text-xs font-black uppercase tracking-wider text-slate-400">Ημερολόγιο</div>
-            <h2 className="text-2xl font-bold text-[#060b00] mt-1">Προγραμματισμός παράδοσης</h2>
-            <p className="text-sm font-medium text-slate-500 mt-1">
-              Τίποτα δεν εμφανίζεται στο ημερολόγιο αν δεν αποθηκεύσετε πλάνο εδώ.
-            </p>
-          </div>
-          <button onClick={onClose} className="w-10 h-10 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
-            <X size={18} />
-          </button>
-        </div>
+    <div className={`fixed inset-0 z-170 flex justify-center ${mobile ? 'items-end' : 'items-center p-4'} ${OVERLAY}`}>
+      <div role="dialog" aria-modal="true" aria-labelledby="delivery-planner-title" className={mobile ? `${SHEET} w-full` : `${DIALOG} w-full max-w-xl`}>
+        <DialogHeader
+          titleId="delivery-planner-title"
+          icon={CalendarRange}
+          title="Προγραμματισμός παράδοσης"
+          description="Εμφανίζεται στο ημερολόγιο μόλις αποθηκευτεί."
+          onClose={onClose}
+          closeDisabled={saving}
+        />
 
-        <div className="space-y-5">
-          <div className="rounded-3xl border border-slate-100 bg-slate-50 p-4 space-y-4">
-            <div>
-              <label className="text-[11px] font-black uppercase tracking-wide text-slate-400 block mb-2">Παραγγελία</label>
-              <select value={orderId} onChange={(e) => setOrderId(e.target.value)} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold outline-hidden">
+        <fieldset disabled={saving} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
+          <div>
+            <Field label="Παραγγελία">
+              <select value={orderId} onChange={(e) => setOrderId(e.target.value)} className={input}>
                 <option value="">Επιλέξτε παραγγελία</option>
                 {orders.map((item) => (
                   <option key={item.id} value={item.id}>{getOrderDisplayName(item)} · #{item.id.slice(-6)}</option>
                 ))}
               </select>
-            </div>
-
-            {topSuggestion && !advancedOpen && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (topSuggestion.suggested_date) setTargetAt(toLocalInputValue(topSuggestion.suggested_date));
-                  if (topSuggestion.suggested_mode && topSuggestion.suggested_mode !== 'exact') {
-                    setMode(topSuggestion.suggested_mode);
-                    if (topSuggestion.suggested_holiday) setHolidayAnchor(topSuggestion.suggested_holiday);
-                    setAdvancedOpen(true);
-                  }
-                }}
-                className="w-full text-left rounded-2xl bg-white border border-amber-100 px-3 py-2 text-xs font-medium text-slate-600 flex items-center gap-2"
-              >
-                <Lightbulb size={14} className="text-amber-600 shrink-0" />
-                <span>{topSuggestion.label}{topSuggestion.description ? ` — ${topSuggestion.description}` : ''}</span>
-              </button>
+            </Field>
+            {order && (
+              <p className="mt-1.5 text-xs text-slate-500">
+                <OrderCustomerName order={order} /> · {ORDER_STATUS_LABELS[order.status as OrderStatus] ?? order.status}
+              </p>
             )}
-
-            <div>
-              <label className="text-[11px] font-black uppercase tracking-wide text-slate-400 block mb-2">Ημερομηνία παράδοσης</label>
-              <input
-                type="datetime-local"
-                value={targetAt}
-                onChange={(e) => setTargetAt(e.target.value)}
-                className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold outline-hidden"
-              />
-            </div>
-
-            {!advancedOpen && (
-              <label className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={wantCallReminder}
-                  onChange={(e) => setWantCallReminder(e.target.checked)}
-                  className="w-4 h-4 rounded-sm border-slate-300"
-                />
-                <span className="text-sm font-bold text-slate-700">Υπενθύμιση κλήσης πριν την παράδοση</span>
-              </label>
-            )}
-
-            <input
-              value={internalNotes}
-              onChange={(e) => setInternalNotes(e.target.value)}
-              className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium outline-hidden"
-              placeholder="Σημειώσεις (προαιρετικά)"
-            />
           </div>
 
-          <div className="rounded-3xl border border-slate-100 overflow-hidden">
+          {topSuggestion && !advancedOpen && (
             <button
               type="button"
-              onClick={() => setAdvancedOpen((v) => !v)}
-              className="w-full flex items-center justify-between gap-3 px-4 py-3 bg-slate-50 text-sm font-black text-slate-700"
+              onClick={() => {
+                if (topSuggestion.suggested_date) setTargetAt(toLocalInputValue(topSuggestion.suggested_date));
+                if (topSuggestion.suggested_mode && topSuggestion.suggested_mode !== 'exact') {
+                  setMode(topSuggestion.suggested_mode);
+                  if (topSuggestion.suggested_holiday) setHolidayAnchor(topSuggestion.suggested_holiday);
+                  setAdvancedOpen(true);
+                }
+              }}
+              className="flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-slate-200 px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
             >
-              <span>Προχωρημένα</span>
-              <ChevronDown size={18} className={`transition-transform ${advancedOpen ? 'rotate-180' : ''}`} />
+              <Lightbulb size={16} className="shrink-0 text-laurel-600" aria-hidden />
+              <span>{topSuggestion.label}{topSuggestion.description ? ` — ${topSuggestion.description}` : ''}</span>
+            </button>
+          )}
+
+          <Field label="Ημερομηνία παράδοσης">
+            <input type="datetime-local" value={targetAt} onChange={(e) => setTargetAt(e.target.value)} className={input} />
+          </Field>
+
+          {!advancedOpen && (
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 sm:min-h-8">
+              <input
+                type="checkbox"
+                checked={wantCallReminder}
+                onChange={(e) => setWantCallReminder(e.target.checked)}
+                className="h-5 w-5 accent-ink"
+              />
+              <span className="text-sm text-slate-800">Υπενθύμιση κλήσης πριν από την παράδοση</span>
+            </label>
+          )}
+
+          <input
+            value={internalNotes}
+            onChange={(e) => setInternalNotes(e.target.value)}
+            className={input}
+            aria-label="Σημειώσεις"
+            placeholder="Σημειώσεις (προαιρετικά)"
+          />
+
+          <div className="border-t border-slate-200 pt-2">
+            <button
+              type="button"
+              aria-expanded={advancedOpen}
+              onClick={() => setAdvancedOpen((v) => !v)}
+              className="flex min-h-11 w-full items-center justify-between gap-3 text-left text-sm font-semibold text-slate-900"
+            >
+              <span>Προχωρημένα <span className="font-normal text-slate-500">· μήνας, περίοδος, γιορτή, υπενθυμίσεις</span></span>
+              <ChevronDown size={18} className={`shrink-0 text-slate-500 transition-transform ${advancedOpen ? 'rotate-180' : ''}`} aria-hidden />
             </button>
 
             {advancedOpen && (
-              <div className="p-4 space-y-4 border-t border-slate-100">
+              <div className="space-y-4 pt-2">
                 <div>
-                  <label className="text-[11px] font-black uppercase tracking-wide text-slate-400 block mb-2">Τρόπος προγραμματισμού</label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <span id="delivery-mode-label" className="mb-1.5 block text-xs font-semibold text-slate-600">Τρόπος προγραμματισμού</span>
+                  <div role="group" aria-labelledby="delivery-mode-label" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {(Object.keys(DELIVERY_MODE_LABELS) as DeliveryPlanningMode[]).map((value) => (
                       <button
                         key={value}
                         type="button"
+                        aria-pressed={mode === value}
                         onClick={() => setMode(value)}
-                        className={`px-3 py-2.5 rounded-2xl text-xs font-black border transition-all ${
-                          mode === value ? 'bg-[#060b00] text-white border-[#060b00]' : 'bg-white text-slate-600 border-slate-200'
+                        className={`min-h-11 rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
+                          mode === value ? 'border-laurel-500 bg-laurel-50 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
                         }`}
                       >
                         {DELIVERY_MODE_LABELS[value]}
@@ -347,114 +358,97 @@ export default function DeliveryPlannerModal({ isOpen, onClose, onSave, orders, 
                 </div>
 
                 {mode === 'month' && (
-                  <input type="month" value={monthValue} onChange={(e) => setMonthValue(e.target.value)} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold outline-hidden" />
+                  <Field label="Μήνας παράδοσης">
+                    <input type="month" value={monthValue} onChange={(e) => setMonthValue(e.target.value)} className={input} />
+                  </Field>
                 )}
 
                 {mode === 'custom_period' && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <input type="datetime-local" value={windowStart} onChange={(e) => setWindowStart(e.target.value)} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold outline-hidden" />
-                    <input type="datetime-local" value={windowEnd} onChange={(e) => setWindowEnd(e.target.value)} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold outline-hidden" />
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Field label="Από"><input type="datetime-local" value={windowStart} onChange={(e) => setWindowStart(e.target.value)} className={input} /></Field>
+                    <Field label="Έως"><input type="datetime-local" value={windowEnd} onChange={(e) => setWindowEnd(e.target.value)} className={input} /></Field>
                   </div>
                 )}
 
                 {mode === 'holiday_anchor' && (
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <select value={holidayAnchor} onChange={(e) => setHolidayAnchor(e.target.value as DeliveryHolidayAnchor)} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold outline-hidden">
-                      {(Object.keys(DELIVERY_HOLIDAY_LABELS) as DeliveryHolidayAnchor[]).map((value) => (
-                        <option key={value} value={value}>{DELIVERY_HOLIDAY_LABELS[value]}</option>
-                      ))}
-                    </select>
-                    <input type="number" value={holidayYear} onChange={(e) => setHolidayYear(Number(e.target.value))} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold outline-hidden" />
-                    <input type="number" value={holidayOffsetDays} onChange={(e) => setHolidayOffsetDays(Number(e.target.value))} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold outline-hidden" placeholder="Μετατόπιση ημερών" />
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    <Field label="Γιορτή" className="col-span-2 sm:col-span-1">
+                      <select value={holidayAnchor} onChange={(e) => setHolidayAnchor(e.target.value as DeliveryHolidayAnchor)} className={input}>
+                        {(Object.keys(DELIVERY_HOLIDAY_LABELS) as DeliveryHolidayAnchor[]).map((value) => (
+                          <option key={value} value={value}>{DELIVERY_HOLIDAY_LABELS[value]}</option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Έτος"><input type="number" value={holidayYear} onChange={(e) => setHolidayYear(Number(e.target.value))} className={input} /></Field>
+                    <Field label="Μετατόπιση ημερών"><input type="number" value={holidayOffsetDays} onChange={(e) => setHolidayOffsetDays(Number(e.target.value))} className={input} /></Field>
                   </div>
                 )}
 
-                <input
-                  value={contactPhoneOverride}
-                  onChange={(e) => setContactPhoneOverride(e.target.value)}
-                  className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold outline-hidden"
-                  placeholder="Τηλέφωνο επικοινωνίας"
-                />
+                <Field label="Τηλέφωνο επικοινωνίας">
+                  <input type="tel" value={contactPhoneOverride} onChange={(e) => setContactPhoneOverride(e.target.value)} className={input} />
+                </Field>
 
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                      <Bell size={16} className="text-slate-500" />
-                      <h3 className="text-sm font-black uppercase tracking-wide text-slate-700">Υπενθυμίσεις</h3>
-                    </div>
-                    <div className="flex items-center gap-2">
+                <div className="border-t border-slate-200 pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-slate-900">Υπενθυμίσεις</h3>
+                    <div className="flex items-center gap-1.5">
                       {suggestedDrafts.length > 0 && (
-                        <button type="button" onClick={() => setShowSuggestions((v) => !v)} className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 text-xs font-bold">
-                          Προτάσεις
-                        </button>
+                        <Button size="sm" variant="quiet" aria-expanded={showSuggestions} className="max-sm:h-10" onClick={() => setShowSuggestions((v) => !v)}>Προτάσεις</Button>
                       )}
-                      <button type="button" onClick={handleAddReminder} className="px-3 py-2 rounded-xl bg-[#060b00] text-white text-xs font-bold flex items-center gap-1">
-                        <Plus size={14} /> Νέα
-                      </button>
+                      <Button size="sm" icon={Plus} className="max-sm:h-10" onClick={handleAddReminder}>Νέα</Button>
                     </div>
                   </div>
 
                   {showSuggestions && suggestedDrafts.length > 0 && (
-                    <div className="mb-3 p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                    <ul className="mt-2 divide-y divide-slate-200 rounded-xl bg-slate-50 px-3">
                       {suggestedDrafts.map((draft, idx) => (
-                        <div key={idx} className="flex items-center justify-between gap-2 rounded-xl bg-white border border-slate-100 px-3 py-2">
-                          <span className="text-xs font-medium text-slate-600 truncate">
+                        <li key={idx} className="flex items-center justify-between gap-2 py-1.5">
+                          <span className="min-w-0 text-sm text-slate-700">
                             {formatGreekShortDateTime(draft.trigger_at)} — {DELIVERY_ACTION_LABELS[draft.action_type]}
                           </span>
-                          <button type="button" onClick={() => handleAddSuggested(draft)} className="shrink-0 px-2 py-1 rounded-lg bg-[#060b00] text-white text-xs font-bold">
-                            +
-                          </button>
-                        </div>
+                          <IconButton icon={Plus} label="Προσθήκη υπενθύμισης" onClick={() => handleAddSuggested(draft)} />
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   )}
 
                   {reminders.length === 0 ? (
-                    <p className="text-sm text-slate-500 font-medium">Χωρίς επιπλέον υπενθυμίσεις.</p>
+                    <p className="mt-2 text-sm text-slate-500">Χωρίς επιπλέον υπενθυμίσεις.</p>
                   ) : (
-                    <div className="space-y-3">
-                      {reminders.map((reminder) => {
-                        const colors = DELIVERY_ACTION_COLORS[reminder.action_type];
-                        return (
-                          <div key={reminder.id} className={`rounded-2xl border-l-4 ${colors.border} ${colors.bg} border border-slate-200/80 p-3 space-y-2`}>
-                            <div className="flex items-center gap-2">
-                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase border ${colors.badge}`}>
-                                {DELIVERY_ACTION_LABELS[reminder.action_type]}
-                              </span>
-                              <button type="button" onClick={() => setReminders((prev) => prev.filter((item) => item.id !== reminder.id))} className="ml-auto w-8 h-8 rounded-lg bg-white/80 text-red-600 border border-red-100 flex items-center justify-center">
-                                <Trash2 size={12} />
-                              </button>
-                            </div>
-                            <input type="datetime-local" value={reminder.trigger_at} onChange={(e) => setReminders((prev) => prev.map((item) => item.id === reminder.id ? { ...item, trigger_at: e.target.value } : item))} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold outline-hidden" />
-                            <select value={reminder.action_type === 'confirm_ready' || reminder.action_type === 'arrange_delivery' ? 'call_client' : reminder.action_type} onChange={(e) => setReminders((prev) => prev.map((item) => item.id === reminder.id ? { ...item, action_type: e.target.value as OrderDeliveryReminder['action_type'] } : item))} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold outline-hidden">
-                              {REMINDER_ACTION_DROPDOWN_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>{opt.label}</option>
-                              ))}
-                            </select>
-                            <input value={reminder.reason} onChange={(e) => setReminders((prev) => prev.map((item) => item.id === reminder.id ? { ...item, reason: e.target.value } : item))} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium outline-hidden" placeholder="Λόγος υπενθύμισης" />
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <ul className="divide-y divide-slate-200">
+                      {reminders.map((reminder) => (
+                        <li key={reminder.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                          <select aria-label="Είδος υπενθύμισης" value={reminder.action_type === 'confirm_ready' || reminder.action_type === 'arrange_delivery' ? 'call_client' : reminder.action_type} onChange={(e) => setReminders((prev) => prev.map((item) => item.id === reminder.id ? { ...item, action_type: e.target.value as OrderDeliveryReminder['action_type'] } : item))} className={input}>
+                            {REMINDER_ACTION_DROPDOWN_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
+                          </select>
+                          <IconButton icon={Trash2} danger label="Αφαίρεση υπενθύμισης" className="sm:order-1" onClick={() => setReminders((prev) => prev.filter((item) => item.id !== reminder.id))} />
+                          <input type="datetime-local" aria-label="Πότε" value={reminder.trigger_at} onChange={(e) => setReminders((prev) => prev.map((item) => item.id === reminder.id ? { ...item, trigger_at: e.target.value } : item))} className={`${input} max-sm:col-span-2`} />
+                          <input value={reminder.reason} aria-label="Λόγος υπενθύμισης" onChange={(e) => setReminders((prev) => prev.map((item) => item.id === reminder.id ? { ...item, reason: e.target.value } : item))} className={`${input} col-span-2 sm:order-2 sm:col-span-3`} placeholder="Λόγος υπενθύμισης" />
+                        </li>
+                      ))}
+                    </ul>
                   )}
                 </div>
-
-                {order && (
-                  <div className="text-xs text-slate-500 font-medium pt-2 border-t border-slate-100">
-                    <span className="font-black text-slate-700">Πελάτης:</span> <OrderCustomerName order={order} /> · {ORDER_STATUS_LABELS[order.status as OrderStatus] ?? order.status}
-                  </div>
-                )}
               </div>
             )}
           </div>
-        </div>
+        </fieldset>
 
-        <div className="mt-6 flex flex-wrap gap-3 justify-end">
-          <button onClick={onClose} className="px-5 py-3 rounded-2xl bg-white border border-slate-200 text-slate-600 font-bold text-sm">Ακύρωση</button>
-          <button onClick={handleSave} disabled={!canSave} className="px-5 py-3 rounded-2xl bg-[#060b00] text-white font-bold text-sm disabled:opacity-40">
-            Αποθήκευση
-          </button>
-        </div>
+        {saveError && (
+          <p role="alert" className="shrink-0 border-t border-red-200 bg-red-50 px-5 py-3 text-sm text-red-900">
+            <strong className="font-semibold">Το πλάνο δεν αποθηκεύτηκε.</strong> {saveError}
+          </p>
+        )}
+
+        <DialogFooter className={mobile ? 'pb-[max(0.75rem,env(safe-area-inset-bottom))] [&>button]:h-11 [&>button]:flex-1' : ''}>
+          <Button onClick={onClose} disabled={saving}>Ακύρωση</Button>
+          <Button variant="primary" onClick={handleSave} disabled={!canSave || saving}>
+            {saving && <Spinner size={16} aria-hidden />}
+            {saving ? 'Αποθήκευση…' : 'Αποθήκευση'}
+          </Button>
+        </DialogFooter>
       </div>
     </div>
   );

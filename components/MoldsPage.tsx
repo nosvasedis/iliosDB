@@ -1,12 +1,10 @@
+import Spinner from './ui/Spinner';
 import { protectOperation } from '../lib/appUpdates';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { formatNumber } from '../utils/numberFormat';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Mold, Product } from '../types';
-import {
-    Trash2, Plus, MapPin, Gem, Search, X, Check, Puzzle, ArrowDown, Pencil, Copy, Weight, Layers,
-    LayoutGrid, List as ListIcon, ArrowUpDown, Download, Filter, Loader2, Archive, AlertTriangle,
-} from 'lucide-react';
+import { ArrowDown, Check, Copy, Download, MapPin, Pencil, Plus, Puzzle, Search, Trash2, X } from 'lucide-react';
 import { filterMoldsByCategory, isLstxMold, MoldCategoryTab } from '../utils/moldCategories';
 import { supabase } from '../lib/supabase';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
@@ -15,7 +13,10 @@ import { useUI } from './UIProvider';
 import DesktopPageHeader, { HeaderPrimaryButton } from './DesktopPageHeader';
 import IliosLoader from './ui/IliosLoader';
 import { ResourceUsageProvider, ResourceUsageStrip } from './resources/ResourceUsage';
+import { FloatingActions, FloatingPrimary, ResourceSwitch, SearchKey, SortHeader, TOOLBAR_SELECT, ViewSwitch } from './resources/ResourcePageParts';
 import EmptyState from './ui/EmptyState';
+import { Button, DIALOG, DialogFooter, DialogHeader, Field, IconButton, INPUT, MetricStrip, OVERLAY, PageTabs, SearchField, StatusPill, TABLE_HEAD, TABLE_ROW } from './ui/kit';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 
 type QuickFilter = 'noLocation' | 'noWeight';
 type SortKey = 'code' | 'location' | 'weight';
@@ -25,6 +26,7 @@ const hasWeight = (m: Mold) => !!m.weight_g && m.weight_g > 0;
 const hasLocation = (m: Mold) => !!m.location?.trim();
 const formatWeight = (g?: number) => (g && g > 0 ? `${g.toLocaleString('el-GR', { maximumFractionDigits: 2 })} g` : '—');
 const compareCodes = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+const Nothing = () => <span className="text-slate-400" aria-label="Κενό">—</span>;
 const parseNum = (v: string) => {
     const n = parseFloat(v.replace(',', '.'));
     return Number.isFinite(n) ? n : NaN;
@@ -71,73 +73,57 @@ export const MoldEditor: React.FC<EditorProps> = ({ initial, seed, existingCodes
         finally { setSaving(false); }
     };
 
-    const inputCls = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 outline-hidden transition focus:border-slate-400 focus:ring-4 focus:ring-slate-100';
-    const labelCls = 'mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-400';
+    useEscapeToClose(onClose, saving);
 
     return (
-        <div className="fixed inset-0 z-150 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs animate-in fade-in" onMouseDown={e => { if (e.target === e.currentTarget && !saving) onClose(); }}>
+        <div className={`fixed inset-0 z-150 flex items-center justify-center p-4 ${OVERLAY}`} onMouseDown={e => { if (e.target === e.currentTarget && !saving) onClose(); }}>
             <div
-                className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-2xl animate-in zoom-in-95"
-                onKeyDown={e => {
-                    if (e.key === 'Escape' && !saving) onClose();
-                    if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') submit();
-                }}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="mold-editor-title"
+                className={`${DIALOG} w-full max-w-md`}
+                onKeyDown={e => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') submit(); }}
             >
-                <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
-                    <div className="flex items-center gap-3">
-                        <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${lstx ? 'bg-blue-100 text-blue-600' : 'bg-amber-100 text-amber-600'}`}>
-                            {lstx ? <Puzzle size={20} /> : <MapPin size={20} />}
-                        </div>
-                        <div>
-                            <h3 className="text-lg font-black text-slate-800">{initial ? 'Επεξεργασία Λάστιχου' : lstx ? 'Νέο LSTX' : 'Νέο Λάστιχο'}</h3>
-                            <p className="font-mono text-xs font-bold text-slate-400">{initial ? (normalizedCode && normalizedCode !== initial.code ? `${initial.code} → ${normalizedCode}` : initial.code) : 'Ο κωδικός μπορεί να αλλάξει αργότερα.'}</p>
-                        </div>
-                    </div>
-                    <button onClick={onClose} disabled={saving} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"><X size={20} /></button>
-                </div>
+                <DialogHeader
+                    titleId="mold-editor-title"
+                    icon={lstx ? Puzzle : MapPin}
+                    title={initial ? 'Επεξεργασία Λάστιχου' : lstx ? 'Νέο LSTX' : 'Νέο Λάστιχο'}
+                    description={initial
+                        ? <span className="font-mono">{normalizedCode && normalizedCode !== initial.code ? `${initial.code} → ${normalizedCode}` : initial.code}</span>
+                        : 'Ο κωδικός μπορεί να αλλάξει αργότερα.'}
+                    onClose={onClose}
+                    closeDisabled={saving}
+                />
 
-                <div className="custom-scrollbar flex-1 space-y-4 overflow-y-auto px-6 py-5">
-                    <div>
-                        <label className={labelCls}>Κωδικός</label>
-                        <input autoFocus className={`${inputCls} font-mono uppercase`} value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="π.χ. L1221 ή LSTX12" />
-                        <p className="mt-1.5 text-[11px] text-slate-400">
-                            {lstx ? 'Θα καταχωρηθεί στα LSTX.' : 'Θα καταχωρηθεί στα κανονικά λάστιχα. Κωδικοί που ξεκινούν με LSTX πάνε στα LSTX.'}
-                        </p>
-                    </div>
+                <div className="custom-scrollbar flex-1 space-y-4 overflow-y-auto px-5 py-5">
+                    <Field label="Κωδικός" hint={lstx ? 'Θα καταχωρηθεί στα LSTX.' : 'Θα καταχωρηθεί στα κανονικά λάστιχα. Κωδικοί που ξεκινούν με LSTX πάνε στα LSTX.'}>
+                        <input autoFocus className={`${INPUT} font-mono font-semibold uppercase`} value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="π.χ. L1221 ή LSTX12" />
+                    </Field>
                     <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className={labelCls}>Τοποθεσία</label>
-                            <input className={inputCls} value={location} onChange={e => setLocation(e.target.value)} placeholder="Συρτάρι 1" list="mold-locations" />
+                        <Field label="Τοποθεσία">
+                            <input className={INPUT} value={location} onChange={e => setLocation(e.target.value)} placeholder="Συρτάρι 1" list="mold-locations" />
                             <datalist id="mold-locations">{locations.map(l => <option key={l} value={l} />)}</datalist>
-                        </div>
-                        <div>
-                            <label className={labelCls}>Βάρος χύτευσης (g)</label>
-                            <input inputMode="decimal" className={`${inputCls} font-mono`} value={weight} onChange={e => setWeight(e.target.value)} placeholder="0,00" />
-                        </div>
+                        </Field>
+                        <Field label="Βάρος χύτευσης (g)">
+                            <input inputMode="decimal" className={`${INPUT} text-right tabular-nums`} value={weight} onChange={e => setWeight(e.target.value)} placeholder="0,00" />
+                        </Field>
                     </div>
-                    <div>
-                        <label className={labelCls}>Περιγραφή</label>
-                        <input className={inputCls} value={description} onChange={e => setDescription(e.target.value)} placeholder="Περιγραφή καλουπιού..." />
-                    </div>
-                    {initial && <ResourceUsageStrip kind="mold" id={initial.code} label={initial.code} />}
+                    <Field label="Περιγραφή">
+                        <input className={INPUT} value={description} onChange={e => setDescription(e.target.value)} placeholder="Περιγραφή καλουπιού..." />
+                    </Field>
+                    {initial && <ResourceUsageStrip variant="field" kind="mold" id={initial.code} label={initial.code} />}
                 </div>
 
-                <div className="flex items-center gap-3 border-t border-slate-100 bg-slate-50/60 px-6 py-4">
+                <DialogFooter>
                     {initial && onDelete && (
-                        <button onClick={() => onDelete(initial.code)} disabled={saving} className="rounded-xl border border-red-100 bg-red-50 p-2.5 text-red-500 hover:bg-red-100" title="Διαγραφή">
-                            <Trash2 size={16} />
-                        </button>
+                        <IconButton icon={Trash2} label="Διαγραφή" danger onClick={() => onDelete(initial.code)} disabled={saving} />
                     )}
-                    <div className="min-w-0 flex-1 truncate text-xs font-semibold text-amber-600">{errors[0] || ''}</div>
-                    <button onClick={onClose} disabled={saving} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Άκυρο</button>
-                    <button
-                        onClick={submit}
-                        disabled={saving || errors.length > 0}
-                        className={`flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white shadow-lg disabled:cursor-not-allowed disabled:opacity-40 ${lstx ? 'bg-blue-600 hover:bg-blue-700' : 'bg-slate-900 hover:bg-black'}`}
-                    >
-                        {saving ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} {initial ? 'Αποθήκευση' : 'Προσθήκη'}
-                    </button>
-                </div>
+                    <p className="min-w-0 flex-1 text-xs font-medium text-amber-800" role="status">{errors[0] || ''}</p>
+                    <Button onClick={onClose} disabled={saving}>Άκυρο</Button>
+                    <Button variant="primary" onClick={submit} disabled={saving || errors.length > 0}>
+                        {saving ? <Spinner size={16} /> : <Check size={16} aria-hidden="true" />} {initial ? 'Αποθήκευση' : 'Προσθήκη'}
+                    </Button>
+                </DialogFooter>
             </div>
         </div>
     );
@@ -152,56 +138,28 @@ interface MoldCardProps {
     onDuplicate: (m: Mold) => void;
 }
 
-const MoldCard: React.FC<MoldCardProps> = ({ mold, highlighted = false, onEdit, onDuplicate }) => {
-    const lstx = isLstxMold(mold.code);
-    return (
-        <div className={`group flex h-full flex-col overflow-hidden rounded-2xl border bg-white shadow-xs transition-all duration-200 ${highlighted ? 'border-amber-400 shadow-lg ring-4 ring-amber-400/40' : 'border-slate-100 hover:-translate-y-0.5 hover:border-slate-200 hover:shadow-md'}`}>
-            <div className="flex-1 space-y-4 p-4">
-                <div className="flex items-start gap-3">
-                    <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${lstx ? 'bg-blue-100 text-blue-600' : 'bg-amber-100 text-amber-600'}`}>
-                        {lstx ? <Puzzle size={20} /> : <MapPin size={20} />}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                        <button onClick={() => onEdit(mold)} className="block text-left font-mono text-base font-black leading-tight text-slate-800 hover:underline">{mold.code}</button>
-                        <div className={`mt-1 truncate text-xs ${mold.description ? 'text-slate-500' : 'italic text-slate-400'}`}>{mold.description || 'Καμία περιγραφή'}</div>
-                    </div>
-                    <div className="flex shrink-0 gap-0.5 opacity-60 transition group-hover:opacity-100">
-                        <button onClick={() => onDuplicate(mold)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Νέο με τα ίδια στοιχεία"><Copy size={15} /></button>
-                        <button onClick={() => onEdit(mold)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Επεξεργασία"><Pencil size={15} /></button>
-                    </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                    <div className={`rounded-xl border px-3 py-2 ${hasLocation(mold) ? 'border-slate-100 bg-slate-50' : 'border-amber-200 bg-amber-50'}`}>
-                        <div className={`flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide ${hasLocation(mold) ? 'text-slate-400' : 'text-amber-600'}`}>
-                            <Archive size={10} /> Τοποθεσία
-                        </div>
-                        <div className={`truncate text-sm font-black ${hasLocation(mold) ? 'text-slate-800' : 'text-amber-700'}`}>{mold.location || 'Άγνωστη'}</div>
-                    </div>
-                    <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
-                        <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-slate-400"><Weight size={10} /> Βάρος</div>
-                        <div className={`font-mono text-sm font-black tabular-nums ${hasWeight(mold) ? 'text-slate-800' : 'text-slate-400'}`}>{formatWeight(mold.weight_g)}</div>
-                    </div>
+/** A λάστιχο is looked up by its code to learn its drawer, so those two lead. */
+const MoldCard: React.FC<MoldCardProps> = ({ mold, highlighted = false, onEdit, onDuplicate }) => (
+    <article className={`flex h-full flex-col rounded-2xl border transition-colors ${highlighted ? 'border-laurel-500 bg-laurel-50 ring-3 ring-laurel-500/25' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+        <div className="flex-1 px-4 pb-3 pt-3">
+            <div className="flex items-center justify-between gap-2">
+                <button type="button" onClick={() => onEdit(mold)} className="min-w-0 truncate text-left font-mono text-lg font-bold text-slate-900 hover:underline" title={mold.code}>{mold.code}</button>
+                <div className="-mr-2 flex shrink-0">
+                    <IconButton icon={Copy} label="Νέο με τα ίδια στοιχεία" size="sm" onClick={() => onDuplicate(mold)} />
+                    <IconButton icon={Pencil} label="Επεξεργασία" size="sm" onClick={() => onEdit(mold)} />
                 </div>
             </div>
-            <ResourceUsageStrip kind="mold" id={mold.code} label={mold.code} />
+            <div className="mt-1 flex items-baseline justify-between gap-3">
+                <span className={`flex min-w-0 items-center gap-1.5 text-sm font-semibold ${hasLocation(mold) ? 'text-slate-800' : 'text-amber-800'}`}>
+                    <MapPin size={14} className={`shrink-0 ${hasLocation(mold) ? 'text-slate-400' : 'text-amber-600'}`} aria-label="Τοποθεσία" />
+                    <span className="truncate" title={mold.location || undefined}>{hasLocation(mold) ? mold.location : 'Άγνωστη'}</span>
+                </span>
+                {hasWeight(mold) && <span className="shrink-0 text-sm tabular-nums text-slate-600" title="Βάρος χύτευσης">{formatWeight(mold.weight_g)}</span>}
+            </div>
+            {mold.description && <p className="mt-1.5 line-clamp-2 text-xs text-slate-500" title={mold.description}>{mold.description}</p>}
         </div>
-    );
-};
-
-const KpiTile: React.FC<{ icon: React.ElementType; label: string; value: React.ReactNode; tone: string; active?: boolean; onClick?: () => void }> = ({ icon: Icon, label, value, tone, active, onClick }) => (
-    <button
-        type="button"
-        onClick={onClick}
-        disabled={!onClick}
-        className={`flex min-w-0 items-center gap-3 rounded-2xl border bg-white p-4 text-left shadow-xs transition ${active ? 'border-slate-900 ring-2 ring-slate-900/10' : 'border-slate-100'} ${onClick ? 'hover:border-slate-300' : 'cursor-default'}`}
-    >
-        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone}`}><Icon size={18} /></div>
-        <div className="min-w-0">
-            <div className="truncate text-[10px] font-bold uppercase tracking-widest text-slate-400">{label}</div>
-            <div className="truncate text-lg font-black text-slate-800">{value}</div>
-        </div>
-    </button>
+        <ResourceUsageStrip kind="mold" id={mold.code} label={mold.code} />
+    </article>
 );
 
 interface Props {
@@ -222,7 +180,7 @@ export default function MoldsPage({ products, resourceTab = 'molds', onResourceT
     const [sortKey, setSortKey] = useState<SortKey>('code');
     const [sortDir, setSortDir] = useState<1 | -1>(1);
     const [viewMode, setViewMode] = useState<ViewMode>(() => {
-        try { return (localStorage.getItem('molds:view') as ViewMode) || 'grid'; } catch { return 'grid'; }
+        try { return (localStorage.getItem('molds:view') as ViewMode) || 'table'; } catch { return 'table'; }
     });
     useEffect(() => { try { localStorage.setItem('molds:view', viewMode); } catch { /* ignore */ } }, [viewMode]);
 
@@ -433,17 +391,9 @@ export default function MoldsPage({ products, resourceTab = 'molds', onResourceT
         else { setSortKey(key); setSortDir(key === 'weight' ? -1 : 1); }
     };
 
-    if (isLoading) return <IliosLoader variant="section" detail="Λάστιχα" />;
+    if (isLoading) return <IliosLoader shape="cards" withHeader variant="section" detail="Λάστιχα" />;
 
     const isLstxTab = moldTab === 'lstx';
-
-    const SortHeader: React.FC<{ k: SortKey; children: React.ReactNode; align?: 'left' | 'right' }> = ({ k, children, align = 'left' }) => (
-        <th className={`px-4 py-3 ${align === 'right' ? 'text-right' : 'text-left'}`}>
-            <button onClick={() => toggleSort(k)} className={`inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider ${sortKey === k ? 'text-slate-800' : 'text-slate-400 hover:text-slate-600'}`}>
-                {children} <ArrowUpDown size={11} className={sortKey === k ? '' : 'opacity-40'} />
-            </button>
-        </th>
-    );
 
     return (
         <ResourceUsageProvider products={products} scopeKey={`${moldTab}:${searchTerm}:${viewMode}:${!!editor}`}>
@@ -452,121 +402,86 @@ export default function MoldsPage({ products, resourceTab = 'molds', onResourceT
                     ref={headerRef}
                     icon={MapPin}
                     title="Διαχείριση Λάστιχων"
-                    subtitle="Οργάνωση καλουπιών παραγωγής, τοποθεσιών & βαρών χύτευσης."
-                    tailClassName="flex w-full min-w-0 flex-1 flex-wrap items-center gap-3 lg:ml-auto lg:max-w-none lg:justify-end"
                     tail={(
-                        <div className="flex items-center gap-4">
-                            <div className="hidden text-right sm:block">
-                                <div className="mb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">Σύνολο Λάστιχων</div>
-                                <div className="text-xl font-black text-amber-600">{formatNumber((molds || []).length)}</div>
-                            </div>
-                            <HeaderPrimaryButton icon={Plus} onClick={openCreate} tone={isLstxTab ? 'blue' : 'dark'}>
+                        <>
+                            <ResourceSwitch value={resourceTab} onChange={onResourceTabChange} />
+                            <HeaderPrimaryButton icon={Plus} onClick={openCreate}>
                                 {isLstxTab ? 'Νέο LSTX' : 'Νέο Λάστιχο'}
                             </HeaderPrimaryButton>
-                        </div>
+                        </>
                     )}
                     below={(
-                        <div className="flex flex-wrap items-center gap-3">
-                            <div className="inline-flex max-w-full gap-1 ilios-no-scrollbar overflow-x-auto rounded-2xl border border-slate-200/60 bg-slate-50 p-1 shadow-xs">
-                                <button type="button" onClick={() => onResourceTabChange?.('materials')} className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-bold transition-all duration-200 ${resourceTab === 'materials' ? 'bg-white text-[#060b00] shadow-xs ring-1 ring-slate-200/90' : 'text-slate-500 hover:bg-white/70 hover:text-slate-700'}`}>
-                                    <Gem size={16} /> Υλικά
-                                </button>
-                                <button type="button" onClick={() => onResourceTabChange?.('molds')} className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-bold transition-all duration-200 ${resourceTab === 'molds' ? 'bg-white text-[#060b00] shadow-xs ring-1 ring-slate-200/90' : 'text-slate-500 hover:bg-white/70 hover:text-slate-700'}`}>
-                                    <MapPin size={16} /> Λάστιχα
-                                </button>
-                            </div>
-                            <div className="flex gap-1 rounded-2xl border border-slate-200/60 bg-slate-50 p-1 shadow-xs">
-                                {([['standard', 'Κανονικά', MapPin, 'text-amber-600', 'bg-amber-50 text-amber-700 ring-amber-100'], ['lstx', 'LSTX', Puzzle, 'text-blue-600', 'bg-blue-50 text-blue-700 ring-blue-100']] as const).map(([k, label, Icon, accent, chipCls]) => {
-                                    const active = moldTab === k;
-                                    return (
-                                        <button
-                                            key={k}
-                                            type="button"
-                                            onClick={() => { setMoldTab(k); setSearchTerm(''); setLocationFilter(''); }}
-                                            className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-bold transition-all ${active ? 'bg-white text-slate-900 shadow-md ring-1 ring-slate-100' : 'text-slate-500 hover:bg-slate-200 hover:text-slate-700'}`}
-                                        >
-                                            <Icon size={16} className={active ? accent : 'text-slate-400'} />
-                                            {label}
-                                            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums ring-1 ${active ? chipCls : 'bg-white text-slate-400 ring-slate-200'}`}>{formatNumber(counts[k])}</span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
+                        <PageTabs<MoldCategoryTab>
+                            label="Κατηγορία λάστιχων"
+                            value={moldTab}
+                            onChange={tab => { setMoldTab(tab); setSearchTerm(''); setLocationFilter(''); }}
+                            options={[
+                                { value: 'standard', label: 'Κανονικά', icon: MapPin, count: counts.standard },
+                                { value: 'lstx', label: 'LSTX', icon: Puzzle, count: counts.lstx },
+                            ]}
+                        />
                     )}
                 />
 
-                {/* KPI strip — scoped to the active category */}
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    <KpiTile icon={isLstxTab ? Puzzle : Layers} label={isLstxTab ? 'LSTX' : 'Κανονικά'} value={formatNumber(categoryMolds.length)} tone={isLstxTab ? 'bg-blue-50 text-blue-600' : 'bg-amber-50 text-amber-600'} />
-                    <KpiTile icon={Weight} label="Μέσο βάρος" value={stats.avgWeight ? formatWeight(stats.avgWeight) : '—'} tone="bg-emerald-50 text-emerald-600" />
-                    <KpiTile icon={AlertTriangle} label="Χωρίς τοποθεσία" value={formatNumber(stats.noLocation)} tone="bg-amber-50 text-amber-600" active={quickFilters.has('noLocation')} onClick={() => toggleQuick('noLocation')} />
-                    <KpiTile icon={Weight} label="Χωρίς βάρος" value={formatNumber(stats.noWeight)} tone="bg-sky-50 text-sky-600" active={quickFilters.has('noWeight')} onClick={() => toggleQuick('noWeight')} />
-                </div>
+                {/* Scoped to the active category; the last two also filter. */}
+                <MetricStrip
+                    label="Σύνολα κατηγορίας"
+                    items={[
+                        { id: 'total', label: isLstxTab ? 'LSTX' : 'Κανονικά', value: formatNumber(categoryMolds.length), hint: `Σύνολο λάστιχων ${formatNumber((molds || []).length)}` },
+                        { id: 'average', label: 'Μέσο βάρος', value: stats.avgWeight ? formatWeight(stats.avgWeight) : '—' },
+                        { id: 'noLocation', label: 'Χωρίς τοποθεσία', value: formatNumber(stats.noLocation), tone: stats.noLocation > 0 ? 'warning' : 'neutral', active: quickFilters.has('noLocation'), onClick: () => toggleQuick('noLocation') },
+                        { id: 'noWeight', label: 'Χωρίς βάρος', value: formatNumber(stats.noWeight), active: quickFilters.has('noWeight'), onClick: () => toggleQuick('noWeight') },
+                    ]}
+                />
 
-                {/* Toolbar */}
-                <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-100 bg-white p-2 shadow-xs">
-                    <div className="flex min-w-[220px] flex-1 items-center rounded-xl border border-slate-200 bg-slate-50 px-2 focus-within:border-slate-400 focus-within:bg-white">
-                        <Search size={16} className="text-slate-400" />
-                        <input
+                <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <SearchField
                             ref={searchRef}
-                            placeholder="Αναζήτηση κωδικού, περιγραφής, τοποθεσίας…"
+                            label="Αναζήτηση κωδικού, περιγραφής, τοποθεσίας"
+                            placeholder="Κωδικός, περιγραφή, τοποθεσία…"
                             value={searchTerm}
-                            onChange={e => setSearchTerm(e.target.value)}
+                            onChange={setSearchTerm}
                             onKeyDown={e => {
                                 if (e.key === 'Escape') setSearchTerm('');
                                 if (e.key === 'Enter' && filteredMolds[0]) scrollToMold(filteredMolds[0].code);
                             }}
-                            className="w-full bg-transparent px-2 py-2 text-sm font-semibold text-slate-700 outline-hidden"
+                            trailing={<SearchKey />}
+                            className="min-w-56 flex-1"
                         />
-                        {searchTerm ? (
-                            <button onClick={() => setSearchTerm('')} className="text-slate-400 hover:text-slate-600"><X size={14} /></button>
-                        ) : (
-                            <kbd className="hidden rounded-sm border border-slate-200 bg-white px-1.5 text-[10px] font-bold text-slate-400 sm:block">/</kbd>
-                        )}
-                    </div>
 
-                    <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2">
-                        <Archive size={14} className="text-slate-400" />
-                        <select value={locationFilter} onChange={e => setLocationFilter(e.target.value)} className="max-w-[170px] bg-transparent py-2 text-xs font-bold text-slate-600 outline-hidden">
+                        <select aria-label="Τοποθεσία" value={locationFilter} onChange={e => setLocationFilter(e.target.value)} className={TOOLBAR_SELECT}>
                             <option value="">Όλες οι τοποθεσίες</option>
                             <option value="__none">— Χωρίς τοποθεσία —</option>
                             {locations.map(l => <option key={l} value={l}>{l}</option>)}
                         </select>
+
+                        {/* The table sorts from its column titles. */}
+                        {viewMode === 'grid' && (
+                            <select
+                                aria-label="Ταξινόμηση"
+                                value={`${sortKey}:${sortDir}`}
+                                onChange={e => { const [k, d] = e.target.value.split(':'); setSortKey(k as SortKey); setSortDir(Number(d) as 1 | -1); }}
+                                className={TOOLBAR_SELECT}
+                            >
+                                <option value="code:1">Κωδικός ↑</option>
+                                <option value="code:-1">Κωδικός ↓ (νεότερα)</option>
+                                <option value="location:1">Τοποθεσία ↑</option>
+                                <option value="location:-1">Τοποθεσία ↓</option>
+                                <option value="weight:-1">Βάρος ↓</option>
+                                <option value="weight:1">Βάρος ↑</option>
+                            </select>
+                        )}
+
+                        <IconButton icon={Download} label="Εξαγωγή CSV" bordered onClick={exportCsv} disabled={!filteredMolds.length} />
+                        <ViewSwitch value={viewMode} onChange={setViewMode} />
                     </div>
 
-                    <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2">
-                        <ArrowUpDown size={14} className="text-slate-400" />
-                        <select
-                            value={`${sortKey}:${sortDir}`}
-                            onChange={e => { const [k, d] = e.target.value.split(':'); setSortKey(k as SortKey); setSortDir(Number(d) as 1 | -1); }}
-                            className="bg-transparent py-2 text-xs font-bold text-slate-600 outline-hidden"
-                        >
-                            <option value="code:1">Κωδικός ↑</option>
-                            <option value="code:-1">Κωδικός ↓ (νεότερα)</option>
-                            <option value="location:1">Τοποθεσία</option>
-                            <option value="weight:-1">Βάρος ↓</option>
-                            <option value="weight:1">Βάρος ↑</option>
-                        </select>
-                    </div>
-
-                    <div className="ml-auto flex items-center gap-1">
-                        <button onClick={exportCsv} disabled={!filteredMolds.length} className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40" title="Εξαγωγή CSV">
-                            <Download size={15} /> CSV
-                        </button>
-                        <div className="flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
-                            <button onClick={() => setViewMode('grid')} className={`rounded-lg p-1.5 ${viewMode === 'grid' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-400'}`} title="Κάρτες"><LayoutGrid size={16} /></button>
-                            <button onClick={() => setViewMode('table')} className={`rounded-lg p-1.5 ${viewMode === 'table' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-400'}`} title="Πίνακας"><ListIcon size={16} /></button>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="-mt-1 flex flex-wrap items-center gap-3 px-1">
-                    <span className="text-xs font-bold text-slate-500">{formatNumber(filteredMolds.length)} από {formatNumber(categoryMolds.length)} λάστιχα</span>
                     {activeFilterCount > 0 && (
-                        <button onClick={clearFilters} className="flex items-center gap-1 text-xs font-bold text-slate-400 hover:text-slate-700">
-                            <Filter size={12} /> Καθαρισμός φίλτρων ({activeFilterCount})
-                        </button>
+                        <span className="flex flex-wrap items-center gap-2 text-sm tabular-nums text-slate-500" role="status">
+                            {formatNumber(filteredMolds.length)} από {formatNumber(categoryMolds.length)} λάστιχα
+                            <Button variant="quiet" size="sm" icon={X} onClick={clearFilters}>Καθαρισμός φίλτρων ({activeFilterCount})</Button>
+                        </span>
                     )}
                 </div>
 
@@ -579,7 +494,7 @@ export default function MoldsPage({ products, resourceTab = 'molds', onResourceT
                             hint={categoryMolds.length ? 'Αλλάξτε ή καθαρίστε τα φίλτρα.' : 'Πατήστε «Νέο Λάστιχο» (ή N) για να προσθέσετε.'}
                         />
                     ) : viewMode === 'grid' ? (
-                        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                        <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(230px,1fr))]">
                             {filteredMolds.map(mold => (
                                 <div key={mold.code} ref={el => { cardRefs.current[mold.code] = el; }}>
                                     <MoldCard mold={mold} highlighted={highlightCode === mold.code} onEdit={openEdit} onDuplicate={openDuplicate} />
@@ -587,41 +502,36 @@ export default function MoldsPage({ products, resourceTab = 'molds', onResourceT
                             ))}
                         </div>
                     ) : (
-                        <div className="overflow-x-auto rounded-2xl border border-slate-100 bg-white shadow-xs">
-                            <table className="w-full min-w-[640px] text-sm">
-                                <thead className="border-b border-slate-100 bg-slate-50/80">
+                        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+                            <table className="w-full min-w-[720px] text-sm">
+                                <thead className={TABLE_HEAD}>
                                     <tr>
-                                        <SortHeader k="code">Κωδικός</SortHeader>
-                                        <th className="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wider text-slate-400">Περιγραφή</th>
-                                        <SortHeader k="location">Τοποθεσία</SortHeader>
-                                        <SortHeader k="weight" align="right">Βάρος</SortHeader>
-                                        <th className="w-28 px-4 py-3" />
+                                        <SortHeader active={sortKey === 'code'} direction={sortDir} onSort={() => toggleSort('code')} className="pl-4">Κωδικός</SortHeader>
+                                        <SortHeader active={sortKey === 'location'} direction={sortDir} onSort={() => toggleSort('location')}>Τοποθεσία</SortHeader>
+                                        <th scope="col" className="px-3 py-2.5 font-semibold">Περιγραφή</th>
+                                        <SortHeader active={sortKey === 'weight'} direction={sortDir} onSort={() => toggleSort('weight')} align="right">Βάρος</SortHeader>
+                                        <th scope="col" className="px-3 py-2.5 font-semibold">Χρήση</th>
+                                        <th scope="col" className="w-28 px-3 py-2.5"><span className="sr-only">Ενέργειες</span></th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-50">
+                                <tbody>
                                     {filteredMolds.map(m => (
-                                        <tr key={m.code} ref={el => { cardRefs.current[m.code] = el; }} className={`group transition-colors ${highlightCode === m.code ? 'bg-amber-50' : 'hover:bg-slate-50/70'}`}>
-                                            <td className="px-4 py-2.5">
-                                                <button onClick={() => openEdit(m)} className="flex items-center gap-2.5">
-                                                    <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${isLstxMold(m.code) ? 'bg-blue-100 text-blue-600' : 'bg-amber-100 text-amber-600'}`}>
-                                                        {isLstxMold(m.code) ? <Puzzle size={13} /> : <MapPin size={13} />}
-                                                    </span>
-                                                    <span className="font-mono font-black text-slate-800 group-hover:underline">{m.code}</span>
-                                                </button>
+                                        <tr key={m.code} ref={el => { cardRefs.current[m.code] = el; }} className={`${TABLE_ROW} ${highlightCode === m.code ? 'bg-laurel-50' : ''}`}>
+                                            <td className="whitespace-nowrap py-1.5 pl-4 pr-3">
+                                                <button type="button" onClick={() => openEdit(m)} className="font-mono text-base font-bold text-slate-900 hover:underline">{m.code}</button>
                                             </td>
-                                            <td className={`max-w-[320px] truncate px-4 py-2.5 text-xs ${m.description ? 'text-slate-600' : 'text-slate-400'}`}>{m.description || '—'}</td>
-                                            <td className="px-4 py-2.5">
+                                            <td className="px-3 py-1.5">
                                                 {hasLocation(m)
-                                                    ? <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700">{m.location}</span>
-                                                    : <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-600">Άγνωστη</span>}
+                                                    ? <span className="font-semibold text-slate-800">{m.location}</span>
+                                                    : <StatusPill tone="warning">Άγνωστη</StatusPill>}
                                             </td>
-                                            <td className={`px-4 py-2.5 text-right font-mono text-xs font-bold tabular-nums ${hasWeight(m) ? 'text-slate-700' : 'text-slate-400'}`}>{formatWeight(m.weight_g)}</td>
-                                            <td className="px-4 py-2.5 text-right">
-                                                <span className="inline-flex gap-0.5 opacity-0 transition group-hover:opacity-100">
-                                                    <button onClick={() => openDuplicate(m)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Νέο με τα ίδια στοιχεία"><Copy size={14} /></button>
-                                                    <button onClick={() => openEdit(m)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Επεξεργασία"><Pencil size={14} /></button>
-                                                    <button onClick={() => handleDelete(m.code)} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" title="Διαγραφή"><Trash2 size={14} /></button>
-                                                </span>
+                                            <td className="max-w-[360px] truncate px-3 py-1.5 text-slate-600" title={m.description || undefined}>{m.description || <Nothing />}</td>
+                                            <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums text-slate-700">{hasWeight(m) ? formatWeight(m.weight_g) : <Nothing />}</td>
+                                            <td className="px-1 py-1.5"><ResourceUsageStrip variant="inline" kind="mold" id={m.code} label={m.code} /></td>
+                                            <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                                                <IconButton icon={Copy} label="Νέο με τα ίδια στοιχεία" size="sm" onClick={() => openDuplicate(m)} />
+                                                <IconButton icon={Pencil} label="Επεξεργασία" size="sm" onClick={() => openEdit(m)} />
+                                                <IconButton icon={Trash2} label="Διαγραφή" size="sm" danger onClick={() => handleDelete(m.code)} />
                                             </td>
                                         </tr>
                                     ))}
@@ -644,45 +554,19 @@ export default function MoldsPage({ products, resourceTab = 'molds', onResourceT
                     />
                 )}
 
-                {/* FLOATING ACTIONS — shown after scrolling past the header */}
-                <div className={`fixed bottom-8 right-8 z-100 flex items-end gap-3 transition-all duration-300 ${showFab ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-4 opacity-0'}`}>
-                    <button
-                        type="button"
-                        onClick={scrollToLatest}
-                        title="Μετάβαση στο τελευταίο λάστιχο"
-                        aria-label="Μετάβαση στο τελευταίο λάστιχο"
-                        className="flex h-14 w-14 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-xl transition-all duration-200 hover:-translate-y-1 hover:text-[#060b00] sm:h-12 sm:w-12"
-                    >
-                        <ArrowDown size={22} />
-                    </button>
-
+                <FloatingActions visible={showFab}>
+                    <IconButton icon={ArrowDown} label="Μετάβαση στο τελευταίο λάστιχο" size="lg" bordered className="rounded-full! shadow-lg" onClick={scrollToLatest} />
                     {isFabSearchOpen ? (
-                        <form onSubmit={handleFabSearchSubmit} className="flex items-center gap-2 rounded-full border border-slate-200 bg-white py-2 pl-4 pr-2 shadow-xl animate-in fade-in slide-in-from-right-2 duration-200">
-                            <Search size={18} className="shrink-0 text-slate-400" />
-                            <input autoFocus value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Αναζήτηση λάστιχου..." className="w-40 bg-transparent text-sm font-bold text-slate-700 outline-hidden sm:w-56" />
-                            <button type="button" onClick={closeFabSearch} aria-label="Κλείσιμο αναζήτησης" className="rounded-full p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600">
-                                <X size={18} />
-                            </button>
+                        <form onSubmit={handleFabSearchSubmit} className="flex h-12 items-center gap-2 rounded-full border border-slate-200 bg-white pl-4 pr-1.5 shadow-lg animate-in fade-in duration-200">
+                            <Search size={16} className="shrink-0 text-slate-400" aria-hidden="true" />
+                            <input autoFocus aria-label="Αναζήτηση λάστιχου" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Αναζήτηση λάστιχου..." className="w-40 bg-transparent text-sm text-slate-900 outline-hidden placeholder:text-slate-400 sm:w-56" />
+                            <IconButton icon={X} label="Κλείσιμο αναζήτησης" size="sm" onClick={closeFabSearch} />
                         </form>
                     ) : (
-                        <button
-                            type="button"
-                            onClick={() => setIsFabSearchOpen(true)}
-                            title="Αναζήτηση λάστιχου"
-                            aria-label="Αναζήτηση λάστιχου"
-                            className="flex h-14 w-14 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-xl transition-all duration-200 hover:-translate-y-1 hover:text-[#060b00] sm:h-12 sm:w-12"
-                        >
-                            <Search size={22} />
-                        </button>
+                        <IconButton icon={Search} label="Αναζήτηση λάστιχου" size="lg" bordered className="rounded-full! shadow-lg" onClick={() => setIsFabSearchOpen(true)} />
                     )}
-
-                    <button
-                        onClick={openCreate}
-                        className={`flex h-16 w-16 transform items-center justify-center gap-3 rounded-full font-bold text-white shadow-2xl transition-all duration-200 ease-in-out hover:-translate-y-1 hover:scale-105 sm:h-auto sm:w-auto sm:px-6 sm:py-4 ${isLstxTab ? 'bg-blue-600 hover:bg-blue-700' : 'bg-[#060b00] hover:bg-black'}`}
-                    >
-                        <Plus size={24} /> <span className="hidden whitespace-nowrap sm:inline">{isLstxTab ? 'Νέο LSTX' : 'Νέο Λάστιχο'}</span>
-                    </button>
-                </div>
+                    <FloatingPrimary icon={Plus} onClick={openCreate}>{isLstxTab ? 'Νέο LSTX' : 'Νέο Λάστιχο'}</FloatingPrimary>
+                </FloatingActions>
             </div>
         </ResourceUsageProvider>
     );

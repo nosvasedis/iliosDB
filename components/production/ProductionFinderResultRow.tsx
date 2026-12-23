@@ -1,22 +1,22 @@
+import Spinner from '../ui/Spinner';
 import { CustomerNameLabel } from '../orders/OrderCustomerName';
 import { formatNumber } from '../../utils/numberFormat';
 import React, { memo } from 'react';
 import {
     Check,
     Clock,
-    Hash,
     Image as ImageIcon,
-    Loader2,
     PauseCircle,
+    StickyNote,
 } from 'lucide-react';
 import { EnhancedProductionBatch, ProductionBatch, ProductionStage } from '../../types';
 import SkuColorizedText from '../SkuColorizedText';
 import SpecialCreationNote from '../SpecialCreationNote';
-import ConsignmentBadge from '../customerService/ConsignmentBadge';
-import RepairBadge from '../customerService/RepairBadge';
+import ConsignmentBadge from '../consignments/ConsignmentBadge';
+import RepairBadge from '../repairs/RepairBadge';
 import { formatOrderId } from '../../utils/orderUtils';
-import { getFinderSearchResultSurface } from '../../utils/productionFinderSurfaces';
 import { getBatchAgeInfo } from '../../features/production/selectors';
+import { getProductionTimingStatusLabel } from '../../utils/productionTiming';
 import { isSpecialCreationSku } from '../../utils/specialCreationSku';
 import DesktopFinderBatchStageSelector from './DesktopFinderBatchStageSelector';
 import {
@@ -27,15 +27,22 @@ import {
     MOVEMENT_PROGRESS_BAR_CLASS,
 } from './movementFeedback';
 
-const STAGE_COLORS: Record<string, { text: string; border: string }> = {
-    indigo: { text: 'text-indigo-700', border: 'border-indigo-200' },
-    slate: { text: 'text-slate-700', border: 'border-slate-200' },
-    orange: { text: 'text-orange-700', border: 'border-orange-200' },
-    purple: { text: 'text-purple-700', border: 'border-purple-200' },
-    blue: { text: 'text-blue-700', border: 'border-blue-200' },
-    pink: { text: 'text-pink-700', border: 'border-pink-200' },
-    yellow: { text: 'text-yellow-700', border: 'border-yellow-200' },
-    emerald: { text: 'text-emerald-700', border: 'border-emerald-200' },
+const STAGE_DOTS: Record<string, string> = {
+    indigo: 'bg-indigo-500',
+    slate: 'bg-slate-500',
+    orange: 'bg-orange-500',
+    purple: 'bg-purple-500',
+    blue: 'bg-blue-500',
+    pink: 'bg-pink-500',
+    yellow: 'bg-yellow-500',
+    emerald: 'bg-emerald-500',
+};
+
+const TIMING_TEXT: Record<string, string> = {
+    normal: 'text-slate-500',
+    attention: 'text-amber-700',
+    delayed: 'text-red-700',
+    critical: 'font-semibold text-red-700',
 };
 
 export type FinderStageMeta = {
@@ -76,133 +83,101 @@ function ProductionFinderResultRow({
 }: Props) {
     const isPendingPolishing =
         batch.current_stage === ProductionStage.Polishing && batch.pending_dispatch;
-    const colors = isPendingPolishing
-        ? { text: 'text-teal-700', border: 'border-teal-200' }
-        : STAGE_COLORS[stageMeta?.color as keyof typeof STAGE_COLORS] || STAGE_COLORS.slate;
-    const finderBadgeClass = `bg-white ${colors.text} ${colors.border}`;
     const age = getBatchAgeInfo(batch);
     const isSpecialBatch = isSpecialCreationSku(batch.sku);
-    const finderRowSurface = isPendingPolishing
-        ? 'bg-teal-50/25 border border-teal-100/80 border-l-4 border-l-teal-400/45 hover:bg-teal-50/40'
-        : getFinderSearchResultSurface(stageMeta?.color);
+    const timingStatus = batch.workflow_kind === 'repair' ? 'normal' : (batch.timingStatus || 'normal');
+    const stageLabel = batch.current_stage === ProductionStage.Polishing
+        ? batch.pending_dispatch
+            ? 'Τεχνίτης · Αναμονή αποστολής'
+            : 'Τεχνίτης · Στον τεχνίτη'
+        : stageMeta?.label || batch.current_stage;
 
     return (
         <div
             onClick={() => onRowClick(batch)}
             aria-busy={isMoving || undefined}
-            className={`relative rounded-xl p-3 group cursor-pointer ${finderRowSurface} ${isSpecialBatch ? 'ring-1 ring-violet-200/65' : ''} ${isSelected ? 'ring-2! ring-blue-400! ring-offset-0 border-blue-300/80! bg-blue-50/35!' : ''} ${showTopBorder ? 'mt-1 border-t border-t-slate-200/60 pt-3' : ''} ${getMovementSurfaceClass(isMoving)}`}
+            className={`relative cursor-pointer px-4 py-3 transition-colors ${showTopBorder ? 'border-t border-slate-100' : ''} ${isSelected ? 'bg-laurel-50' : 'hover:bg-slate-50'} ${getMovementSurfaceClass(isMoving)}`}
         >
-            <div className="flex justify-between items-start">
-                <div className="flex items-start gap-2">
-                    <button
-                        type="button"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            e.preventDefault();
-                            onToggleSelect(batch.id);
-                        }}
-                        className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 touch-manipulation ${
-                            isSelected
-                                ? 'bg-blue-500 border-blue-500 shadow-xs shadow-blue-200'
-                                : 'bg-white border-slate-300 hover:border-blue-400'
-                        }`}
-                        title={isSelected ? 'Αποεπιλογή' : 'Επιλογή'}
-                    >
-                        {isSelected && <Check size={11} className="text-white" />}
-                    </button>
-
-                    <div className="flex items-start gap-3 min-w-0">
-                        <div className="w-10 h-10 bg-slate-100 rounded-lg overflow-hidden border border-slate-200 shrink-0 relative">
-                            {batch.product_image ? (
-                                <img
-                                    src={batch.product_image}
-                                    alt=""
-                                    loading="lazy"
-                                    decoding="async"
-                                    className="w-full h-full object-cover"
-                                />
-                            ) : (
-                                <ImageIcon size={16} className="m-auto text-slate-300" />
-                            )}
-                            <div className="absolute bottom-0 right-0 bg-slate-900 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-tl-lg leading-none">
-                                x{formatNumber(batch.quantity)}
-                            </div>
-                        </div>
-
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <SkuColorizedText
-                                    sku={batch.sku}
-                                    suffix={batch.variant_suffix || ''}
-                                    gender={batch.product_details?.gender}
-                                    className="font-black text-lg"
-                                    masterClassName={isSpecialBatch ? 'text-violet-900' : 'text-slate-800'}
-                                />
-                                <SpecialCreationNote sku={batch.sku} note={batch.notes} compact />
-                                <span className="bg-slate-900 text-white px-2 py-0.5 rounded-md text-xs font-bold shadow-xs">
-                                    x{formatNumber(batch.quantity)}
-                                </span>
-                                {batch.size_info && (
-                                    <span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded-sm text-xs font-black flex items-center gap-1">
-                                        <Hash size={10} /> {batch.size_info}
-                                    </span>
-                                )}
-                                {batch.on_hold && (
-                                    <span className="bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-sm text-[10px] font-black flex items-center gap-1">
-                                        <PauseCircle size={10} /> Σε Αναμονή
-                                    </span>
-                                )}
-                                {batch.workflow_kind === 'consignment' && (
-                                    <ConsignmentBadge compact code={batch.consignment_code} />
-                                )}
-                                {batch.workflow_kind === 'repair' && (
-                                    <RepairBadge compact code={batch.repair_code} />
-                                )}
-                            </div>
-                            <div className="flex items-center justify-between mt-1 gap-2 min-w-[200px]">
-                                <span className="font-bold text-slate-700 text-xs">
-                                    <CustomerNameLabel name={batch.customer_name || 'Άγνωστος πελάτης'} retail={batch.customer_is_retail} />
-                                </span>
-                                {batch.on_hold ? (
-                                    <div className="text-[9px] font-black px-1.5 py-0.5 rounded-sm border flex items-center gap-1 bg-amber-50 text-amber-700 border-amber-200">
-                                        <PauseCircle size={10} /> Σε αναμονή
-                                    </div>
-                                ) : (
-                                    <div
-                                        className={`text-[9px] font-black px-1.5 py-0.5 rounded-sm border flex items-center gap-1 ${age.style}`}
-                                    >
-                                        <Clock size={10} /> {age.label}
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div className="text-right flex flex-col items-end gap-1">
-                    <div className="text-[10px] font-mono text-slate-400">#{formatOrderId(batch.order_id)}</div>
-                    <span
-                        className={`text-[10px] uppercase font-bold border px-2 py-0.5 rounded-sm flex items-center gap-1 shadow-xs ${finderBadgeClass}`}
-                    >
-                        {stageMeta?.icon &&
-                            React.cloneElement(stageMeta.icon as React.ReactElement<{ size?: number }>, {
-                                size: 10,
-                            })}
-                        {batch.current_stage === ProductionStage.Polishing
-                            ? batch.pending_dispatch
-                                ? 'Τεχν. • Αναμονή'
-                                : 'Τεχν. • Στον Τεχν.'
-                            : stageMeta?.label || batch.current_stage}
+            <div className="flex flex-wrap items-start justify-end gap-3 md:flex-nowrap">
+                <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        onToggleSelect(batch.id);
+                    }}
+                    aria-pressed={isSelected}
+                    aria-label={isSelected ? 'Αποεπιλογή' : 'Επιλογή'}
+                    className="-m-1.5 shrink-0 touch-manipulation self-center p-1.5"
+                    title={isSelected ? 'Αποεπιλογή' : 'Επιλογή'}
+                >
+                    <span className={`grid h-5 w-5 place-items-center rounded-md border transition-colors ${isSelected ? 'border-laurel-600 bg-laurel-600 text-white' : 'border-slate-300 bg-white hover:border-laurel-600'}`}>
+                        {isSelected && <Check size={13} strokeWidth={3} />}
                     </span>
+                </button>
+
+                <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                    {batch.product_image ? (
+                        <img src={batch.product_image} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                    ) : (
+                        <ImageIcon size={18} className="text-slate-300" />
+                    )}
                 </div>
+
+                <div className="min-w-48 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <SkuColorizedText
+                            sku={batch.sku}
+                            suffix={batch.variant_suffix || ''}
+                            gender={batch.product_details?.gender}
+                            className="text-base"
+                            masterClassName={isSpecialBatch ? 'text-violet-900' : 'text-slate-900'}
+                        />
+                        <span className="text-sm font-semibold tabular-nums text-slate-900">×{formatNumber(batch.quantity)}</span>
+                        {batch.size_info && <span className="text-xs font-medium text-slate-600">{batch.size_info}</span>}
+                        {batch.workflow_kind === 'consignment' && <ConsignmentBadge compact code={batch.consignment_code} />}
+                        {batch.workflow_kind === 'repair' && <RepairBadge compact code={batch.repair_code} />}
+                    </div>
+                    <div className="mt-0.5 flex min-w-0 items-baseline gap-2 text-xs">
+                        <span className="min-w-0 truncate font-medium text-slate-700">
+                            <CustomerNameLabel name={batch.customer_name || 'Άγνωστος πελάτης'} retail={batch.customer_is_retail} />
+                        </span>
+                        {batch.order_id && <span className="shrink-0 font-mono text-[11px] text-slate-500">#{formatOrderId(batch.order_id)}</span>}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                        <span className="flex items-center gap-1.5 font-medium text-slate-700">
+                            <span className={`h-2 w-2 rounded-full ${isPendingPolishing ? 'bg-teal-500' : STAGE_DOTS[stageMeta?.color ?? 'slate'] ?? STAGE_DOTS.slate}`} aria-hidden />
+                            {stageLabel}
+                        </span>
+                        {batch.on_hold ? (
+                            <span className="flex items-center gap-1 font-semibold text-amber-800">
+                                <PauseCircle size={13} aria-hidden /> Σε αναμονή{batch.on_hold_reason ? `: ${batch.on_hold_reason}` : ''}
+                            </span>
+                        ) : (
+                            <span className={`flex items-center gap-1 tabular-nums ${TIMING_TEXT[timingStatus] ?? TIMING_TEXT.normal}`} title={getProductionTimingStatusLabel(timingStatus)}>
+                                <Clock size={12} aria-hidden /> {age.label}
+                            </span>
+                        )}
+                    </div>
+                    {isSpecialBatch ? (
+                        <SpecialCreationNote sku={batch.sku} note={batch.notes} compact className="mt-1" />
+                    ) : batch.notes ? (
+                        <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-700" title={batch.notes}>
+                            <StickyNote size={13} className="shrink-0 text-amber-600" aria-hidden />
+                            <span className="truncate">{batch.notes}</span>
+                        </p>
+                    ) : null}
+                </div>
+
+                <DesktopFinderBatchStageSelector
+                    batch={batch}
+                    onMoveToStage={onMoveToStage}
+                    onToggleHold={onToggleHold}
+                    onEditNote={onEditNote}
+                    isMoving={isMoving}
+                />
             </div>
-            <DesktopFinderBatchStageSelector
-                batch={batch}
-                onMoveToStage={onMoveToStage}
-                onToggleHold={onToggleHold}
-                onEditNote={onEditNote}
-                isMoving={isMoving}
-            />
             {isMoving && (
                 <div
                     className={`${MOVEMENT_OVERLAY_CLASS} pt-2`}
@@ -212,7 +187,7 @@ function ProductionFinderResultRow({
                     aria-hidden="true"
                 >
                     <div className={MOVEMENT_BADGE_CLASS}>
-                        <Loader2 size={11} className="animate-spin" />
+                        <Spinner size={13} />
                         <span>{MOVEMENT_FEEDBACK_LABEL}</span>
                     </div>
                     <div className={MOVEMENT_PROGRESS_BAR_CLASS} />

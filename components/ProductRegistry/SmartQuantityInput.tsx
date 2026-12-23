@@ -31,21 +31,22 @@ export const SmartQuantityInput: React.FC<SmartQuantityInputProps> = React.memo(
                 type="number"
                 value={value}
                 onChange={(e) => onChange(parseFloat(e.target.value))}
-                className="w-16 p-1 text-center font-bold bg-slate-50 rounded-sm border border-slate-200 outline-hidden focus:border-blue-400"
+                className="h-9 w-20 rounded-lg border border-slate-200 bg-white px-2 text-center text-sm font-semibold tabular-nums outline-hidden transition-colors hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15"
             />
             {stonesPerStrand && stonesPerStrand > 1 && (
                 <div className="relative">
                     <button
                         onClick={() => setShowStrandInput(!showStrandInput)}
-                        className="p-1 bg-blue-50 text-blue-600 rounded-sm border border-blue-100 hover:bg-blue-100 transition-colors"
+                        className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
                         title="Εισαγωγή ως Κορδόνια"
+                        aria-label="Εισαγωγή ως Κορδόνια"
                         type="button"
                     >
                         <RefreshCcw size={14} />
                     </button>
                     {showStrandInput && (
-                        <div className="absolute top-full right-0 mt-2 z-50 bg-white p-3 rounded-xl shadow-xl border border-slate-100 w-48 animate-in zoom-in-95">
-                            <div className="text-[10px] font-bold text-slate-400 uppercase mb-1">Κορδόνια ({formatNumber(stonesPerStrand)} πέτρες)</div>
+                        <div className="absolute top-full right-0 mt-2 z-50 w-52 rounded-xl border border-slate-200 bg-white p-3 text-left shadow-lg animate-in fade-in">
+                            <div className="mb-1.5 text-xs font-semibold text-slate-600">Κορδόνια ({formatNumber(stonesPerStrand)} πέτρες)</div>
                             <div className="flex gap-2">
                                 <input
                                     type="number"
@@ -53,11 +54,11 @@ export const SmartQuantityInput: React.FC<SmartQuantityInputProps> = React.memo(
                                     placeholder="1,5"
                                     value={strandInput}
                                     onChange={e => setStrandInput(e.target.value)}
-                                    className="w-full p-1.5 border border-slate-200 rounded-sm text-sm outline-hidden focus:border-blue-400"
+                                    className="h-9 w-full rounded-lg border border-slate-200 px-2 text-sm outline-hidden focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15"
                                     autoFocus
                                     onKeyDown={e => e.key === 'Enter' && applyStrands()}
                                 />
-                                <button type="button" onClick={applyStrands} className="bg-blue-600 text-white p-1.5 rounded-sm hover:bg-blue-700">
+                                <button type="button" onClick={applyStrands} aria-label="Εφαρμογή" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-laurel-600 text-white hover:bg-laurel-700">
                                     <Check size={14} />
                                 </button>
                             </div>

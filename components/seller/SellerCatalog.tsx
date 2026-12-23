@@ -1,17 +1,14 @@
-import { ThemeFilter } from '../catalog/ProductClassificationFilters';
-import { productThemeLabel, type ProductTheme } from '../../features/products/productThemes';
+import { PRODUCT_THEMES, productThemeLabel, type ProductTheme } from '../../features/products/productThemes';
 import UnassignedCollectionSelect from '../catalog/UnassignedCollectionSelect';
 import { getProductCollectionOptions } from '../../utils/productCollectionScopes';
-import { formatNumber } from '../../utils/numberFormat';
+import { focusQuery } from '../../features/catalog/catalogSearch';
 
 import React, { useState, useMemo, useCallback, useDeferredValue } from 'react';
 import { Gender, ProductionType } from '../../types';
-import { BookOpen, SlidersHorizontal, ScanLine, PackageOpen } from 'lucide-react';
 import { findProductByScannedCode } from '../../utils/pricingEngine';
 import { FINISH_CODES } from '../../constants';
 import BarcodeScanner from '../BarcodeScanner';
 import { useUI } from '../UIProvider';
-import { SELLER_FINISH_COLORS, SELLER_STONE_TEXT_COLORS } from './skuColors';
 import {
     buildSellerCatalogIndex,
     selectSellerCatalogProducts,
@@ -22,10 +19,11 @@ import {
     SellerCatalogCollection,
     SellerCatalogProduct,
 } from '../../features/sellerCatalog/types';
-import PageHeader, { IconButton, SearchField } from '../shell/PageHeader';
 import SellerProductGrid from './SellerProductGrid';
-import { useViewport } from '../shell/viewport';
-import { ActiveChip, ActiveChipsRow, CategoryChips, FilterSection, FilterSheet, FilterToggle, getCategoryGroup, optionClass } from '../catalog/catalogUi';
+import SellerProductView from './SellerProductView';
+import CatalogHeader, { useCatalogDensity, useCatalogSections } from '../catalog/CatalogHeader';
+import { VariantDot } from '../catalog/VariantDot';
+import { ActiveChip, CatalogEmpty, FilterSection, FilterSheet, FilterToggle, QuickFilter, getCategoryGroup, optionClass } from '../catalog/catalogUi';
 
 interface Props {
     products: SellerCatalogProduct[];
@@ -58,20 +56,17 @@ const DEFAULT_FACETS: FacetFilters = {
     sortBy: 'sku',
 };
 
-const GENDER_OPTS: Array<{ v: 'All' | Gender; l: string }> = [
-    { v: 'All', l: 'Όλα' }, { v: Gender.Women, l: 'Γυναικεία' }, { v: Gender.Men, l: 'Ανδρικά' }, { v: Gender.Unisex, l: 'Ουδέτερα' },
-];
-
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function SellerCatalog({ products, collections }: Props) {
     const { showToast } = useUI();
-    const { isDesktop } = useViewport();
 
     const [search, setSearch] = useState('');
     const [group, setGroup] = useState('All');
     const [facets, setFacets] = useState<FacetFilters>(DEFAULT_FACETS);
     const [showFilters, setShowFilters] = useState(false);
     const [showScanner, setShowScanner] = useState(false);
+    const [scanned, setScanned] = useState<{ product: SellerCatalogProduct; variantIndex: number } | null>(null);
+    const [dense, toggleDensity] = useCatalogDensity();
     const closeFilters = useCallback(() => setShowFilters(false), []);
 
     const setFacet = useCallback(<K extends keyof FacetFilters>(key: K, value: FacetFilters[K]) => {
@@ -79,7 +74,8 @@ export default function SellerCatalog({ products, collections }: Props) {
     }, []);
 
     const catalogIndex = useMemo(() => getCatalogIndex(products), [products]);
-    const categoryGroups = catalogIndex.categoryGroups;
+    // Sorted variants, the same objects the cards show.
+    const all = useMemo(() => catalogIndex.entries.map((entry) => entry.product), [catalogIndex]);
     const collectionOptions = useMemo(() => getProductCollectionOptions(products, collections), [products, collections]);
 
     // Typing and chip taps stay instant; the filter pass runs at lower priority.
@@ -89,22 +85,30 @@ export default function SellerCatalog({ products, collections }: Props) {
         categoryGroup: group,
     }), [facets, search, group]));
 
-    const filteredProducts = useMemo(() => selectSellerCatalogProducts(catalogIndex, filters, collections), [catalogIndex, filters, collections]);
+    const matching = useMemo(() => selectSellerCatalogProducts(catalogIndex, { ...filters, gender: 'All', categoryGroup: 'All' }, collections), [catalogIndex, filters, collections]);
+    const { products: filteredProducts, sections } = useCatalogSections({
+        all, matching, gender: facets.gender, group, applied: { gender: filters.gender, group: filters.categoryGroup },
+        onGender: (gender) => setFacet('gender', gender), onGroup: setGroup,
+    });
+    const query = useMemo(() => focusQuery(filters.search, {
+        inStock: filters.onlyInStock, finish: filters.finish, stone: catalogIndex.availableStones.find((stone) => stone.code === filters.stone)?.name,
+    }), [filters, catalogIndex]);
     const resetKey = JSON.stringify(filters);
 
     const activeCount = [
-        facets.theme !== 'all', facets.gender !== 'All', facets.collection !== 'All', facets.finish !== null, facets.stone !== null,
+        facets.theme !== 'all', facets.collection !== 'All', facets.finish !== null, facets.stone !== null,
         facets.stoneMode !== 'All', facets.productionType !== 'All', facets.onlyInStock,
     ].filter(Boolean).length;
 
-    const clearAll = () => setFacets((prev) => ({ ...DEFAULT_FACETS, sortBy: prev.sortBy }));
+    const clearAll = () => setFacets((prev) => ({ ...DEFAULT_FACETS, gender: prev.gender, sortBy: prev.sortBy }));
+    // Everything, sections included; the search stays.
+    const dropAll = () => { clearAll(); setFacet('gender', 'All'); setGroup('All'); };
 
     const handleScan = (code: string) => {
-        const match = findProductByScannedCode(code, products);
+        const match = findProductByScannedCode(code, all);
         if (match) {
-            setGroup('All');
-            setSearch(match.product.sku + (match.variant?.suffix || ''));
             setShowScanner(false);
+            setScanned({ product: match.product, variantIndex: Math.max(0, match.product.variants.findIndex((variant) => variant.suffix === (match.variant?.suffix || ''))) });
         } else {
             showToast(`Κωδικός ${code} δεν βρέθηκε.`, 'error');
         }
@@ -112,75 +116,54 @@ export default function SellerCatalog({ products, collections }: Props) {
 
     const stoneName = (code: string) => catalogIndex.availableStones.find((s) => s.code === code)?.name ?? code;
 
-    const chips = <CategoryChips groups={categoryGroups} value={group} onChange={setGroup} />;
+    const elsewhere = useMemo(
+        () => (filteredProducts.length > 0 ? 0 : selectSellerCatalogProducts(catalogIndex, { ...DEFAULT_FACETS, search: filters.search, categoryGroup: 'All' }).length),
+        [filteredProducts, catalogIndex, filters.search],
+    );
 
-    const activeChips = activeCount > 0 && (
-        <ActiveChipsRow onClearAll={clearAll}>
-            {facets.gender !== 'All' && <ActiveChip label={GENDER_OPTS.find((g) => g.v === facets.gender)?.l || ''} onClear={() => setFacet('gender', 'All')} />}
-            {facets.finish !== null && <ActiveChip label={FINISH_CODES[facets.finish] ?? facets.finish} onClear={() => setFacet('finish', null)} />}
+    const quick = (
+        <>
+            <QuickFilter active={facets.onlyInStock} onClick={() => setFacet('onlyInStock', !facets.onlyInStock)}>Διαθέσιμα</QuickFilter>
+            <QuickFilter active={facets.sortBy === 'created_at'} onClick={() => setFacet('sortBy', facets.sortBy === 'created_at' ? 'sku' : 'created_at')}>Νεότερα πρώτα</QuickFilter>
+            {catalogIndex.availableFinishes.map((finish) => (
+                <QuickFilter key={finish} active={facets.finish === finish} onClick={() => setFacet('finish', facets.finish === finish ? null : finish)}>
+                    <VariantDot metal={finish} size={15} />{FINISH_CODES[finish] ?? finish}
+                </QuickFilter>
+            ))}
             {facets.stone !== null && <ActiveChip label={stoneName(facets.stone)} onClear={() => setFacet('stone', null)} />}
             {facets.stoneMode !== 'All' && <ActiveChip label={facets.stoneMode === 'with' ? 'Με πέτρες' : 'Χωρίς πέτρες'} onClear={() => setFacet('stoneMode', 'All')} />}
             {facets.productionType !== 'All' && <ActiveChip label={facets.productionType === ProductionType.InHouse ? 'Εγχώρια' : 'Εισαγόμενα'} onClear={() => setFacet('productionType', 'All')} />}
             {facets.collection !== 'All' && <ActiveChip label={collectionOptions.find((c) => c.id === String(facets.collection))?.name || 'Συλλογή'} onClear={() => setFacet('collection', 'All')} />}
             {facets.theme !== 'all' && <ActiveChip label={productThemeLabel(facets.theme as ProductTheme)} onClear={() => setFacet('theme', 'all')} />}
-            {facets.onlyInStock && <ActiveChip label="Διαθέσιμα" onClear={() => setFacet('onlyInStock', false)} />}
-        </ActiveChipsRow>
+        </>
     );
 
     return (
-        <div className="flex h-full min-h-0 flex-col bg-slate-50 lg:gap-0">
-            <PageHeader
-                icon={BookOpen}
-                title="Κατάλογος"
-                subtitle={`${formatNumber(filteredProducts.length)} από ${formatNumber(products.length)} κωδικούς`}
-                actions={isDesktop ? undefined : (
-                    <>
-                        <IconButton label="Σάρωση" onClick={() => setShowScanner(true)}><ScanLine size={18} /></IconButton>
-                        <IconButton label="Φίλτρα" onClick={() => setShowFilters(true)} active={activeCount > 0} badge={activeCount || undefined}>
-                            <SlidersHorizontal size={18} />
-                        </IconButton>
-                    </>
-                )}
-                below={
-                    <>
-                        {isDesktop ? (
-                            <div className="mb-3 flex items-center gap-2">
-                                <SearchField value={search} onChange={setSearch} placeholder="Αναζήτηση κωδικού ή κατηγορίας…" />
-                                <IconButton label="Σάρωση" onClick={() => setShowScanner(true)}><ScanLine size={18} /></IconButton>
-                                <IconButton label="Φίλτρα" onClick={() => setShowFilters(true)} active={activeCount > 0} badge={activeCount || undefined}>
-                                    <SlidersHorizontal size={18} />
-                                </IconButton>
-                            </div>
-                        ) : (
-                            <div className="mb-2 flex">
-                                <SearchField value={search} onChange={setSearch} placeholder="Κωδικός ή κατηγορία…" />
-                            </div>
-                        )}
-                        {chips}
-                        {activeChips}
-                    </>
-                }
-            />
-
+        <div className="flex h-full min-h-0 flex-col bg-slate-50">
+            <div className="flex min-h-0 flex-1">
             <SellerProductGrid
                 products={filteredProducts}
-                allProducts={products}
+                allProducts={all}
                 resetKey={resetKey}
-                empty={
-                    <div className="flex flex-col items-center justify-center gap-3 py-20 text-slate-400">
-                        <PackageOpen size={40} className="opacity-30" />
-                        <p className="text-sm font-bold">Δεν βρέθηκαν προϊόντα.</p>
-                        {(activeCount > 0 || search || group !== 'All') && (
-                            <button
-                                type="button"
-                                onClick={() => { clearAll(); setSearch(''); setGroup('All'); }}
-                                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700"
-                            >
-                                Καθαρισμός αναζήτησης & φίλτρων
-                            </button>
-                        )}
-                    </div>
-                }
+                query={query}
+                dense={dense}
+                header={({ folded }) => (
+                    <CatalogHeader
+                        title="Κατάλογος"
+                        count={filteredProducts.length}
+                        note="τιμές χονδρικής"
+                        search={search}
+                        onSearch={setSearch}
+                        onScan={() => setShowScanner(true)}
+                        filters={{ count: activeCount, open: showFilters, onToggle: () => setShowFilters((open) => !open) }}
+                        dense={dense}
+                        onDensity={toggleDensity}
+                        sections={sections}
+                        quick={quick}
+                        folded={folded}
+                    />
+                )}
+                empty={<CatalogEmpty search={filters.search} elsewhere={elsewhere} hasFilters={activeCount > 0 || group !== 'All' || facets.gender !== 'All'} onDropFilters={dropAll} onReset={() => { dropAll(); setSearch(''); }} />}
             />
 
             {showFilters && (
@@ -192,22 +175,11 @@ export default function SellerCatalog({ products, collections }: Props) {
 
                             <FilterToggle title="Μόνο διαθέσιμα" hint="Κωδικοί με απόθεμα" checked={facets.onlyInStock} onChange={(v) => setFacet('onlyInStock', v)} />
 
-                            <FilterSection title="Φύλο">
-                                {GENDER_OPTS.map((g) => (
-                                    <button key={g.v} type="button" onClick={() => setFacet('gender', g.v)} className={optionClass(facets.gender === g.v)}>{g.l}</button>
-                                ))}
-                            </FilterSection>
-
                             {catalogIndex.availableFinishes.length > 0 && (
                                 <FilterSection title="Μέταλλο">
                                     {catalogIndex.availableFinishes.map((f) => (
-                                        <button
-                                            key={f}
-                                            type="button"
-                                            onClick={() => setFacet('finish', facets.finish === f ? null : f)}
-                                            className={`min-h-9 rounded-xl border px-3 text-[12px] font-bold transition-colors ${SELLER_FINISH_COLORS[f] || 'border-slate-200 bg-slate-50 text-slate-600'} ${facets.finish === f ? 'ring-2 ring-[#060b00] ring-offset-1' : ''}`}
-                                        >
-                                            {FINISH_CODES[f] ?? f}
+                                        <button key={f} type="button" aria-pressed={facets.finish === f} onClick={() => setFacet('finish', facets.finish === f ? null : f)} className={optionClass(facets.finish === f)}>
+                                            <VariantDot metal={f} size={15} />{FINISH_CODES[f] ?? f}
                                         </button>
                                     ))}
                                 </FilterSection>
@@ -230,13 +202,16 @@ export default function SellerCatalog({ products, collections }: Props) {
                                             onClick={() => setFacet('stone', facets.stone === s.code ? null : s.code)}
                                             className={optionClass(facets.stone === s.code)}
                                         >
-                                            <span className={facets.stone === s.code ? 'text-white' : (SELLER_STONE_TEXT_COLORS[s.code] || 'text-slate-600')}>{s.name}</span>
+                                            <VariantDot stone={s.code} size={13} />{s.name}
                                         </button>
                                     ))}
                                 </FilterSection>
                             )}
 
-                            <ThemeFilter value={facets.theme} onChange={value => setFacet('theme', value)} />
+                            <FilterSection title="Θέμα">
+                                <button type="button" onClick={() => setFacet('theme', 'all')} className={optionClass(facets.theme === 'all')}>Όλα</button>
+                                {PRODUCT_THEMES.map((theme) => <button key={theme.id} type="button" onClick={() => setFacet('theme', theme.id)} className={optionClass(facets.theme === theme.id)}>{theme.label}</button>)}
+                            </FilterSection>
                             <FilterSection title="Τύπος παραγωγής">
                                 {(['All', ProductionType.InHouse, ProductionType.Imported] as const).map((pt) => (
                                     <button key={pt} type="button" onClick={() => setFacet('productionType', pt)} className={optionClass(facets.productionType === pt)}>
@@ -258,6 +233,9 @@ export default function SellerCatalog({ products, collections }: Props) {
                             )}
                 </FilterSheet>
             )}
+            </div>
+
+            {scanned && <SellerProductView {...scanned} products={all} onSelectProduct={(product, variantIndex) => setScanned({ product, variantIndex })} onClose={() => setScanned(null)} />}
 
             {showScanner && <BarcodeScanner onScan={handleScan} onClose={() => setShowScanner(false)} />}
         </div>

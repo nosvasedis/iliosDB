@@ -1,3 +1,4 @@
+import Spinner from './ui/Spinner';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import CustomerPhoneFields from './customers/CustomerPhoneFields';
 import CustomerVatStatusAlert from './customers/CustomerVatStatusAlert';
@@ -5,24 +6,16 @@ import { useCustomerVatLookup } from './customers/useCustomerVatLookup';
 import CustomerVatProfileSuggestion from './customers/CustomerVatProfileSuggestion';
 import React, { useState, useEffect } from 'react';
 import { Customer, VatRegime } from '../types';
-import {
-    X,
-    Save,
-    Loader2,
-    Zap,
-    Phone,
-    MapPin,
-    User,
-    CreditCard,
-    MessageSquare,
-    Users,
-} from 'lucide-react';
+import { Save, Search, UserPlus } from 'lucide-react';
 import { useUI } from './UIProvider';
 import CustomerVatExemptionFields from './CustomerVatExemptionFields';
 import { CountryMismatchHint, CountrySelect, CustomerBranchesEditor, OverseasVatSuggestion, withCustomerCountry } from './customers/customerProfileFields';
 import { isDomesticCountry, normalizeCountry } from '../features/customers/customerLocation';
 import { CustomerProfileEditor } from './customers/customerProfileUi';
 import { cleanCustomerProfile } from '../features/customers/customerProfile';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { FIELD_INPUT } from './customers/customerUi';
+import { Button, DialogFooter, DialogHeader, Field, OVERLAY, PageTabs } from './ui/kit';
 
 export interface CreateCustomerModalProps {
     draft: Customer;
@@ -32,16 +25,16 @@ export interface CreateCustomerModalProps {
     tagSuggestions?: string[];
 }
 
-type CreateTab = 'general' | 'fiscal' | 'branches' | 'profile' | 'notes';
+type CreateTab = 'general' | 'branches' | 'profile' | 'notes';
 
 export default function CreateCustomerModal({ draft, onSave, onCancel, tagSuggestions = [] }: CreateCustomerModalProps) {
     const [form, setForm] = useState<Customer>(draft);
     const [tab, setTab] = useState<CreateTab>('general');
     const [isSaving, setIsSaving] = useState(false);
-    useRestartDraft('Νέος πελάτης', form, { identity: draft.id, busy: isSaving, initiallyDirty: !!draft.full_name?.trim() });
+    const { dirty } = useRestartDraft('Νέος πελάτης', form, { identity: draft.id, busy: isSaving, initiallyDirty: !!draft.full_name?.trim() });
 
-    const { showToast } = useUI();
-    const vatLookup = useCustomerVatLookup(setForm, { onApplied: () => setTab('fiscal') });
+    const { showToast, confirm } = useUI();
+    const vatLookup = useCustomerVatLookup(setForm, { onApplied: () => setTab('general') });
     const { isSearching: isSearchingAfm, evidence: vatLookupEvidence } = vatLookup;
     const isDomestic = isDomesticCountry(form.country);
 
@@ -49,6 +42,18 @@ export default function CreateCustomerModal({ draft, onSave, onCancel, tagSugges
         setForm(draft);
         setTab('general');
     }, [draft.id]);
+
+    // Escape is easy to hit by accident, so it never throws away a half-filled form silently.
+    useEscapeToClose(async () => {
+        if (dirty && !(await confirm({
+            title: 'Απόρριψη νέου πελάτη;',
+            message: 'Τα στοιχεία που συμπληρώσατε δεν έχουν αποθηκευτεί.',
+            confirmText: 'Απόρριψη',
+            cancelText: 'Συνέχεια συμπλήρωσης',
+            isDestructive: true,
+        }))) return;
+        onCancel();
+    }, isSaving);
 
     const handleAfmLookup = async () => {
         await vatLookup.lookup(form.vat_number);
@@ -64,7 +69,7 @@ export default function CreateCustomerModal({ draft, onSave, onCancel, tagSugges
         }
         if (form.vat_rate === 0 && !form.vat_exemption_category) {
             showToast('Επιλέξτε την πραγματική αιτία απαλλαγής ΦΠΑ.', 'error');
-            setTab('fiscal');
+            setTab('general');
             return;
         }
         const branches = (Array.isArray(form.branches) ? form.branches : [])
@@ -89,264 +94,182 @@ export default function CreateCustomerModal({ draft, onSave, onCancel, tagSugges
         }
     };
 
-    const initials = form.full_name.trim()
-        ? form.full_name
-              .trim()
-              .split(/\s+/)
-              .map(w => w[0])
-              .slice(0, 2)
-              .join('')
-              .toUpperCase()
-        : '?';
-
-    const inputClass =
-        'w-full px-4 py-3 bg-white border border-slate-200 rounded-xl outline-hidden focus:ring-2 focus:ring-blue-500/15 focus:border-blue-400 transition-all text-sm font-medium text-slate-800 placeholder:text-slate-400';
-
-    const tabs: { id: CreateTab; label: string; hint: string }[] = [
-        { id: 'general', label: 'Γενικά', hint: 'Όνομα, επικοινωνία, διεύθυνση' },
-        { id: 'fiscal', label: 'Φορολογικά', hint: 'Χώρα, ΑΦΜ, ΦΠΑ' },
-        { id: 'branches', label: 'Καταστήματα', hint: 'Σημεία πώλησης' },
-        { id: 'profile', label: 'Προφίλ', hint: 'Social media, επαφές, όροι' },
-        { id: 'notes', label: 'Σημειώσεις', hint: 'Εσωτερικές σημειώσεις' },
-    ];
+    const branchCount = Array.isArray(form.branches) ? form.branches.length : 0;
 
     return (
-        <div className="fixed inset-0 z-100 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-xs sm:items-center sm:p-6 animate-in fade-in duration-200">
+        <div className={`fixed inset-0 z-100 flex items-end justify-center sm:items-center sm:p-6 ${OVERLAY}`}>
             <div
-                className="flex max-h-[96vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-slate-100 bg-white shadow-xl sm:max-h-[90vh] sm:max-w-2xl sm:rounded-3xl animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200"
+                className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl duration-200 animate-in fade-in slide-in-from-bottom-4 sm:max-h-[calc(100dvh-3rem)] sm:max-w-3xl sm:rounded-3xl"
                 role="dialog"
+                aria-modal="true"
                 aria-labelledby="create-customer-title"
             >
-                <div className="shrink-0 border-b border-slate-100 p-5 sm:p-6">
-                    <div className="flex items-start justify-between gap-4">
-                        <div className="flex min-w-0 items-start gap-3">
-                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#060b00] text-white">
-                                <Users size={20} strokeWidth={2.25} />
-                            </div>
-                            <div className="min-w-0 pt-0.5">
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Νέος πελάτης</p>
-                                <h2 id="create-customer-title" className="text-lg font-bold tracking-tight text-[#060b00] sm:text-xl">
-                                    {form.full_name.trim() || 'Συμπλήρωση στοιχείων'}
-                                </h2>
-                                <p className="mt-0.5 text-sm font-medium text-slate-500">
-                                    Βήμα-βήμα: γενικά στοιχεία, φορολογικά, σημειώσεις.
-                                </p>
-                            </div>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={onCancel}
-                            className="shrink-0 rounded-xl border border-slate-200 bg-white p-2 text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800"
-                            aria-label="Κλείσιμο"
-                        >
-                            <X size={20} />
-                        </button>
-                    </div>
+                <DialogHeader
+                    titleId="create-customer-title"
+                    icon={UserPlus}
+                    title={form.full_name.trim() || 'Νέος πελάτης'}
+                    description={form.full_name.trim() ? 'Νέος πελάτης' : undefined}
+                    onClose={onCancel}
+                    closeDisabled={isSaving}
+                />
 
-                    <div className="mt-4 flex items-center gap-3">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-100 bg-slate-50 text-base font-black text-blue-600">
-                            {initials}
-                        </div>
-                        <div className="min-w-0 text-xs text-slate-500">
-                            <span className="font-semibold text-slate-700">Προεπισκόπηση.</span> Το κύριο όνομα καταχωρείται στην
-                            καρτέλα «Γενικά».
-                        </div>
-                    </div>
-                </div>
-
-                <div className="shrink-0 border-b border-slate-100 bg-slate-50/80 px-3 py-2 sm:px-5">
-                    <div className="flex gap-1 ilios-no-scrollbar overflow-x-auto rounded-xl bg-slate-200/60 p-1 custom-scrollbar">
-                        {tabs.map(t => (
-                            <button
-                                key={t.id}
-                                type="button"
-                                onClick={() => setTab(t.id)}
-                                className={`min-w-0 flex-1 whitespace-nowrap rounded-lg px-3 py-2.5 text-center transition-all sm:px-4 ${
-                                    tab === t.id
-                                        ? 'bg-white font-bold text-[#060b00] shadow-xs'
-                                        : 'font-semibold text-slate-500 hover:text-slate-800'
-                                }`}
-                            >
-                                <span className="block text-xs sm:text-sm">{t.label}</span>
-                                <span className="mt-0.5 hidden text-[10px] font-medium text-slate-400 sm:block">{t.hint}</span>
-                            </button>
-                        ))}
-                    </div>
-                </div>
+                <PageTabs<CreateTab>
+                    label="Ενότητες νέου πελάτη"
+                    className="shrink-0 px-5"
+                    value={tab}
+                    onChange={setTab}
+                    options={[
+                        { value: 'general', label: 'Στοιχεία' },
+                        { value: 'branches', label: 'Καταστήματα', count: branchCount || undefined },
+                        { value: 'profile', label: 'Προφίλ' },
+                        { value: 'notes', label: 'Σημειώσεις' },
+                    ]}
+                />
 
                 <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-                    <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6 custom-scrollbar">
+                    <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:min-h-[26rem] custom-scrollbar">
                         {tab === 'general' && (
-                            <div className="space-y-5">
-                                <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-xs sm:p-5">
-                                    <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                        <User size={14} className="text-blue-500" />
-                                        Ταυτότητα
+                            <div className="space-y-6">
+                                {/* The tax number comes first: the registry fills in most of the rest. */}
+                                <section aria-label="Αναζήτηση με ΑΦΜ">
+                                    <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                                        <Field label="Χώρα φορολογικής έδρας">
+                                            <CountrySelect value={form.country} onChange={code => setForm(withCustomerCountry(form, code))} />
+                                        </Field>
+                                        {isDomestic ? (
+                                            <div>
+                                                <label htmlFor="create-customer-afm" className="mb-1.5 block text-xs font-semibold text-slate-600">ΑΦΜ</label>
+                                                <div className="flex gap-2">
+                                                    <input
+                                                        id="create-customer-afm"
+                                                        type="text"
+                                                        inputMode="numeric"
+                                                        className={`${FIELD_INPUT} min-w-0 flex-1 font-mono`}
+                                                        placeholder="9 ψηφία"
+                                                        value={form.vat_number || ''}
+                                                        onChange={e => setForm({ ...form, vat_number: e.target.value.replace(/\D/g, '').slice(0, 9) })}
+                                                        autoFocus
+                                                    />
+                                                    <Button
+                                                        className="h-11 sm:h-10"
+                                                        onClick={handleAfmLookup}
+                                                        disabled={isSearchingAfm || !form.vat_number || form.vat_number.length < 9}
+                                                    >
+                                                        {isSearchingAfm ? <Spinner size={17} /> : <Search size={17} />}
+                                                        Αναζήτηση
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <Field label="VAT / Tax ID">
+                                                <input
+                                                    type="text"
+                                                    className={`${FIELD_INPUT} font-mono uppercase`}
+                                                    placeholder="π.χ. DE123456789"
+                                                    value={form.vat_number || ''}
+                                                    onChange={e => setForm({ ...form, vat_number: e.target.value.slice(0, 20) })}
+                                                />
+                                            </Field>
+                                        )}
                                     </div>
-                                    <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                                        Ονοματεπώνυμο / επωνυμία *
-                                    </label>
-                                    <input
-                                        type="text"
-                                        className={inputClass}
-                                        placeholder="π.χ. Γεωργίου Παναγιώτης"
-                                        value={form.full_name}
-                                        onChange={e => setForm({ ...form, full_name: e.target.value })}
-                                        autoFocus
-                                    />
-                                </div>
-                                <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-xs sm:p-5">
-                                    <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                        <Phone size={14} className="text-emerald-600" />
-                                        Επικοινωνία
-                                    </div>
-                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                        <div className="sm:col-span-2"><CustomerPhoneFields customer={form} onChange={setForm} /></div>
-                                        <div>
-                                            <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                                                Email
-                                            </label>
-                                            <input
-                                                type="email"
-                                                className={inputClass}
-                                                placeholder="email@example.com"
-                                                value={form.email || ''}
-                                                onChange={e => setForm({ ...form, email: e.target.value })}
-                                            />
-                                        </div>
-                                    </div>
-                                    <div className="mt-4">
-                                        <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                                            Φορολογική έδρα (διεύθυνση παραστατικών)
-                                        </label>
-                                        <div className="relative">
-                                            <MapPin
-                                                size={16}
-                                                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-300"
-                                            />
+                                    {isDomestic && (
+                                        <>
+                                            <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                                                Η αναζήτηση συμπληρώνει όπου είναι διαθέσιμα επωνυμία, διεύθυνση, τηλέφωνο και email.
+                                            </p>
+                                            <CustomerVatStatusAlert lookup={vatLookupEvidence} vatNumber={form.vat_number} applied={vatLookup.applied} onApply={vatLookup.applyEvidence} />
+                                        </>
+                                    )}
+                                </section>
+
+                                <section className="border-t border-slate-200 pt-5" aria-labelledby="create-customer-identity">
+                                    <h3 id="create-customer-identity" className="mb-3 text-sm font-semibold text-slate-900">Ταυτότητα</h3>
+                                    <div className="grid gap-4 sm:grid-cols-2">
+                                        <Field label="Ονοματεπώνυμο / επωνυμία *" className="sm:col-span-2">
                                             <input
                                                 type="text"
-                                                className={`${inputClass} pl-10`}
+                                                className={FIELD_INPUT}
+                                                placeholder="π.χ. Γεωργίου Παναγιώτης"
+                                                value={form.full_name}
+                                                onChange={e => setForm({ ...form, full_name: e.target.value })}
+                                                aria-required="true"
+                                            />
+                                        </Field>
+                                        <Field label="Φορολογική έδρα (διεύθυνση παραστατικών)" className="sm:col-span-2">
+                                            <input
+                                                type="text"
+                                                className={FIELD_INPUT}
                                                 placeholder="Οδός, πόλη, ΤΚ"
                                                 value={form.address || ''}
                                                 onChange={e => setForm({ ...form, address: e.target.value })}
                                             />
+                                        </Field>
+                                        <div className="empty:hidden sm:col-span-2">
+                                            <CountryMismatchHint customer={form} onFix={code => setForm(withCustomerCountry(form, code))} />
                                         </div>
-                                    <div className="mt-3 empty:hidden">
-                                        <CountryMismatchHint customer={form} onFix={code => setForm(withCustomerCountry(form, code))} />
+                                        <Field label="Επάγγελμα / κύρια δραστηριότητα" className={isDomestic ? '' : 'sm:col-span-2'}>
+                                            <input
+                                                className={FIELD_INPUT}
+                                                placeholder="Συμπληρώνεται από το Μητρώο ΑΑΔΕ"
+                                                value={form.profession || ''}
+                                                onChange={e => setForm({ ...form, profession: e.target.value })}
+                                            />
+                                        </Field>
+                                        {isDomestic && (
+                                            <Field label="ΔΟΥ">
+                                                <input
+                                                    className={FIELD_INPUT}
+                                                    value={form.tax_office || ''}
+                                                    onChange={e => setForm({ ...form, tax_office: e.target.value })}
+                                                />
+                                            </Field>
+                                        )}
                                     </div>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
+                                </section>
 
-                        {tab === 'fiscal' && (
-                            <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-xs sm:p-5">
-                                <div className="mb-4 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                    <CreditCard size={14} className="text-amber-500" />
-                                    Φορολογικά
-                                </div>
-                                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                                    Χώρα φορολογικής έδρας
-                                </label>
-                                <CountrySelect
-                                    value={form.country}
-                                    onChange={code => setForm(withCustomerCountry(form, code))}
-                                />
-                                {!isDomestic && (
-                                    <div className="mt-5">
-                                        <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">VAT / Tax ID</label>
-                                        <input
-                                            type="text"
-                                            className={`${inputClass} font-mono uppercase tracking-wide`}
-                                            placeholder="π.χ. DE123456789"
-                                            value={form.vat_number || ''}
-                                            onChange={e => setForm({ ...form, vat_number: e.target.value.slice(0, 20) })}
-                                        />
+                                <section className="border-t border-slate-200 pt-5" aria-labelledby="create-customer-contact">
+                                    <h3 id="create-customer-contact" className="mb-3 text-sm font-semibold text-slate-900">Επικοινωνία</h3>
+                                    <div className="space-y-4">
+                                        <CustomerPhoneFields customer={form} onChange={setForm} />
+                                        <Field label="Email">
+                                            <input
+                                                type="email"
+                                                className={FIELD_INPUT}
+                                                placeholder="email@example.com"
+                                                value={form.email || ''}
+                                                onChange={e => setForm({ ...form, email: e.target.value })}
+                                            />
+                                        </Field>
                                     </div>
-                                )}
-                                {isDomestic && (<>
-                                <label className="mb-1 mt-5 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                                    ΑΦΜ — αυτόματη συμπλήρωση από βάση
-                                </label>
-                                <div className="flex gap-2">
-                                    <input
-                                        type="text"
-                                        inputMode="numeric"
-                                        className={`${inputClass} flex-1 font-mono tracking-wide`}
-                                        placeholder="9 ψηφία"
-                                        value={form.vat_number || ''}
-                                        onChange={e =>
-                                            setForm({ ...form, vat_number: e.target.value.replace(/\D/g, '').slice(0, 9) })
-                                        }
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={handleAfmLookup}
-                                        disabled={isSearchingAfm || !form.vat_number || form.vat_number.length < 9}
-                                        className="flex shrink-0 items-center gap-2 rounded-xl bg-[#060b00] px-4 py-3 text-sm font-bold text-white shadow-xs transition-colors hover:bg-black disabled:pointer-events-none disabled:opacity-40"
-                                    >
-                                        {isSearchingAfm ? <Loader2 size={18} className="animate-spin" /> : <Zap size={18} />}
-                                        <span className="hidden sm:inline">Αναζήτηση</span>
-                                    </button>
-                                </div>
-                                <CustomerVatStatusAlert lookup={vatLookupEvidence} vatNumber={form.vat_number} applied={vatLookup.applied} onApply={vatLookup.applyEvidence} />
-                                <p className="mt-2 text-xs leading-relaxed text-slate-500">
-                                    Συμπληρώνει όπου είναι διαθέσιμα επωνυμία, διεύθυνση, τηλέφωνο και email. Μπορείτε να επιστρέψετε
-                                    στα «Γενικά» για διόρθωση.
-                                </p>
-                                </>)}
-                                <div className="mt-5">
-                                    <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                                        Επάγγελμα / κύρια δραστηριότητα
-                                    </label>
-                                    <input
-                                        className={inputClass}
-                                        placeholder="Συμπληρώνεται από το επίσημο Μητρώο ΑΑΔΕ"
-                                        value={form.profession || ''}
-                                        onChange={e => setForm({ ...form, profession: e.target.value })}
-                                    />
-                                </div>
-                                {isDomestic && (
-                                    <div className="mt-5">
-                                        <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">ΔΟΥ</label>
-                                        <input
-                                            className={inputClass}
-                                            value={form.tax_office || ''}
-                                            onChange={e => setForm({ ...form, tax_office: e.target.value })}
-                                        />
+                                </section>
+
+                                <section className="border-t border-slate-200 pt-5" aria-labelledby="create-customer-vat">
+                                    <h3 id="create-customer-vat" className="mb-3 text-sm font-semibold text-slate-900">ΦΠΑ</h3>
+                                    <div className="space-y-3">
+                                        <Field label="Καθεστώς ΦΠΑ">
+                                            <select
+                                                className={`${FIELD_INPUT} cursor-pointer`}
+                                                value={form.vat_rate ?? VatRegime.Standard}
+                                                onChange={e => {
+                                                    const vatRate = parseFloat(e.target.value);
+                                                    setForm({ ...form, vat_rate: vatRate, ...(vatRate === 0 ? {} : { vat_exemption_category: null, vat_exemption_legal_note: null }) });
+                                                }}
+                                            >
+                                                <option value={VatRegime.Standard}>24% — Κανονικό</option>
+                                                <option value={VatRegime.Reduced}>17% — Μειωμένο</option>
+                                                <option value={VatRegime.Zero}>0% — Μηδενικό / απαλλαγή</option>
+                                            </select>
+                                        </Field>
+                                        <OverseasVatSuggestion customer={form} onChange={setForm} />
+                                        <CustomerVatProfileSuggestion customer={form} onChange={setForm} lookup={vatLookupEvidence} />
+                                        <CustomerVatExemptionFields customer={form} onChange={setForm} />
                                     </div>
-                                )}
-                                <div className="mt-5">
-                                    <OverseasVatSuggestion customer={form} onChange={setForm} />
-                                </div>
-                                <div className="mt-5">
-                                    <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                                        Καθεστώς ΦΠΑ
-                                    </label>
-                                    <select
-                                        className={`${inputClass} cursor-pointer font-bold text-slate-700`}
-                                        value={form.vat_rate ?? VatRegime.Standard}
-                                        onChange={e => {
-                                            const vatRate = parseFloat(e.target.value);
-                                            setForm({ ...form, vat_rate: vatRate, ...(vatRate === 0 ? {} : { vat_exemption_category: null, vat_exemption_legal_note: null }) });
-                                        }}
-                                    >
-                                        <option value={VatRegime.Standard}>24% — Κανονικό</option>
-                                        <option value={VatRegime.Reduced}>17% — Μειωμένο</option>
-                                        <option value={VatRegime.Zero}>0% — Μηδενικό / απαλλαγή</option>
-                                    </select>
-                                </div>
-                                <div className="mt-5">
-                                    <CustomerVatProfileSuggestion customer={form} onChange={setForm} lookup={vatLookupEvidence} /><CustomerVatExemptionFields customer={form} onChange={setForm} />
-                                </div>
+                                </section>
                             </div>
                         )}
 
                         {tab === 'branches' && (
-                            <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-xs sm:p-5">
-                                <CustomerBranchesEditor customer={form} onChange={next => setForm({ ...form, branches: next })} />
-                            </div>
+                            <CustomerBranchesEditor customer={form} onChange={next => setForm({ ...form, branches: next })} />
                         )}
 
                         {tab === 'profile' && (
@@ -360,38 +283,29 @@ export default function CreateCustomerModal({ draft, onSave, onCancel, tagSugges
                         )}
 
                         {tab === 'notes' && (
-                            <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-xs sm:p-5">
-                                <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                    <MessageSquare size={14} className="text-violet-500" />
-                                    Σημειώσεις
-                                </div>
+                            <Field label="Εσωτερικές σημειώσεις">
                                 <textarea
-                                    className={`${inputClass} min-h-[140px] resize-y`}
+                                    className={`${FIELD_INPUT} min-h-44 resize-y`}
                                     placeholder="Εσωτερικές σημειώσεις για τον πελάτη..."
                                     value={form.notes || ''}
                                     onChange={e => setForm({ ...form, notes: e.target.value })}
                                 />
-                            </div>
+                            </Field>
                         )}
                     </div>
 
-                    <div className="flex shrink-0 flex-col-reverse gap-3 border-t border-slate-100 bg-slate-50/90 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-                        <button
-                            type="button"
-                            onClick={onCancel}
-                            className="rounded-xl border-2 border-slate-200 bg-white py-3.5 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-50 sm:px-6"
-                        >
-                            Άκυρο
-                        </button>
-                        <button
+                    <DialogFooter className="pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                        <Button className="h-11 sm:h-10" onClick={onCancel}>Άκυρο</Button>
+                        <Button
                             type="submit"
+                            variant="primary"
+                            className="h-11 flex-1 sm:h-10 sm:flex-none"
                             disabled={isSaving || isSearchingAfm || !form.full_name.trim()}
-                            className="flex items-center justify-center gap-2 rounded-xl bg-[#060b00] py-3.5 text-sm font-bold text-white shadow-md transition-colors hover:bg-black disabled:opacity-40 sm:min-w-[200px]"
                         >
-                            {isSaving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
+                            {isSaving ? <Spinner size={17} /> : <Save size={17} />}
                             Δημιουργία πελάτη
-                        </button>
-                    </div>
+                        </Button>
+                    </DialogFooter>
                 </form>
             </div>
         </div>

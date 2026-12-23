@@ -3,17 +3,19 @@ import { useQueryClient } from '@tanstack/react-query';
 import { INTERNAL_CUSTOMER_ID, RETAIL_CUSTOMER_ID } from '../../lib/supabase';
 import { isReservedCustomerName } from '../../utils/retailConstants';
 import { Customer, VatRegime } from '../../types';
-import { Phone, MapPin, Mail, Plus, Clock, Users, UserPlus } from 'lucide-react';
+import { Users, UserPlus } from 'lucide-react';
 import { useUI } from '../UIProvider';
 import CustomerDetailsModal from '../CustomerDetailsModal';
 import CreateCustomerModal from '../CreateCustomerModal';
 import { normalizedIncludes } from '../../utils/greekSearch';
 import { ordersRepository } from '../../features/orders';
 import { useCustomers, useOrders } from '../../hooks/api/useOrders';
-import { formatCount, formatNumber } from '../../utils/numberFormat';
+import { formatCount } from '../../utils/numberFormat';
+import EmptyState from '../ui/EmptyState';
+import IliosLoader from '../ui/IliosLoader';
 import { HeaderPrimaryButton } from '../DesktopPageHeader';
+import { ContactRow, LIST_FRAME } from './ContactList';
 import PageHeader, { SearchField } from '../shell/PageHeader';
-import { useViewport } from '../shell/viewport';
 
 const PAGE_SIZE = 60;
 
@@ -25,69 +27,41 @@ const normalizeStr = (s: string) =>
 const nameCollator = new Intl.Collator('el', { sensitivity: 'base' });
 const dateFormatter = new Intl.DateTimeFormat('el-GR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 
-const initialsOf = (name: string) =>
-    name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] || '').join('').toUpperCase() || '?';
-
-const CustomerCard = React.memo<{ customer: Customer; lastOrder?: string; onOpen: (c: Customer) => void }>(({ customer: c, lastOrder, onOpen }) => {
+const CustomerRow = React.memo<{ customer: Customer; lastOrder?: string; onOpen: (c: Customer) => void }>(({ customer: c, lastOrder, onOpen }) => {
     const isRetail = c.id === RETAIL_CUSTOMER_ID;
     return (
-        <div
-            className="flex items-center gap-3 rounded-2xl border border-slate-200/70 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-            style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 76px' }}
-        >
-            <button type="button" onClick={() => onOpen(c)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[13px] font-black ${isRetail ? 'bg-fuchsia-50 text-fuchsia-700' : 'bg-linear-to-br from-[#1c2812] to-[#060b00] text-amber-300'}`}>
-                    {initialsOf(c.full_name)}
-                </span>
-                <span className="min-w-0 flex-1">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate text-[14px] font-bold text-slate-900">{c.full_name}</span>
-                        {c.customer_code && <span className="shrink-0 font-mono text-[10px] font-bold text-slate-400">#{c.customer_code}</span>}
-                        {isRetail && (
-                            <span className="shrink-0 rounded-full border border-fuchsia-200 bg-fuchsia-50 px-1.5 text-[9px] font-bold uppercase text-fuchsia-700">Σύστημα</span>
-                        )}
-                    </span>
-                    {isRetail ? (
-                        <span className="block truncate text-[11px] text-slate-500">Συλλογικός λογαριασμός· όχι ένα ΑΦΜ/διεύθυνση.</span>
-                    ) : c.address ? (
-                        <span className="flex min-w-0 items-center gap-1 text-[11px] text-slate-500"><MapPin size={11} className="shrink-0 text-slate-400" /><span className="truncate">{c.address}</span></span>
-                    ) : null}
-                    {lastOrder && (
-                        <span className="flex items-center gap-1 text-[10px] font-medium text-slate-400"><Clock size={10} /> Τελευταία: {dateFormatter.format(new Date(lastOrder))}</span>
-                    )}
-                </span>
-            </button>
-            {!isRetail && (c.phone || c.email) && (
-                <div className="flex shrink-0 gap-1.5">
-                    {c.phone && (
-                        <a href={`tel:${c.phone}`} aria-label={`Κλήση ${c.full_name}`} className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 active:scale-95">
-                            <Phone size={16} />
-                        </a>
-                    )}
-                    {c.email && (
-                        <a href={`mailto:${c.email}`} aria-label={`Email ${c.full_name}`} className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600 active:scale-95">
-                            <Mail size={16} />
-                        </a>
-                    )}
-                </div>
-            )}
-        </div>
+        <ContactRow
+            name={c.full_name}
+            code={c.customer_code}
+            tag={isRetail ? 'Σύστημα' : undefined}
+            detail={isRetail ? 'Συλλογικός λογαριασμός· όχι ένα ΑΦΜ/διεύθυνση.' : c.address}
+            aside={lastOrder ? `Τελευταία: ${dateFormatter.format(new Date(lastOrder))}` : undefined}
+            phone={isRetail ? undefined : c.phone}
+            email={isRetail ? undefined : c.email}
+            onOpen={() => onOpen(c)}
+        />
     );
 });
-CustomerCard.displayName = 'CustomerCard';
+CustomerRow.displayName = 'CustomerRow';
 
-export default function SellerCustomers() {
+export default function SellerCustomers({ openCustomerId }: { openCustomerId?: string }) {
     const { data: customers } = useCustomers();
     const { data: orders } = useOrders();
     const queryClient = useQueryClient();
     const { showToast, confirm } = useUI();
-    const { isDesktop } = useViewport();
 
     const [search, setSearch] = useState('');
     const deferredSearch = useDeferredValue(search.trim());
     const [limit, setLimit] = useState(PAGE_SIZE);
     const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
     const [isCreating, setIsCreating] = useState(false);
+    const openedFor = useRef<string | undefined>(undefined);
+    useEffect(() => {
+        const asked = openCustomerId && openedFor.current !== openCustomerId ? customers?.find((c) => c.id === openCustomerId) : undefined;
+        if (!asked) return;
+        openedFor.current = openCustomerId;
+        setSelectedCustomer(asked);
+    }, [openCustomerId, customers]);
     const sentinelRef = useRef<HTMLDivElement>(null);
 
     // Internal orders are an admin concept; sellers never pick that account.
@@ -225,28 +199,24 @@ export default function SellerCustomers() {
                 icon={Users}
                 title="Πελατολόγιο"
                 subtitle={customers ? `${formatCount(sortedCustomers.length, 'πελάτης', 'πελάτες')}` : 'Φόρτωση…'}
-                actions={isDesktop ? (
-                    <HeaderPrimaryButton icon={UserPlus} onClick={openNewCustomer}>Νέος πελάτης</HeaderPrimaryButton>
-                ) : (
-                    <button type="button" onClick={openNewCustomer} className="flex h-10 items-center gap-1.5 rounded-xl bg-[#060b00] pl-2.5 pr-3.5 text-[13px] font-bold text-white active:scale-95">
-                        <Plus size={17} className="text-amber-300" /> Νέος
-                    </button>
-                )}
+                actions={
+                    <HeaderPrimaryButton icon={UserPlus} onClick={openNewCustomer} className="max-lg:min-h-11">Νέος πελάτης</HeaderPrimaryButton>
+                }
                 below={<div className="flex"><SearchField value={search} onChange={setSearch} placeholder="Όνομα, τηλέφωνο, ΑΦΜ, περιοχή…" /></div>}
             />
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain custom-scrollbar">
-                <div className="grid grid-cols-1 gap-2 p-2 min-[400px]:p-3 md:grid-cols-2 lg:gap-3 lg:px-0 lg:pt-4 2xl:grid-cols-3">
-                    {filteredList.slice(0, limit).map((c) => (
-                        <CustomerCard key={c.id} customer={c} lastOrder={latestOrdersMap[c.id]} onOpen={openCustomer} />
-                    ))}
-                </div>
+                {!customers ? <IliosLoader variant="section" detail="Πελάτες" /> : null}
+                {filteredList.length > 0 && (
+                    <div className={LIST_FRAME}>
+                        {filteredList.slice(0, limit).map((c) => (
+                            <CustomerRow key={c.id} customer={c} lastOrder={latestOrdersMap[c.id]} onOpen={openCustomer} />
+                        ))}
+                    </div>
+                )}
                 {hasMore && <div ref={sentinelRef} className="h-10" />}
                 {customers && filteredList.length === 0 && (
-                    <div className="flex flex-col items-center gap-3 py-16 text-slate-400">
-                        <Users size={34} className="opacity-25" />
-                        <p className="text-sm font-bold">Δεν βρέθηκαν πελάτες.</p>
-                    </div>
+                    <EmptyState icon={Users} variant="plain" title="Δεν βρέθηκαν πελάτες." />
                 )}
             </div>
 

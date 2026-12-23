@@ -1,15 +1,20 @@
 import { protectOperation } from '../../lib/appUpdates';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import { formatNumber } from '../../utils/numberFormat';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, supabase } from '../../lib/supabase';
-import { Search, Gem, Box, MapPin, Plus, X, Save, Activity, Puzzle, Scroll, Palette, Filter, Calculator, Trash2, Layers } from 'lucide-react';
+import { Activity, Box, Gem, Layers, MapPin, Palette, Plus, Puzzle, Scroll, SearchX, Trash2 } from 'lucide-react';
 import { formatCurrency } from '../../utils/pricingEngine';
 import { Material, MaterialType, Mold, Product } from '../../types';
 import { filterMoldsByCategory, isLstxMold, MoldCategoryTab } from '../../utils/moldCategories';
 import { useUI } from '../UIProvider';
-import MobileScreenHeader, { MOBILE_HEADER_SURFACE } from './MobileScreenHeader';
+import MobileScreenHeader from './MobileScreenHeader';
+import MobileSheet from './MobileSheet';
+import { FIELD_INPUT } from '../customers/customerUi';
+import EmptyState from '../ui/EmptyState';
+import IliosLoader from '../ui/IliosLoader';
+import { Button, Field, FilterChip, IconButton, SearchField, SegmentedControl } from '../ui/kit';
 import { ResourceUsageProvider, ResourceUsageStrip } from '../resources/ResourceUsage';
 import { getStoneFamily, stoneFamilyLabel, materialResourceTab, isStoneResource, type StoneFamily } from '../../features/resources/stoneFamilies';
 import { StoneFamilyBadge, StoneFamilyFilters, StoneFamilyHint } from '../resources/StoneFamily';
@@ -23,11 +28,11 @@ const MAT_TYPE_LABELS: Record<string, string> = {
 };
 
 const TABS = [
-    { id: MaterialType.Stone, label: 'Πέτρες', icon: Gem, color: 'text-purple-600', bg: 'bg-purple-50' },
-    { id: MaterialType.Component, label: 'Εξαρτήματα', icon: Puzzle, color: 'text-blue-600', bg: 'bg-blue-50' },
-    { id: MaterialType.Cord, label: 'Κορδόνια', icon: Activity, color: 'text-amber-600', bg: 'bg-amber-50' },
-    { id: MaterialType.Leather, label: 'Δέρματα', icon: Scroll, color: 'text-orange-700', bg: 'bg-orange-50' },
-    { id: MaterialType.Enamel, label: 'Σμάλτα', icon: Palette, color: 'text-rose-500', bg: 'bg-rose-50' },
+    { id: MaterialType.Stone, label: 'Πέτρες', icon: Gem },
+    { id: MaterialType.Component, label: 'Εξαρτήματα', icon: Puzzle },
+    { id: MaterialType.Cord, label: 'Κορδόνια', icon: Activity },
+    { id: MaterialType.Leather, label: 'Δέρματα', icon: Scroll },
+    { id: MaterialType.Enamel, label: 'Σμάλτα', icon: Palette },
 ];
 
 export default function MobileResources({ products, onOpenProduct }: {
@@ -50,6 +55,9 @@ export default function MobileResources({ products, onOpenProduct }: {
     const [editingMold, setEditingMold] = useState<Mold | null>(null);
     const [moldOriginalCode, setMoldOriginalCode] = useState<string | null>(null);
     const [isCreating, setIsCreating] = useState(false);
+    /** The record as the form opened, to notice unsaved changes. */
+    const [formStart, setFormStart] = useState('');
+    const [isSaving, setIsSaving] = useState(false);
     useRestartDraft('Στοιχεία υλικού', editingMaterial, { enabled: !!editingMaterial, identity: editingMaterial?.id });
     useRestartDraft('Στοιχεία λάστιχου', editingMold, { enabled: !!editingMold, identity: editingMold?.code });
 
@@ -89,12 +97,13 @@ export default function MobileResources({ products, onOpenProduct }: {
 
     const handleEditMaterial = (m: Material) => {
         setEditingMaterial({ ...m });
+        setFormStart(JSON.stringify(m));
         setIsCreating(false);
     };
 
     const handleNewMaterial = () => {
         const isStrand = activeTab === MaterialType.Stone && stoneSubFilter === 'strand';
-        setEditingMaterial({
+        const blank = {
             id: '',
             name: '',
             type: activeTab,
@@ -103,12 +112,23 @@ export default function MobileResources({ products, onOpenProduct }: {
             stock_qty: 0,
             stones_per_strand: isStrand ? 1 : undefined, // Initialize if strand
             description: ''
-        } as Material);
+        } as Material;
+        setEditingMaterial(blank);
+        setFormStart(JSON.stringify(blank));
         setIsCreating(true);
     };
 
     const handleSaveMaterial = async () => {
         if (!editingMaterial || !editingMaterial.name) return;
+        if (Number.isNaN(editingMaterial.cost_per_unit)) {
+            showToast('Συμπληρώστε το κόστος του υλικού.', 'error');
+            return;
+        }
+        // Null or missing stock is an existing, valid state; only a cleared field is refused.
+        if (Number.isNaN(editingMaterial.stock_qty)) {
+            showToast('Συμπληρώστε το απόθεμα του υλικού.', 'error');
+            return;
+        }
         try {
             await api.saveMaterial(editingMaterial);
             setActiveTab(materialResourceTab(editingMaterial));
@@ -140,13 +160,16 @@ export default function MobileResources({ products, onOpenProduct }: {
     };
     
     const openNewMold = () => {
-        setEditingMold({ code: defaultMoldCode, location: '', description: '' });
+        const blank = { code: defaultMoldCode, location: '', description: '' };
+        setEditingMold(blank);
+        setFormStart(JSON.stringify(blank));
         setMoldOriginalCode(null);
         setIsCreating(true);
     };
 
     const openEditMold = (mold: Mold) => {
         setEditingMold(mold);
+        setFormStart(JSON.stringify(mold));
         setMoldOriginalCode(mold.code);
         setIsCreating(false);
     };
@@ -199,240 +222,250 @@ export default function MobileResources({ products, onOpenProduct }: {
          }
     };
 
+    const closeForm = async () => {
+        if (JSON.stringify(editingMaterial || editingMold) !== formStart && !await confirm({
+            title: 'Κλείσιμο χωρίς αποθήκευση',
+            message: 'Οι αλλαγές που κάνατε θα χαθούν.',
+            confirmText: 'Κλείσιμο',
+            isDestructive: true,
+        })) return;
+        setEditingMaterial(null);
+        setEditingMold(null);
+        setMoldOriginalCode(null);
+    };
+
+    const run = async (action: () => Promise<void>) => {
+        if (isSaving) return;
+        setIsSaving(true);
+        try { await action(); } finally { setIsSaving(false); }
+    };
+
+    const formFooter = (onSave: () => Promise<void>, onDelete: () => Promise<void>, canSave: boolean) => (
+        <>
+            {!isCreating && <IconButton danger size="lg" icon={Trash2} label="Διαγραφή" disabled={isSaving} onClick={() => run(onDelete)} />}
+            <Button variant="primary" size="lg" className="flex-1" disabled={isSaving || !canSave} onClick={() => run(onSave)}>{isSaving ? 'Αποθήκευση…' : 'Αποθήκευση'}</Button>
+        </>
+    );
+
+    const isLoading = viewMode === 'materials' ? !materials : !molds;
+    const isEmpty = viewMode === 'materials' ? filteredMaterials.length === 0 : filteredMolds.length === 0;
+
     return (
         <ResourceUsageProvider products={products} scopeKey={`${viewMode}:${activeTab}:${stoneSubFilter}:${moldTab}:${search}:${Boolean(editingMaterial)}:${Boolean(editingMold)}`}
             onOpenProduct={viewMode === 'materials' ? onOpenProduct : undefined}>
         <div className="flex h-full min-h-0 flex-col bg-slate-50">
-            <div className={`z-10 shrink-0 ${MOBILE_HEADER_SURFACE}`}>
-                <div className="space-y-3 px-4 pb-3 pt-[max(0.5rem,env(safe-area-inset-top,0px))]">
-                    <MobileScreenHeader
-                        embedded
-                        icon={Layers}
-                        title="Υλικά & λάστιχα"
-                        subtitle="Α' ύλες & καλούπια"
-                        iconClassName="text-indigo-600"
+            <MobileScreenHeader
+                icon={Layers}
+                title="Υλικά & λάστιχα"
+                right={
+                    <Button variant="primary" icon={Plus} className="h-11" aria-label={viewMode === 'materials' ? 'Νέο Υλικό' : 'Νέο Λάστιχο'} onClick={() => viewMode === 'materials' ? handleNewMaterial() : openNewMold()}>
+                        Νέο
+                    </Button>
+                }
+            />
+
+            <div className="shrink-0 space-y-3 border-b border-slate-200 bg-white px-4 py-3">
+                <SegmentedControl<'materials' | 'molds'>
+                    label="Υλικά ή λάστιχα"
+                    className="flex w-full [&>button]:h-9! [&>button]:flex-1"
+                    value={viewMode}
+                    options={[{ value: 'materials', label: 'Υλικά', icon: Gem }, { value: 'molds', label: 'Λάστιχα', icon: MapPin }]}
+                    onChange={setViewMode}
+                />
+                <SearchField size="lg" label="Αναζήτηση" placeholder={viewMode === 'materials' ? 'Όνομα υλικού…' : 'Κωδικός ή περιγραφή…'} value={search} onChange={setSearch} />
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto">
+                {viewMode === 'materials' ? (
+                    <div className="space-y-2 py-3">
+                        <div role="group" aria-label="Κατηγορία υλικών" className="no-scrollbar flex gap-2 overflow-x-auto px-4">
+                            {TABS.map(tab => (
+                                <FilterChip key={tab.id} className="h-11" icon={tab.icon} active={activeTab === tab.id} onClick={() => setActiveTab(tab.id as MaterialType)}>{tab.label}</FilterChip>
+                            ))}
+                        </div>
+                        {activeTab === MaterialType.Stone && (
+                            <div className="px-4">
+                                <SegmentedControl<'standard' | 'strand'>
+                                    label="Είδος πέτρας"
+                                    className="[&>button]:h-9!"
+                                    value={stoneSubFilter}
+                                    options={[{ value: 'standard', label: 'Συμβατικές' }, { value: 'strand', label: 'Κορδόνι' }]}
+                                    onChange={setStoneSubFilter}
+                                />
+                            </div>
+                        )}
+                        {activeTab === MaterialType.Stone && stoneSubFilter === 'standard' && (
+                            <div className="no-scrollbar overflow-x-auto px-4 [&>div]:w-max [&>div]:flex-nowrap [&_button]:h-11!">
+                                <StoneFamilyFilters value={stoneFamily} onChange={setStoneFamily} materials={(materials || []).filter(m => isStoneResource(m) && getStoneFamily(m) !== 'strand')} />
+                            </div>
+                        )}
+                    </div>
+                ) : (
+                    <div className="px-4 py-3">
+                        <SegmentedControl<MoldCategoryTab>
+                            label="Είδος λάστιχου"
+                            className="[&>button]:h-9!"
+                            value={moldTab}
+                            options={[{ value: 'standard', label: 'Κανονικά' }, { value: 'lstx', label: 'LSTX', icon: Puzzle }]}
+                            onChange={(tab) => { setMoldTab(tab); setSearch(''); }}
+                        />
+                    </div>
+                )}
+
+                {isLoading ? (
+                    <IliosLoader variant="section" detail={viewMode === 'materials' ? 'Υλικά' : 'Λάστιχα'} />
+                ) : isEmpty ? (
+                    <EmptyState
+                        icon={SearchX}
+                        variant="plain"
+                        title="Δεν βρέθηκαν αποτελέσματα."
+                        action={search ? <Button className="h-11" onClick={() => setSearch('')}>Καθαρισμός αναζήτησης</Button> : undefined}
                     />
-                    <div className="flex items-center justify-between gap-2">
-                        <div className="flex rounded-xl bg-slate-100 p-1">
-                            <button type="button" onClick={() => setViewMode('materials')} className={`rounded-lg px-4 py-2 text-xs font-bold transition-all ${viewMode === 'materials' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-500'}`}>Υλικά</button>
-                            <button type="button" onClick={() => setViewMode('molds')} className={`rounded-lg px-4 py-2 text-xs font-bold transition-all ${viewMode === 'molds' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-500'}`}>Λάστιχα</button>
-                        </div>
-                        <button type="button" aria-label={viewMode === 'materials' ? 'Νέο Υλικό' : 'Νέο Λάστιχο'} onClick={() => viewMode === 'materials' ? handleNewMaterial() : openNewMold()} className={`rounded-xl p-2 text-white shadow-md active:scale-95 ${viewMode === 'molds' && moldTab === 'lstx' ? 'bg-blue-600' : 'bg-[#060b00]'}`}>
-                            <Plus size={20} />
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            {/* Material Type Tabs */}
-            {viewMode === 'materials' && (
-                <div className="shrink-0 border-b border-slate-100 bg-white px-4 pb-2">
-                    <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
-                        {TABS.map(tab => (
-                            <button
-                                key={tab.id}
-                                onClick={() => setActiveTab(tab.id as MaterialType)}
-                                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all whitespace-nowrap ${activeTab === tab.id ? `${tab.bg} ${tab.color} ring-1 ring-slate-200` : 'bg-slate-50 text-slate-500 border border-slate-100'}`}
-                            >
-                                <tab.icon size={16}/> {tab.label}
-                            </button>
+                ) : (
+                    <ul className="divide-y divide-slate-200 border-y border-slate-200 bg-white">
+                        {viewMode === 'materials' ? filteredMaterials.map(m => (
+                            <li key={m.id}>
+                                <button type="button" onClick={() => handleEditMaterial(m)} className="flex min-h-16 w-full items-start justify-between gap-3 px-4 py-3 text-left active:bg-slate-50">
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block text-sm font-semibold text-slate-900 wrap-break-word">{m.name}</span>
+                                        <span className="mt-0.5 block text-xs text-slate-500">
+                                            {m.stones_per_strand ? `${formatNumber(m.stones_per_strand)} πέτρες/σειρά` : (m.description || MAT_TYPE_LABELS[m.type])}
+                                        </span>
+                                        <span className="mt-1 block empty:hidden"><StoneFamilyBadge material={m} /></span>
+                                    </span>
+                                    <span className="shrink-0 text-right">
+                                        <span className="block text-base font-semibold tabular-nums text-slate-900">
+                                            {m.stones_per_strand ? formatCurrency(m.cost_per_unit * m.stones_per_strand) : formatCurrency(m.cost_per_unit)}
+                                        </span>
+                                        <span className="block text-xs text-slate-500">{m.stones_per_strand ? 'ανά σειρά' : `ανά ${m.unit}`}</span>
+                                    </span>
+                                </button>
+                                <ResourceUsageStrip kind="material" id={m.id} label={m.name} />
+                            </li>
+                        )) : filteredMolds.map(m => (
+                            <li key={m.code}>
+                                <button type="button" onClick={() => openEditMold(m)} className="flex min-h-16 w-full items-start justify-between gap-3 px-4 py-3 text-left active:bg-slate-50">
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block font-mono text-base font-semibold text-slate-900">{m.code}</span>
+                                        {m.description ? <span className="mt-0.5 line-clamp-2 text-xs text-slate-500">{m.description}</span> : null}
+                                    </span>
+                                    {m.location ? (
+                                        <span className="flex max-w-[45%] shrink-0 items-center gap-1 pt-0.5 text-sm font-medium text-slate-700">
+                                            <MapPin size={14} className="shrink-0 text-slate-400" aria-label="Τοποθεσία" /> {m.location}
+                                        </span>
+                                    ) : null}
+                                </button>
+                                <ResourceUsageStrip kind="mold" id={m.code} label={m.code} />
+                            </li>
                         ))}
-                    </div>
-                </div>
-            )}
-
-            {/* Search & Filters */}
-            <div className="p-4 flex flex-col gap-3 shrink-0">
-                <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                    <input type="text" placeholder="Αναζήτηση..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full pl-10 p-3 bg-white border border-slate-200 rounded-xl outline-hidden focus:ring-2 focus:ring-blue-500/20 shadow-xs font-medium"/>
-                </div>
-                {viewMode === 'materials' && activeTab === MaterialType.Stone && (
-                    <div className="flex bg-slate-200 p-1 rounded-xl self-start">
-                        <button onClick={() => setStoneSubFilter('standard')} className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${stoneSubFilter === 'standard' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'}`}>Συμβατικές</button>
-                        <button onClick={() => setStoneSubFilter('strand')} className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${stoneSubFilter === 'strand' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'}`}>Κορδόνι</button>
-                    </div>
-                )}
-                {viewMode === 'materials' && activeTab === MaterialType.Stone && stoneSubFilter === 'standard' && <StoneFamilyFilters value={stoneFamily} onChange={setStoneFamily} materials={(materials || []).filter(m => isStoneResource(m) && getStoneFamily(m) !== 'strand')} />}
-                {viewMode === 'molds' && (
-                    <div className="flex bg-slate-200 p-1 rounded-xl self-start">
-                        <button type="button" onClick={() => { setMoldTab('standard'); setSearch(''); }} className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${moldTab === 'standard' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'}`}>Κανονικά</button>
-                        <button type="button" onClick={() => { setMoldTab('lstx'); setSearch(''); }} className={`flex items-center gap-1 px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${moldTab === 'lstx' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-500'}`}><Puzzle size={12} /> LSTX</button>
-                    </div>
+                    </ul>
                 )}
             </div>
 
-            {/* List */}
-            <div className="flex-1 overflow-y-auto px-4 pb-24 space-y-3 custom-scrollbar">
-                {viewMode === 'materials' ? filteredMaterials.map(m => (
-                    <div key={m.id} className="overflow-hidden rounded-xl border border-slate-100 bg-white shadow-xs">
-                    <div onClick={() => handleEditMaterial(m)} className="p-4 active:scale-[0.98] transition-all flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                            <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${isStoneResource(m) ? (m.stones_per_strand ? 'bg-purple-50 text-purple-600' : 'bg-emerald-50 text-emerald-600') : 'bg-slate-100 text-slate-500'}`}>
-                                {isStoneResource(m) ? <Gem size={18}/> : <Box size={18}/>}
-                            </div>
-                            <div>
-                                <div className="font-bold text-slate-800 text-sm">{m.name}</div>
-                                <div className="text-[10px] text-slate-400">
-                                    {m.stones_per_strand ? `${formatNumber(m.stones_per_strand)} πέτρες/σειρά` : (m.description || MAT_TYPE_LABELS[m.type])}
-                                </div>
-                                <div className="mt-1.5"><StoneFamilyBadge material={m} /></div>
-                            </div>
-                        </div>
-                        <div className="text-right">
-                             <div className="font-mono font-bold text-slate-700">
-                                 {m.stones_per_strand ? formatCurrency(m.cost_per_unit * m.stones_per_strand) : formatCurrency(m.cost_per_unit)}
-                             </div>
-                             <div className="text-[9px] text-slate-400 uppercase font-bold">
-                                 {m.stones_per_strand ? 'ΑΝΑ ΣΕΙΡΑ' : `/${m.unit}`}
-                             </div>
-                        </div>
-                    </div>
-                    <ResourceUsageStrip kind="material" id={m.id} label={m.name} />
-                    </div>
-                )) : filteredMolds.map(m => (
-                    <div key={m.code} className="overflow-hidden rounded-xl border border-slate-100 bg-white shadow-xs">
-                    <div onClick={() => openEditMold(m)} className="p-4 active:scale-[0.98] transition-all flex justify-between items-center">
-                        <div className="flex items-center gap-3">
-                             <div className={`w-10 h-10 rounded-lg flex items-center justify-center font-black text-sm border ${isLstxMold(m.code) ? 'bg-blue-50 text-blue-600 border-blue-100' : 'bg-amber-50 text-amber-600 border-amber-100'}`}>
-                                 {isLstxMold(m.code) ? 'LX' : 'L'}
-                             </div>
-                             <div>
-                                 <div className="font-mono font-bold text-slate-800 text-lg">{m.code}</div>
-                                 <div className="text-xs text-slate-500">{m.location}</div>
-                             </div>
-                        </div>
-                        <div className="text-xs text-slate-400 italic max-w-[150px] truncate">{m.description}</div>
-                    </div>
-                    <ResourceUsageStrip kind="mold" id={m.code} label={m.code} />
-                    </div>
-                ))}
-                {((viewMode === 'materials' && filteredMaterials.length === 0) || (viewMode === 'molds' && filteredMolds.length === 0)) && (
-                    <div className="text-center py-12 text-slate-400 italic">Δεν βρέθηκαν αποτελέσματα.</div>
-                )}
-            </div>
-
-            {/* EDIT MATERIAL MODAL */}
             {editingMaterial && (
-                <div className="fixed inset-0 z-150 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in zoom-in-95">
-                    <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-                        <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50">
-                            <h3 className="text-lg font-black text-slate-800">{isCreating ? 'Νέο Υλικό' : 'Επεξεργασία Υλικού'}</h3>
-                            <button type="button" aria-label="Κλείσιμο υλικού" onClick={() => setEditingMaterial(null)}><X size={20} className="text-slate-400"/></button>
-                        </div>
-                        <div className="p-6 overflow-y-auto space-y-4">
-                            <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1">Όνομα</label>
-                                <input value={editingMaterial.name} onChange={e => setEditingMaterial({...editingMaterial, name: e.target.value})} className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-hidden font-bold text-slate-800"/>
-                            </div>
-                            <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1">Περιγραφή</label>
-                                <input value={editingMaterial.description || ''} onChange={e => setEditingMaterial({...editingMaterial, description: e.target.value})} className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-hidden font-medium text-slate-800" placeholder="π.χ. Μέγεθος, χρώμα..."/>
-                            </div>
-                            
-                            {isStoneResource(editingMaterial) && <StoneFamilyHint material={editingMaterial} />}
+                <MobileSheet
+                    layer="z-150"
+                    icon={TABS.find(tab => tab.id === editingMaterial.type)?.icon || Box}
+                    title={isCreating ? 'Νέο Υλικό' : 'Επεξεργασία Υλικού'}
+                    onClose={closeForm}
+                    closeDisabled={isSaving}
+                    bodyClassName="space-y-5 p-5"
+                    footer={formFooter(handleSaveMaterial, handleDeleteMaterial, !!editingMaterial.name)}
+                >
+                    <Field label="Όνομα">
+                        <input value={editingMaterial.name} onChange={e => setEditingMaterial({...editingMaterial, name: e.target.value})} className={FIELD_INPUT}/>
+                    </Field>
+                    <Field label="Περιγραφή">
+                        <input value={editingMaterial.description || ''} onChange={e => setEditingMaterial({...editingMaterial, description: e.target.value})} className={FIELD_INPUT} placeholder="π.χ. Μέγεθος, χρώμα..."/>
+                    </Field>
 
-                            {/* Strand Calculator Logic */}
-                            {editingMaterial.stones_per_strand ? (
-                                <div className="bg-purple-50 p-4 rounded-xl border border-purple-100 space-y-3">
-                                    <div className="flex items-center gap-2 text-purple-800 font-bold text-xs uppercase"><Calculator size={14}/> Υπολογισμός Κορδονιού</div>
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <div>
-                                            <label className="text-[9px] font-bold text-purple-600 uppercase block mb-1">Τιμή Σειράς (€)</label>
-                                            <input 
-                                                type="number" step="0.01"
-                                                className="w-full p-2 rounded-lg border border-purple-200 text-right font-bold text-purple-900"
-                                                value={(editingMaterial.cost_per_unit * editingMaterial.stones_per_strand).toFixed(2)}
-                                                onChange={e => {
-                                                    const strandPrice = parseFloat(e.target.value) || 0;
-                                                    const count = editingMaterial.stones_per_strand || 1;
-                                                    setEditingMaterial({...editingMaterial, cost_per_unit: strandPrice / count});
-                                                }}
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="text-[9px] font-bold text-purple-600 uppercase block mb-1">Πέτρες / Σειρά</label>
-                                            <input 
-                                                type="number"
-                                                className="w-full p-2 rounded-lg border border-purple-200 text-center font-bold text-purple-900"
-                                                value={editingMaterial.stones_per_strand}
-                                                onChange={e => {
-                                                    const count = parseInt(e.target.value) || 1;
-                                                    // Preserve strand price total logic
-                                                    const currentStrandPrice = editingMaterial.cost_per_unit * (editingMaterial.stones_per_strand || 1);
-                                                    setEditingMaterial({...editingMaterial, stones_per_strand: count, cost_per_unit: currentStrandPrice / count});
-                                                }}
-                                            />
-                                        </div>
-                                    </div>
-                                    <div className="text-right text-[10px] text-purple-500 font-medium">
-                                        Κόστος ανά πέτρα: <strong>{formatCurrency(editingMaterial.cost_per_unit)}</strong>
-                                    </div>
-                                </div>
-                            ) : (
-                                <div className="flex gap-4">
-                                    <div className="flex-1">
-                                        <label className="text-xs font-bold text-slate-400 uppercase ml-1">Κόστος Μονάδας</label>
-                                        <input type="number" step="0.001" value={editingMaterial.cost_per_unit} onChange={e => setEditingMaterial({...editingMaterial, cost_per_unit: parseFloat(e.target.value)})} className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-hidden font-mono font-bold"/>
-                                    </div>
-                                    <div className="w-24">
-                                        <label className="text-xs font-bold text-slate-400 uppercase ml-1">Μονάδα</label>
-                                        <input value={editingMaterial.unit} onChange={e => setEditingMaterial({...editingMaterial, unit: e.target.value})} className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-hidden text-center font-bold"/>
-                                    </div>
-                                </div>
-                            )}
+                    {isStoneResource(editingMaterial) && <StoneFamilyHint material={editingMaterial} />}
 
-                            <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1">Προμηθευτής</label>
-                                <select 
-                                    className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-hidden text-sm font-medium"
-                                    value={editingMaterial.supplier_id || ''}
-                                    onChange={e => setEditingMaterial({...editingMaterial, supplier_id: e.target.value || undefined})}
-                                >
-                                    <option value="">Επιλογή...</option>
-                                    {suppliers?.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                                </select>
+                    <section className="space-y-4 border-t border-slate-200 pt-5">
+                        <h3 className="text-sm font-semibold text-slate-900">Κοστολόγηση</h3>
+                        {editingMaterial.stones_per_strand ? (
+                            <>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <Field label="Τιμή / σειρά (€)">
+                                        <input
+                                            type="number" step="0.01" inputMode="decimal"
+                                            className={`${FIELD_INPUT} text-right tabular-nums`}
+                                            value={(editingMaterial.cost_per_unit * editingMaterial.stones_per_strand).toFixed(2)}
+                                            onChange={e => {
+                                                const strandPrice = parseFloat(e.target.value) || 0;
+                                                const count = editingMaterial.stones_per_strand || 1;
+                                                setEditingMaterial({...editingMaterial, cost_per_unit: strandPrice / count});
+                                            }}
+                                        />
+                                    </Field>
+                                    <Field label="Πέτρες / σειρά">
+                                        <input
+                                            type="number" inputMode="numeric"
+                                            className={`${FIELD_INPUT} text-right tabular-nums`}
+                                            value={editingMaterial.stones_per_strand}
+                                            onChange={e => {
+                                                const count = parseInt(e.target.value) || 1;
+                                                // Preserve strand price total logic
+                                                const currentStrandPrice = editingMaterial.cost_per_unit * (editingMaterial.stones_per_strand || 1);
+                                                setEditingMaterial({...editingMaterial, stones_per_strand: count, cost_per_unit: currentStrandPrice / count});
+                                            }}
+                                        />
+                                    </Field>
+                                </div>
+                                <p className="text-right text-sm text-slate-500">
+                                    Κόστος ανά πέτρα: <strong className="font-semibold tabular-nums text-slate-900">{formatCurrency(editingMaterial.cost_per_unit)}</strong>
+                                </p>
+                            </>
+                        ) : (
+                            <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
+                                <Field label="Κόστος μονάδας (€)">
+                                    <input type="number" step="0.001" inputMode="decimal" value={Number.isFinite(editingMaterial.cost_per_unit) ? editingMaterial.cost_per_unit : ''} onChange={e => setEditingMaterial({...editingMaterial, cost_per_unit: parseFloat(e.target.value)})} className={`${FIELD_INPUT} text-right tabular-nums`}/>
+                                </Field>
+                                <Field label="Μονάδα">
+                                    <input value={editingMaterial.unit} onChange={e => setEditingMaterial({...editingMaterial, unit: e.target.value})} className={FIELD_INPUT}/>
+                                </Field>
                             </div>
-                            
-                            <div>
-                                <label className="text-xs font-bold text-slate-400 uppercase ml-1">Απόθεμα</label>
-                                <input type="number" value={editingMaterial.stock_qty} onChange={e => setEditingMaterial({...editingMaterial, stock_qty: parseInt(e.target.value)})} className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-hidden font-bold"/>
-                            </div>
-                        </div>
-                        <div className="p-5 border-t border-slate-100 bg-slate-50 flex gap-3">
-                            {!isCreating && <button onClick={handleDeleteMaterial} className="p-3 bg-red-50 text-red-500 rounded-xl border border-red-100"><Trash2/></button>}
-                            <button onClick={handleSaveMaterial} className="flex-1 bg-slate-900 text-white rounded-xl font-bold shadow-lg">Αποθήκευση</button>
-                        </div>
-                    </div>
-                </div>
+                        )}
+                    </section>
+
+                    <section className="space-y-4 border-t border-slate-200 pt-5">
+                        <Field label="Προμηθευτής">
+                            <select
+                                className={FIELD_INPUT}
+                                value={editingMaterial.supplier_id || ''}
+                                onChange={e => setEditingMaterial({...editingMaterial, supplier_id: e.target.value || undefined})}
+                            >
+                                <option value="">— Χωρίς προμηθευτή —</option>
+                                {suppliers?.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                            </select>
+                        </Field>
+                        <Field label="Απόθεμα">
+                            <input type="number" inputMode="numeric" value={Number.isFinite(editingMaterial.stock_qty) ? editingMaterial.stock_qty : ''} onChange={e => setEditingMaterial({...editingMaterial, stock_qty: parseInt(e.target.value)})} className={`${FIELD_INPUT} text-right tabular-nums`}/>
+                        </Field>
+                    </section>
+                </MobileSheet>
             )}
 
-            {/* EDIT MOLD MODAL */}
             {editingMold && (
-                 <div className="fixed inset-0 z-150 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in zoom-in-95">
-                    <div className="bg-white w-full max-w-sm rounded-3xl shadow-2xl p-6 space-y-4">
-                        <div className="flex justify-between items-center pb-2 border-b border-slate-100">
-                            <h3 className="text-lg font-black text-slate-900">{isCreating ? 'Νέο Λάστιχο' : 'Επεξεργασία'}</h3>
-                            <button onClick={() => { setEditingMold(null); setMoldOriginalCode(null); }}><X size={20} className="text-slate-400"/></button>
-                        </div>
-                        <div>
-                             <label className="text-xs font-bold text-slate-400 uppercase ml-1">Κωδικός</label>
-                             <input value={editingMold.code} onChange={e => setEditingMold({...editingMold, code: e.target.value.toUpperCase()})} className="w-full p-3 border border-slate-200 rounded-xl font-mono font-bold uppercase"/>
-                        </div>
-                        <div>
-                             <label className="text-xs font-bold text-slate-400 uppercase ml-1">Τοποθεσία</label>
-                             <input value={editingMold.location} onChange={e => setEditingMold({...editingMold, location: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl"/>
-                        </div>
-                        <div>
-                             <label className="text-xs font-bold text-slate-400 uppercase ml-1">Περιγραφή</label>
-                             <input value={editingMold.description} onChange={e => setEditingMold({...editingMold, description: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl"/>
-                        </div>
-                        <div className="flex gap-3 pt-2">
-                             {!isCreating && <button onClick={handleDeleteMold} className="p-3 bg-red-50 text-red-500 rounded-xl"><Trash2/></button>}
-                             <button onClick={handleSaveMold} className="flex-1 bg-slate-900 text-white rounded-xl font-bold">Αποθήκευση</button>
-                        </div>
-                    </div>
-                 </div>
+                <MobileSheet
+                    layer="z-150"
+                    icon={MapPin}
+                    title={isCreating ? 'Νέο Λάστιχο' : 'Επεξεργασία Λάστιχου'}
+                    onClose={closeForm}
+                    closeDisabled={isSaving}
+                    bodyClassName="space-y-5 p-5"
+                    footer={formFooter(handleSaveMold, handleDeleteMold, !!editingMold.code.trim() && editingMold.code.trim().toUpperCase() !== defaultMoldCode)}
+                >
+                    <Field label="Κωδικός">
+                        <input value={editingMold.code} autoCapitalize="characters" onChange={e => setEditingMold({...editingMold, code: e.target.value.toUpperCase()})} className={`${FIELD_INPUT} font-mono`}/>
+                    </Field>
+                    <Field label="Τοποθεσία">
+                        <input value={editingMold.location} onChange={e => setEditingMold({...editingMold, location: e.target.value})} className={FIELD_INPUT}/>
+                    </Field>
+                    <Field label="Περιγραφή">
+                        <input value={editingMold.description} onChange={e => setEditingMold({...editingMold, description: e.target.value})} className={FIELD_INPUT}/>
+                    </Field>
+                </MobileSheet>
             )}
         </div>
         </ResourceUsageProvider>

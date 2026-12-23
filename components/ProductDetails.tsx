@@ -32,6 +32,7 @@ import LinkedProductsPanel from './ProductDetails/LinkedProductsPanel';
 import ImageZoomLightbox from './products/ImageZoomLightbox';
 import { getLinkedCount, useProductLinkIndex } from '../features/products/productLinks';
 import { DetailsSection, DetailsSubTabs } from './ProductDetails/detailsUi';
+import { OVERLAY } from './ui/kit';
 import { useAutoCostSync } from './ProductDetails/useAutoCostSync';
 import { useSkuPricing } from './ProductDetails/useSkuPricing';
 import { useLaborFormulas } from './ProductDetails/useLaborFormulas';
@@ -80,7 +81,7 @@ interface Props {
 const GENDER_LABELS: Record<Gender, string> = {
     [Gender.Women]: 'Γυναικείο',
     [Gender.Men]: 'Ανδρικό',
-    [Gender.Unisex]: 'Ουδέτερο',
+    [Gender.Unisex]: 'Unisex',
 };
 
 export default function ProductDetails({ product, allProducts, allMaterials, onClose, onSave, setPrintItems, settings, collections, allMolds, viewMode = 'registry', onDuplicate, initialVariantSuffix, zIndex = 100, onOpenProduct }: Props) {
@@ -274,7 +275,7 @@ export default function ProductDetails({ product, allProducts, allMaterials, onC
                     <span className="block">
                         <span className="font-mono">{formatRegistryWeight(weightView.totalWeight)} g</span>
                         {weightView.hasWeightBreakdown || weightView.skipCasting
-                            ? <span className="block text-[10px] font-medium text-slate-400">{describeWeightBreakdown(weightView)}</span>
+                            ? <span className="block text-xs font-normal text-slate-500">{describeWeightBreakdown(weightView)}</span>
                             : null}
                     </span>
                 ),
@@ -607,15 +608,14 @@ export default function ProductDetails({ product, allProducts, allMaterials, onC
                     onSelect={handleSelectRecipeItem}
                 />
             )}
-            <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-xs" onClick={requestClose} />
-            <div role="dialog" aria-modal="true" aria-label={`Καρτέλα SKU ${displayedSku}`} className="sku-details relative flex h-[94vh] w-full max-w-360 flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className={`absolute inset-0 ${OVERLAY}`} onClick={requestClose} />
+            <div role="dialog" aria-modal="true" aria-label={`Καρτέλα SKU ${displayedSku}`} className="sku-details relative flex h-[94vh] w-full max-w-360 flex-col overflow-hidden rounded-3xl bg-white shadow-2xl animate-in zoom-in-95 duration-200">
 
                 <DetailsHeader
                     displayedSku={displayedSku}
                     displayedLabel={displayedLabel}
                     gender={editedProduct.gender}
                     category={editedProduct.category}
-                    imageUrl={editedProduct.image_url}
                     productionType={editedProduct.production_type}
                     isComponent={!!editedProduct.is_component}
                     skipCasting={!!editedProduct.skip_casting}
@@ -664,8 +664,8 @@ export default function ProductDetails({ product, allProducts, allMaterials, onC
                 />
 
                 {/* Below lg the whole body scrolls; from lg the sidebar and the tab content scroll independently under a fixed tab bar. */}
-                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-slate-50 lg:flex-row lg:overflow-hidden">
-                        <aside className="shrink-0 border-slate-200 bg-white/70 p-4 md:p-5 lg:w-70 lg:overflow-y-auto lg:border-r xl:w-78">
+                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-white lg:flex-row lg:overflow-hidden">
+                        <aside className="shrink-0 border-b border-slate-200 p-4 md:p-6 lg:w-72 lg:overflow-y-auto lg:border-b-0 lg:border-r xl:w-80">
                             <DetailsSidebar
                                 sku={editedProduct.sku}
                                 imageUrl={editedProduct.image_url}
@@ -682,7 +682,7 @@ export default function ProductDetails({ product, allProducts, allMaterials, onC
                         </aside>
 
                         <div className="flex min-w-0 flex-1 flex-col lg:min-h-0">
-                            <div className="sticky top-0 z-5 shrink-0 border-b border-slate-200 bg-white/95 px-3 backdrop-blur-xs md:px-5">
+                            <div className="sticky top-0 z-5 shrink-0 border-b border-slate-200 bg-white px-4 md:px-6">
                                 <DetailsTabBar tabs={TABS} activeTab={activeTab} onChange={setActiveTab} />
                             </div>
 
@@ -718,7 +718,7 @@ export default function ProductDetails({ product, allProducts, allMaterials, onC
                                 ))}
 
                                 {activeTab === 'production' && (
-                                    <div className="space-y-5 animate-in fade-in">
+                                    <div className="space-y-6 animate-in fade-in">
                                         <DetailsSubTabs<'recipe' | 'labor'>
                                             tabs={[
                                                 { id: 'recipe', label: 'Συνταγή & Λάστιχα', icon: Box },
@@ -728,7 +728,7 @@ export default function ProductDetails({ product, allProducts, allMaterials, onC
                                             onChange={setProductionSection}
                                         />
                                         {productionSection === 'recipe' ? (
-                                            <div className="grid grid-cols-1 gap-5 2xl:grid-cols-2">
+                                            <div className="grid grid-cols-1 gap-8 2xl:grid-cols-2">
                                                 <RecipeSection
                                                     product={editedProduct}
                                                     setProduct={setEditedProduct}
@@ -796,7 +796,7 @@ export default function ProductDetails({ product, allProducts, allMaterials, onC
 
                                 {activeTab === 'barcodes' && (
                                     <div className="h-full animate-in fade-in">
-                                        <DetailsSection tone="barcodes" icon={ScanBarcode} title="Barcodes" subtitle="Προεπισκόπηση & εκτύπωση ετικετών">
+                                        <DetailsSection icon={ScanBarcode} title="Barcodes" subtitle="Προεπισκόπηση & εκτύπωση ετικετών">
                                             <BarcodeGallery product={editedProduct} variants={sortedVariantsList} activeSuffix={currentViewVariant?.suffix ?? null} onPrint={setPrintItems} settings={settings} />
                                         </DetailsSection>
                                     </div>

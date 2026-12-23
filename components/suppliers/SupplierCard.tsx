@@ -1,46 +1,85 @@
 import React, { useEffect, useState } from 'react';
-import { Box, Clock, Gem, Globe, Mail, MapPin, Phone, Plus, ShoppingCart, Truck, UserRound } from 'lucide-react';
+import { Globe, Mail, MapPin, Phone, ShoppingCart, Truck, type LucideIcon } from 'lucide-react';
 import type { Supplier } from '../../types';
 import { formatNumber } from '../../utils/numberFormat';
-import { formatRelativeDay, supplierAvatarTone, supplierInitials, type SupplierStats } from './supplierUi';
+import { formatEuro } from '../../features/finance/financeMath';
+import { IconButton, StatusPill } from '../ui/kit';
+import { formatRelativeDay, supplierContactPerson, supplierInitials, type SupplierStats } from './supplierUi';
 import { PARTY_KIND_META } from '../finance/financeUi';
 
+const BADGE = 'inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-slate-100 px-1.5 text-xs font-medium text-slate-600';
+
+/** What the contact is to the workshop. Not a status, so it stays neutral. */
 export function SupplierKindBadge({ kind }: { kind: Supplier['kind'] }) {
     const meta = PARTY_KIND_META[kind || 'supplier'];
     const Icon = meta.icon;
-    return <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-black ring-1 ${meta.tone}`}><Icon size={11} />{meta.label}</span>;
+    return <span className={BADGE}><Icon size={12} aria-hidden="true" />{meta.label}</span>;
 }
 
-export function SupplierAvatar({ name, logoUrl, size = 'md' }: { name: string; logoUrl?: string | null; size?: 'sm' | 'md' | 'lg' }) {
+export function SupplierCarrierBadge() {
+    return <span className={BADGE} title="Χρησιμοποιείται ως μεταφορέας στα δελτία αποστολής"><Truck size={12} aria-hidden="true" />Μεταφορέας</span>;
+}
+
+const AVATAR_SIZE = {
+    sm: 'h-9 w-9 rounded-xl text-xs',
+    md: 'h-11 w-11 rounded-xl text-sm',
+    lg: 'h-14 w-14 rounded-2xl text-lg',
+} as const;
+
+/** The logo, or initials on the same quiet surface customers have. */
+export function SupplierAvatar({ name, logoUrl, size = 'md' }: { name: string; logoUrl?: string | null; size?: keyof typeof AVATAR_SIZE }) {
     const [failed, setFailed] = useState(false);
     useEffect(() => setFailed(false), [logoUrl]);
-    const sizing = {
-        sm: 'h-9 w-9 rounded-xl text-xs',
-        md: 'h-12 w-12 rounded-2xl text-base',
-        lg: 'h-16 w-16 rounded-[1.25rem] text-xl',
-    }[size];
     if (logoUrl && !failed) {
         return (
-            <div className={`flex shrink-0 items-center justify-center overflow-hidden bg-white p-1.5 shadow-md ring-1 ring-slate-200/80 ${sizing}`}>
+            <div className={`flex shrink-0 items-center justify-center overflow-hidden border border-slate-200 bg-white p-1 ${AVATAR_SIZE[size]}`}>
                 <img src={logoUrl} alt={name} loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-contain" />
             </div>
         );
     }
     return (
-        <div className={`flex shrink-0 items-center justify-center bg-linear-to-br font-black tracking-tight text-white shadow-md ring-1 ring-inset ring-white/20 ${supplierAvatarTone(name || '?')} ${sizing}`}>
+        <div className={`flex shrink-0 items-center justify-center bg-slate-200/70 font-semibold text-slate-700 ${AVATAR_SIZE[size]}`} aria-hidden="true">
             {supplierInitials(name || '?')}
         </div>
     );
 }
 
-function Metric({ icon: Icon, label, value, highlight }: { icon: typeof Gem; label: string; value: number; highlight?: boolean }) {
+/** Columns of the directory. The balance exists only for those who can see finances. */
+const COLUMNS = {
+    withBalance: 'lg:grid-cols-[minmax(0,1fr)_9.5rem_3.75rem_3rem_4.25rem_4.75rem_5.5rem_2.5rem] xl:grid-cols-[minmax(0,1fr)_12rem_4.5rem_4rem_6rem_6.5rem_7.5rem_2.5rem]',
+    plain: 'lg:grid-cols-[minmax(0,1fr)_10.5rem_4rem_3.25rem_4.5rem_6rem_2.5rem] xl:grid-cols-[minmax(0,1fr)_13rem_5rem_4.5rem_6.5rem_8rem_2.5rem]',
+} as const;
+
+export function SupplierListHead({ showBalance }: { showBalance: boolean }) {
     return (
-        <div className={`flex flex-col items-start rounded-xl px-2.5 py-2 ${highlight ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-100' : 'bg-slate-50 text-slate-700'}`}>
-            <span className={`flex items-center gap-1 text-[9px] font-black uppercase tracking-wide ${highlight ? 'text-amber-600' : 'text-slate-400'}`}>
-                <Icon size={10} /> {label}
-            </span>
-            <span className="mt-0.5 text-base font-black tabular-nums">{formatNumber(value)}</span>
+        <div aria-hidden="true" className={`hidden items-center gap-3 rounded-t-2xl border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-500 lg:grid ${showBalance ? COLUMNS.withBalance : COLUMNS.plain}`}>
+            <span>Επωνυμία</span>
+            <span>Επικοινωνία</span>
+            <span className="text-right">Προϊόντα</span>
+            <span className="text-right">Υλικά</span>
+            <span className="text-right">Εκκρεμείς</span>
+            {showBalance && <span className="text-right">Υπόλοιπο</span>}
+            <span className="text-right">Τελευταία εντολή</span>
+            <span />
         </div>
+    );
+}
+
+const shortUrl = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+
+function ContactLine({ icon: Icon, href, external, children }: { icon: LucideIcon; href?: string; external?: boolean; children: string }) {
+    const body = <><Icon size={12} className="shrink-0 text-slate-400" aria-hidden="true" /><span className="truncate">{children}</span></>;
+    const look = 'flex w-fit max-w-full items-center gap-1.5 text-xs text-slate-600';
+    return href
+        ? <a href={href} title={children} onClick={(event) => event.stopPropagation()} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className={`${look} hover:text-slate-900 hover:underline`}>{body}</a>
+        : <span title={children} className={look}>{body}</span>;
+}
+
+function Amount({ label, value }: { label: string; value: number }) {
+    return (
+        <span className={`hidden text-right text-sm tabular-nums lg:block ${value ? 'text-slate-700' : 'text-slate-400'}`} aria-label={`${label}: ${formatNumber(value)}`}>
+            {value ? formatNumber(value) : '—'}
+        </span>
     );
 }
 
@@ -49,87 +88,64 @@ interface Props {
     stats: SupplierStats;
     onOpen: () => void;
     onNewOrder: () => void;
+    /** What the workshop owes; `undefined` when the user cannot see finances. */
+    balance?: number;
     /** Linked to a carrier used on delivery notes (legal_carriers.supplier_id). */
     isCarrier?: boolean;
 }
 
-export function SupplierCarrierBadge() {
-    return <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-black text-sky-700 ring-1 ring-sky-200" title="Χρησιμοποιείται ως μεταφορέας στα δελτία αποστολής"><Truck size={11} />Μεταφορέας</span>;
-}
-
-export default function SupplierCard({ supplier, stats, onOpen, onNewOrder, isCarrier }: Props) {
-    const stop = (event: React.SyntheticEvent) => event.stopPropagation();
+/** One line of the directory: who, how to reach them, what they supply, what is open. */
+export default function SupplierCard({ supplier, stats, onOpen, onNewOrder, balance, isCarrier }: Props) {
+    const showBalance = balance !== undefined;
+    const contactPerson = supplierContactPerson(supplier);
+    const owes = Math.abs(balance || 0) > 0.01;
+    // Two ways to reach them fit in a row; the rest is in the supplier's file.
+    const contact = [
+        supplier.phone && <ContactLine key="phone" icon={Phone} href={`tel:${supplier.phone}`}>{supplier.phone}</ContactLine>,
+        supplier.email && <ContactLine key="email" icon={Mail} href={`mailto:${supplier.email}`}>{supplier.email}</ContactLine>,
+        supplier.website && <ContactLine key="website" icon={Globe} href={supplier.website} external>{shortUrl(supplier.website)}</ContactLine>,
+        supplier.address && <ContactLine key="address" icon={MapPin}>{supplier.address}</ContactLine>,
+    ].filter(Boolean).slice(0, 2);
 
     return (
         <div
-            role="button"
-            tabIndex={0}
             onClick={onOpen}
-            onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpen(); } }}
-            className="group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-3xl border border-slate-100 bg-white p-5 shadow-xs outline-hidden transition-all hover:-translate-y-0.5 hover:border-slate-200 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+            className={`grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-slate-100 px-4 py-2.5 transition-colors hover:bg-slate-50 ${showBalance ? COLUMNS.withBalance : COLUMNS.plain}`}
         >
-            {stats.pendingOrderCount > 0 && <div className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-amber-300 via-amber-400 to-orange-400" />}
-
-            <div className="flex items-start gap-3">
-                <SupplierAvatar name={supplier.name} logoUrl={supplier.logo_url} />
-                <div className="min-w-0 flex-1 pt-0.5">
-                    <h3 className="truncate text-base font-black leading-tight text-slate-900" title={supplier.name}>{supplier.name}</h3>
-                    <div className="mt-1.5 flex flex-wrap gap-1"><SupplierKindBadge kind={supplier.kind} />{isCarrier && <SupplierCarrierBadge />}</div>
-                    <p className="mt-1 flex items-center gap-1 truncate text-xs font-semibold text-slate-500">
-                        <UserRound size={12} className="shrink-0 text-slate-400" />
-                        {supplier.contact_person || <span className="italic text-slate-400">Χωρίς υπεύθυνο</span>}
-                    </p>
+            <div className="flex min-w-0 items-center gap-3">
+                <SupplierAvatar name={supplier.name} logoUrl={supplier.logo_url} size="sm" />
+                <div className="min-w-0">
+                    <button type="button" onClick={(event) => { event.stopPropagation(); onOpen(); }} className="block max-w-full truncate text-left text-sm font-semibold text-slate-900 hover:underline" title={supplier.name}>{supplier.name}</button>
+                    <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                        <SupplierKindBadge kind={supplier.kind} />
+                        {isCarrier && <SupplierCarrierBadge />}
+                        {contactPerson && <span className="truncate" title={contactPerson}>{contactPerson}</span>}
+                    </div>
                 </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-2">
-                <Metric icon={Gem} label="Προϊόντα" value={stats.productCount} />
-                <Metric icon={Box} label="Υλικά" value={stats.materialCount} />
-                <Metric icon={Clock} label="Εκκρεμείς" value={stats.pendingOrderCount} highlight={stats.pendingOrderCount > 0} />
+            <div className="min-w-0 space-y-0.5 max-lg:order-last max-lg:col-span-2">
+                {contact.length ? contact : <span className="text-sm text-slate-400" title="Δεν έχουν καταχωριστεί στοιχεία επικοινωνίας.">—</span>}
+                <p className="text-xs tabular-nums text-slate-500 lg:hidden">
+                    {formatNumber(stats.productCount)} προϊόντα · {formatNumber(stats.materialCount)} υλικά
+                    {stats.pendingOrderCount > 0 && <span className="font-semibold text-amber-800"> · {formatNumber(stats.pendingOrderCount)} εκκρεμείς</span>}
+                    {showBalance && owes && ` · υπόλοιπο ${formatEuro(balance)}`}
+                </p>
             </div>
 
-            <div className="mt-4 space-y-1.5 text-xs font-semibold text-slate-600">
-                {supplier.phone ? (
-                    <a href={`tel:${supplier.phone}`} onClick={stop} className="flex w-fit max-w-full items-center gap-2 truncate rounded-md hover:text-emerald-700">
-                        <Phone size={12} className="shrink-0 text-slate-400" /> {supplier.phone}
-                    </a>
-                ) : null}
-                {supplier.email ? (
-                    <a href={`mailto:${supplier.email}`} onClick={stop} className="flex w-fit max-w-full items-center gap-2 truncate rounded-md hover:text-emerald-700">
-                        <Mail size={12} className="shrink-0 text-slate-400" /> <span className="truncate">{supplier.email}</span>
-                    </a>
-                ) : null}
-                {supplier.address ? (
-                    <div className="flex items-center gap-2 truncate" title={supplier.address}>
-                        <MapPin size={12} className="shrink-0 text-slate-400" /> <span className="truncate">{supplier.address}</span>
-                    </div>
-                ) : null}
-                {supplier.website ? (
-                    <a href={supplier.website} target="_blank" rel="noopener noreferrer" onClick={stop} className="flex w-fit max-w-full items-center gap-2 truncate rounded-md hover:text-emerald-700">
-                        <Globe size={12} className="shrink-0 text-slate-400" /> <span className="truncate">{supplier.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</span>
-                    </a>
-                ) : null}
-                {!supplier.phone && !supplier.email && !supplier.address && !supplier.website && (
-                    <p className="italic text-slate-400">Δεν έχουν καταχωριστεί στοιχεία επικοινωνίας.</p>
-                )}
-            </div>
+            <Amount label="Προϊόντα" value={stats.productCount} />
+            <Amount label="Υλικά" value={stats.materialCount} />
+            <span className="hidden text-right lg:block">
+                {stats.pendingOrderCount > 0
+                    ? <StatusPill tone="warning"><span className="tabular-nums" title={`${formatNumber(stats.pendingPieces)} τεμ. σε αναμονή`}>{formatNumber(stats.pendingOrderCount)}</span></StatusPill>
+                    : <span className="text-sm text-slate-400" aria-label="Εκκρεμείς: 0">—</span>}
+            </span>
+            {showBalance && (
+                <span className={`hidden truncate text-right text-sm tabular-nums lg:block ${owes ? 'font-semibold text-slate-900' : 'text-slate-400'}`}>{owes ? formatEuro(balance) : '—'}</span>
+            )}
+            <span className="hidden text-right text-sm text-slate-600 lg:block">{stats.lastOrderAt ? formatRelativeDay(stats.lastOrderAt) : <span className="text-slate-400" title="Καμία εντολή ακόμη">—</span>}</span>
 
-            <div className="mt-auto pt-4">
-            <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                <span className="flex min-w-0 items-center gap-1.5 truncate text-[11px] font-bold text-slate-400">
-                    <ShoppingCart size={12} className="shrink-0" />
-                    {stats.lastOrderAt ? `Τελευταία εντολή: ${formatRelativeDay(stats.lastOrderAt)}` : 'Καμία εντολή ακόμη'}
-                </span>
-                <button
-                    type="button"
-                    onClick={(event) => { stop(event); onNewOrder(); }}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-black text-white opacity-0 shadow-xs transition-all hover:bg-black focus:opacity-100 group-hover:opacity-100"
-                    title="Νέα εντολή αγοράς"
-                >
-                    <Plus size={12} strokeWidth={3} /> Εντολή
-                </button>
-            </div>
-            </div>
+            <IconButton icon={ShoppingCart} label={`Νέα εντολή αγοράς: ${supplier.name}`} onClick={(event) => { event.stopPropagation(); onNewOrder(); }} />
         </div>
     );
 }

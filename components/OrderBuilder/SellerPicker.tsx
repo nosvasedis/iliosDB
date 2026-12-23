@@ -3,6 +3,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { UserCheck, X, Percent, ChevronDown } from 'lucide-react';
 import { useSellers } from '../../hooks/api/useSellers';
 import { UserProfile } from '../../types';
+import { INPUT } from '../ui/kit';
 
 interface SellerPickerProps {
   selectedSellerId: string | undefined;
@@ -64,194 +65,113 @@ export const SellerPicker: React.FC<SellerPickerProps> = ({
     setSearch('');
   };
 
-  const handleClear = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleClear = () => {
     onSellerChange(undefined, undefined, undefined);
     onCommissionChange(undefined);
   };
 
-  if (compact) {
-    return (
-      <div className="space-y-2">
-        <label className="text-[10px] font-bold text-slate-400 uppercase block">Πλασιέ (προαιρετικά)</label>
-        <div className="relative" ref={dropdownRef}>
+  const closeList = () => {
+    setIsOpen(false);
+    setSearch('');
+  };
+
+  return (
+    <div className={compact ? 'space-y-2' : 'grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2'}>
+      <div className="min-w-0">
+        <span className="mb-1.5 block text-xs font-semibold text-slate-600">Πλασιέ{compact ? ' (προαιρετικά)' : ''}</span>
+        <div
+          className="relative"
+          ref={dropdownRef}
+          onKeyDown={e => {
+            if (e.key !== 'Escape' || !isOpen) return;
+            e.preventDefault();
+            closeList();
+          }}
+        >
           <button
             type="button"
             onClick={() => setIsOpen(!isOpen)}
-            className={`w-full flex items-center justify-between p-3 rounded-xl border text-left transition-all ${selectedSellerId ? 'border-sky-300 bg-sky-50' : 'border-slate-200 bg-slate-50'}`}
+            aria-expanded={isOpen}
+            title={selectedSeller?.email}
+            className={`flex w-full items-center gap-2 rounded-xl border pl-3 text-left transition-colors ${compact ? 'h-12 text-base' : 'h-10 text-sm'} ${selectedSellerId ? 'border-laurel-300 bg-laurel-50 pr-17' : 'border-slate-200 bg-white pr-9 hover:border-slate-300'}`}
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <UserCheck size={16} className={selectedSellerId ? 'text-sky-500' : 'text-slate-400'} />
-              <span className={`text-sm font-bold truncate ${selectedSellerId ? 'text-sky-700' : 'text-slate-400'}`}>
-                {selectedSellerName || 'Επιλέξτε πλασιέ...'}
-              </span>
-            </div>
-            <div className="flex items-center gap-1">
-              {selectedSellerId && (
-                <button type="button" onClick={handleClear} className="p-1 text-slate-400 hover:text-red-500">
-                  <X size={14} />
-                </button>
-              )}
-              <ChevronDown size={16} className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-            </div>
+            <UserCheck size={16} className={`shrink-0 ${selectedSellerId ? 'text-laurel-600' : 'text-slate-400'}`} aria-hidden />
+            <span className={`truncate ${selectedSellerId ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>
+              {selectedSellerName || (compact ? 'Επιλέξτε πλασιέ...' : 'Χωρίς πλασιέ')}
+            </span>
           </button>
+          <ChevronDown size={16} className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} aria-hidden />
+          {selectedSellerId && (
+            <button
+              type="button"
+              onClick={handleClear}
+              aria-label="Αφαίρεση πλασιέ"
+              title="Αφαίρεση πλασιέ"
+              className="absolute right-8 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-red-50 hover:text-red-700"
+            >
+              <X size={15} aria-hidden />
+            </button>
+          )}
 
           {isOpen && (
-            <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden max-h-52">
+            <div className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
               {activeSellers.length > 3 && (
-                <div className="p-2 border-b border-slate-100">
+                <div className="border-b border-slate-100 p-2">
                   <input
                     value={search}
                     onChange={e => setSearch(e.target.value)}
-                    placeholder="Αναζήτηση..."
-                    className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg outline-hidden"
+                    aria-label="Αναζήτηση πλασιέ"
+                    placeholder="Αναζήτηση πλασιέ..."
+                    className={`max-md:text-base ${INPUT}`}
                     autoFocus
                   />
                 </div>
               )}
-              <div className="max-h-40 overflow-y-auto">
+              <div className="max-h-52 divide-y divide-slate-100 overflow-y-auto">
                 {filteredSellers.map(s => (
                   <button
                     key={s.id}
                     type="button"
                     onClick={() => handleSelect(s)}
-                    className={`w-full text-left p-3 hover:bg-sky-50 border-b border-slate-50 last:border-0 transition-colors ${s.id === selectedSellerId ? 'bg-sky-50' : ''}`}
+                    className={`flex w-full items-center gap-3 px-3 py-2 text-left transition-colors ${s.id === selectedSellerId ? 'bg-laurel-50' : 'hover:bg-slate-50'}`}
                   >
-                    <div className="text-sm font-bold text-slate-800">{s.full_name}</div>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-[10px] text-slate-400">{s.email}</span>
-                      {s.commission_percent != null && (
-                        <span className="text-[10px] font-bold text-emerald-600">{formatNumber(s.commission_percent)}%</span>
-                      )}
-                    </div>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-slate-900">{s.full_name}</span>
+                      <span className="block truncate text-xs text-slate-500">{s.email}</span>
+                    </span>
+                    {s.commission_percent != null && (
+                      <span className="shrink-0 text-sm font-medium tabular-nums text-slate-600">{formatNumber(s.commission_percent)}%</span>
+                    )}
                   </button>
                 ))}
                 {filteredSellers.length === 0 && (
-                  <div className="p-3 text-sm text-slate-400 text-center">Δεν βρέθηκαν πλασιέ</div>
+                  <div className="p-4 text-center text-sm text-slate-500">{compact ? 'Δεν βρέθηκαν πλασιέ' : 'Δεν βρέθηκαν ενεργοί πλασιέ'}</div>
                 )}
               </div>
             </div>
           )}
         </div>
-
-        {/* Commission % input — only shown when seller is selected */}
-        {selectedSellerId && (
-          <div className="flex items-center gap-2">
-            <Percent size={14} className="text-emerald-500 shrink-0" />
-            <input
-              value={commissionPercent != null ? commissionPercent : ''}
-              onChange={e => {
-                const val = e.target.value.replace(/[^0-9.,]/g, '');
-                onCommissionChange(val ? Number(val.replace(',', '.')) : undefined);
-              }}
-              className="flex-1 p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 outline-hidden focus:ring-2 focus:ring-emerald-500/20"
-              placeholder="Προμήθεια %"
-              inputMode="decimal"
-            />
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // Desktop layout
-  return (
-    <div className="space-y-3">
-      <h4 className="font-bold text-slate-800 flex items-center gap-2 uppercase text-xs tracking-wider">
-        <UserCheck size={14} /> Πλασιέ
-      </h4>
-      <div className="relative" ref={dropdownRef}>
-        <button
-          type="button"
-          onClick={() => setIsOpen(!isOpen)}
-          className={`w-full flex items-center justify-between p-3 rounded-xl border text-left transition-all ${selectedSellerId ? 'border-sky-300 bg-sky-50/50 ring-2 ring-sky-50' : 'border-slate-200 bg-slate-50 hover:border-slate-300'}`}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm ${selectedSellerId ? 'bg-sky-100 text-sky-600' : 'bg-slate-100 text-slate-400'}`}>
-              {selectedSellerName ? selectedSellerName.charAt(0).toUpperCase() : '?'}
-            </div>
-            <div className="min-w-0">
-              <div className={`text-sm font-bold truncate ${selectedSellerId ? 'text-sky-700' : 'text-slate-400'}`}>
-                {selectedSellerName || 'Χωρίς πλασιέ'}
-              </div>
-              {selectedSeller?.email && (
-                <div className="text-[10px] text-slate-400 truncate">{selectedSeller.email}</div>
-              )}
-            </div>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            {selectedSellerId && (
-              <button type="button" onClick={handleClear} className="p-1.5 text-slate-400 hover:text-red-500 rounded-lg hover:bg-red-50 transition-colors">
-                <X size={14} />
-              </button>
-            )}
-            <ChevronDown size={16} className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-          </div>
-        </button>
-
-        {isOpen && (
-          <div className="absolute top-full left-0 right-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-2xl z-50 overflow-hidden">
-            {activeSellers.length > 3 && (
-              <div className="p-2 border-b border-slate-100">
-                <input
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                  placeholder="Αναζήτηση πλασιέ..."
-                  className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl outline-hidden focus:ring-2 focus:ring-sky-500/20"
-                  autoFocus
-                />
-              </div>
-            )}
-            <div className="max-h-60 overflow-y-auto custom-scrollbar">
-              {filteredSellers.map(s => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => handleSelect(s)}
-                  className={`w-full text-left p-3 hover:bg-sky-50 border-b border-slate-50 last:border-0 transition-colors ${s.id === selectedSellerId ? 'bg-sky-50' : ''}`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 bg-sky-50 text-sky-600 rounded-lg flex items-center justify-center font-bold text-sm">
-                      {s.full_name.charAt(0).toUpperCase()}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-bold text-slate-800 truncate">{s.full_name}</div>
-                      <div className="text-[10px] text-slate-400">{s.email}</div>
-                    </div>
-                    {s.commission_percent != null && (
-                      <span className="text-xs font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-                        {formatNumber(s.commission_percent)}%
-                      </span>
-                    )}
-                  </div>
-                </button>
-              ))}
-              {filteredSellers.length === 0 && (
-                <div className="p-4 text-sm text-slate-400 text-center">Δεν βρέθηκαν ενεργοί πλασιέ</div>
-              )}
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* Commission % */}
+      {/* Commission: only with a seller */}
       {selectedSellerId && (
-        <div>
-          <label className="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Προμήθεια (%)</label>
-          <div className="relative">
-            <Percent size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-500" />
+        <label className={compact ? 'block' : 'block w-28'}>
+          <span className="mb-1.5 block text-xs font-semibold text-slate-600">Προμήθεια</span>
+          <span className="relative block">
             <input
               value={commissionPercent != null ? commissionPercent : ''}
               onChange={e => {
                 const val = e.target.value.replace(/[^0-9.,]/g, '');
                 onCommissionChange(val ? Number(val.replace(',', '.')) : undefined);
               }}
-              className="w-full p-2.5 pl-9 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-hidden focus:ring-2 focus:ring-emerald-500/20"
+              aria-label="Προμήθεια (%)"
+              className={`pr-8 tabular-nums ${compact ? 'h-12 max-md:text-base' : 'h-10'} ${INPUT}`}
               placeholder="π.χ. 5"
               inputMode="decimal"
             />
-          </div>
-        </div>
+            <Percent size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
+          </span>
+        </label>
       )}
     </div>
   );

@@ -25,16 +25,16 @@ export default function EmptyState({
 }: EmptyStateProps) {
   const compact = size === 'compact';
   const frame = variant === 'card'
-    ? 'rounded-3xl border-2 border-dashed border-slate-200 bg-white/60'
+    ? 'rounded-2xl border border-dashed border-slate-300 bg-white/50'
     : '';
 
   return (
     <div className={`flex flex-col items-center justify-center text-center ${compact ? 'px-4 py-8' : 'px-6 py-14'} ${frame} ${className}`}>
-      <div className={`flex items-center justify-center border border-slate-100 bg-white text-slate-300 shadow-xs ${compact ? 'mb-3 h-11 w-11 rounded-xl' : 'mb-4 h-14 w-14 rounded-2xl'}`}>
+      <div className={`flex items-center justify-center bg-slate-100 text-slate-500 ${compact ? 'mb-3 h-11 w-11 rounded-xl' : 'mb-4 h-14 w-14 rounded-2xl'}`}>
         <Icon size={compact ? 20 : 24} />
       </div>
-      <p className="text-sm font-black text-slate-600">{title}</p>
-      {hint ? <p className="mt-1 max-w-md text-xs font-medium text-slate-400">{hint}</p> : null}
+      <p className="text-sm font-semibold text-slate-800">{title}</p>
+      {hint ? <p className="mt-1 max-w-md text-sm text-slate-500">{hint}</p> : null}
       {action ? <div className="mt-5">{action}</div> : null}
     </div>
   );

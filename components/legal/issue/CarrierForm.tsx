@@ -93,7 +93,7 @@ export default function CarrierForm({
     <div className="min-w-0 space-y-3">
       <div className="flex items-end gap-2.5">
         {linked ? <SupplierAvatar name={linked.name} logoUrl={linked.logo_url} size="sm" /> : (
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-400"><Link2 size={15} /></span>
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500"><Link2 size={15} /></span>
         )}
         <div className="min-w-0 flex-1">
           <SelectInput

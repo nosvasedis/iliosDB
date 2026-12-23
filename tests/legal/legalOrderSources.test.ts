@@ -12,6 +12,7 @@ import {
   parseTransferOutShortId,
   shouldOfferLegalRemainingSource,
 } from '../../utils/legalOrderSources';
+import { DEFAULT_LEGAL_SETTINGS, buildLegalDocumentFromOrder, buildLegalDocumentFromShipment } from '../../utils/legalDocuments';
 
 const baseOrder = (overrides: Partial<Order> = {}): Order => ({
   id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
@@ -189,5 +190,35 @@ describe('legalOrderSources', () => {
     expect(remainingOrder?.items).toHaveLength(2);
     expect(remainingOrder?.items.find((item) => item.sku === 'STX-1')?.quantity).toBe(1);
     expect(remainingOrder?.items.find((item) => item.sku === 'STX-2')?.quantity).toBe(1);
+  });
+
+  describe('the amount shown before composing is the amount of the document', () => {
+    // 41,70 / 24,90 / 25,70 with 20% off: every line rounds its own VAT.
+    const items = [
+      { sku: 'A', quantity: 3, price_at_order: 41.7 },
+      { sku: 'B', quantity: 3, price_at_order: 24.9 },
+      { sku: 'C', quantity: 3, price_at_order: 25.7 },
+      { sku: 'D', quantity: 1, price_at_order: 24.8 },
+      { sku: 'E', quantity: 1, price_at_order: 23.4 },
+    ];
+    const shipment = { id: 'ship-1', order_id: 'order-1', shipment_number: 1, shipped_at: '2026-06-05T10:00:00.000Z', shipped_by: 'Admin', created_at: '2026-06-05T10:00:00.000Z' } as OrderShipment;
+    const common = { products: [], settings: DEFAULT_LEGAL_SETTINGS, kind: 'invoice' as const };
+
+    it.each([
+      ['same VAT', 0.24, 0.24],
+      ['order without VAT, customer with 24%', 0, 0.24],
+      ['customer with the island rate', 0.24, 0.17],
+    ])('%s', (_name, orderVat, customerVat) => {
+      const order = baseOrder({ items, vat_rate: orderVat, discount_percent: 20 });
+      const customer = { id: 'cust-1', full_name: 'Δοκιμαστικός Πελάτης', vat_rate: customerVat } as any;
+      const shipmentItems = [{ id: 'i1', shipment_id: 'ship-1', sku: 'A', quantity: 2, price_at_order: 41.7 }] as OrderShipmentItem[];
+      const options = buildLegalLineSourceOptions({ order, customer, shipments: [{ ...shipment, order_id: order.id }], shipmentItems });
+      const total = (value: string) => options.find((option) => option.value === value)?.total;
+
+      expect(total('')).toBe(buildLegalDocumentFromOrder({ ...common, order, customer }).totals.gross);
+      expect(total('ship-1')).toBe(buildLegalDocumentFromShipment({ ...common, order, customer, shipment, shipmentItems }).totals.gross);
+      const remaining = buildOrderWithRemainingItems(order, shipmentItems)!;
+      expect(total(LEGAL_REMAINING_SOURCE_VALUE)).toBe(buildLegalDocumentFromOrder({ ...common, order: remaining, customer }).totals.gross);
+    });
   });
 });

@@ -1,23 +1,9 @@
-import { formatDecimal } from '../utils/numberFormat';
+import Spinner from './ui/Spinner';
+import { Button } from './ui/kit';
+import { formatDecimal, formatNumber } from '../utils/numberFormat';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Product } from '../types';
-import {
-    AlertTriangle,
-    CheckCircle2,
-    Crosshair,
-    Focus,
-    ImagePlus,
-    Loader2,
-    RefreshCw,
-    Scan,
-    Sparkles,
-    SwitchCamera,
-    Target,
-    X,
-    Zap,
-    ZoomIn,
-    ZoomOut,
-} from 'lucide-react';
+import { CameraOff, Check, Flashlight, ImagePlus, RefreshCw, SwitchCamera, X } from 'lucide-react';
 import {
     EMPTY_SCAN_LOCK,
     computeObjectCoverCrop,
@@ -84,8 +70,9 @@ const EMPTY_CAPABILITIES: ScannerCapabilities = {
     tapToFocus: false,
 };
 
-/** Aim zone radius as a fraction of the reticle side: the dashed circle drawn in the reticle. */
-const AIM_RADIUS_RATIO = 0.3;
+/** A code is read only when its centre is this close to the middle of the frame, as a share of the frame's side. */
+const AIM_RADIUS_RATIO = 0.34;
+const ROUND_BUTTON = 'grid h-12 w-12 shrink-0 place-items-center rounded-full bg-black/55 text-white transition-colors outline-hidden focus-visible:ring-2 focus-visible:ring-white';
 const ZOOM_PRESETS = [1, 1.5, 2, 3];
 
 function nativeResultToCandidate(result: BarcodeDetectorResult): QrCandidate | null {
@@ -272,11 +259,11 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
                 setGuidance(SCANNER_COPY.nextGuidance);
             }, 650);
         } else {
-            // Let the lock-on animation complete before handing off to the matched product.
+            // Long enough to see which code was read.
             successTimerRef.current = window.setTimeout(() => {
                 onScanRef.current(text);
                 closeScanner();
-            }, 720);
+            }, 520);
         }
     }, [closeScanner, playSuccessFeedback, setLockTarget]);
 
@@ -319,7 +306,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
             return;
         }
 
-        const observation = observeScanLock(lockRef.current, aimed.text, now);
+        const observation = observeScanLock(lockRef.current, aimed.text, now, undefined, aimed);
         lockRef.current = observation.state;
         if (observation.confirmed) {
             acceptResult(aimed.text);
@@ -838,77 +825,31 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
     const isCameraError = ['permission-denied', 'camera-busy', 'camera-unavailable', 'error'].includes(status);
     const isSuccess = status === 'success';
     const isLocking = Boolean(lockingText) && !isSuccess;
+    const isStarting = status === 'opening' || status === 'warming';
     const zoomMinimum = capabilities.zoom?.min ?? 1;
-    const zoomMaximum = capabilities.zoom ? Math.min(capabilities.zoom.max, 5) : 2.5;
-    const zoomStep = capabilities.zoom?.step ?? 0.1;
+    const zoomMaximum = capabilities.zoom ? capabilities.zoom.max : 2;
     const zoomPresets = ZOOM_PRESETS.filter((preset) => preset >= zoomMinimum - 0.01 && preset <= zoomMaximum + 0.01);
-    const activeStage = status === 'opening' ? 0 : status === 'warming' ? 1 : 2;
-    const isEnhancing = status === 'difficult-print' && !isLocking;
-    const lastScanMatch = lastScan && products
-        ? findProductByScannedCode(lastScan, products)
-        : null;
-    const lastScanMaster = lastScanMatch?.product.sku || lastScan;
-    const lastScanSuffix = lastScanMatch
-        ? (lastScanMatch.variant?.suffix || '')
-        : undefined;
-    const lockingMatch = lockingText && products ? findProductByScannedCode(lockingText, products) : null;
+    const currentPreset = zoomPresets.reduce((best, preset) => (Math.abs(preset - zoom) < Math.abs(best - zoom) ? preset : best), zoomPresets[0] ?? 1);
+    const lastScanMatch = lastScan && products ? findProductByScannedCode(lastScan, products) : null;
+    const showResult = Boolean(lastScan) && (isSuccess || continuous) && !isCameraError;
+    const message = isLocking ? SCANNER_COPY.lockingGuidance : isStarting ? SCANNER_STATUS_COPY[status] : guidance;
 
+    // One frame, one sentence under it, the controls within thumb reach. The result rises from below.
     return (
         <div
             role="dialog"
             aria-modal="true"
-            aria-labelledby="ilios-vision-title"
-            className="ilios-scanner-shell fixed inset-0 z-250 flex flex-col overflow-hidden bg-black font-sans text-white select-none"
+            aria-labelledby="ilios-scanner-title"
+            className="ilios-scanner fixed inset-0 z-250 overflow-hidden bg-black font-sans text-white select-none"
         >
-            <header
-                className="absolute inset-x-0 top-0 z-50 flex items-center justify-between bg-linear-to-b from-black/80 via-black/45 to-transparent px-4 pb-8 sm:px-6"
-                style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}
-            >
-                <div className="flex min-w-0 items-center gap-3">
-                    <div className={`ilios-brand-mark relative grid h-11 w-11 shrink-0 place-items-center rounded-2xl transition-all duration-500 ${isSuccess ? 'ilios-brand-mark-success' : ''}`}>
-                        <Target className="relative text-white" size={21} strokeWidth={2.4} aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0">
-                        <h1 id="ilios-vision-title" className="truncate text-lg font-black leading-none tracking-tight sm:text-xl">
-                            Ilios <span className="bg-linear-to-r from-emerald-200 to-teal-300 bg-clip-text text-transparent">Vision</span>
-                        </h1>
-                        <p className="mt-1.5 flex items-center gap-1.5 truncate text-[9px] font-black uppercase tracking-[0.18em] text-white/55">
-                            <span className={`ilios-status-dot h-1.5 w-1.5 rounded-full ${isSuccess ? 'bg-emerald-200' : isLocking ? 'bg-emerald-300' : isEnhancing ? 'bg-amber-400' : 'bg-emerald-500'}`} />
-                            {capabilities.zoom ? SCANNER_COPY.opticalZoom : SCANNER_COPY.digitalZoom} · {formatDecimal(zoom, 1)}×
-                        </p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-2">
-                    {cameras.length > 1 && (
-                        <button type="button" onClick={switchCamera} aria-label={SCANNER_COPY.aria.switchCamera} className="ilios-glass-button grid h-11 w-11 place-items-center rounded-full text-white/85 active:scale-95">
-                            <SwitchCamera size={19} />
-                        </button>
-                    )}
-                    {capabilities.torch && (
-                        <button
-                            type="button"
-                            onClick={() => void toggleTorch()}
-                            aria-label={torchOn ? SCANNER_COPY.aria.torchOff : SCANNER_COPY.aria.torchOn}
-                            aria-pressed={torchOn}
-                            className={`grid h-11 w-11 place-items-center rounded-full border transition active:scale-95 ${torchOn ? 'border-amber-200/80 bg-linear-to-br from-amber-300 to-amber-500 text-amber-950 shadow-[0_0_26px_rgba(245,158,11,0.55)]' : 'ilios-glass-button text-white/80'}`}
-                        >
-                            <Zap size={19} className={torchOn ? 'fill-current' : ''} />
-                        </button>
-                    )}
-                    <button type="button" onClick={closeScanner} aria-label={SCANNER_COPY.aria.close} className="ilios-glass-button grid h-11 w-11 place-items-center rounded-full text-white hover:bg-red-500/30! hover:text-red-200 active:scale-95">
-                        <X size={20} />
-                    </button>
-                </div>
-            </header>
-
             <div
                 ref={viewportRef}
-                className="relative flex flex-1 items-center justify-center overflow-hidden bg-[#050706] touch-none"
+                className="absolute inset-0 touch-none overflow-hidden"
                 onPointerUp={(event) => void tapToFocus(event)}
             >
                 <video
                     ref={videoRef}
-                    className={`h-full w-full origin-center object-cover contrast-110 transition-[transform,filter] duration-500 motion-reduce:transition-none ${isSuccess ? 'brightness-75 saturate-50 blur-[1px]' : 'brightness-110 saturate-100'}`}
+                    className="h-full w-full origin-center object-cover"
                     style={{ transform: capabilities.zoom ? undefined : `scale(${zoom})` }}
                     playsInline
                     muted
@@ -916,462 +857,138 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
                     aria-label={SCANNER_COPY.aria.preview}
                 />
 
-                {/* Lock-on brackets that follow the code being confirmed. */}
-                <div
-                    ref={targetBoxRef}
-                    className="ilios-target-box pointer-events-none absolute left-0 top-0 z-20 opacity-0"
-                    aria-hidden="true"
-                >
-                    <span className="ilios-target-corner left-0 top-0 rounded-tl-xl border-l-[3px] border-t-[3px]" />
-                    <span className="ilios-target-corner right-0 top-0 rounded-tr-xl border-r-[3px] border-t-[3px]" />
-                    <span className="ilios-target-corner bottom-0 left-0 rounded-bl-xl border-b-[3px] border-l-[3px]" />
-                    <span className="ilios-target-corner bottom-0 right-0 rounded-br-xl border-b-[3px] border-r-[3px]" />
-                    <span className="absolute inset-0 rounded-xl bg-emerald-300/10" />
+                <div className="pointer-events-none absolute inset-x-0 top-[44%] flex -translate-y-1/2 justify-center">
+                    <div ref={reticleRef} className={`ilios-scanner-frame relative aspect-square w-[min(66vw,42vh,18rem)] rounded-[2rem] ${isCameraError ? 'invisible' : ''}`} aria-hidden="true">
+                        <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" fill="none" strokeLinecap="round">
+                            <g className="transition-opacity duration-200" stroke="#fff" strokeWidth="1.6" opacity={isSuccess ? 0 : 1}>
+                                <path d="M1 20 V12 Q1 1 12 1 H20" />
+                                <path d="M80 1 H88 Q99 1 99 12 V20" />
+                                <path d="M99 80 V88 Q99 99 88 99 H80" />
+                                <path d="M20 99 H12 Q1 99 1 88 V80" />
+                            </g>
+                            {/* Fills while the camera rests on a code, empties the moment it moves. */}
+                            <rect
+                                ref={lockRingRef}
+                                x="1" y="1" width="98" height="98" rx="11"
+                                stroke="#b5d284"
+                                strokeWidth="2.2"
+                                pathLength={100}
+                                strokeDasharray="100"
+                                strokeDashoffset="100"
+                                style={{ opacity: 0, transition: 'opacity .15s ease' }}
+                            />
+                            {isSuccess ? <rect x="1" y="1" width="98" height="98" rx="11" stroke="#b5d284" strokeWidth="2.2" /> : null}
+                        </svg>
+                        {isSuccess ? (
+                            <span className="ilios-scanner-done absolute left-1/2 top-1/2 grid h-16 w-16 place-items-center rounded-full bg-white text-laurel-600">
+                                <Check size={32} strokeWidth={2.75} />
+                            </span>
+                        ) : null}
+                    </div>
                 </div>
 
-                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                    <div className="relative aspect-square w-[min(68vw,19rem)]">
-                        {/* Dims everything outside the reticle so the target reads instantly. */}
-                        <div className={`ilios-reticle-mask absolute inset-0 rounded-[2.25rem] transition-shadow duration-500 ${isSuccess ? 'ilios-reticle-mask-strong' : ''}`} aria-hidden="true" />
-                        <div
-                            ref={reticleRef}
-                            className={`absolute inset-0 transition-transform duration-500 motion-reduce:transition-none ${isSuccess ? 'ilios-reticle-locked' : isLocking ? 'scale-[0.985]' : isEnhancing ? 'ilios-reticle-enhancing' : 'ilios-reticle-breathe'}`}
-                            aria-hidden="true"
-                        >
+                {/* Follows the code that is being read. */}
+                <div ref={targetBoxRef} className="ilios-scanner-target pointer-events-none absolute left-0 top-0 rounded-xl border-2 border-[#b5d284] bg-[#b5d284]/15 opacity-0" aria-hidden="true" />
 
-                            <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100">
-                                <defs>
-                                    <linearGradient id="ilios-corner-idle" x1="0" y1="0" x2="1" y2="1">
-                                        <stop offset="0%" stopColor="#a7f3d0" />
-                                        <stop offset="100%" stopColor="#10b981" />
-                                    </linearGradient>
-                                    <linearGradient id="ilios-corner-enhancing" x1="0" y1="0" x2="1" y2="1">
-                                        <stop offset="0%" stopColor="#fde68a" />
-                                        <stop offset="100%" stopColor="#f59e0b" />
-                                    </linearGradient>
-                                    <linearGradient id="ilios-lock-ring" x1="0" y1="0" x2="1" y2="1">
-                                        <stop offset="0%" stopColor="#ecfdf5" />
-                                        <stop offset="55%" stopColor="#6ee7b7" />
-                                        <stop offset="100%" stopColor="#2dd4bf" />
-                                    </linearGradient>
-                                </defs>
-                                <g
-                                    className="ilios-reticle-corners"
-                                    fill="none"
-                                    stroke={isEnhancing ? 'url(#ilios-corner-enhancing)' : 'url(#ilios-corner-idle)'}
-                                    strokeWidth="1.4"
-                                    strokeLinecap="round"
-                                >
-                                    <path d="M1.5 22 V13 Q1.5 1.5 13 1.5 H22" />
-                                    <path d="M78 1.5 H87 Q98.5 1.5 98.5 13 V22" />
-                                    <path d="M98.5 78 V87 Q98.5 98.5 87 98.5 H78" />
-                                    <path d="M22 98.5 H13 Q1.5 98.5 1.5 87 V78" />
-                                </g>
-                                <rect
-                                    x="1.5" y="1.5" width="97" height="97" rx="11.5" ry="11.5"
-                                    fill="none"
-                                    stroke="rgba(255,255,255,0.08)"
-                                    strokeWidth="0.35"
-                                />
-                                <rect
-                                    ref={lockRingRef}
-                                    className="ilios-lock-ring"
-                                    x="1.5" y="1.5" width="97" height="97" rx="11.5" ry="11.5"
-                                    fill="none"
-                                    stroke="url(#ilios-lock-ring)"
-                                    strokeWidth="1.4"
-                                    strokeLinecap="round"
-                                    pathLength={100}
-                                    strokeDasharray="100"
-                                    strokeDashoffset="100"
-                                    style={{ opacity: 0 }}
-                                />
-                            </svg>
-
-                            {/* Aim zone: a code is only read when its centre sits inside this circle. */}
-                            <div className="absolute inset-0 grid place-items-center">
-                                <div
-                                    className={`ilios-aim-zone relative grid place-items-center rounded-full border transition-all duration-300 ${isLocking || isSuccess ? 'scale-95 border-solid border-emerald-200/80 bg-emerald-300/[0.07] shadow-[0_0_30px_rgba(110,231,183,0.35)]' : `border-dashed ${isEnhancing ? 'border-amber-200/35' : 'border-white/30'}`}`}
-                                    style={{ width: `${AIM_RADIUS_RATIO * 200}%`, height: `${AIM_RADIUS_RATIO * 200}%` }}
-                                >
-                                    <span className={`h-2 w-2 rounded-full transition-all duration-300 ${isLocking || isSuccess ? 'scale-125 bg-emerald-200 shadow-[0_0_14px_rgba(167,243,208,0.95)]' : 'bg-white/70 shadow-[0_0_10px_rgba(255,255,255,0.6)]'}`} />
-                                    <span className="absolute left-1/2 top-0 h-2 w-px -translate-x-1/2 bg-white/35" />
-                                    <span className="absolute bottom-0 left-1/2 h-2 w-px -translate-x-1/2 bg-white/35" />
-                                    <span className="absolute left-0 top-1/2 h-px w-2 -translate-y-1/2 bg-white/35" />
-                                    <span className="absolute right-0 top-1/2 h-px w-2 -translate-y-1/2 bg-white/35" />
-                                </div>
-                            </div>
-
-                            {!isSuccess && !isLocking && !isCameraError && (
-                                <div className="ilios-scan-beam absolute inset-x-5 h-10 motion-reduce:hidden">
-                                    <div className={`absolute inset-x-0 bottom-0 h-full bg-linear-to-t ${isEnhancing ? 'from-amber-300/20' : 'from-emerald-300/20'} to-transparent`} />
-                                    <div className={`absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent ${isEnhancing ? 'via-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.95)]' : 'via-emerald-200 shadow-[0_0_18px_rgba(52,211,153,0.95)]'} to-transparent`} />
-                                </div>
-                            )}
-
-                            {isLocking && (
-                                <div className="ilios-lock-chip absolute -top-12 left-1/2 flex max-w-[110%] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-emerald-200/40 bg-emerald-950/75 py-1.5 pl-2 pr-3.5 shadow-[0_10px_30px_rgba(0,0,0,0.35)] backdrop-blur-xl">
-                                    <span className="grid h-5 w-5 place-items-center rounded-full bg-emerald-300/20">
-                                        <Crosshair size={12} className="text-emerald-200" />
-                                    </span>
-                                    <span className="text-[9px] font-black uppercase tracking-[0.18em] text-emerald-200/80">{SCANNER_COPY.locking}</span>
-                                    <span className="truncate rounded-md bg-white px-1.5 py-0.5">
-                                        <SkuColorizedText
-                                            sku={lockingMatch?.product.sku || lockingText || ''}
-                                            suffix={lockingMatch ? (lockingMatch.variant?.suffix || '') : undefined}
-                                            gender={lockingMatch?.product.gender}
-                                            className="block truncate text-xs leading-tight"
-                                            masterClassName="text-slate-900"
-                                        />
-                                    </span>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    {!isCameraError && !isSuccess && (
-                        <div key={isLocking ? 'locking' : status} className="ilios-status-card mt-7 w-[min(86vw,21rem)] rounded-[1.4rem] border border-white/10 bg-black/55 px-4 py-3 shadow-[0_18px_50px_rgba(0,0,0,0.45)] backdrop-blur-2xl">
-                            <p className="flex items-center justify-center gap-2 text-center text-[10px] font-black uppercase tracking-[0.12em] text-white/85">
-                                {status === 'opening' || status === 'warming'
-                                    ? <Loader2 size={13} className="shrink-0 animate-spin text-emerald-400 motion-reduce:animate-none" />
-                                    : isLocking ? <Crosshair size={13} className="shrink-0 text-emerald-300" />
-                                        : isEnhancing ? <Sparkles size={13} className="shrink-0 text-amber-300" />
-                                            : capabilities.tapToFocus ? <Focus size={13} className="shrink-0 text-emerald-400" /> : <Scan size={13} className="shrink-0 text-emerald-400" />}
-                                {isLocking ? SCANNER_COPY.lockingGuidance : SCANNER_STATUS_COPY[status]}
-                            </p>
-                            <div className="mt-2.5 grid grid-cols-3 gap-1.5" aria-hidden="true">
-                                {[SCANNER_COPY.cameraStage, SCANNER_COPY.analysisStage, SCANNER_COPY.scanningStage].map((label, index) => {
-                                    const reached = activeStage >= index;
-                                    const current = activeStage === index;
-                                    const amber = index === 2 && isEnhancing;
-                                    return (
-                                        <div key={label} className="flex flex-col items-center gap-1">
-                                            <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
-                                                <div className={`h-full rounded-full transition-all duration-500 ${reached ? `w-full ${amber ? 'bg-amber-300' : 'bg-linear-to-r from-emerald-400 to-teal-300'}` : 'w-0'} ${current && index < 2 ? 'ilios-stage-pulse' : ''}`} />
-                                            </div>
-                                            <span className={`text-[8px] font-black uppercase tracking-wider transition-colors ${reached ? (amber ? 'text-amber-200/90' : 'text-emerald-200/90') : 'text-white/30'}`}>{label}</span>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    )}
+                <div className="pointer-events-none absolute inset-x-0 top-[calc(44%+min(33vw,21vh,9rem)+1.5rem)] flex justify-center px-6">
+                    {!isCameraError && !isSuccess ? (
+                        <p role="status" className="flex min-h-10 items-center gap-2 rounded-full bg-black/55 px-4 py-2 text-center text-[15px] font-medium leading-snug">
+                            {isStarting ? <Spinner size={16} /> : null}
+                            {message}
+                        </p>
+                    ) : null}
                 </div>
-
-                {isSuccess && (
-                    <div className="ilios-success-backdrop pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-emerald-950/50 px-6 backdrop-blur-[3px]">
-                        <div className="ilios-success-card relative flex w-full max-w-xs flex-col items-center overflow-hidden rounded-[2.25rem] border border-emerald-200/25 bg-black/70 px-6 pb-6 pt-7 text-center shadow-[0_24px_80px_rgba(5,150,105,0.4)] backdrop-blur-2xl">
-                            <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-[radial-gradient(ellipse_at_top,rgba(110,231,183,0.28),transparent_70%)]" />
-                            <div className="ilios-success-mark relative flex h-24 w-24 items-center justify-center">
-                                <span className="ilios-success-ring absolute inset-0 rounded-full border border-emerald-200/45" />
-                                <span className="ilios-success-ring ilios-success-ring-delayed absolute inset-2 rounded-full border border-emerald-300/35" />
-                                {lastScanMatch?.product.image_url ? (
-                                    <>
-                                        <img src={lastScanMatch.product.image_url} alt="" className="absolute inset-2 h-20 w-20 rounded-full border-2 border-emerald-200/70 object-cover shadow-[0_0_40px_rgba(110,231,183,0.4)]" />
-                                        <span className="absolute -bottom-1 -right-1 grid h-9 w-9 place-items-center rounded-full border-2 border-black bg-emerald-400 text-emerald-950 shadow-lg">
-                                            <CheckCircle2 size={20} strokeWidth={2.6} />
-                                        </span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <span className="absolute inset-3 rounded-full bg-emerald-300/15 shadow-[0_0_45px_rgba(110,231,183,0.35)]" />
-                                        <CheckCircle2 size={56} strokeWidth={2.4} className="relative text-emerald-200" />
-                                    </>
-                                )}
-                            </div>
-                            <p className="relative mt-4 flex items-center gap-2 text-[10px] font-black tracking-[0.24em] text-emerald-200">
-                                <Sparkles size={13} /> {SCANNER_COPY.detected}
-                            </p>
-                            <div className="relative mt-3 max-w-full rounded-2xl border border-white/80 bg-white px-4 py-2 shadow-[0_10px_35px_rgba(0,0,0,0.28)]">
-                                <SkuColorizedText
-                                    sku={lastScanMaster}
-                                    suffix={lastScanSuffix}
-                                    gender={lastScanMatch?.product.gender}
-                                    className="block break-all text-2xl leading-tight sm:text-3xl"
-                                    masterClassName="text-slate-900"
-                                />
-                            </div>
-                            {lastScanMatch?.product.category && (
-                                <p className="relative mt-2 text-[11px] font-bold uppercase tracking-wider text-white/60">{lastScanMatch.product.category}</p>
-                            )}
-                            <p className="relative mt-1.5 text-xs font-semibold text-white/50">{continuous ? SCANNER_COPY.nextGuidance : SCANNER_COPY.transferring}</p>
-                            <div className="relative mt-5 h-1 w-full overflow-hidden rounded-full bg-white/10">
-                                <div className="ilios-success-progress h-full origin-left rounded-full bg-linear-to-r from-emerald-400 to-teal-200" />
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {isCameraError && (
-                    <div className="animate-in fade-in zoom-in-95 absolute inset-x-5 top-1/2 z-40 mx-auto max-w-md -translate-y-1/2 overflow-hidden rounded-4xl border border-white/10 bg-slate-950/90 p-7 text-center shadow-2xl backdrop-blur-2xl duration-300 motion-reduce:animate-none">
-                        <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(ellipse_at_top,rgba(251,191,36,0.18),transparent_70%)]" />
-                        <div className="relative mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl border border-amber-300/25 bg-amber-400/10">
-                            <AlertTriangle className="text-amber-300" size={30} />
-                        </div>
-                        <h2 className="relative text-xl font-black">{SCANNER_STATUS_COPY[status]}</h2>
-                        <p className="relative mt-2 text-sm leading-relaxed text-white/60">{errorDetail}</p>
-                        <div className="relative mt-6 grid grid-cols-2 gap-3">
-                            <button type="button" onClick={retryScanner} className="flex items-center justify-center gap-2 rounded-2xl bg-linear-to-br from-emerald-400 to-emerald-600 px-4 py-3 text-sm font-black text-white shadow-[0_10px_30px_rgba(16,185,129,0.35)] transition hover:brightness-110 active:scale-95">
-                                <RefreshCw size={17} /> {SCANNER_COPY.retry}
-                            </button>
-                            <button type="button" onClick={() => fileInputRef.current?.click()} className="flex items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-sm font-black text-white transition hover:bg-white/15 active:scale-95">
-                                <ImagePlus size={17} /> {SCANNER_COPY.photo}
-                            </button>
-                        </div>
-                    </div>
-                )}
-
-                <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_150px_rgba(0,0,0,0.6)]" />
             </div>
 
-            <footer
-                className={`absolute inset-x-0 bottom-0 z-50 bg-linear-to-t from-black via-black/85 to-transparent px-5 pt-16 transition-all duration-300 sm:px-8 ${isSuccess ? 'pointer-events-none translate-y-4 opacity-0' : 'translate-y-0 opacity-100'}`}
-                style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
-            >
-                <div aria-live="polite" aria-atomic="true" className="mx-auto mb-4 max-w-md text-center">
-                    <p key={guidance} className="ilios-guidance text-xs font-semibold leading-relaxed text-white/70">{guidance}</p>
-                    {lastScan && continuous && (
-                        <div className="animate-in fade-in slide-in-from-bottom-2 mt-3 flex items-center gap-3 rounded-2xl border border-white/60 bg-white/95 p-2.5 text-left text-slate-900 shadow-[0_14px_40px_rgba(0,0,0,0.4)] duration-300 motion-reduce:animate-none">
-                            {lastScanMatch?.product.image_url ? (
-                                <img src={lastScanMatch.product.image_url} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover ring-2 ring-emerald-200" />
-                            ) : (
-                                <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-emerald-100 text-emerald-600"><CheckCircle2 size={20} /></div>
-                            )}
-                            <div className="min-w-0 flex-1">
-                                <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">{SCANNER_COPY.lastScan}</p>
+            <header className="absolute inset-x-0 top-0 flex items-center gap-3 px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
+                <button type="button" onClick={closeScanner} aria-label={SCANNER_COPY.aria.close} className={ROUND_BUTTON}><X size={21} aria-hidden /></button>
+                <h1 id="ilios-scanner-title" className="min-w-0 flex-1 truncate text-center font-display text-base font-bold">{SCANNER_COPY.title}</h1>
+                {cameras.length > 1 ? (
+                    <button type="button" onClick={switchCamera} aria-label={SCANNER_COPY.aria.switchCamera} className={ROUND_BUTTON}><SwitchCamera size={20} aria-hidden /></button>
+                ) : <span className="w-12" aria-hidden />}
+            </header>
+
+            {isCameraError ? (
+                <div role="alert" className="absolute inset-x-5 top-1/2 mx-auto max-w-sm -translate-y-1/2 rounded-3xl bg-white p-6 text-center text-slate-900">
+                    <span className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-amber-50 text-amber-700"><CameraOff size={23} aria-hidden /></span>
+                    <h2 className="font-display text-lg font-bold">{SCANNER_STATUS_COPY[status]}</h2>
+                    <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{errorDetail}</p>
+                    <div className="mt-5 grid gap-2">
+                        <Button variant="primary" size="lg" icon={RefreshCw} onClick={retryScanner}>{SCANNER_COPY.retry}</Button>
+                        <Button size="lg" icon={ImagePlus} onClick={() => fileInputRef.current?.click()}>{SCANNER_COPY.photo}</Button>
+                    </div>
+                </div>
+            ) : (
+                <footer className="absolute inset-x-0 bottom-0 mx-auto flex max-w-md flex-col gap-4 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+                    {showResult ? (
+                        <div key={scanCount} aria-live="polite" className="ilios-scanner-result flex items-center gap-3 rounded-2xl bg-white p-2.5 text-slate-900">
+                            {lastScanMatch?.product.image_url
+                                ? <img src={lastScanMatch.product.image_url} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+                                : <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-laurel-100 text-laurel-700"><Check size={24} strokeWidth={2.5} aria-hidden /></span>}
+                            <span className="min-w-0 flex-1">
                                 <SkuColorizedText
-                                    sku={lastScanMaster}
-                                    suffix={lastScanSuffix}
+                                    sku={lastScanMatch?.product.sku || lastScan}
+                                    suffix={lastScanMatch ? (lastScanMatch.variant?.suffix || '') : undefined}
                                     gender={lastScanMatch?.product.gender}
-                                    className="block truncate text-lg"
+                                    className="block truncate text-lg leading-tight"
                                     masterClassName="text-slate-900"
                                 />
-                            </div>
-                            <div key={scanCount} className="ilios-count-pop shrink-0 rounded-xl bg-slate-900 px-2.5 py-1.5 text-center text-white">
-                                <p className="text-base font-black leading-none">{scanCount}</p>
-                                <p className="mt-0.5 text-[7px] font-black uppercase tracking-widest text-white/50">{SCANNER_COPY.scanCount}</p>
-                            </div>
+                                <span className="block truncate text-sm text-slate-500">{lastScanMatch?.product.category ?? SCANNER_COPY.capturedGuidance}</span>
+                            </span>
+                            {continuous ? (
+                                <span className="shrink-0 px-2 text-center">
+                                    <span className="block text-xl font-semibold leading-none tabular-nums">{formatNumber(scanCount)}</span>
+                                    <span className="mt-1 block text-xs text-slate-500">{SCANNER_COPY.scanCount}</span>
+                                </span>
+                            ) : null}
                         </div>
-                    )}
-                </div>
-
-                {zoomPresets.length > 1 && (
-                    <div className="mx-auto mb-3 flex w-fit items-center gap-1 rounded-full border border-white/10 bg-white/[0.07] p-1 backdrop-blur-xl" role="group" aria-label={SCANNER_COPY.aria.zoomPreset}>
-                        {zoomPresets.map((preset) => {
-                            const active = Math.abs(zoom - preset) < 0.15;
-                            return (
-                                <button
-                                    key={preset}
-                                    type="button"
-                                    onClick={() => void applyZoom(preset)}
-                                    aria-pressed={active}
-                                    className={`h-8 min-w-11 rounded-full px-2.5 text-[11px] font-black tabular-nums transition-all active:scale-95 ${active ? 'bg-white text-slate-900 shadow-[0_4px_14px_rgba(255,255,255,0.25)]' : 'text-white/70 hover:bg-white/10'}`}
-                                >
-                                    {formatDecimal(preset, preset % 1 ? 1 : 0)}×
-                                </button>
-                            );
-                        })}
+                    ) : null}
+                    <div className={`flex items-center justify-between gap-2 transition-opacity duration-200 ${isSuccess && !continuous ? 'pointer-events-none opacity-0' : ''}`}>
+                        <button type="button" onClick={() => fileInputRef.current?.click()} aria-label={SCANNER_COPY.aria.photo} className={ROUND_BUTTON}><ImagePlus size={21} aria-hidden /></button>
+                        {zoomPresets.length > 1 ? (
+                            <div className="flex rounded-full bg-black/55 p-1" role="group" aria-label={SCANNER_COPY.aria.zoomPreset}>
+                                {zoomPresets.map((preset) => (
+                                    <button
+                                        key={preset}
+                                        type="button"
+                                        onClick={() => void applyZoom(preset)}
+                                        aria-pressed={currentPreset === preset}
+                                        className={`h-11 min-w-12 rounded-full px-2.5 text-sm font-semibold tabular-nums transition-colors ${currentPreset === preset ? 'bg-white text-slate-900' : 'text-white'}`}
+                                    >
+                                        {formatDecimal(preset, preset % 1 ? 1 : 0)}×
+                                    </button>
+                                ))}
+                            </div>
+                        ) : null}
+                        {capabilities.torch ? (
+                            <button
+                                type="button"
+                                onClick={() => void toggleTorch()}
+                                aria-label={torchOn ? SCANNER_COPY.aria.torchOff : SCANNER_COPY.aria.torchOn}
+                                aria-pressed={torchOn}
+                                className={torchOn ? ROUND_BUTTON.replace('bg-black/55 text-white', 'bg-white text-slate-900') : ROUND_BUTTON}
+                            >
+                                <Flashlight size={21} aria-hidden />
+                            </button>
+                        ) : <span className="w-12" aria-hidden />}
                     </div>
-                )}
-
-                <div className="mx-auto flex max-w-md items-center gap-3">
-                    <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        aria-label={SCANNER_COPY.aria.photo}
-                        className="ilios-glass-button flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-xs font-black text-white/90 active:scale-95"
-                    >
-                        <ImagePlus size={16} /> {SCANNER_COPY.photo}
-                    </button>
-                    <ZoomOut size={16} className="shrink-0 text-white/40" aria-hidden="true" />
-                    <input
-                        type="range"
-                        min={zoomMinimum}
-                        max={zoomMaximum}
-                        step={zoomStep}
-                        value={Math.max(zoomMinimum, Math.min(zoomMaximum, zoom))}
-                        onChange={(event) => void applyZoom(Number(event.target.value))}
-                        aria-label={capabilities.zoom ? SCANNER_COPY.aria.opticalZoom : SCANNER_COPY.aria.digitalZoom}
-                        className="ilios-zoom-slider h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full"
-                        style={{ '--ilios-zoom-fill': `${((Math.max(zoomMinimum, Math.min(zoomMaximum, zoom)) - zoomMinimum) / Math.max(0.01, zoomMaximum - zoomMinimum)) * 100}%` } as React.CSSProperties}
-                    />
-                    <ZoomIn size={16} className="shrink-0 text-white/40" aria-hidden="true" />
-                </div>
-            </footer>
+                </footer>
+            )}
 
             <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => void handlePhoto(event)} />
 
             <style>{`
-                @keyframes ilios-scanner-enter {
-                    from { opacity: 0; }
-                    to { opacity: 1; }
-                }
-                @keyframes ilios-scan {
-                    0% { top: 4%; opacity: 0; transform: scaleX(.72); }
-                    14%, 86% { opacity: 1; }
-                    50% { transform: scaleX(1); }
-                    100% { top: 82%; opacity: 0; transform: scaleX(.72); }
-                }
-                @keyframes ilios-reticle-breathe {
-                    0%, 100% { filter: drop-shadow(0 0 6px rgba(52, 211, 153, .22)); }
-                    50% { filter: drop-shadow(0 0 16px rgba(52, 211, 153, .45)); }
-                }
-                @keyframes ilios-reticle-enhancing {
-                    0%, 100% { transform: scale(1); filter: drop-shadow(0 0 8px rgba(251, 191, 36, .24)); }
-                    50% { transform: scale(1.012); filter: drop-shadow(0 0 18px rgba(251, 191, 36, .45)); }
-                }
-                @keyframes ilios-reticle-lock {
-                    0% { transform: scale(1.06); filter: drop-shadow(0 0 0 rgba(110, 231, 183, 0)); }
-                    45% { transform: scale(.96); filter: drop-shadow(0 0 26px rgba(110, 231, 183, .75)); }
-                    100% { transform: scale(1); filter: drop-shadow(0 0 14px rgba(110, 231, 183, .42)); }
-                }
-                @keyframes ilios-status-enter {
-                    from { opacity: 0; transform: translateY(8px) scale(.97); }
-                    to { opacity: 1; transform: translateY(0) scale(1); }
-                }
-                @keyframes ilios-fade-up {
-                    from { opacity: 0; transform: translateY(4px); }
-                    to { opacity: 1; transform: translateY(0); }
-                }
-                @keyframes ilios-status-dot {
-                    0%, 100% { opacity: .45; }
-                    50% { opacity: 1; }
-                }
-                @keyframes ilios-stage-pulse {
-                    0%, 100% { opacity: .55; }
-                    50% { opacity: 1; }
-                }
-                @keyframes ilios-lock-chip {
-                    from { opacity: 0; transform: translate(-50%, 6px) scale(.92); }
-                    to { opacity: 1; transform: translate(-50%, 0) scale(1); }
-                }
-                @keyframes ilios-target-pulse {
-                    0%, 100% { filter: drop-shadow(0 0 4px rgba(110, 231, 183, .55)); }
-                    50% { filter: drop-shadow(0 0 12px rgba(110, 231, 183, .95)); }
-                }
-                @keyframes ilios-count-pop {
-                    0% { transform: scale(.7); }
-                    60% { transform: scale(1.12); }
-                    100% { transform: scale(1); }
-                }
-                @keyframes ilios-success-backdrop {
-                    from { opacity: 0; }
-                    to { opacity: 1; }
-                }
-                @keyframes ilios-success-card {
-                    0% { opacity: 0; transform: translateY(12px) scale(.88); }
-                    58% { opacity: 1; transform: translateY(-2px) scale(1.025); }
-                    100% { opacity: 1; transform: translateY(0) scale(1); }
-                }
-                @keyframes ilios-success-mark {
-                    0% { opacity: 0; transform: rotate(-10deg) scale(.55); }
-                    68% { opacity: 1; transform: rotate(2deg) scale(1.08); }
-                    100% { opacity: 1; transform: rotate(0) scale(1); }
-                }
-                @keyframes ilios-success-ring {
-                    0% { opacity: .8; transform: scale(.68); }
-                    100% { opacity: 0; transform: scale(1.45); }
-                }
-                @keyframes ilios-success-progress {
-                    from { transform: scaleX(0); }
-                    to { transform: scaleX(1); }
-                }
-                .ilios-scanner-shell { animation: ilios-scanner-enter .24s ease-out both; }
-                .ilios-glass-button {
-                    border: 1px solid rgba(255, 255, 255, .14);
-                    background: rgba(255, 255, 255, .09);
-                    backdrop-filter: blur(18px) saturate(1.4);
-                    -webkit-backdrop-filter: blur(18px) saturate(1.4);
-                    transition: background-color .2s ease, transform .15s ease, color .2s ease;
-                }
-                .ilios-glass-button:hover { background: rgba(255, 255, 255, .18); }
-                .ilios-brand-mark {
-                    background: linear-gradient(140deg, #34d399 0%, #059669 55%, #0f766e 100%);
-                    box-shadow: 0 8px 26px rgba(16, 185, 129, .35), inset 0 1px 0 rgba(255, 255, 255, .35);
-                }
-                .ilios-brand-mark::after {
-                    content: '';
-                    position: absolute;
-                    inset: 1px;
-                    border-radius: inherit;
-                    background: linear-gradient(180deg, rgba(255, 255, 255, .22), transparent 55%);
-                }
-                .ilios-brand-mark-success { box-shadow: 0 0 36px rgba(110, 231, 183, .6), inset 0 1px 0 rgba(255, 255, 255, .35); }
-                .ilios-reticle-mask { box-shadow: 0 0 0 200vmax rgba(2, 6, 5, .5); }
-                .ilios-reticle-mask-strong { box-shadow: 0 0 0 200vmax rgba(2, 6, 5, .7); }
-                .ilios-reticle-corners { transition: stroke .35s ease; }
-                .ilios-lock-ring {
-                    transition: opacity .2s ease;
-                    filter: drop-shadow(0 0 6px rgba(110, 231, 183, .85));
-                }
-                .ilios-scan-beam { animation: ilios-scan 1.8s cubic-bezier(.45, 0, .55, 1) infinite; }
-                .ilios-reticle-breathe { animation: ilios-reticle-breathe 2.4s ease-in-out infinite; }
-                .ilios-reticle-enhancing { animation: ilios-reticle-enhancing 1.1s ease-in-out infinite; }
-                .ilios-reticle-locked { animation: ilios-reticle-lock .42s cubic-bezier(.2, .9, .25, 1.2) both; }
-                .ilios-target-box {
-                    will-change: transform, width, height, opacity;
-                    transition: transform .12s ease-out, width .12s ease-out, height .12s ease-out, opacity .18s ease;
-                    animation: ilios-target-pulse .9s ease-in-out infinite;
-                }
-                .ilios-target-corner {
-                    position: absolute;
-                    width: 30%;
-                    height: 30%;
-                    border-color: #a7f3d0;
-                }
-                .ilios-lock-chip { animation: ilios-lock-chip .22s cubic-bezier(.2, .9, .3, 1.1) both; }
-                .ilios-status-card { animation: ilios-status-enter .28s ease-out both; }
-                .ilios-guidance { animation: ilios-fade-up .25s ease-out both; }
-                .ilios-status-dot { animation: ilios-status-dot 1.6s ease-in-out infinite; }
-                .ilios-stage-pulse { animation: ilios-stage-pulse 1.1s ease-in-out infinite; }
-                .ilios-count-pop { animation: ilios-count-pop .35s cubic-bezier(.2, .9, .3, 1.3) both; }
-                .ilios-zoom-slider {
-                    background: linear-gradient(90deg, #34d399 0%, #2dd4bf var(--ilios-zoom-fill, 0%), rgba(255, 255, 255, .18) var(--ilios-zoom-fill, 0%));
-                }
-                .ilios-zoom-slider::-webkit-slider-thumb {
-                    -webkit-appearance: none;
-                    appearance: none;
-                    width: 22px;
-                    height: 22px;
-                    border-radius: 9999px;
-                    background: #fff;
-                    border: 3px solid #10b981;
-                    box-shadow: 0 2px 10px rgba(0, 0, 0, .45), 0 0 0 4px rgba(16, 185, 129, .18);
-                }
-                .ilios-zoom-slider::-moz-range-thumb {
-                    width: 18px;
-                    height: 18px;
-                    border-radius: 9999px;
-                    background: #fff;
-                    border: 3px solid #10b981;
-                    box-shadow: 0 2px 10px rgba(0, 0, 0, .45);
-                }
-                .ilios-success-backdrop { animation: ilios-success-backdrop .18s ease-out both; }
-                .ilios-success-card { animation: ilios-success-card .46s cubic-bezier(.2, .85, .25, 1.1) both; }
-                .ilios-success-mark { animation: ilios-success-mark .48s cubic-bezier(.2, .9, .25, 1.15) .05s both; }
-                .ilios-success-ring { animation: ilios-success-ring .9s ease-out .08s both; }
-                .ilios-success-ring-delayed { animation-delay: .2s; }
-                .ilios-success-progress { animation: ilios-success-progress .68s linear .04s both; }
+                @keyframes ilios-scanner-in { from { opacity: 0; } }
+                @keyframes ilios-scanner-rise { from { opacity: 0; transform: translateY(24px); } }
+                @keyframes ilios-scanner-pop { from { opacity: 0; transform: translate(-50%, -50%) scale(.6); } }
+                .ilios-scanner { animation: ilios-scanner-in .2s ease-out; }
+                .ilios-scanner-frame { box-shadow: 0 0 0 200vmax rgba(5, 8, 3, .5); }
+                .ilios-scanner-done { transform: translate(-50%, -50%); animation: ilios-scanner-pop .24s cubic-bezier(.2, .9, .3, 1.3); }
+                .ilios-scanner-result { animation: ilios-scanner-rise .26s cubic-bezier(.22, 1, .36, 1); }
+                .ilios-scanner-target { transition: transform .12s ease-out, width .12s ease-out, height .12s ease-out, opacity .15s ease; }
                 @media (prefers-reduced-motion: reduce) {
-                    .ilios-scan-beam { animation: none; top: 45%; opacity: .55; }
-                    .ilios-scanner-shell,
-                    .ilios-reticle-breathe,
-                    .ilios-reticle-enhancing,
-                    .ilios-reticle-locked,
-                    .ilios-target-box,
-                    .ilios-lock-chip,
-                    .ilios-status-card,
-                    .ilios-guidance,
-                    .ilios-status-dot,
-                    .ilios-stage-pulse,
-                    .ilios-count-pop,
-                    .ilios-success-backdrop,
-                    .ilios-success-card,
-                    .ilios-success-mark,
-                    .ilios-success-ring,
-                    .ilios-success-progress { animation: none; }
-                    .ilios-target-box { transition: opacity .18s ease; }
-                    .ilios-reticle-corners { transition: none; }
+                    .ilios-scanner, .ilios-scanner-done, .ilios-scanner-result { animation: none; }
+                    .ilios-scanner-target { transition: none; }
                 }
             `}</style>
         </div>

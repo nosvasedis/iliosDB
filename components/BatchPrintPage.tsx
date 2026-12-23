@@ -1,3 +1,4 @@
+import Spinner from './ui/Spinner';
 import { ThemeFilter } from './catalog/ProductClassificationFilters';
 import { getProductTheme, getReligiousCollectionIds } from '../features/products/productThemes';
 import { getProductCategoryOptions, matchesProductCategory } from '../utils/productCategories';
@@ -6,12 +7,13 @@ import { resolveSkuSizeInput, splitSkuSizeInput } from '../utils/skuSizeInput';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { getSkuStoneLetterStyle } from '../utils/skuColoring';
 import StoneCodeText from './StoneCodeText';
-import { formatNumber } from '../utils/numberFormat';
+import { formatCount, formatNumber } from '../utils/numberFormat';
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { Product, ProductVariant, Collection } from '../types';
-import { Printer, Loader2, Check, AlertCircle, Camera, FileUp, Plus, Lightbulb, History, Trash2, Tag, ImageIcon, Search, X, RotateCcw, BookImage, LayoutGrid, FolderKanban, Users2, Zap, Eye } from 'lucide-react';
+import { Printer, Check, AlertCircle, Camera, FileUp, Plus, History, Trash2, Tag, ImageIcon, RotateCcw, BookImage, Eye } from 'lucide-react';
 import { useUI } from './UIProvider';
 import BarcodeScanner from './BarcodeScanner';
+import BarcodeView from './BarcodeView';
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { extractSkusFromImage } from '../lib/gemini';
@@ -25,6 +27,8 @@ import LabelPrintSettingsPanel from './printing/LabelPrintSettingsPanel';
 import LabelPreviewEditModal from './printing/LabelPreviewEditModal';
 import { getSizingInfo } from '../utils/sizing';
 import EmptyState from './ui/EmptyState';
+import { Button, DIALOG, DialogFooter, DialogHeader, Field, IconButton, INPUT, OVERLAY, PageTabs, SearchField } from './ui/kit';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 
 // Bundle the worker from the installed pdfjs-dist so its version always matches the API.
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -191,14 +195,7 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
     useEffect(() => { localStorage.setItem('batch_print_price_tier', priceTier); }, [priceTier]);
     useEffect(() => { localStorage.setItem(LABEL_PRINT_STORAGE_KEYS.codifiedPrice, String(codifiedPrice)); }, [codifiedPrice]);
     useEffect(() => { localStorage.setItem('batch_print_logs', JSON.stringify(actionLogs)); }, [actionLogs]);
-    useEffect(() => {
-        if (!showHistoryModal) return;
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') setShowHistoryModal(false);
-        };
-        window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, [showHistoryModal]);
+    useEscapeToClose(() => setShowHistoryModal(false), !showHistoryModal);
 
     // Smart Entry State
     const [scanInput, setScanInput] = useState('');
@@ -519,15 +516,15 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
             const endMatch = findProductByScannedCode(end, allProducts) || { product: allProducts.find(p => end.startsWith(p.sku)) || null };
 
             return (
-                <div className="absolute inset-y-0 left-0 p-3.5 pointer-events-none font-mono text-xl tracking-wider flex items-center overflow-hidden z-20">
+                <div className="absolute inset-0 border border-transparent px-3.5 pointer-events-none font-mono text-xl tracking-wider flex items-center overflow-hidden whitespace-pre z-20">
                     <SkuPartVisualizer text={start} masterContext={startMatch?.product || null} />
-                    <span className="text-amber-500 font-bold mx-1">-</span>
+                    <span className="font-bold text-amber-600">-</span>
                     <SkuPartVisualizer text={end} masterContext={endMatch?.product || null} />
                 </div>
             );
         }
         return (
-            <div className="absolute inset-y-0 left-0 p-3.5 pointer-events-none font-mono text-xl tracking-wider flex items-center overflow-hidden z-20">
+            <div className="absolute inset-0 border border-transparent px-3.5 pointer-events-none font-mono text-xl tracking-wider flex items-center overflow-hidden whitespace-pre z-20">
                 <SkuPartVisualizer text={scanInput} masterContext={activeMasterProduct || resolveSkuSizeInput(scanInput, allProducts).match?.product || null} />
             </div>
         );
@@ -631,184 +628,118 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
         handlePrint();
     };
 
+    const queueLineCount = skusText.split('\n').filter(l => l.trim()).length;
+    const sampleLabel = parsedLabelQueue.entries[0];
+    const allCatalogSelected = selectedSkus.size > 0 && selectedSkus.size === catalogProducts.length;
+
     return (
-        <div className="space-y-6">
+        <div className="space-y-5">
             <DesktopPageHeader
                 icon={Printer}
                 title="Μαζική Εκτύπωση"
-                subtitle="Ετοιμάστε ουρά ετικετών ή φωτο-κατάλογο και στείλτε τα για εκτύπωση."
-                tailClassName="flex w-full min-w-0 flex-1 flex-wrap items-center gap-2 lg:ml-auto lg:max-w-none lg:justify-end"
-                tail={(
-                    <>
-                        <input type="file" accept=".pdf" ref={fileInputRef} onChange={handlePdfUpload} className="hidden" />
-                        {activeTab === 'labels' && (
-                            <>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowHistoryModal(true)}
-                                    title="Ιστορικό εκτυπώσεων"
-                                    aria-label="Ιστορικό εκτυπώσεων"
-                                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-bold text-slate-700 shadow-xs transition-all hover:border-slate-300 hover:bg-slate-100"
-                                >
-                                    <History size={18} />
-                                    <span className="hidden text-sm sm:inline">Ιστορικό</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => fileInputRef.current?.click()}
-                                    disabled={isProcessing}
-                                    title="Εισαγωγή PDF"
-                                    aria-label="Εισαγωγή PDF"
-                                    className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 font-bold text-amber-700 shadow-xs transition-all hover:bg-amber-100 disabled:opacity-50"
-                                >
-                                    {isProcessing ? <Loader2 size={18} className="animate-spin" /> : <FileUp size={18} />}
-                                    <span className="hidden text-sm sm:inline">PDF</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowScanner(true)}
-                                    title="Σάρωση barcode"
-                                    aria-label="Σάρωση barcode"
-                                    className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 font-bold text-blue-700 shadow-xs transition-all hover:bg-blue-100"
-                                >
-                                    <Camera size={18} />
-                                    <span className="hidden text-sm sm:inline">Σάρωση</span>
-                                </button>
-                            </>
-                        )}
-                    </>
-                )}
+                tail={activeTab === 'labels' ? (
+                    <Button icon={History} onClick={() => setShowHistoryModal(true)}>Ιστορικό εκτυπώσεων</Button>
+                ) : undefined}
                 below={(
-                    <div className="flex flex-wrap items-center gap-3">
-                        {/* TAB SWITCHER — integrated in header */}
-                        <div className="bg-white p-1 rounded-2xl shadow-xs border border-slate-100 flex gap-1 w-fit">
-                            <button
-                                onClick={() => setActiveTab('labels')}
-                                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm transition-all ${activeTab === 'labels'
-                                    ? 'bg-slate-900 text-white shadow-md'
-                                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700'
-                                    }`}
-                            >
-                                <Tag size={16} />
-                                Ετικέτες
-                            </button>
-                            <button
-                                onClick={() => setActiveTab('catalog')}
-                                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm transition-all ${activeTab === 'catalog'
-                                    ? 'bg-violet-600 text-white shadow-md shadow-violet-200'
-                                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700'
-                                    }`}
-                            >
-                                <BookImage size={16} />
-                                Φωτο-κατάλογος
-                            </button>
-                        </div>
-                    </div>
+                    <PageTabs<'labels' | 'catalog'>
+                        label="Είδος εκτύπωσης"
+                        value={activeTab}
+                        onChange={setActiveTab}
+                        options={[
+                            { value: 'labels', label: 'Ετικέτες', icon: Tag },
+                            { value: 'catalog', label: 'Φωτο-κατάλογος', icon: BookImage },
+                        ]}
+                    />
                 )}
             />
+            <input type="file" accept=".pdf" ref={fileInputRef} onChange={handlePdfUpload} className="hidden" />
 
             {/* ==================== LABELS TAB ==================== */}
-            {activeTab === 'labels' && (<>
-
-                {/* SMART ENTRY AREA — redesigned to match Inventory */}
-                <div className="bg-linear-to-br from-white via-slate-50 to-emerald-50/30 rounded-4xl border-2 border-emerald-200/40 shadow-xl overflow-visible p-6 sm:p-8 animate-in slide-in-from-top-4 duration-500 ring-2 ring-emerald-500/5 relative">
-                    <div className="absolute -inset-1 bg-linear-to-r from-emerald-500/5 via-amber-500/5 to-emerald-500/5 rounded-4xl blur-xl opacity-50 animate-pulse pointer-events-none" />
-                    <div className="relative z-10">
-                    <div className="flex items-center gap-3 mb-6">
-                        <div className="p-2.5 bg-linear-to-br from-[#060b00] to-slate-800 text-white rounded-xl shadow-lg shadow-emerald-900/10 ring-2 ring-emerald-500/20">
-                            <Zap size={22} className="text-amber-500" />
-                        </div>
-                        <div>
-                          <h2 className="font-black text-slate-800 text-lg bg-linear-to-r from-[#060b00] to-emerald-700 bg-clip-text text-transparent">Έξυπνη Ταχεία Εισαγωγή</h2>
-                          <p className="text-[10px] text-slate-400 font-bold tracking-wide">Γρήγορη προσθήκη κωδικών για εκτύπωση</p>
-                        </div>
-                    </div>
-
-                    <div className="flex flex-col gap-6">
-                        {/* INPUT ROW */}
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-end overflow-visible">
-                            <div className="md:col-span-7 relative overflow-visible">
-                                <label className="text-[10px] text-slate-400 font-black uppercase mb-1.5 ml-1 block tracking-widest">Κωδικός / SKU / Εύρος (π.χ. DA050-DA063)</label>
-                                <div className="relative">
-                                    <SkuVisualizer />
-                                    <input
-                                        ref={inputRef}
-                                        type="text"
-                                        value={scanInput}
-                                        onChange={handleSmartInput}
-                                        onKeyDown={handleSmartEntryKeyDown}
-                                        placeholder="Πληκτρολογήστε..."
-                                        title="Μέγεθος μετά τον πλήρη κωδικό: RN001P-62 · Εύρος: DA050-DA063"
-                                        className="w-full p-3.5 bg-white text-transparent caret-slate-800 font-mono text-xl font-black rounded-2xl border border-slate-200 outline-hidden focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 uppercase tracking-widest transition-all shadow-xs relative z-10"
-                                    />
+            {activeTab === 'labels' && (
+                <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_25rem] 2xl:grid-cols-[minmax(0,1fr)_30rem]">
+                    {/* Left: what goes in the queue */}
+                    <div className="min-w-0 space-y-5">
+                        <section aria-labelledby="smart-entry-title" className="rounded-2xl border border-slate-200 bg-white p-5">
+                            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                                <h2 id="smart-entry-title" className="text-base font-semibold text-slate-900">Προσθήκη κωδικών</h2>
+                                <div className="flex gap-2">
+                                    <Button size="sm" onClick={() => fileInputRef.current?.click()} disabled={isProcessing} title="Εισαγωγή κωδικών από PDF">
+                                        {isProcessing ? <Spinner size={14} aria-hidden /> : <FileUp size={14} aria-hidden />}
+                                        Από PDF
+                                    </Button>
+                                    <Button size="sm" icon={Camera} onClick={() => setShowScanner(true)}>Σάρωση</Button>
                                 </div>
                             </div>
 
-                            <div className="md:col-span-2">
-                                <label className="text-[10px] text-slate-400 font-black uppercase mb-1.5 ml-1 block tracking-widest">Ποσ.</label>
-                                <input
-                                    type="number"
-                                    min="1"
-                                    value={scanQty}
-                                    onChange={e => setScanQty(parseInt(e.target.value) || 1)}
-                                    onKeyDown={handleSmartEntryKeyDown}
-                                    className="w-full p-3.5 text-center font-black text-xl rounded-2xl outline-hidden bg-white text-slate-900 border border-slate-200 focus:ring-4 focus:ring-emerald-500/10 shadow-xs"
-                                />
+                            <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-end gap-3 sm:grid-cols-[minmax(0,1fr)_6rem_auto]">
+                                <label className="col-span-2 block sm:col-span-1">
+                                    <span className="mb-1.5 block text-xs font-semibold text-slate-600">Κωδικός ή εύρος, π.χ. DA050-DA063</span>
+                                    <span className="relative block">
+                                        <SkuVisualizer />
+                                        <input
+                                            ref={inputRef}
+                                            type="text"
+                                            value={scanInput}
+                                            onChange={handleSmartInput}
+                                            onKeyDown={handleSmartEntryKeyDown}
+                                            placeholder="Πληκτρολογήστε..."
+                                            title="Μέγεθος μετά τον πλήρη κωδικό: RN001P-62 · Εύρος: DA050-DA063"
+                                            className="relative z-10 h-12 w-full rounded-xl border border-slate-200 bg-white px-3.5 font-mono text-xl font-bold uppercase tracking-wider text-transparent caret-slate-900 outline-hidden transition-colors placeholder:text-base placeholder:font-medium placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15"
+                                        />
+                                    </span>
+                                </label>
+
+                                <label className="block">
+                                    <span className="mb-1.5 block text-xs font-semibold text-slate-600">Ποσότητα</span>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        value={scanQty}
+                                        onChange={e => setScanQty(parseInt(e.target.value) || 1)}
+                                        onKeyDown={handleSmartEntryKeyDown}
+                                        className="h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-center font-black text-xl tabular-nums text-slate-900 outline-hidden transition-colors hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15"
+                                    />
+                                </label>
+
+                                <Button size="lg" onClick={executeSmartAdd} disabled={!scanInput}>
+                                    <Plus size={18} aria-hidden />{' Προσθήκη'}
+                                </Button>
                             </div>
 
-                            <div className="md:col-span-3">
-                                <button
-                                    onClick={executeSmartAdd}
-                                    disabled={!scanInput}
-                                    className="w-full h-[58px] bg-emerald-500 hover:bg-emerald-600 text-white font-black rounded-2xl flex items-center justify-center transition-all shadow-lg hover:-translate-y-0.5 active:scale-95 disabled:opacity-50 disabled:translate-y-0"
-                                >
-                                    <Plus size={28} />
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* FEEDBACK & SUGGESTIONS AREA */}
-                        <div className="space-y-4">
-                            {/* VISUAL CANDIDATES STRIP */}
                             {candidateProducts.length > 0 && !scanInput.includes('-') && (
-                                <div className="animate-in slide-in-from-top-2 fade-in">
-                                    <label className="text-[9px] text-slate-400 font-bold uppercase mb-1.5 ml-1 block tracking-widest flex items-center gap-1">
-                                        <Search size={10} /> {activeMasterProduct ? 'ΕΠΙΛΕΓΜΕΝΟ ΠΡΟΪΟΝ' : 'ΠΡΟΤΑΣΕΙΣ ΑΝΑΖΗΤΗΣΗΣ'}
-                                    </label>
-                                    <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide">
-                                        {candidateProducts.map(p => (
-                                            <div
-                                                key={p.sku}
-                                                onClick={() => selectProductCandidate(p)}
-                                                className={`
-                                                flex items-center gap-3 p-2 rounded-xl border cursor-pointer transition-all min-w-[180px] group
-                                                ${activeMasterProduct?.sku === p.sku
-                                                        ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-500/20 shadow-md'
-                                                        : 'bg-slate-50 border-slate-200 hover:border-emerald-300 hover:bg-white'}
-                                            `}
-                                            >
-                                                <div className="w-10 h-10 bg-white rounded-lg overflow-hidden shrink-0 border border-slate-200">
-                                                    {p.image_url ? (
-                                                        <img src={p.image_url} className="w-full h-full object-cover" alt={p.sku} loading="lazy" decoding="async" />
-                                                    ) : <div className="w-full h-full flex items-center justify-center text-slate-300"><ImageIcon size={16} /></div>}
-                                                </div>
-                                                <div>
-                                                    <div className={`font-black text-sm leading-none ${activeMasterProduct?.sku === p.sku ? 'text-emerald-800' : 'text-slate-700'}`}>{p.sku}</div>
-                                                    <div className="text-[10px] text-slate-500 mt-0.5 truncate max-w-[100px]">{p.category}</div>
-                                                </div>
-                                            </div>
-                                        ))}
+                                <div className="mt-4">
+                                    <p className="mb-1.5 text-xs font-semibold text-slate-600">{activeMasterProduct ? 'Επιλεγμένο προϊόν' : 'Προτάσεις'}</p>
+                                    <div className="ilios-no-scrollbar flex gap-2 overflow-x-auto pb-1">
+                                        {candidateProducts.map(p => {
+                                            const isActive = activeMasterProduct?.sku === p.sku;
+                                            return (
+                                                <button
+                                                    key={p.sku}
+                                                    type="button"
+                                                    aria-pressed={isActive}
+                                                    onClick={() => selectProductCandidate(p)}
+                                                    className={`flex min-w-44 shrink-0 items-center gap-2.5 rounded-xl border p-1.5 pr-3 text-left transition-colors ${isActive ? 'border-laurel-500 bg-laurel-50' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'}`}
+                                                >
+                                                    <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 text-slate-400">
+                                                        {p.image_url
+                                                            ? <img src={p.image_url} className="h-full w-full object-cover" alt="" loading="lazy" decoding="async" />
+                                                            : <ImageIcon size={16} aria-hidden />}
+                                                    </span>
+                                                    <span className="min-w-0">
+                                                        <span className="block font-mono text-sm font-semibold leading-tight text-slate-900">{p.sku}</span>
+                                                        <span className="block max-w-32 truncate text-xs text-slate-500">{p.category}</span>
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             )}
 
-                            {/* VARIANT SUGGESTIONS GRID */}
                             {filteredVariants.length > 0 && !scanInput.includes('-') && (
-                                <div className="animate-in slide-in-from-top-2 fade-in bg-slate-50/50 p-3 rounded-2xl border border-slate-100">
-                                    <label className="text-[9px] text-slate-400 font-bold uppercase mb-2 ml-1 block tracking-widest flex items-center gap-1">
-                                        <Lightbulb size={10} className="text-amber-500" /> ΔΙΑΘΕΣΙΜΕΣ ΠΑΡΑΛΛΑΓΕΣ
-                                    </label>
-                                    <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto custom-scrollbar">
+                                <div className="mt-4">
+                                    <p className="mb-1.5 text-xs font-semibold text-slate-600">Διαθέσιμες παραλλαγές</p>
+                                    <div className="custom-scrollbar flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
                                         {filteredVariants.map(s => {
                                             const { finish, stone } = getVariantComponents(s.suffix, activeMasterProduct?.gender);
                                             const fColor = FINISH_COLORS[finish.code] || 'text-slate-400';
@@ -817,46 +748,31 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
                                             return (
                                                 <button
                                                     key={s.suffix}
+                                                    type="button"
                                                     onClick={() => selectSuffix(s.suffix)}
-                                                    className="bg-white hover:bg-emerald-50 text-slate-600 px-3 py-2 rounded-xl text-xs font-black uppercase transition-all shadow-xs border border-slate-200 hover:border-emerald-200 flex items-center gap-1 group active:scale-95"
+                                                    className="flex h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-sm font-bold transition-colors hover:border-slate-300 hover:bg-slate-50"
                                                     title={s.desc}
                                                 >
-                                                    <span className={fColor}>{finish.code || 'LUSTRE'}</span>
+                                                    <span className={fColor}>{finish.code || 'Λουστρέ'}</span>
                                                     {stone.code && <span className={sColor}><StoneCodeText code={stone.code} /></span>}
-                                                    <span className="ml-1.5 text-[9px] text-slate-400 font-normal group-hover:text-emerald-400 normal-case">{s.desc}</span>
+                                                    <span className="ml-1 text-xs font-normal text-slate-500">{s.desc}</span>
                                                 </button>
                                             );
                                         })}
                                     </div>
                                 </div>
                             )}
-                        </div>
-                    </div>
-                    </div>
-                </div>
+                        </section>
 
-                <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-                    <div className="lg:col-span-8">
-                        <div className="flex h-full flex-col rounded-3xl border border-slate-100 bg-white p-5 shadow-xs sm:p-6">
-                            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                                <div className="flex min-w-0 flex-wrap items-center gap-3">
-                                    <div>
-                                        <h2 className="font-bold text-slate-800">Ουρά Εκτύπωσης</h2>
-                                        <p className="text-[11px] font-medium text-slate-400">Ένας κωδικός ανά γραμμή. Ctrl+Enter για εκτύπωση.</p>
-                                    </div>
-                                    <span className="rounded-full border border-slate-100 bg-slate-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                                        {formatNumber(skusText.split('\n').filter(l => l.trim()).length)} γραμμές
-                                    </span>
+                        <section aria-labelledby="queue-title" className="rounded-2xl border border-slate-200 bg-white p-5">
+                            <div className="mb-3 flex items-center justify-between gap-3">
+                                <div>
+                                    <h2 id="queue-title" className="text-base font-semibold text-slate-900">
+                                        Ουρά εκτύπωσης <span className="text-sm font-medium tabular-nums text-slate-500">{formatCount(queueLineCount, 'γραμμή', 'γραμμές')}</span>
+                                    </h2>
+                                    <p className="text-xs text-slate-500">Ένας κωδικός ανά γραμμή, με την ποσότητα δίπλα. Ctrl+Enter για εκτύπωση.</p>
                                 </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setSkusText('')}
-                                    disabled={!skusText.trim()}
-                                    title="Καθαρισμός ουράς"
-                                    className="rounded-xl border border-slate-100 bg-slate-50 p-2 font-bold text-slate-400 transition-all hover:border-red-100 hover:bg-red-50 hover:text-red-500 disabled:opacity-40"
-                                >
-                                    <Trash2 size={16} />
-                                </button>
+                                <IconButton icon={Trash2} label="Καθαρισμός ουράς" danger onClick={() => setSkusText('')} disabled={!skusText.trim()} />
                             </div>
                             <textarea
                                 value={skusText}
@@ -867,103 +783,18 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
                                         triggerPrint();
                                     }
                                 }}
-                                rows={12}
-                                className="custom-scrollbar min-h-[220px] w-full flex-1 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 font-mono text-sm text-slate-900 outline-hidden transition-all placeholder-slate-400 focus:border-amber-500 focus:bg-white focus:ring-4 focus:ring-amber-500/20"
+                                rows={10}
+                                aria-labelledby="queue-title"
+                                spellCheck={false}
+                                className={`${INPUT} custom-scrollbar block min-h-52 p-3.5 font-mono leading-relaxed`}
                                 placeholder={`Προσθέστε κωδικούς παραπάνω ή πληκτρολογήστε εδώ...\nRN001P-62 2\nDA050-DA063 2\nXR2020 5`}
                             />
-                            {(readyLineCount > 0 || missingCount > 0) ? (
-                                <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                                    <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
-                                        <div>
-                                            <h3 className="text-sm font-black text-slate-800">Προεπισκόπηση ετικετών</h3>
-                                            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                                                {formatNumber(readyLineCount)} έτοιμες · {formatLabel}
-                                            </p>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            {missingCount > 0 && (
-                                                <span className="rounded-full bg-red-50 px-2.5 py-1 text-[10px] font-black text-red-600">
-                                                    {formatNumber(missingCount)} άγνωστοι
-                                                </span>
-                                            )}
-                                            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-black text-amber-700">
-                                                {formatNumber(readyPieceCount)} τεμ.
-                                            </span>
-                                        </div>
-                                    </div>
+                        </section>
 
-                                    <div className="max-h-72 overflow-y-auto custom-scrollbar divide-y divide-slate-100">
-                                        {parsedLabelQueue.entries.map(item => {
-                                            const text = buildLabelText({
-                                                settings,
-                                                product: item.product,
-                                                variant: item.variant,
-                                                format: labelFormat,
-                                                size: item.size,
-                                                showPrice,
-                                                priceTier,
-                                                codifiedPrice,
-                                                overrides: labelOverrideDrafts[item.key],
-                                            });
-                                            const edited = hasLabelOverrides(item.key);
-
-                                            return (
-                                                <div key={item.key} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50 transition-colors">
-                                                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                                                        <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${edited ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
-                                                            <Tag size={16} />
-                                                        </div>
-                                                        <div className="min-w-0 flex-1">
-                                                            <div className="flex items-center gap-2">
-                                                                <span className="truncate font-mono text-sm font-black text-slate-900">{text.displaySku}</span>
-                                                                {item.size && <span className="rounded-sm bg-slate-100 px-1.5 py-0.5 text-[10px] font-black text-slate-500">{item.size}</span>}
-                                                                {edited && <span className="rounded-sm bg-emerald-50 px-1.5 py-0.5 text-[10px] font-black text-emerald-600">ΕΠΕΞ.</span>}
-                                                            </div>
-                                                            <div className="mt-0.5 truncate text-xs font-medium text-slate-500">
-                                                                {text.stone || item.variant?.description || item.product.category}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                    <span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-black text-slate-600">x{formatNumber(item.quantity)}</span>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setEditingLabelKey(item.key)}
-                                                        title="Προεπισκόπηση / επεξεργασία ετικέτας"
-                                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 transition-all"
-                                                    >
-                                                        <Eye size={16} />
-                                                    </button>
-                                                </div>
-                                            );
-                                        })}
-                                        {parsedLabelQueue.notFound.map((rawSku, index) => (
-                                            <div key={`missing-${rawSku}-${index}`} className="flex items-center gap-3 px-4 py-3 bg-red-50/60">
-                                                <AlertCircle size={16} className="text-red-500" />
-                                                <div className="min-w-0 flex-1">
-                                                    <div className="font-mono text-sm font-black text-red-700">{rawSku}</div>
-                                                    <div className="text-xs font-medium text-red-500">Δεν βρέθηκε προϊόν για προεπισκόπηση ή εκτύπωση.</div>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            ) : (
-                                <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center">
-                                    <Tag size={22} className="mx-auto text-slate-300" />
-                                    <p className="mt-2 text-sm font-bold text-slate-500">Η ουρά είναι άδεια</p>
-                                    <p className="mt-1 text-xs text-slate-400">Προσθέστε κωδικούς από την έξυπνη εισαγωγή, σάρωση ή PDF.</p>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="space-y-5 lg:sticky lg:top-4 lg:col-span-4">
-                        <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs sm:p-6">
-                            <div className="mb-4">
-                                <h2 className="font-bold text-slate-800">Ρυθμίσεις Ετικέτας</h2>
-                                <p className="mt-0.5 text-[11px] font-medium text-slate-400">Εφαρμόζονται σε όλες τις ετικέτες της ουράς.</p>
-                            </div>
+                        <section aria-labelledby="label-settings-title" className="rounded-2xl border border-slate-200 bg-white p-5">
+                            <h2 id="label-settings-title" className="mb-3 text-base font-semibold text-slate-900">Ρυθμίσεις ετικέτας</h2>
                             <LabelPrintSettingsPanel
+                                layout="inline"
                                 format={labelFormat}
                                 showPrice={showPrice}
                                 priceTier={priceTier}
@@ -973,316 +804,264 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
                                 codifiedPrice={codifiedPrice}
                                 onCodifiedPriceChange={setCodifiedPrice}
                             />
+                        </section>
+                    </div>
+
+                    {/* Right: what will come out of the printer, with the button that prints it */}
+                    <section aria-labelledby="label-result-title" className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white lg:sticky lg:top-0 lg:max-h-[calc(100dvh-3rem)]">
+                        <div className="flex shrink-0 items-baseline justify-between gap-3 border-b border-slate-200 px-4 py-3">
+                            <h2 id="label-result-title" className="text-base font-semibold text-slate-900">Προεπισκόπηση</h2>
+                            {readyLineCount > 0 && (
+                                <p className="text-sm tabular-nums text-slate-500">
+                                    {formatCount(readyLineCount, 'κωδικός', 'κωδικοί')} · {formatLabel}
+                                </p>
+                            )}
                         </div>
 
-                        <div className="rounded-3xl border border-slate-100 bg-white p-6 shadow-xs">
-                            <h2 className="font-bold text-slate-800">Εκτύπωση</h2>
-                            <div className="mt-4 grid grid-cols-2 gap-3">
-                                <div className="rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3">
-                                    <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">Έτοιμες</div>
-                                    <div className="mt-1 text-xl font-black text-slate-900">{formatNumber(readyLineCount)}</div>
-                                </div>
-                                <div className="rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3">
-                                    <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">Τεμάχια</div>
-                                    <div className="mt-1 text-xl font-black text-slate-900">{formatNumber(readyPieceCount)}</div>
+                        {sampleLabel && (
+                            <div className="shrink-0 overflow-x-auto border-b border-slate-200 bg-slate-100 p-4">
+                                <div className="mx-auto w-fit border border-slate-300 bg-white">
+                                    <BarcodeView
+                                        settings={settings}
+                                        product={sampleLabel.product}
+                                        variant={sampleLabel.variant}
+                                        width={labelPreviewWidth}
+                                        height={labelPreviewHeight}
+                                        format={labelFormat}
+                                        size={sampleLabel.size}
+                                        showPrice={showPrice}
+                                        priceTier={priceTier}
+                                        codifiedPrice={codifiedPrice}
+                                        labelOverrides={labelOverrideDrafts[sampleLabel.key]}
+                                    />
                                 </div>
                             </div>
+                        )}
+
+                        {(readyLineCount > 0 || missingCount > 0) ? (
+                            <div className="custom-scrollbar max-h-96 min-h-24 divide-y divide-slate-100 overflow-y-auto lg:max-h-none lg:flex-1">
+                                {parsedLabelQueue.notFound.map((rawSku, index) => (
+                                    <div key={`missing-${rawSku}-${index}`} className="flex items-center gap-3 bg-red-50 px-4 py-2.5">
+                                        <AlertCircle size={16} className="shrink-0 text-red-700" aria-hidden />
+                                        <div className="min-w-0 flex-1">
+                                            <p className="truncate font-mono text-sm font-semibold text-red-700">{rawSku}</p>
+                                            <p className="text-xs text-red-700">Δεν βρέθηκε προϊόν για προεπισκόπηση ή εκτύπωση.</p>
+                                        </div>
+                                    </div>
+                                ))}
+                                {parsedLabelQueue.entries.map(item => {
+                                    const text = buildLabelText({
+                                        settings,
+                                        product: item.product,
+                                        variant: item.variant,
+                                        format: labelFormat,
+                                        size: item.size,
+                                        showPrice,
+                                        priceTier,
+                                        codifiedPrice,
+                                        overrides: labelOverrideDrafts[item.key],
+                                    });
+                                    const edited = hasLabelOverrides(item.key);
+
+                                    return (
+                                        <div key={item.key} className="flex items-center gap-3 py-1.5 pl-4 pr-2 transition-colors hover:bg-slate-50">
+                                            <div className="min-w-0 flex-1">
+                                                <p className="flex items-center gap-2">
+                                                    <span className="truncate font-mono text-sm font-semibold text-slate-900">{text.displaySku}</span>
+                                                    {item.size && <span className="shrink-0 text-xs font-medium text-slate-600">Μέγ. {item.size}</span>}
+                                                    {edited && <span className="shrink-0 text-xs font-semibold text-laurel-700">Επεξεργασμένη</span>}
+                                                </p>
+                                                <p className="truncate text-xs text-slate-500">{text.stone || item.variant?.description || item.product.category}</p>
+                                            </div>
+                                            <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">x{formatNumber(item.quantity)}</span>
+                                            <IconButton icon={Eye} label="Προεπισκόπηση / επεξεργασία ετικέτας" size="sm" onClick={() => setEditingLabelKey(item.key)} />
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <EmptyState icon={Tag} title="Η ουρά είναι άδεια" hint="Προσθέστε κωδικούς με πληκτρολόγηση, σάρωση ή από PDF." variant="plain" size="compact" />
+                        )}
+
+                        <div className="shrink-0 space-y-2.5 border-t border-slate-200 bg-slate-50 p-4">
                             {missingCount > 0 && (
-                                <div className="mt-3 flex items-start gap-2 rounded-2xl border border-red-100 bg-red-50 px-3 py-2.5 text-xs font-medium text-red-700">
-                                    <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                                    {formatNumber(missingCount)} κωδικοί δεν βρέθηκαν και θα παραλειφθούν.
-                                </div>
+                                <p className="flex items-start gap-2 text-sm font-medium text-red-700">
+                                    <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden />
+                                    {missingCount === 1 ? '1 κωδικός δεν βρέθηκε και θα παραλειφθεί.' : `${formatNumber(missingCount)} κωδικοί δεν βρέθηκαν και θα παραλειφθούν.`}
+                                </p>
                             )}
-                            <button
-                                type="button"
-                                onClick={triggerPrint}
-                                disabled={!canPrint}
-                                className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-4 py-3.5 text-sm font-black text-white shadow-md transition-all hover:bg-slate-800 active:scale-[0.99] disabled:opacity-40"
-                            >
-                                {isProcessing ? <Loader2 size={18} className="animate-spin" /> : <Printer size={18} />}
+                            <Button variant="primary" size="lg" onClick={triggerPrint} disabled={!canPrint} className="w-full">
+                                {isProcessing ? <Spinner size={18} aria-hidden /> : <Printer size={18} aria-hidden />}
                                 {isProcessing
                                     ? 'Προετοιμασία...'
                                     : readyPieceCount > 0
-                                        ? `Εκτύπωση ${formatNumber(readyPieceCount)} ετικετών`
+                                        ? `Εκτύπωση ${formatCount(readyPieceCount, 'ετικέτας', 'ετικετών')}`
                                         : 'Εκτύπωση ετικετών'}
-                            </button>
+                            </Button>
                             {lastPrint && (
                                 <button
                                     type="button"
                                     onClick={() => handleReloadLog(lastPrint)}
-                                    className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50 px-3 py-2.5 text-left transition-colors hover:border-slate-200 hover:bg-white"
+                                    title="Επαναφορά της τελευταίας εκτύπωσης στην ουρά"
+                                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-slate-600 transition-colors hover:bg-slate-200/60 hover:text-slate-900"
                                 >
-                                    <div className="min-w-0">
-                                        <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">Τελευταία εκτύπωση</div>
-                                        <div className="truncate text-sm font-bold text-slate-700">{lastPrint.summary}</div>
-                                    </div>
-                                    <span className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-slate-500">
-                                        <RotateCcw size={12} /> Επαναφορά
-                                    </span>
+                                    <RotateCcw size={14} className="shrink-0" aria-hidden />
+                                    <span className="min-w-0 truncate">Επαναφορά τελευταίας: <span className="font-semibold">{lastPrint.summary}</span></span>
                                 </button>
                             )}
                         </div>
+                    </section>
+                </div>
+            )}
 
-                        {/* History Modal */}
-                        {showHistoryModal && (
-                            <div className="fixed inset-0 z-150 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs animate-in fade-in" onClick={() => setShowHistoryModal(false)}>
-                                <div role="dialog" aria-modal="true" aria-labelledby="batch-print-history-title" className="flex h-[80vh] w-full max-w-lg flex-col rounded-3xl bg-white p-6 shadow-2xl animate-in zoom-in-95" onClick={(event) => event.stopPropagation()}>
-                                    <div className="mb-6 flex items-center justify-between border-b border-slate-100 pb-4">
-                                        <h3 id="batch-print-history-title" className="flex items-center gap-2 text-lg font-bold text-slate-800">
-                                            <History size={20} className="text-blue-500" /> Ιστορικό εκτυπώσεων
-                                        </h3>
-                                        <div className="flex items-center gap-2">
-                                            <button
-                                                type="button"
-                                                onClick={() => { localStorage.removeItem('batch_print_logs'); setActionLogs([]); }}
-                                                disabled={actionLogs.length === 0}
-                                                className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-500 hover:text-red-700 disabled:opacity-40"
-                                            >
-                                                Καθαρισμός
-                                            </button>
-                                            <button type="button" onClick={() => setShowHistoryModal(false)} className="rounded-full p-2 hover:bg-slate-100">
-                                                <X size={20} className="text-slate-400" />
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div className="custom-scrollbar flex-1 space-y-3 overflow-y-auto pr-1">
-                                        {actionLogs.length > 0 ? actionLogs.map(log => (
-                                            <div key={log.id} className="relative border-l-2 border-slate-200 pb-2 pl-4">
-                                                <div className="absolute left-[-5px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-slate-400 shadow-xs" />
-                                                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                                                    <div className="mb-1 flex items-start justify-between">
-                                                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">Εκτύπωση</span>
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="font-mono text-[9px] text-slate-400">
-                                                                {new Date(log.timestamp).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}
-                                                            </span>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleReloadLog(log)}
-                                                                title="Επαναφόρτωση στην ουρά"
-                                                                className="rounded-sm bg-blue-50 p-1 text-blue-600 transition-colors hover:bg-blue-100"
-                                                            >
-                                                                <RotateCcw size={12} />
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                    <div className="mb-2 text-sm font-bold text-slate-800">{log.summary}</div>
-                                                    <div className="flex flex-wrap gap-1">
-                                                        {log.details.map((d, i) => (
-                                                            <span key={i} className="rounded-sm border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[9px] font-bold text-slate-600">
-                                                                {d.sku}{d.variant}{d.size && <span className="text-blue-600">-{d.size}</span>} <span className="font-medium text-slate-400">x{formatNumber(d.qty)}</span>
-                                                            </span>
-                                                        ))}
-                                                    </div>
+            {activeTab === 'labels' && showHistoryModal && (
+                <div className={`fixed inset-0 z-150 flex items-center justify-center p-4 ${OVERLAY}`} onClick={() => setShowHistoryModal(false)}>
+                    <div role="dialog" aria-modal="true" aria-labelledby="batch-print-history-title" className={`${DIALOG} h-[80dvh] w-full max-w-lg`} onClick={(event) => event.stopPropagation()}>
+                        <DialogHeader
+                            icon={History}
+                            titleId="batch-print-history-title"
+                            title="Ιστορικό εκτυπώσεων"
+                            onClose={() => setShowHistoryModal(false)}
+                        />
+                        <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto">
+                            {actionLogs.length > 0 ? (
+                                <ul className="divide-y divide-slate-100">
+                                    {actionLogs.map(log => (
+                                        <li key={log.id} className="px-5 py-3">
+                                            <div className="flex items-center gap-3">
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-sm font-semibold text-slate-900">{log.summary}</p>
+                                                    <p className="text-xs tabular-nums text-slate-500">
+                                                        {new Date(log.timestamp).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}
+                                                    </p>
                                                 </div>
+                                                <Button size="sm" icon={RotateCcw} onClick={() => handleReloadLog(log)} title="Επαναφόρτωση στην ουρά">Στην ουρά</Button>
                                             </div>
-                                        )) : (
-                                            <div className="py-20 text-center italic text-slate-400">Το ιστορικό είναι άδειο.</div>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        )}
+                                            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs text-slate-700">
+                                                {log.details.map((d, i) => (
+                                                    <span key={i}>
+                                                        {d.sku}{d.variant}{d.size && <span className="text-blue-600">-{d.size}</span>} <span className="text-slate-500">x{formatNumber(d.qty)}</span>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                <EmptyState icon={History} title="Το ιστορικό είναι άδειο." variant="plain" className="h-full" />
+                            )}
+                        </div>
+                        <DialogFooter>
+                            <Button
+                                variant="danger-quiet"
+                                icon={Trash2}
+                                className="mr-auto"
+                                onClick={() => { localStorage.removeItem('batch_print_logs'); setActionLogs([]); }}
+                                disabled={actionLogs.length === 0}
+                            >
+                                Καθαρισμός ιστορικού
+                            </Button>
+                            <Button onClick={() => setShowHistoryModal(false)}>Κλείσιμο</Button>
+                        </DialogFooter>
                     </div>
                 </div>
-                {showScanner && <BarcodeScanner onScan={handleBarcodeScan} onClose={() => setShowScanner(false)} continuous={true} />}
-            </>)}
+            )}
+            {activeTab === 'labels' && showScanner && <BarcodeScanner onScan={handleBarcodeScan} onClose={() => setShowScanner(false)} continuous={true} />}
 
             {/* ==================== PHOTO CATALOG TAB ==================== */}
             {activeTab === 'catalog' && (
-                <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
-
-                    {/* FILTERS */}
-                    <div className="bg-white rounded-3xl border border-slate-100 shadow-xs p-6">
-                        <div className="flex items-center gap-3 mb-6">
-                            <div className="p-2.5 bg-violet-600 text-white rounded-xl shadow-md">
-                                <Search size={20} />
-                            </div>
-                            <div>
-                                <h2 className="font-black text-slate-800 text-lg">Φίλτρα Επιλογής</h2>
-                                <p className="text-slate-400 text-xs">Βρείτε και επιλέξτε προϊόντα για τον κατάλογό σας.</p>
-                            </div>
+                <div className="space-y-4">
+                    <div className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))]">
+                        <div className="col-span-2 lg:col-span-1">
+                            <p className="mb-1.5 text-xs font-semibold text-slate-600">Αναζήτηση</p>
+                            <SearchField value={catalogSearch} onChange={setCatalogSearch} label="Αναζήτηση SKU ή περιγραφής" placeholder="π.χ. DA050 ή βραχιόλι…" />
                         </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                            {/* SKU Search */}
-                            <div className="xl:col-span-2">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">Αναζήτηση SKU / Περιγραφή</label>
-                                <div className="relative">
-                                    <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                                    <input
-                                        type="text"
-                                        value={catalogSearch}
-                                        onChange={e => setCatalogSearch(e.target.value)}
-                                        placeholder="π.χ. DA050 ή βραχιόλι..."
-                                        className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-medium text-sm outline-hidden focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400 transition-all"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Collection */}
-                            <div>
-                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">Συλλογή</label>
-                                <div className="relative">
-                                    <FolderKanban size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                                    <select
-                                        value={catalogCollectionId}
-                                        onChange={e => setCatalogCollectionId(e.target.value)}
-                                        className="w-full pl-10 pr-3 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-medium text-sm outline-hidden focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400 appearance-none cursor-pointer transition-all"
-                                    >
-                                        <option value="">Όλες</option>
-                                        {collectionOptions.map(c => (
-                                            <option key={c.id} value={c.id}>{c.name}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                            </div>
-
-                            {/* Category */}
-                            <div>
-                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">Κατηγορία</label>
-                                <div className="relative">
-                                    <LayoutGrid size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                                    <select
-                                        value={catalogCategory}
-                                        onChange={e => setCatalogCategory(e.target.value)}
-                                        className="w-full pl-10 pr-3 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-medium text-sm outline-hidden focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400 appearance-none cursor-pointer transition-all"
-                                    >
-                                        <option value="">Όλες</option>
-                                        {getProductCategoryOptions(allCategories).map(c => (
-                                            <option key={c.value} value={c.value}>{'　'.repeat(c.depth)}{c.label}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                            </div>
-
-                            <ThemeFilter value={catalogTheme} onChange={setCatalogTheme} />
-
-                            {/* Gender */}
-                            <div>
-                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">Φύλο</label>
-                                <div className="relative">
-                                    <Users2 size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                                    <select
-                                        value={catalogGender}
-                                        onChange={e => setCatalogGender(e.target.value)}
-                                        className="w-full pl-10 pr-3 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-medium text-sm outline-hidden focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400 appearance-none cursor-pointer transition-all"
-                                    >
-                                        <option value="">Όλα</option>
-                                        <option value="Women">Γυναικεία</option>
-                                        <option value="Men">Ανδρικά</option>
-                                        <option value="Unisex">Ουδέτερο</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            {/* Only with image toggle */}
-                            <div className="flex items-center">
-                                <label className="flex items-center gap-3 cursor-pointer group">
-                                    <div
-                                        onClick={() => setCatalogOnlyWithImage(v => !v)}
-                                        className={`relative w-12 h-6 rounded-full transition-colors cursor-pointer ${catalogOnlyWithImage ? 'bg-violet-600' : 'bg-slate-200'
-                                            }`}
-                                    >
-                                        <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${catalogOnlyWithImage ? 'translate-x-6' : 'translate-x-0.5'
-                                            }`} />
-                                    </div>
-                                    <div>
-                                        <div className="text-sm font-bold text-slate-700">Μόνο με εικόνα</div>
-                                        <div className="text-[10px] text-slate-400">Απόκρυψη χωρίς φωτογραφία</div>
-                                    </div>
-                                </label>
-                            </div>
-                        </div>
+                        <Field label="Συλλογή">
+                            <select value={catalogCollectionId} onChange={e => setCatalogCollectionId(e.target.value)} className={`${INPUT} h-10`}>
+                                <option value="">Όλες</option>
+                                {collectionOptions.map(c => (
+                                    <option key={c.id} value={c.id}>{c.name}</option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Field label="Κατηγορία">
+                            <select value={catalogCategory} onChange={e => setCatalogCategory(e.target.value)} className={`${INPUT} h-10`}>
+                                <option value="">Όλες</option>
+                                {getProductCategoryOptions(allCategories).map(c => (
+                                    <option key={c.value} value={c.value}>{'　'.repeat(c.depth)}{c.label}</option>
+                                ))}
+                            </select>
+                        </Field>
+                        <ThemeFilter value={catalogTheme} onChange={setCatalogTheme} />
+                        <Field label="Φύλο">
+                            <select value={catalogGender} onChange={e => setCatalogGender(e.target.value)} className={`${INPUT} h-10`}>
+                                <option value="">Όλα</option>
+                                <option value="Women">Γυναικεία</option>
+                                <option value="Men">Ανδρικά</option>
+                                <option value="Unisex">Unisex</option>
+                            </select>
+                        </Field>
                     </div>
 
-                    {/* SELECTION BAR */}
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white rounded-2xl border border-slate-100 shadow-xs px-5 py-3">
-                        <div className="flex items-center gap-3">
-                            <button
-                                onClick={handleToggleSelectAll}
-                                className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all shrink-0 ${selectedSkus.size > 0 && selectedSkus.size === catalogProducts.length
-                                    ? 'bg-violet-600 border-violet-600 text-white'
-                                    : selectedSkus.size > 0
-                                        ? 'bg-violet-100 border-violet-400 text-violet-600'
-                                        : 'border-slate-300 bg-white hover:border-violet-400'
-                                    }`}
-                            >
-                                {selectedSkus.size > 0 && <Check size={14} />}
-                            </button>
-                            <span className="text-sm font-bold text-slate-700">
-                                <span className="text-violet-600">{selectedSkus.size}</span> επιλεγμένα
-                                <span className="text-slate-400 font-normal ml-1">από {formatNumber(catalogProducts.length)} αποτελέσματα</span>
-                            </span>
+                    <section aria-label="Προϊόντα φωτο-καταλόγου" className="rounded-2xl border border-slate-200 bg-white">
+                        {/* Stays in view while choosing: how many are selected and the button that prints them. */}
+                        <div className="sticky top-0 z-20 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-t-2xl border-b border-slate-200 bg-white px-4 py-3">
+                            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-slate-700">
+                                <input
+                                    type="checkbox"
+                                    aria-label="Επιλογή όλων των αποτελεσμάτων"
+                                    checked={allCatalogSelected}
+                                    ref={(el) => { if (el) el.indeterminate = selectedSkus.size > 0 && !allCatalogSelected; }}
+                                    onChange={handleToggleSelectAll}
+                                    className="h-4 w-4 accent-ink"
+                                />
+                                <span className="tabular-nums">
+                                    <strong className="font-semibold text-slate-900">{formatNumber(selectedSkus.size)}</strong> επιλεγμένα από {formatCount(catalogProducts.length, 'αποτέλεσμα', 'αποτελέσματα')}
+                                </span>
+                            </label>
+                            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-slate-700">
+                                <input type="checkbox" checked={catalogOnlyWithImage} onChange={() => setCatalogOnlyWithImage(v => !v)} className="h-4 w-4 accent-ink" />
+                                Μόνο με εικόνα
+                            </label>
+                            <Button variant="primary" icon={Printer} onClick={handlePrintCatalog} disabled={selectedSkus.size === 0} className="ml-auto">
+                                Εκτύπωση Φωτο-καταλόγου ({formatNumber(selectedSkus.size)})
+                            </Button>
                         </div>
 
-                        <button
-                            onClick={handlePrintCatalog}
-                            disabled={selectedSkus.size === 0}
-                            className="flex items-center gap-2 px-5 py-2.5 bg-violet-600 text-white font-bold rounded-xl hover:bg-violet-700 transition-all shadow-md shadow-violet-200 disabled:opacity-50 disabled:shadow-none active:scale-95 text-sm"
-                        >
-                            <Printer size={16} />
-                            Εκτύπωση Φωτο-καταλόγου ({selectedSkus.size})
-                        </button>
-                    </div>
-
-                    {/* PRODUCT GRID */}
-                    {catalogProducts.length === 0 ? (
-                        <EmptyState
-                            icon={ImageIcon}
-                            title="Δεν βρέθηκαν προϊόντα με τα επιλεγμένα φίλτρα."
-                        />
-                    ) : (
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-                            {catalogProducts.map(product => {
-                                const isSelected = selectedSkus.has(product.sku);
-                                const variantCount = product.variants?.length || 0;
-                                return (
-                                    <div
-                                        key={product.sku}
-                                        onClick={() => handleToggleSku(product.sku)}
-                                        className={`relative rounded-2xl overflow-hidden border-2 cursor-pointer transition-all duration-200 group ${isSelected
-                                            ? 'border-violet-500 shadow-lg shadow-violet-100 scale-[1.02]'
-                                            : 'border-slate-200 hover:border-violet-300 hover:shadow-md hover:scale-[1.01]'
-                                            } bg-white`}
-                                    >
-                                        {/* Selection badge */}
-                                        <div className={`absolute top-2 right-2 z-10 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${isSelected
-                                            ? 'bg-violet-600 border-violet-600 text-white'
-                                            : 'bg-white/80 border-slate-300 group-hover:border-violet-400'
-                                            }`}>
-                                            {isSelected && <Check size={13} />}
-                                        </div>
-
-                                        {/* Image */}
-                                        <div className="aspect-square bg-slate-100 overflow-hidden">
-                                            {product.image_url ? (
-                                                <img
-                                                    src={product.image_url}
-                                                    alt={product.sku}
-                                                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                                />
-                                            ) : (
-                                                <div className="w-full h-full flex items-center justify-center bg-linear-to-br from-slate-100 to-slate-200">
-                                                    <ImageIcon size={32} className="text-slate-300" />
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        {/* Info */}
-                                        <div className="p-2.5">
-                                            <div className="font-black text-slate-900 font-mono text-sm tracking-wide leading-none">{product.sku}</div>
-                                            <div className="text-[10px] text-slate-500 mt-1 font-medium truncate">{product.category}</div>
-                                            {variantCount > 0 && (
-                                                <div className="text-[10px] text-violet-500 font-bold mt-0.5">{formatNumber(variantCount)} παραλλαγές</div>
-                                            )}
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
+                        {catalogProducts.length === 0 ? (
+                            <EmptyState icon={ImageIcon} title="Δεν βρέθηκαν προϊόντα με τα επιλεγμένα φίλτρα." variant="plain" />
+                        ) : (
+                            <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 2xl:grid-cols-8">
+                                {catalogProducts.map(product => {
+                                    const isSelected = selectedSkus.has(product.sku);
+                                    const variantCount = product.variants?.length || 0;
+                                    return (
+                                        <button
+                                            key={product.sku}
+                                            type="button"
+                                            aria-pressed={isSelected}
+                                            onClick={() => handleToggleSku(product.sku)}
+                                            className={`relative overflow-hidden rounded-xl border bg-white text-left transition-colors ${isSelected ? 'border-laurel-500 ring-2 ring-laurel-500/30' : 'border-slate-200 hover:border-slate-400'}`}
+                                        >
+                                            <span className={`absolute right-2 top-2 z-10 grid h-5 w-5 place-items-center rounded-md border ${isSelected ? 'border-laurel-600 bg-laurel-600 text-white' : 'border-slate-300 bg-white'}`} aria-hidden>
+                                                {isSelected && <Check size={13} />}
+                                            </span>
+                                            <span className="grid aspect-square place-items-center overflow-hidden bg-slate-100 text-slate-400">
+                                                {product.image_url
+                                                    ? <img src={product.image_url} alt={product.sku} className="h-full w-full object-cover" loading="lazy" decoding="async" />
+                                                    : <ImageIcon size={28} aria-hidden />}
+                                            </span>
+                                            <span className="block p-2.5">
+                                                <span className="block truncate font-mono text-sm font-semibold leading-tight text-slate-900">{product.sku}</span>
+                                                <span className="mt-0.5 block truncate text-xs text-slate-500">{product.category}</span>
+                                                {variantCount > 0 && <span className="block text-xs text-slate-500">{formatCount(variantCount, 'παραλλαγή', 'παραλλαγές')}</span>}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </section>
                 </div>
             )}
 
