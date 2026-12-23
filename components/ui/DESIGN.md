@@ -60,6 +60,13 @@ and the gold of the Ilios sun. The jewellery photographs and the numbers are the
 - Movements are told as people remember them (`movementStories.ts`): per day, one story for the same act and the same way, with the photographs of what moved. Ledger details open under the story.
 - Zero balances are not downloaded (`getAvailability`): a code without a row has nothing.
 
+## Restart notice (`AppUpdateNotice`)
+
+- White like the rest of the app, in the corner, never over the work. «Αργότερα» folds it into a pill; it does not go away.
+- It names what is still unsaved or running. The ring around the sun closes when nothing is pending.
+- The restart carries the sun to the opening screen (`RestartVeil`, same markup as index.html), so the reload shows no cut.
+- `ilios-press` (a button that gives under the finger) belongs to moments like this one, not to every button.
+
 ## Issuing documents
 
 - The page never waits for the catalogue. `useLegalCatalog().ensure` waits at the moment a line takes its price, on the button that was pressed.

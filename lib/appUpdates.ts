@@ -164,7 +164,9 @@ export function startUpdateRuntime(production: boolean): () => void {
   if (!production) return () => window.removeEventListener('beforeunload', unload);
   const check = () => { if (document.visibilityState !== 'hidden') void appUpdates.check(); };
   const register = () => {
-    if ('serviceWorker' in navigator) {
+    // A trial build on this computer must not leave its files behind for the development server on the same address.
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname ?? '');
+    if ('serviceWorker' in navigator && !local) {
       void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
         .catch(error => console.warn('SW registration failed', error));
     }
