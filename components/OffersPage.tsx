@@ -92,6 +92,8 @@ export default function OffersPage({ products, materials, settings, collections,
     const [customerPhone, setCustomerPhone] = useState('');
     const [customerId, setCustomerId] = useState<string | null>(null);
     const [customSilverPrice, setCustomSilverPrice] = useState(settings.silver_price_gram);
+    /** The silver price the lines on screen were priced at; a saved offer opens with its stored prices. */
+    const pricedAtSilver = useRef(customSilverPrice);
     const [hideSilverPriceInPdf, setHideSilverPriceInPdf] = useState(false);
     const [hideOfferValidityInPdf, setHideOfferValidityInPdf] = useState(false);
     const [offerValidityDays, setOfferValidityDays] = useState(DEFAULT_OFFER_VALIDITY_DAYS);
@@ -182,6 +184,7 @@ export default function OffersPage({ products, materials, settings, collections,
         setCustomerPhone(offer.customer_phone || '');
         setCustomerId(offer.customer_id || null);
         setCustomSilverPrice(offer.custom_silver_price);
+        pricedAtSilver.current = offer.custom_silver_price;
         setHideSilverPriceInPdf(offer.hide_silver_price_in_pdf === true);
         setHideOfferValidityInPdf(offer.hide_offer_validity_in_pdf === true);
         setOfferValidityDays(offer.offer_validity_days && offer.offer_validity_days > 0 ? Math.floor(offer.offer_validity_days) : DEFAULT_OFFER_VALIDITY_DAYS);
@@ -225,9 +228,11 @@ export default function OffersPage({ products, materials, settings, collections,
     const calculateItemPrice = (product: Product, variantSuffix: string | undefined) =>
         getOfferItemPrice(product, variantSuffix, customSilverPrice, settings, materials, products);
 
-    // Recalculate All Prices when Silver Price Changes
+    // Recalculate all prices when the silver price is changed, never just because an offer was opened
     useEffect(() => {
-        if (items.length > 0 && isCreating) {
+        if (pricedAtSilver.current === customSilverPrice) return;
+        pricedAtSilver.current = customSilverPrice;
+        if (items.length > 0) {
             setItems(prev => prev.map(item => {
                 const product = products.find(p => p.sku === item.sku);
                 if (!product) return item;
@@ -235,7 +240,7 @@ export default function OffersPage({ products, materials, settings, collections,
                 return { ...item, price_at_order: newPrice };
             }));
         }
-    }, [customSilverPrice, isCreating]);
+    }, [customSilverPrice]);
 
     // Smart input handlers (same UX as Μαζική Εκτύπωση)
     const handleSmartInput = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -814,7 +819,7 @@ export default function OffersPage({ products, materials, settings, collections,
                                         />
                                         <Button icon={RefreshCw} onClick={fetchLivePrice} disabled={isFetchingPrice}>{isFetchingPrice ? 'Ενημέρωση…' : 'Τρέχουσα τιμή'}</Button>
                                     </div>
-                                    <p className="mt-1 text-xs text-slate-500">Οι τιμές των ειδών θα υπολογιστούν αυτόματα με βάση αυτή την τιμή.</p>
+                                    <p className="mt-1 text-xs text-slate-500">Όταν την αλλάζετε, οι τιμές των ειδών υπολογίζονται ξανά αυτόματα.</p>
                                 </div>
                                 <Field label="Έκπτωση">
                                     <span className="relative block">

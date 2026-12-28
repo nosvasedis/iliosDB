@@ -2,6 +2,7 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import OffersPage from '../../components/OffersPage';
 import MobileOffers from '../../components/mobile/MobileOffers';
 import { INITIAL_SETTINGS } from '../../constants';
 import { Gender, PlatingType, ProductionType, type GlobalSettings, type Material, type Product } from '../../types';
@@ -77,6 +78,13 @@ function add(code: string) {
   fireEvent.click(screen.getByRole('button', { name: 'Προσθήκη' }));
 }
 
+const storedOffer = () => ({
+  id: 'offer-a', customer_id: 'c', customer_name: 'Πελάτης Α', customer_phone: '', created_at: '2026-01-01T00:00:00Z',
+  status: 'Pending', custom_silver_price: 4, discount_percent: 0, vat_rate: 0.24, total_price: 1, notes: '',
+  items: products.flatMap(p => (p.variants?.length ? p.variants.map(v => v.suffix) : [undefined])
+    .map(variant_suffix => ({ sku: p.sku, variant_suffix, quantity: 1, price_at_order: 1 }))),
+});
+
 describe('phone offer: each line is priced as its own variant', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -99,13 +107,6 @@ describe('phone offer: each line is priced as its own variant', () => {
     expect(prices(await saved(api.saveOffer))).toEqual(EXPECTED);
   });
 
-  const storedOffer = () => ({
-    id: 'offer-a', customer_id: 'c', customer_name: 'Πελάτης Α', customer_phone: '', created_at: '2026-01-01T00:00:00Z',
-    status: 'Pending', custom_silver_price: 4, discount_percent: 0, vat_rate: 0.24, total_price: 1, notes: '',
-    items: products.flatMap(p => (p.variants?.length ? p.variants.map(v => v.suffix) : [undefined])
-      .map(variant_suffix => ({ sku: p.sku, variant_suffix, quantity: 1, price_at_order: 1 }))),
-  });
-
   it('when all prices are recalculated, at the silver price of the offer', async () => {
     data.offers = [storedOffer()];
     render(<MobileOffers onPrintOffer={vi.fn()} />);
@@ -121,6 +122,50 @@ describe('phone offer: each line is priced as its own variant', () => {
     render(<MobileOffers onPrintOffer={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /^Πελάτης Α/ }));
     expect(new Set(Object.values(prices(await saved(api.updateOffer))))).toEqual(new Set([1]));
+  });
+});
+
+describe('desktop offer: stored prices of a saved offer', () => {
+  const openSaved = (patch = {}) => {
+    data.offers = [{ ...storedOffer(), ...patch }, { ...storedOffer(), id: 'offer-b', customer_name: 'Πελάτης Β', custom_silver_price: 5 }];
+    render(<OffersPage products={products} materials={materials} collections={[]} settings={settings} onPrintOffer={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Πελάτης Α' }));
+  };
+  const setSilver = (value: string) => fireEvent.change(screen.getByLabelText('Τιμή ασημιού (€/g)'), { target: { value } });
+  const stored = new Set([1]);
+  beforeEach(() => {
+    vi.clearAllMocks();
+    Object.assign(data, { offers: [], customers: [] });
+  });
+  afterEach(cleanup);
+
+  // 4 €/g differs from today's 3 €/g, 3 €/g equals it: neither may reprice.
+  it.each([4, 3])('are kept when it is opened and saved (silver %s)', async custom_silver_price => {
+    openSaved({ custom_silver_price });
+    expect(new Set(Object.values(prices(await saved(api.updateOffer))))).toEqual(stored);
+  });
+
+  it('are recalculated per variant once the silver price is changed', async () => {
+    openSaved();
+    setSilver('3');
+    expect(prices(await saved(api.updateOffer))).toEqual(EXPECTED);
+  });
+
+  it('are kept in the next offer after the silver price was changed in the previous one', async () => {
+    openSaved();
+    setSilver('3');
+    await saved(api.updateOffer);
+    fireEvent.click(await screen.findByRole('button', { name: 'Πελάτης Β' }));
+    api.updateOffer.mockClear();
+    expect(new Set(Object.values(prices(await saved(api.updateOffer))))).toEqual(stored);
+  });
+
+  it('do not stop a new line from getting its own price', async () => {
+    openSaved({ items: [{ sku: 'RN300', quantity: 1, price_at_order: 1 }], custom_silver_price: 3 });
+    const input = screen.getByLabelText('Κωδικός / SKU / Εύρος');
+    fireEvent.change(input, { target: { value: 'RN100X' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(prices(await saved(api.updateOffer))).toEqual({ RN300: 1, RN100X: EXPECTED.RN100X });
   });
 });
 
