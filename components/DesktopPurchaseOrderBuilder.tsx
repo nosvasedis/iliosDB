@@ -768,7 +768,7 @@ export default function DesktopPurchaseOrderBuilder({ supplier, onClose, initial
                     <section className="flex min-h-0 min-w-0 flex-col border-slate-200 max-lg:border-t lg:border-l" aria-label="Περιεχόμενα εντολής">
                         <div className="shrink-0 space-y-3 border-b border-slate-200 px-4 py-3">
                             <div className="flex min-h-8 items-center justify-between gap-3">
-                                <h3 className="text-base font-semibold text-slate-900">
+                                <h3 className="font-display text-lg font-bold text-slate-900">
                                     Περιεχόμενα εντολής
                                     {hiddenItemCount > 0 && <span className="ml-2 text-xs font-normal tabular-nums text-slate-500">{formatNumber(hiddenItemCount)} κρυφές</span>}
                                 </h3>

@@ -318,6 +318,42 @@ export function MetricStrip({ items, label, className = '' }: { items: ReadonlyA
   );
 }
 
+/**
+ * How things are going, told in one sentence a friend would say. At most one per page, first in line.
+ * The numbers that support it go in `children`.
+ */
+export function StoryCard({ title, detail, action, children, className = '' }: {
+  title: React.ReactNode;
+  detail?: React.ReactNode;
+  action?: React.ReactNode;
+  children?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={`rounded-3xl bg-laurel-50 px-5 py-5 sm:px-7 sm:py-6 ${className}`}>
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-72">
+          <h2 className="font-display text-xl font-bold leading-snug text-slate-900 sm:text-2xl">{title}</h2>
+          {detail ? <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-slate-600">{detail}</p> : null}
+        </div>
+        {action}
+      </div>
+      {children ? <div className="mt-5">{children}</div> : null}
+    </section>
+  );
+}
+
+/** Something worth knowing about the numbers beside it. Not a warning. */
+export function Tip({ icon: Icon, children, action, className = '' }: { icon?: LucideIcon; children: React.ReactNode; action?: React.ReactNode; className?: string }) {
+  return (
+    <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-slate-100 px-4 py-3 text-sm leading-relaxed text-slate-700 ${className}`}>
+      {Icon ? <Icon size={18} className="shrink-0 text-laurel-600" aria-hidden /> : null}
+      <div className="min-w-0 flex-1 basis-60">{children}</div>
+      {action}
+    </div>
+  );
+}
+
 /** The one frame content sits in. Never put a Panel inside a Panel: use a divider or a heading. */
 export function Panel({ title, description, actions, children, flush = false, className = '' }: {
   title?: React.ReactNode;
@@ -333,7 +369,7 @@ export function Panel({ title, description, actions, children, flush = false, cl
       {title || actions ? (
         <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
           <div className="min-w-0">
-            {title ? <h2 className="text-base font-semibold text-slate-900">{title}</h2> : null}
+            {title ? <h2 className="font-display text-lg font-bold text-slate-900">{title}</h2> : null}
             {description ? <p className="mt-0.5 text-sm text-slate-500">{description}</p> : null}
           </div>
           {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}

@@ -35,7 +35,7 @@ export const BACKUP_CATEGORIES: BackupCategory[] = [
     { id: 'legal', label: 'Νομικά & Proforma' },
     { id: 'commerce', label: 'Εμπόριο' },
     { id: 'pricing', label: 'Τιμολόγηση' },
-    { id: 'finance', label: 'Οικονομικός Έλεγχος' },
+    { id: 'finance', label: 'Έσοδα & έξοδα' },
     { id: 'history', label: 'Ιστορικό' },
 ];
 

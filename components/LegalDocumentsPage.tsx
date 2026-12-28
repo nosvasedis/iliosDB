@@ -621,7 +621,7 @@ const DocumentSummary = ({
       <div className="flex min-w-0 items-start gap-3">
         <Icon size={20} className="mt-0.5 shrink-0 text-slate-500" aria-hidden />
         <div className="min-w-0">
-          <h2 className="text-base font-semibold leading-snug text-slate-900">{title}</h2>
+          <h2 className="font-display text-lg font-bold leading-snug text-slate-900">{title}</h2>
           <p className="mt-0.5 text-sm text-slate-500 @min-[80rem]/editor:hidden">{subtitle}</p>
           <div className={`${documentStatusGroupClass} mt-2`}>
             {code ? <Chip className="font-mono">{code}</Chip> : null}
@@ -685,7 +685,7 @@ const SettingsCard = ({
   <section className="min-w-0 rounded-2xl border border-slate-200 bg-white">
     <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-slate-100 px-4 py-3.5 sm:px-5">
       <div className="min-w-0 flex-1 basis-64">
-        <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+        <h2 className="font-display text-lg font-bold text-slate-900">{title}</h2>
         {subtitle && <p className="mt-0.5 max-w-3xl text-sm text-slate-500">{subtitle}</p>}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
@@ -4142,7 +4142,7 @@ export default function LegalDocumentsPage({
     <div className="space-y-5">
       <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:px-5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 className="text-base font-semibold text-slate-900">Φέρτε στο Αρχείο όσα εκδόθηκαν αλλού</h2>
+          <h2 className="font-display text-lg font-bold text-slate-900">Φέρτε στο Αρχείο όσα εκδόθηκαν αλλού</h2>
           <span className={`text-sm ${persistedEnvironment === 'dev' ? 'rounded-md bg-amber-100 px-2 font-semibold text-amber-950' : 'text-slate-500'}`}>από {persistedEnvironment === 'dev' ? 'SBZ Δοκιμών' : 'SBZ Παραγωγής'}</span>
         </div>
         <p className="mt-0.5 max-w-3xl text-sm text-slate-500">Τιμολόγια χονδρικής, πιστωτικά και δελτία που έχουν ήδη εκδοθεί ή ακυρωθεί. Η λιανική μένει εκτός.</p>
@@ -4201,7 +4201,7 @@ export default function LegalDocumentsPage({
 
       <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
-          <h2 className="text-base font-semibold text-slate-900">Ιστορικό συγχρονισμών <span className="ml-1 text-sm font-normal tabular-nums text-slate-500">{formatCount(syncRuns.length, 'εκτέλεση', 'εκτελέσεις')}</span></h2>
+          <h2 className="font-display text-lg font-bold text-slate-900">Ιστορικό συγχρονισμών <span className="ml-1 text-sm font-normal tabular-nums text-slate-500">{formatCount(syncRuns.length, 'εκτέλεση', 'εκτελέσεις')}</span></h2>
           <ActionButton
             variant="quiet"
             onClick={async () => {

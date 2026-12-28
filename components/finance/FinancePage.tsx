@@ -1,6 +1,6 @@
 import { isOpenRequested } from '../../features/navigation/openRequest';
 import React, { useState } from 'react';
-import { BarChart3, ChevronLeft, ChevronRight, Handshake, HandCoins, LayoutDashboard, Plus, Receipt, Wallet } from 'lucide-react';
+import { BarChart3, ChevronDown, ChevronLeft, ChevronRight, Handshake, HandCoins, Plus, Receipt, Sun, Wallet } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import type { GlobalSettings, Product } from '../../types';
 import type { AdminPage } from '../../surfaces/pageIds';
@@ -16,7 +16,7 @@ import type { FinanceBilling, FinanceExpense } from '../../features/finance/type
 import type { InsightTarget } from '../../features/finance/insights';
 import ExpenseEditor from './ExpenseEditor';
 import ExpensesTab from './ExpensesTab';
-import IncomeTab from './IncomeTab';
+import IncomeTab, { type IncomeView } from './IncomeTab';
 import OverviewTab from './OverviewTab';
 import PartnersTab from './PartnersTab';
 import ResourceQuantitiesPanel from './ResourceQuantitiesPanel';
@@ -26,11 +26,11 @@ import { BillingToggle } from './financeUi';
 export type FinanceTab = 'overview' | 'income' | 'expenses' | 'partners' | 'analytics';
 
 const TABS: Array<{ value: FinanceTab; label: string; icon: typeof Wallet }> = [
-  { value: 'overview', label: 'Επισκόπηση', icon: LayoutDashboard },
-  { value: 'income', label: 'Έσοδα', icon: HandCoins },
+  { value: 'overview', label: 'Με μια ματιά', icon: Sun },
+  { value: 'income', label: 'Πελάτες & εισπράξεις', icon: HandCoins },
   { value: 'expenses', label: 'Έξοδα', icon: Receipt },
-  { value: 'partners', label: 'Συνεργάτες & Πληρωμές', icon: Handshake },
-  { value: 'analytics', label: 'Αναλύσεις Πωλήσεων', icon: BarChart3 },
+  { value: 'partners', label: 'Συνεργάτες & πληρωμές', icon: Handshake },
+  { value: 'analytics', label: 'Στατιστικά', icon: BarChart3 },
 ];
 
 const PRESETS: Array<{ value: FinancePeriodPreset; label: string; months: number }> = [
@@ -51,6 +51,17 @@ function periodLabel(preset: FinancePeriodPreset, anchor: string): string {
   return `Έως ${MONTHS[month]} ${year}`;
 }
 
+/** How a sentence about the period begins: «Τον Δεκέμβριο», «Το 2026». */
+function periodOpening(preset: FinancePeriodPreset, anchor: string, today: string): string {
+  const year = anchor.slice(0, 4);
+  const month = Number(anchor.slice(5, 7)) - 1;
+  const name = `${MONTHS[month].slice(0, -1)}${year === today.slice(0, 4) ? '' : ` ${year}`}`;
+  if (preset === 'month') return `Τον ${name}`;
+  if (preset === 'quarter') return `Το ${Math.floor(month / 3) + 1}ο τρίμηνο${year === today.slice(0, 4) ? '' : ` του ${year}`}`;
+  if (preset === 'year') return year === today.slice(0, 4) ? 'Φέτος' : `Το ${year}`;
+  return anchor.slice(0, 7) === today.slice(0, 7) ? 'Τους τελευταίους 12 μήνες' : `Τους 12 μήνες έως τον ${name}`;
+}
+
 interface Props {
   products: Product[];
   settings?: GlobalSettings | null;
@@ -59,11 +70,12 @@ interface Props {
   onPrintAnalytics: (data: any) => void;
 }
 
-/** Οικονομικός Έλεγχος: Έσοδα Χ/Τ, Έξοδα, Συνεργάτες, Αναλύσεις — one admin hub. */
+/** Έσοδα & έξοδα: what came in, what went out, who owes whom, and the statistics, in one place. */
 export default function FinancePage({ products, settings, initialTab = 'overview', onNavigate, onPrintAnalytics }: Props) {
   const [tab, setTab] = useState<FinanceTab>(() => (isOpenRequested('receipt') ? 'income' : initialTab));
   const [preset, setPreset] = useState<FinancePeriodPreset>('month');
   const [anchor, setAnchor] = useState(toIsoDate(new Date()));
+  const [incomeView, setIncomeView] = useState<IncomeView>('orders');
   const [billingFilter, setBillingFilter] = useState<FinanceBilling | 'all'>('all');
   const [quickExpense, setQuickExpense] = useState<Partial<FinanceExpense> | null>(null);
   const period = resolvePeriod(preset, anchor);
@@ -78,27 +90,27 @@ export default function FinancePage({ products, settings, initialTab = 'overview
     <div className="flex flex-col gap-5 pb-20">
       <DesktopPageHeader
         icon={Wallet}
-        title="Οικονομικός Έλεγχος"
-        subtitle="Έσοδα Χ/Τ, έξοδα, συνεργάτες και ταμειακή ροή"
+        title="Έσοδα & έξοδα"
+        subtitle="Τι μπήκε, τι βγήκε και ποιος χρωστάει σε ποιον"
         tail={(
           <>
             <span className={isAnalytics ? 'invisible' : ''} aria-hidden={isAnalytics || undefined}><BillingToggle value={billingFilter} onChange={setBillingFilter} allowAll /></span>
             <Button variant="primary" icon={Plus} onClick={() => setQuickExpense({})} disabled={!hub.workspace}>Νέο έξοδο</Button>
           </>
         )}
-        below={<PageTabs<FinanceTab> value={tab} options={TABS} onChange={setTab} label="Ενότητες οικονομικού ελέγχου" />}
+        below={<PageTabs<FinanceTab> value={tab} options={TABS} onChange={setTab} label="Ενότητες εσόδων και εξόδων" />}
       />
 
-      {!isAnalytics && (
+      {(tab === 'overview' || tab === 'expenses' || (tab === 'income' && incomeView === 'receipts')) && (
         <div className="flex flex-wrap items-center gap-2">
-          <SegmentedControl<FinancePeriodPreset> value={preset} options={PRESETS} onChange={setPreset} label="Διάρκεια περιόδου" />
+          <SegmentedControl<FinancePeriodPreset> value={preset} options={PRESETS} onChange={setPreset} label="Διάστημα" />
           <div className="flex items-center rounded-xl border border-slate-200 bg-white">
             <IconButton icon={ChevronLeft} label="Προηγούμενη περίοδος" onClick={() => shift(-1)} />
             <span className="min-w-36 whitespace-nowrap px-1 text-center text-sm font-semibold text-slate-900" aria-live="polite">{periodLabel(preset, anchor)}</span>
             <IconButton icon={ChevronRight} label="Επόμενη περίοδος" onClick={() => shift(1)} />
           </div>
           {anchor.slice(0, 7) !== hub.today.slice(0, 7) && (
-            <Button variant="quiet" onClick={() => setAnchor(hub.today)}>Σήμερα</Button>
+            <Button variant="quiet" onClick={() => setAnchor(hub.today)}>Πίσω στο σήμερα</Button>
           )}
         </div>
       )}
@@ -107,7 +119,7 @@ export default function FinancePage({ products, settings, initialTab = 'overview
         // Same page header as every other tab; analytics brings only its own toolbar.
         <AnalyticsView products={products} onNavigate={onNavigate} onPrint={onPrintAnalytics} embedded />
       ) : hub.error ? (
-        <PageErrorState title="Ο Οικονομικός Έλεγχος δεν φορτώθηκε" message={(hub.error as Error).message} onRetry={hub.refetch} />
+        <PageErrorState title="Τα έσοδα και έξοδα δεν φόρτωσαν" message={(hub.error as Error).message} onRetry={hub.refetch} />
       ) : hub.isLoading || !hub.workspace || !hub.derived ? (
         <div className="flex justify-center py-24"><IliosLoader /></div>
       ) : (
@@ -118,7 +130,6 @@ export default function FinancePage({ products, settings, initialTab = 'overview
               receiptSummary={hub.derived.receiptSummary}
               previousReceiptSummary={hub.derived.previousReceiptSummary}
               expenseSummary={hub.derived.expenseSummary}
-              previousExpenseSummary={hub.derived.previousExpenseSummary}
               delivered={hub.derived.delivered}
               pipeline={hub.derived.pipeline}
               customerBalances={hub.derived.customerBalances}
@@ -127,12 +138,15 @@ export default function FinancePage({ products, settings, initialTab = 'overview
               forecast={hub.derived.forecast}
               insights={hub.derived.insights}
               billingFilter={billingFilter}
+              periodOpening={periodOpening(preset, anchor, hub.today)}
               today={hub.today}
               onNavigate={(target: InsightTarget) => setTab(target === 'overview' ? 'overview' : target)}
             />
           )}
           {tab === 'income' && (
             <IncomeTab
+              view={incomeView}
+              onViewChange={setIncomeView}
               workspace={hub.workspace}
               orderIncome={hub.derived.orderIncome}
               customerBalances={hub.derived.customerBalances}
@@ -141,7 +155,15 @@ export default function FinancePage({ products, settings, initialTab = 'overview
               billingFilter={billingFilter}
             />
           )}
-          {tab === 'overview' && (hub.resourcesError ? <PageErrorState title="Δεν φορτώθηκαν οι ποσότητες υλικών" message="Ελέγξτε τη σύνδεση και δοκιμάστε ξανά." onRetry={hub.refetchResources} /> : hub.resourcesLoading ? <p className="p-4 text-sm text-slate-500">Φόρτωση ποσοτήτων υλικών…</p> : <ResourceQuantitiesPanel realized={hub.resourceQuantities.realized} backlog={hub.resourceQuantities.backlog} periodLabel={`${period.from} – ${period.to}`} note="Οι φυσικές ποσότητες περιλαμβάνουν Χ και Τ, ανεξάρτητα από το φίλτρο ποσών." />)}
+          {tab === 'overview' && (hub.resourcesError ? <PageErrorState title="Οι ποσότητες υλικών δεν φόρτωσαν" message="Ελέγξτε τη σύνδεση και δοκιμάστε ξανά." onRetry={hub.refetchResources} /> : hub.resourcesLoading ? <p className="p-4 text-sm text-slate-500">Φόρτωση ποσοτήτων υλικών…</p> : (
+            <details className="group">
+              <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 rounded-xl px-1 text-sm font-semibold text-slate-700 hover:text-slate-900">
+                Πέτρες, υλικά και εξαρτήματα αναλυτικά
+                <ChevronDown size={16} className="transition-transform group-open:rotate-180" aria-hidden />
+              </summary>
+              <div className="mt-3"><ResourceQuantitiesPanel realized={hub.resourceQuantities.realized} backlog={hub.resourceQuantities.backlog} periodLabel={periodLabel(preset, anchor)} note="Μετράνε όλα τα κομμάτια, με τιμολόγιο ή μετρητά." /></div>
+            </details>
+          ))}
           {tab === 'expenses' && (
             <ExpensesTab
               materials={hub.materials}

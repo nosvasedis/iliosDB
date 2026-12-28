@@ -60,7 +60,7 @@ export default function MissingCostsModal({ rows, periodLabel, onOpenRegistry, o
               <article key={row.sku} className="border-t border-slate-200 py-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h3 className="font-mono text-base font-semibold text-slate-900">{row.sku}</h3>
+                    <h3 className="font-display font-mono text-lg font-bold text-slate-900">{row.sku}</h3>
                     <p className="mt-0.5 text-sm font-medium text-red-700">{row.reason}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">

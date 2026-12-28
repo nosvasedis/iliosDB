@@ -92,11 +92,11 @@ export default function StatementBuilder({ party, workspace, products, materials
 
   const confirm = async () => {
     if (!categoryId) { showToast('Επιλέξτε κατηγορία εξόδου.', 'error'); return; }
-    if (lines.length === 0) { showToast('Δεν υπάρχουν γραμμές προς εκκαθάριση.', 'error'); return; }
+    if (lines.length === 0) { showToast('Διαλέξτε πρώτα τι δουλειά έκανε.', 'error'); return; }
     try {
       await confirmStatement.mutateAsync(undefined);
       setOverrides({});
-      showToast(`Η εκκαθάριση ${formatEuro(total)} καταχωρίστηκε ως έξοδο.`, 'success');
+      showToast(`Γράψαμε ${formatEuro(total)} στα έξοδα.`, 'success');
     } catch (error) {
       showToast((error as Error).message, 'error');
     }
@@ -106,13 +106,13 @@ export default function StatementBuilder({ party, workspace, products, materials
     <div className="space-y-6">
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h4 className="text-sm font-semibold text-slate-900">1. Εργασία από Παραγωγή</h4>
+          <h4 className="text-sm font-semibold text-slate-900">1. Τι δουλειά έκανε</h4>
           <select aria-label="Στάδιο" value={stage} onChange={(event) => { setStage(event.target.value); setPicked(new Set()); }} className={`${inputClass} w-auto!`}>
             {BILLABLE_STAGES.filter((entry) => STAGE_ORDER.includes(entry.stage)).map((entry) => <option key={entry.stage} value={entry.stage}>{entry.label}</option>)}
           </select>
         </div>
         {candidates.length === 0 ? (
-          <p className="text-sm text-slate-500">Καμία παρτίδα σε «{stageName}» χωρίς συνεργάτη τις τελευταίες 120 ημέρες.</p>
+          <p className="text-sm text-slate-500">Δεν υπάρχει δουλειά στο «{stageName}» χωρίς συνεργάτη, τους τελευταίους 4 μήνες.</p>
         ) : (
           <>
             <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-200 custom-scrollbar">
@@ -133,9 +133,9 @@ export default function StatementBuilder({ party, workspace, products, materials
       </section>
 
       <section>
-        <h4 className="mb-3 text-sm font-semibold text-slate-900">2. Προς εκκαθάριση</h4>
+        <h4 className="mb-3 text-sm font-semibold text-slate-900">2. Τι του χρωστάμε για αυτή</h4>
         {lines.length === 0 && suggestion.unmatched.length === 0 ? (
-          <EmptyNote title="Τίποτα αχρέωτο" detail="Χρεώστε παρτίδες από την Παραγωγή παραπάνω." />
+          <EmptyNote title="Δεν υπάρχει κάτι για χρέωση" detail="Διαλέξτε πιο πάνω τις παρτίδες που δούλεψε." />
         ) : (
           <>
             {suggestion.unmatched.length > 0 && (
@@ -192,7 +192,7 @@ export default function StatementBuilder({ party, workspace, products, materials
             </select>
           </Field>
           <GroupField label="Παραστατικό"><BillingToggle value={billing} onChange={setBilling} /></GroupField>
-          <SaveButton busy={confirmStatement.isPending} onClick={confirm}><Check size={16} /> Εκκαθάριση {formatEuro(total)}</SaveButton>
+          <SaveButton busy={confirmStatement.isPending} onClick={confirm}><Check size={16} /> Γράψτε {formatEuro(total)} στα έξοδα</SaveButton>
         </div>
       )}
     </div>

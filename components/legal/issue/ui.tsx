@@ -314,7 +314,7 @@ export const EditorSection = ({
       <div className="flex min-w-0 items-center gap-2.5">
         <Icon size={18} className={`shrink-0 ${iconTextToneClass[tone]}`} aria-hidden />
         <div className="min-w-0">
-          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+          <h3 className="font-display text-lg font-bold text-slate-900">{title}</h3>
           {subtitle ? <p className="text-sm text-slate-500">{subtitle}</p> : null}
         </div>
       </div>

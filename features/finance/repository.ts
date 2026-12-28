@@ -32,17 +32,17 @@ export const FINANCE_TABLES = [
 export type FinanceTable = typeof FINANCE_TABLES[number];
 
 function financeErrorMessage(error: { message?: string; code?: string } | null | undefined): string {
-  if (!error) return 'Άγνωστο σφάλμα οικονομικών.';
-  if (error.code === '42501') return 'Ο Οικονομικός Έλεγχος είναι διαθέσιμος μόνο σε διαχειριστές.';
-  if (error.code === '23505') return 'Η εγγραφή έχει ήδη καταχωριστεί.';
-  if (error.code === '23503') return 'Η εγγραφή συνδέεται με άλλα στοιχεία και δεν μπορεί να αλλάξει έτσι.';
-  return error.message || 'Αποτυχία αποθήκευσης οικονομικών στοιχείων.';
+  if (!error) return 'Κάτι πήγε στραβά. Δοκιμάστε ξανά.';
+  if (error.code === '42501') return 'Τα έσοδα και έξοδα τα βλέπουν μόνο οι διαχειριστές.';
+  if (error.code === '23505') return 'Αυτό το έχετε ήδη γράψει.';
+  if (error.code === '23503') return 'Αυτό συνδέεται με άλλα στοιχεία, γι’ αυτό δεν αλλάζει έτσι.';
+  return error.message || 'Δεν αποθηκεύτηκε. Δοκιμάστε ξανά.';
 }
 
 function assertOnline(): void {
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   if (isLocalMode || offline) {
-    throw new Error('Ο Οικονομικός Έλεγχος απαιτεί ενεργή σύνδεση. Δεν αποθηκεύτηκε καμία αλλαγή.');
+    throw new Error('Χρειάζεται σύνδεση στο ίντερνετ. Δεν αποθηκεύτηκε κάτι.');
   }
 }
 

@@ -87,7 +87,7 @@ const GROUP_ORDER: DeliveryWorklistGroupKey[] = [
 ];
 
 const GROUP_LABELS: Record<DeliveryWorklistGroupKey, string> = {
-  overdue: 'Εκπρόθεσμα',
+  overdue: 'Άργησαν',
   calls_today: 'Σήμερα — κλήσεις',
   due: 'Προθεσμίες',
   ship_ready: 'Έτοιμα για αποστολή',

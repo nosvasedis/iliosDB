@@ -122,6 +122,7 @@ export function useFinanceHub(params: {
         commissions,
         assignments: workspace.assignments,
         expenses: workspace.expenses,
+        tracksReceipts: workspace.receipts.length > 0,
         receiptsTotal: receiptSummary.total,
         previousReceiptsTotal: previousReceiptSummary.total,
         today,

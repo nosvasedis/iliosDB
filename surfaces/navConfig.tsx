@@ -58,7 +58,7 @@ export const adminNavAreas: NavArea<AdminPage>[] = [
     title: 'Αρχική',
     icon: House,
     items: [
-      { id: 'dashboard', icon: House, label: 'Πίνακας Ελέγχου', short: 'Αρχική', keywords: 'αρχικη dashboard συνοψη' },
+      { id: 'dashboard', icon: House, label: 'Αρχική', keywords: 'πινακας ελεγχου dashboard συνοψη' },
     ],
   },
   {
@@ -102,7 +102,7 @@ export const adminNavAreas: NavArea<AdminPage>[] = [
     title: 'Οικονομικά',
     icon: Coins,
     items: [
-      { id: 'finance', icon: Wallet, label: 'Οικονομικός Έλεγχος', short: 'Έλεγχος', keywords: 'εισπραξεις οφειλες αναλυση υπολοιπα finance' },
+      { id: 'finance', icon: Wallet, label: 'Έσοδα & έξοδα', short: 'Έσοδα-έξοδα', keywords: 'οικονομικος ελεγχος εισπραξεις οφειλες αναλυση υπολοιπα finance' },
       { id: 'pricing', icon: Euro, label: 'Τιμολόγηση', keywords: 'τιμες ασημι κοστος pricing' },
       { id: 'pricelist', icon: ScrollText, label: 'Τιμοκατάλογος', keywords: 'χονδρικη τιμες pricelist' },
     ],
@@ -114,7 +114,7 @@ export const adminSettingsItem: SurfaceNavItem<AdminPage> = { id: 'settings', ic
 /** The phone has the same areas. The analysis is a page of its own there, not a tab of the finance page. */
 export const mobileAdminNavAreas: NavArea<MobileAdminPage>[] = adminNavAreas.map((area) =>
   area.id === 'money'
-    ? { ...area, items: [...area.items, { id: 'analytics' as const, icon: BarChart3, label: 'Ανάλυση', keywords: 'τζιρος στατιστικα analytics' }] }
+    ? { ...area, items: [...area.items, { id: 'analytics' as const, icon: BarChart3, label: 'Στατιστικά', keywords: 'αναλυση τζιρος στατιστικα analytics' }] }
     : area,
 );
 

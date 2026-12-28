@@ -164,7 +164,7 @@ export default function MobileBatchBuildModal({
                 )}
 
                 <section className="px-5 py-4">
-                    <h3 className="text-base font-semibold text-slate-900">Απαιτούμενα λάστιχα</h3>
+                    <h3 className="font-display text-lg font-bold text-slate-900">Απαιτούμενα λάστιχα</h3>
                     {buildData.molds.length > 0 ? (
                         <ul className="mt-1 divide-y divide-slate-100">
                             {buildData.molds.map((m) => (
@@ -186,7 +186,7 @@ export default function MobileBatchBuildModal({
                 </section>
 
                 <section className="px-5 py-4">
-                    <h3 className="text-base font-semibold text-slate-900">Υλικά & εξαρτήματα</h3>
+                    <h3 className="font-display text-lg font-bold text-slate-900">Υλικά & εξαρτήματα</h3>
                     <div className="mt-1 divide-y divide-slate-100">
                         <div className="flex items-baseline justify-between gap-3 py-2.5">
                             <span className="text-sm text-slate-700">Ασήμι 925, χωρίς απώλεια</span>

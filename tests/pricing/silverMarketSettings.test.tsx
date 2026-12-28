@@ -76,7 +76,7 @@ describe('silver market settings and overview', () => {
     mount(<Settings />);
     await screen.findByText('1,300', {}, { timeout: 5000 });
     const input = screen.getByRole('spinbutton', { name: /Επεξεργασία τιμής προγράμματος/ }) as HTMLInputElement;
-    const refresh = screen.getByRole('button', { name: 'Ανανέωση αγοράς' }) as HTMLButtonElement;
+    const refresh = screen.getByRole('button', { name: 'Νέα τιμή' }) as HTMLButtonElement;
     expect(input.value).toBe('1.1');
     expect(mocks.updateSettings).not.toHaveBeenCalled();
 
@@ -98,14 +98,14 @@ describe('silver market settings and overview', () => {
     mount(<SilverMarketPanel savedPrice={1.1} />);
     await screen.findByText('1,300');
     expect(screen.queryByText('Ιστορικό αγοράς')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Πλήρες γράφημα' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Δείτε το γράφημα' }));
     for (const [label, range] of [['24 ώρες', '24h'], ['7 ημέρες', '7d'], ['30 ημέρες', '30d'], ['90 ημέρες', '90d'], ['6 μήνες', '6m'], ['1 έτος', '1y']]) {
       fireEvent.click(screen.getByRole('button', { name: label }));
       await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining(`history?range=${range}`), expect.anything()));
       expect(screen.getByRole('button', { name: label }).getAttribute('aria-pressed')).toBe('true');
     }
     expect(screen.getByText('Μεταβολή')).toBeTruthy();
-    const refresh = screen.getByRole('button', { name: 'Ανανέωση αγοράς' }) as HTMLButtonElement;
+    const refresh = screen.getByRole('button', { name: 'Νέα τιμή' }) as HTMLButtonElement;
     await waitFor(() => expect(refresh.disabled).toBe(false));
     unavailable = true;
     fireEvent.click(refresh);

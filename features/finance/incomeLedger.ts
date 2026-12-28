@@ -158,11 +158,11 @@ export function buildOrderIncome(input: IncomeInput): OrderIncome[] {
 
 export type AgingBucket = 'current' | 'd30' | 'd60' | 'd90' | 'd90plus';
 export const AGING_LABELS: Record<AgingBucket, string> = {
-  current: 'Εμπρόθεσμα',
-  d30: '1–30 ημ.',
-  d60: '31–60 ημ.',
-  d90: '61–90 ημ.',
-  d90plus: '90+ ημ.',
+  current: 'Έχουν χρόνο',
+  d30: 'έως 1 μήνα',
+  d60: '1–2 μήνες',
+  d90: '2–3 μήνες',
+  d90plus: 'πάνω από 3',
 };
 
 export const agingBucket = (daysOverdue: number): AgingBucket =>

@@ -213,7 +213,7 @@ function EditSection({ index, children }: { index: number; children: React.React
     const { id, title } = EDIT_SECTIONS[index];
     return (
         <section id={id} className="scroll-mt-4 p-5" aria-labelledby={`${id}-title`}>
-            <h3 id={`${id}-title`} className="mb-4 text-base font-semibold text-slate-900">{title}</h3>
+            <h3 id={`${id}-title`} className="font-display mb-4 text-lg font-bold text-slate-900">{title}</h3>
             {children}
         </section>
     );

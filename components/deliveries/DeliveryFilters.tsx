@@ -16,7 +16,7 @@ interface Props {
 const FILTERS: Array<{ value: DeliveryFilterKey; label: string }> = [
   { value: 'all', label: 'Όλα' },
   { value: 'today', label: 'Σήμερα' },
-  { value: 'overdue', label: 'Εκπρόθεσμα' },
+  { value: 'overdue', label: 'Άργησαν' },
   { value: 'attention', label: 'Προσοχή' },
   { value: 'completed', label: 'Ολοκληρωμένα' },
 ];

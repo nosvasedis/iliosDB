@@ -1243,7 +1243,7 @@ export default function LegalArchiveWorkspace(props: LegalArchiveWorkspaceProps)
 
         <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <h3 className={`text-base font-semibold ${getDocumentPresentation(record).credit ? 'text-red-700' : 'text-slate-900'}`}>
+            <h3 className={`font-display text-lg font-bold ${getDocumentPresentation(record).credit ? 'text-red-700' : 'text-slate-900'}`}>
               {getDocumentPresentation(record).label} <span className="whitespace-nowrap font-mono">{getLegalDocumentDisplayNumber(record.document)}</span>
             </h3>
             <div className="mt-2 text-sm font-semibold text-slate-900">{record.document.counterpart?.name || 'Άγνωστος αντισυμβαλλόμενος'}</div>

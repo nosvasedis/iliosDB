@@ -213,7 +213,7 @@ export default function RepairsPage() {
                 {closed.length > 0 && (
                   <section aria-label="Τελευταίες" className="space-y-2.5">
                     <div className="flex items-center justify-between gap-3">
-                      <h2 className="text-base font-semibold text-slate-900">Τελευταίες</h2>
+                      <h2 className="font-display text-lg font-bold text-slate-900">Τελευταίες</h2>
                       {closed.length > 5 && <button type="button" className={ROW_BUTTON} onClick={() => setTab('closed')}>Όλες</button>}
                     </div>
                     <div className={LIST}>{closed.slice(0, 5).map(closedRow)}</div>
@@ -231,7 +231,7 @@ export default function RepairsPage() {
                       <div className="min-w-0 space-y-6">
                         {toDo.map(({ key, title, hint }) => (
                           <section key={key} aria-label={title}>
-                            <h2 className="mb-2.5 text-base font-semibold text-slate-900">{title} <span className="ml-1 text-sm font-normal text-slate-500">{hint}</span></h2>
+                            <h2 className="font-display mb-2.5 text-lg font-bold text-slate-900">{title} <span className="ml-1 text-sm font-normal text-slate-500">{hint}</span></h2>
                             <div className="space-y-3">{bench[key].map((item) => <RepairTicket key={item.id} ctl={ctl} item={item} onOpen={() => setSelectedId(item.id)} onRework={openRework} />)}</div>
                           </section>
                         ))}
@@ -239,7 +239,7 @@ export default function RepairsPage() {
                     )}
                     {inWorkshop.length > 0 && (
                       <section aria-label="Στα χέρια του εργαστηρίου" className="min-w-0">
-                        <h2 className="mb-2.5 text-base font-semibold text-slate-900">Στην Παραγωγή <span className="ml-1 text-sm font-normal text-slate-500">δουλεύονται τώρα</span></h2>
+                        <h2 className="font-display mb-2.5 text-lg font-bold text-slate-900">Στην Παραγωγή <span className="ml-1 text-sm font-normal text-slate-500">δουλεύονται τώρα</span></h2>
                         <div className={LIST}>
                           {inWorkshop.map((item) => (
                             <RepairRow key={item.id} ctl={ctl} item={item} onOpen={() => setSelectedId(item.id)} tail={<><RepairStageBadge item={item} batch={liveRepairBatch(item)} /><RepairAge item={item} /></>} />

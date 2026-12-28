@@ -63,7 +63,7 @@ export default function DeliveryAlertRail({
                   <span className="block truncate text-sm font-semibold text-slate-900 group-hover:underline"><OrderCustomerName order={item.order} /></span>
                   <span className="block truncate text-xs text-slate-500">{DELIVERY_ACTION_LABELS[reminder.action_type]}</span>
                 </span>
-                <StatusPill tone={urgency === 'overdue' ? 'danger' : 'warning'}>{urgency === 'overdue' ? 'Εκπρόθεσμο' : 'Σήμερα'}</StatusPill>
+                <StatusPill tone={urgency === 'overdue' ? 'danger' : 'warning'}>{urgency === 'overdue' ? 'Άργησε' : 'Σήμερα'}</StatusPill>
               </button>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {isCallReminderAction(reminder.action_type) && item.phone && (

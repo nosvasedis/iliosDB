@@ -39,14 +39,14 @@ export const PARTY_KIND_META: Record<FinancePartyKind, { label: string; pluralLa
 
 /** Τ (με παραστατικό) is ink, Χ (χωρίς) is gold, everywhere the two are compared. */
 export const BILLING_TONE: Record<FinanceBilling, { chip: string; bar: string; text: string; hex: string }> = {
-  T: { chip: 'bg-slate-100 text-slate-800', bar: 'bg-slate-700', text: 'text-slate-700', hex: '#454c3d' },
+  T: { chip: 'bg-slate-100 text-slate-800', bar: 'bg-slate-700', text: 'text-slate-700', hex: '#4c4a40' },
   X: { chip: 'bg-gold-50 text-gold-700', bar: 'bg-gold-500', text: 'text-gold-700', hex: '#b1842c' },
 };
 
 export function BillingBadge({ billing, compact = false }: { billing: FinanceBilling; compact?: boolean }) {
   return (
     <span
-      title={billing === 'T' ? 'Με παραστατικό' : 'Χωρίς παραστατικό'}
+      title={billing === 'T' ? 'Τ: με τιμολόγιο ή απόδειξη' : 'Χ: μετρητά, χωρίς παραστατικό'}
       className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center whitespace-nowrap rounded-md px-1.5 text-xs font-semibold ${BILLING_TONE[billing].chip}`}
     >
       {billing === 'T' ? 'Τ' : 'Χ'}{compact ? '' : billing === 'T' ? ' · τιμολόγιο' : ' · μετρητά'}
@@ -89,9 +89,9 @@ export function SplitBar({ t, x, collectedT = 0, collectedX = 0, height = 'h-2' 
 
 export function BillingToggle({ value, onChange, allowAll = false }: { value: FinanceBilling | 'all'; onChange: (value: any) => void; allowAll?: boolean }) {
   const options: Array<{ value: FinanceBilling | 'all'; label: string }> = allowAll
-    ? [{ value: 'all', label: 'Όλα' }, { value: 'T', label: 'Τ' }, { value: 'X', label: 'Χ' }]
+    ? [{ value: 'all', label: 'Όλα μαζί' }, { value: 'T', label: 'Τ · Τιμολόγιο' }, { value: 'X', label: 'Χ · Μετρητά' }]
     : [{ value: 'T', label: 'Τ · Τιμολόγιο' }, { value: 'X', label: 'Χ · Μετρητά' }];
-  return <SegmentedControl value={value} options={options} onChange={onChange} label="Με ή χωρίς παραστατικό" />;
+  return <SegmentedControl value={value} options={options} onChange={onChange} label="Με τιμολόγιο ή μετρητά" />;
 }
 
 export function PaymentMethodPicker({ value, onChange }: { value: FinancePaymentMethod; onChange: (value: FinancePaymentMethod) => void }) {
@@ -125,7 +125,7 @@ export function SectionCard({ title, subtitle, actions, children, className = ''
     <section className={`overflow-hidden rounded-2xl border border-slate-200 bg-white ${className}`}>
       <header className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
         <div className="min-w-0 flex-1 basis-56">
-          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+          <h3 className="font-display text-lg font-bold leading-snug text-slate-900">{title}</h3>
           {subtitle ? <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p> : null}
         </div>
         {actions ? <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div> : null}

@@ -116,7 +116,15 @@ const rememberAadeRateLimitCooldown = (environment: string, retryAfterSeconds: n
     localStorage.setItem(key, String(Math.max(requestedUntil, existingUntil)));
 };
 
-const SUPABASE_URL = envUrl || getLocalStorageItem('VITE_SUPABASE_URL') || '';
+/** Accepts an address typed without https://. One that still cannot work counts as empty, so the setup screen opens again. */
+const normalizeDatabaseUrl = (value: string): string => {
+    const typed = value.trim();
+    if (!typed) return '';
+    const url = /^https?:\/\//i.test(typed) ? typed : `https://${typed}`;
+    try { return new URL(url).host ? url : ''; } catch { return ''; }
+};
+
+const SUPABASE_URL = normalizeDatabaseUrl(envUrl || getLocalStorageItem('VITE_SUPABASE_URL') || '');
 const SUPABASE_KEY = envKey || getLocalStorageItem('VITE_SUPABASE_ANON_KEY') || '';
 export const GEMINI_API_KEY = envGeminiKey || getLocalStorageItem('VITE_GEMINI_API_KEY') || '';
 
@@ -1187,8 +1195,8 @@ async function insertBatchStageHistory(entry: BatchStageHistoryEntry): Promise<v
 }
 
 export const saveConfiguration = (url: string, key: string, geminiKey: string) => {
-    localStorage.setItem('VITE_SUPABASE_URL', url);
-    localStorage.setItem('VITE_SUPABASE_ANON_KEY', key);
+    localStorage.setItem('VITE_SUPABASE_URL', normalizeDatabaseUrl(url) || url.trim());
+    localStorage.setItem('VITE_SUPABASE_ANON_KEY', key.trim());
     localStorage.removeItem('VITE_WORKER_AUTH_KEY');
     localStorage.setItem('VITE_GEMINI_API_KEY', geminiKey);
     localStorage.removeItem('ILIOS_LOCAL_MODE');

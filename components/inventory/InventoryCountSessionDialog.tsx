@@ -1129,7 +1129,7 @@ export default function InventoryCountSessionDialog({
                   <div className="border-b border-slate-200 p-4 sm:p-5">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0">
-                        <h3 id="count-session-entries-title" className="text-base font-semibold text-slate-900">Καταμετρήσεις συνεδρίας</h3>
+                        <h3 id="count-session-entries-title" className="font-display text-lg font-bold text-slate-900">Καταμετρήσεις συνεδρίας</h3>
                         <p className="mt-0.5 text-sm text-slate-500">
                           Η επανακαταμέτρηση της ίδιας ταυτότητας SKU, μεγέθους και αποθήκης ενημερώνει το πρόχειρο χωρίς διπλοεγγραφή.
                         </p>

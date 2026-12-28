@@ -57,17 +57,17 @@ export default function InventoryAvailabilityNote({ item, product, mode, orderId
   if (allocation.shortage === 0) {
     return (
       <p className={`${compact ? 'text-[11px]' : 'text-xs'} mt-1 font-medium text-emerald-700`}>
-        Θα δημιουργηθεί Δέσμευση Αποθέματος για {formatInventoryQuantity(allocation.reservedFromStock)}.
+        Θα κρατήσουμε {formatInventoryQuantity(allocation.reservedFromStock)} από την αποθήκη.
       </p>
     );
   }
 
   const shortageDestination = product.production_type === ProductionType.Imported
-    ? `και ${formatInventoryQuantity(allocation.shortage)} θα καταχωριστούν ως Ανεκτέλεστη Ζήτηση Προμήθειας`
-    : `και ${formatInventoryQuantity(allocation.shortage)} θα δρομολογηθούν στην παραγωγή`;
+    ? `και ${formatInventoryQuantity(allocation.shortage)} θα τα παραγγείλουμε στον προμηθευτή`
+    : `και ${formatInventoryQuantity(allocation.shortage)} θα τα φτιάξουμε`;
   return (
     <p className={`${compact ? 'text-[11px]' : 'text-xs'} mt-1 leading-relaxed font-medium text-amber-700`}>
-      {formatInventoryQuantity(allocation.reservedFromStock)} {inventoryQuantityAgreement(allocation.reservedFromStock, 'θα δεσμευτεί', 'θα δεσμευτούν')} από το Διαθέσιμο Απόθεμα {shortageDestination}.
+      Θα κρατήσουμε {formatInventoryQuantity(allocation.reservedFromStock)} από την αποθήκη {shortageDestination}.
     </p>
   );
 }

@@ -1,22 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Activity,
-  Eye,
-  EyeOff,
-  Factory,
-  Landmark,
-  LayoutDashboard,
-  RefreshCw,
-  ShoppingBag,
-} from 'lucide-react';
+import { Eye, EyeOff, Factory, PiggyBank, RefreshCw, ShoppingBag, Sun, type LucideIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Gender, GlobalSettings, OrderStatus, Product, ProductionStage } from '../types';
-import { formatCount, formatNumber, formatDecimal } from '../utils/numberFormat';
+import { formatCount, formatNumber } from '../utils/numberFormat';
 import { productionKeys, productionRepository } from '../features/production';
 import { useAllShipmentItems, useAllShipments, useOrdersWithItems } from '../hooks/api/useOrders';
 import { getProductionStageLabel } from '../utils/productionStages';
-import DesktopPageHeader from './DesktopPageHeader';
-import { Button, IconButton, PageTabs } from './ui/kit';
+import { useAuth } from './AuthContext';
+import { Button, IconButton, PageTabs, StoryCard } from './ui/kit';
 import SilverMarketPanel from './silverMarket/SilverMarketPanel';
 import FinancePeriodSelector from './FinancePeriodSelector';
 import TopVariantsAnalyticsModal from './dashboard/TopVariantsAnalyticsModal';
@@ -45,7 +36,7 @@ import {
   summarizeEventsInWindow,
 } from '../features/dashboard/dashboardCommandViewModels';
 import { useInventoryAvailability } from '../hooks/api/useInventory';
-import { DASHBOARD_TERM_HINTS } from '../features/dashboard/dashboardTermHints';
+import { comparisonSentence, PERIOD_OPENING, periodInSentence } from '../features/dashboard/periodStory';
 import { useSellers } from '../hooks/api/useSellers';
 import {
   buildCategoryChartData,
@@ -60,18 +51,9 @@ import { isInternalOrder } from '../utils/orderCustomer';
 import PageErrorState from './ui/PageErrorState';
 import MissingCostsModal from './dashboard/MissingCostsModal';
 import { requestRegistrySku } from '../utils/registryHandoff';
-import SkuColorizedText from './SkuColorizedText';
-import SpecialCreationNote from './SpecialCreationNote';
 import type { AdminPage } from '../surfaces/pageIds';
-import { DashboardPrivacyContext, EmptyNote, KpiStrip, KpiTile, Money, Panel, RankRow } from './dashboard/DashboardKit';
-import {
-  AttentionStrip,
-  DeliveryRemindersPanel,
-  PipelinePanel,
-  ReadyOrdersPanel,
-  StageLoadPanel,
-  TrendPanel,
-} from './dashboard/DashboardOverviewPanels';
+import { DashboardPrivacyContext, Money, Shimmer, StoryFigures } from './dashboard/DashboardKit';
+import { AttentionStrip, PipelinePanel, TrendPanel } from './dashboard/DashboardOverviewPanels';
 import { FinanceTab, OperationsTab, SalesTab, type SilverOrderScope } from './dashboard/DashboardTabs';
 
 interface Props {
@@ -84,11 +66,11 @@ interface Props {
 
 type DashboardTab = 'overview' | 'sales' | 'finance' | 'operations';
 
-const DASHBOARD_TABS: Array<{ id: DashboardTab; label: string; icon: typeof Activity }> = [
-  { id: 'overview', label: 'Επισκόπηση', icon: LayoutDashboard },
+const DASHBOARD_TABS: Array<{ id: DashboardTab; label: string; icon: LucideIcon }> = [
+  { id: 'overview', label: 'Σήμερα', icon: Sun },
   { id: 'sales', label: 'Πωλήσεις', icon: ShoppingBag },
-  { id: 'finance', label: 'Οικονομικά', icon: Landmark },
-  { id: 'operations', label: 'Παραγωγή & Αποθήκη', icon: Factory },
+  { id: 'finance', label: 'Τι μας μένει', icon: PiggyBank },
+  { id: 'operations', label: 'Εργαστήριο & αποθήκη', icon: Factory },
 ];
 
 const PRIVACY_STORAGE_KEY = 'ilios.dashboard.hideAmounts';
@@ -111,11 +93,13 @@ function writeStored(key: string, value: string) {
 }
 
 function todayLabel(): string {
-  const label = new Date().toLocaleDateString('el-GR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const label = new Date().toLocaleDateString('el-GR', { weekday: 'long', day: 'numeric', month: 'long' });
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 export default function Dashboard({ products, settings, onNavigate, onOpen }: Props) {
+  const { profile } = useAuth();
+  const firstName = (profile?.full_name || '').trim().split(/\s+/)[0];
   const [activeTab, setActiveTab] = useState<DashboardTab>(() => {
     const stored = readStored(TAB_STORAGE_KEY);
     return DASHBOARD_TABS.some((tab) => tab.id === stored) ? (stored as DashboardTab) : 'overview';
@@ -132,15 +116,15 @@ export default function Dashboard({ products, settings, onNavigate, onOpen }: Pr
 
   const ordersQuery = useOrdersWithItems();
   const { data: orders, isLoading: ordersLoading } = ordersQuery;
-  const { data: allShipments, isLoading: shipmentsLoading } = useAllShipments();
-  const { data: allShipmentItems, isLoading: shipmentItemsLoading } = useAllShipmentItems();
+  const { isLoading: shipmentsLoading } = useAllShipments();
+  const { isLoading: shipmentItemsLoading } = useAllShipmentItems();
   const { data: sellers } = useSellers();
   const batchesQuery = useQuery({
     queryKey: productionKeys.batches(),
     queryFn: productionRepository.getProductionBatches,
   });
   const { data: batches, isLoading: batchesLoading } = batchesQuery;
-  const { tasks: todayTasks, timing, readyOrders, deliveryAttention, isLoading: todayLoading } = useTodayTasks();
+  const { tasks: todayTasks, timing, readyOrders, isLoading: todayLoading } = useTodayTasks();
   const offersQuery = useQuery({ queryKey: ['offers'], queryFn: api.getOffers });
   const { data: offers, isLoading: offersLoading } = offersQuery;
   const { data: inventoryAvailability = [], isLoading: inventoryLoading } = useInventoryAvailability();
@@ -153,7 +137,7 @@ export default function Dashboard({ products, settings, onNavigate, onOpen }: Pr
 
   const navigate = useCallback((page: AdminPage) => onNavigate?.(page), [onNavigate]);
   const openTopVariants = useCallback(() => setTopVariantsModalOpen(true), []);
-  const periodLabel = finance?.period.label ?? 'Επιλεγμένη περίοδος';
+  const periodLabel = PERIOD_OPENING[financePeriodMode];
 
   const productBySku = useMemo(() => new Map(products.map((product) => [product.sku, product])), [products]);
 
@@ -291,7 +275,7 @@ export default function Dashboard({ products, settings, onNavigate, onOpen }: Pr
     const err = ordersQuery.error || batchesQuery.error;
     return (
       <PageErrorState
-        message="Δεν ήταν δυνατή η φόρτωση δεδομένων πίνακα ελέγχου."
+        message="Δεν μπορέσαμε να φέρουμε τα στοιχεία της αρχικής. Ελέγξτε τη σύνδεση και δοκιμάστε ξανά."
         detail={(err as Error)?.message}
         onRetry={() => { ordersQuery.refetch(); batchesQuery.refetch(); }}
       />
@@ -309,88 +293,86 @@ export default function Dashboard({ products, settings, onNavigate, onOpen }: Pr
     count: tab.id === 'overview' && attentionCount > 0 && !todayLoading ? attentionCount : undefined,
   }));
 
+  const periodSelector = <FinancePeriodSelector value={financePeriodMode} onChange={setFinancePeriodMode} />;
+
   return (
     <DashboardPrivacyContext.Provider value={hideAmounts}>
       <div className="flex flex-col space-y-5">
-        <DesktopPageHeader
-          icon={Activity}
-          title="Πίνακας Ελέγχου"
-          subtitle={`${todayLabel()} · ${periodLabel}`}
-          tail={(
-            <>
-              <FinancePeriodSelector value={financePeriodMode} onChange={setFinancePeriodMode} />
+        <header>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <div className="min-w-0">
+              <h1 className="font-display text-3xl font-bold leading-tight text-slate-900">{new Date().getHours() < 12 ? 'Καλημέρα' : 'Καλησπέρα'}{firstName ? `, ${firstName}` : ''}</h1>
+              <p className="mt-0.5 text-sm text-slate-500">{todayLabel()}</p>
+            </div>
+            <div className="flex items-center gap-2">
               <Button
                 icon={hideAmounts ? EyeOff : Eye}
                 onClick={() => setHideAmounts((value) => !value)}
                 aria-pressed={!hideAmounts}
-                title={hideAmounts ? 'Εμφάνιση ποσών' : 'Απόκρυψη ποσών'}
               >
-                {hideAmounts ? 'Ποσά κρυφά' : 'Ποσά ορατά'}
+                {hideAmounts ? 'Δείτε τα ποσά' : 'Κρύψτε τα ποσά'}
               </Button>
               <IconButton
                 icon={RefreshCw}
-                label="Ανανέωση δεδομένων"
+                label="Φέρτε τα πιο πρόσφατα στοιχεία"
                 bordered
                 onClick={refreshAll}
                 className={isRefreshing ? '[&>svg]:animate-spin' : ''}
               />
-            </>
-          )}
-          tailClassName="flex min-w-0 flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end"
-          below={<PageTabs<DashboardTab> value={activeTab} options={tabs} onChange={setActiveTab} label="Ενότητες πίνακα ελέγχου" />}
-        />
+            </div>
+          </div>
+          <PageTabs<DashboardTab> value={activeTab} options={tabs} onChange={setActiveTab} label="Ενότητες της αρχικής" className="mt-4" />
+        </header>
 
         {activeTab === 'overview' && (
-          <div className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <TodayPanel tasks={todayTasks} isLoading={todayLoading} onSelect={handleTodaySelect} renderAmount={(value) => <Money value={value} />} />
+          <div className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-200">
+            <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
+              <div className="xl:col-span-7">
+                <TodayPanel tasks={todayTasks} isLoading={todayLoading} onSelect={handleTodaySelect} renderAmount={(value) => <Money value={value} />} />
+              </div>
+              <div className="xl:col-span-5">
+                <AttentionStrip items={attentionItems} isLoading={attentionLoading} onSelect={handleAttentionSelect} />
+              </div>
+            </div>
 
-            <AttentionStrip items={attentionItems} isLoading={attentionLoading} onSelect={handleAttentionSelect} />
-
-            <KpiStrip label="Βασικά μεγέθη">
-              <KpiTile
-                label="Καθαρά έσοδα"
+            <StoryCard
+              title={financeLoading || !totals ? <Shimmer className="h-7 w-80 max-w-full" /> : totals.realizedNet === 0 ? (
+                `${periodLabel} δεν έχει φύγει ακόμη καμία παραγγελία.`
+              ) : (
+                <>
+                  {periodLabel} πουλήσαμε <Money value={totals.realizedNet} decimals={false} />
+                  {totals.estimatedProfit >= 0
+                    ? <> και μας έμειναν περίπου <Money value={totals.estimatedProfit} decimals={false} />.</>
+                    : <>, αλλά το κόστος ήταν μεγαλύτερο κατά <Money value={-totals.estimatedProfit} decimals={false} />.</>}
+                </>
+              )}
+              detail={financeLoading || !totals || totals.realizedNet === 0 ? undefined : (
+                <>{comparisonSentence(deltas.revenue, comparisonLabel)} Τα ποσά είναι χωρίς ΦΠΑ. «Μας έμειναν» σημαίνει μετά το ασήμι, τα εργατικά και τα υλικά, αλλά πριν από ενοίκιο, λογαριασμούς και άλλα έξοδα.</>
+              )}
+              action={periodSelector}
+            >
+              <StoryFigures
+                label="Πώς πάμε"
                 isLoading={financeLoading}
-                value={<Money value={totals?.realizedNet ?? 0} />}
-                delta={comparison ? deltas.revenue : undefined}
-                deltaLabel={comparisonLabel}
-                sub={<span>{formatNumber(totals?.shippedPieces ?? 0)} τεμ. · {formatNumber(totals?.realizedOrderCount ?? 0)} παραγγ.</span>}
-                sparkline={trend.map((point) => point.revenue)}
-                hint={DASHBOARD_TERM_HINTS.realizedRevenue}
-                onClick={() => setActiveTab('finance')}
+                items={[
+                  { id: 'left', label: 'Από κάθε 100 € μένουν', value: `${formatNumber(Math.round(totals?.margin ?? 0))} €`, sub: 'δείτε πού πάνε τα υπόλοιπα', onClick: () => setActiveTab('finance') },
+                  {
+                    id: 'open',
+                    label: 'Περιμένουν να φύγουν',
+                    value: <Money value={totals?.backlogNet ?? 0} decimals={false} />,
+                    sub: `${formatCount(activeOrderCount, 'παραγγελία', 'παραγγελίες')} · ${formatCount(totals?.backlogPieces ?? 0, 'κομμάτι', 'κομμάτια')}`,
+                    onClick: () => navigate('orders'),
+                  },
+                  {
+                    id: 'workshop',
+                    label: 'Στο εργαστήριο τώρα',
+                    value: formatCount(inProduction.pieces, 'κομμάτι', 'κομμάτια'),
+                    sub: productionPulse.healthScore >= 100 ? 'όλα πάνε στην ώρα τους' : `${formatNumber(productionPulse.healthScore)} στις 100 δουλειές είναι στην ώρα τους`,
+                    onClick: () => setActiveTab('operations'),
+                  },
+                ]}
               />
-              <KpiTile
-                label="Μικτό κέρδος"
-                isLoading={financeLoading}
-                value={<Money value={totals?.estimatedProfit ?? 0} />}
-                valueClassName={(totals?.estimatedProfit ?? 0) < 0 ? 'text-red-700' : undefined}
-                delta={comparison ? deltas.profit : undefined}
-                deltaLabel={comparisonLabel}
-                sub={<span>Περιθώριο {formatDecimal(totals?.margin ?? 0, 1)}%</span>}
-                sparkline={trend.map((point) => point.profit)}
-                hint={DASHBOARD_TERM_HINTS.estimatedProfit}
-                onClick={() => setActiveTab('finance')}
-              />
-              <KpiTile
-                label="Ανοιχτές παραγγελίες"
-                isLoading={financeLoading}
-                value={<Money value={totals?.backlogNet ?? 0} />}
-                sub={<span>{formatCount(activeOrderCount, 'παραγγελία', 'παραγγελίες')} · {formatNumber(totals?.backlogPieces ?? 0)} τεμ. προς αποστολή</span>}
-                hint={DASHBOARD_TERM_HINTS.backlogValue}
-                onClick={() => navigate('orders')}
-              />
-              <KpiTile
-                label="Σε παραγωγή"
-                isLoading={batchesLoading}
-                value={<>{formatNumber(inProduction.pieces)} <span className="text-base font-medium text-slate-500">τεμ.</span></>}
-                sub={<span>{formatCount(inProduction.batches, 'παρτίδα', 'παρτίδες')} · υγεία ροής {formatNumber(productionPulse.healthScore)}%</span>}
-                hint={DASHBOARD_TERM_HINTS.inProduction}
-                onClick={() => navigate('production')}
-              />
-            </KpiStrip>
-
-            {comparisonLabel && !financeLoading && (deltas.revenue !== null || deltas.profit !== null) ? (
-              <p className="-mt-3 px-1 text-xs text-slate-500">Οι μεταβολές % συγκρίνονται {comparisonLabel}.</p>
-            ) : null}
+            </StoryCard>
 
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
               <TrendPanel data={trend} isLoading={financeLoading} className="xl:col-span-8" onOpenAnalytics={() => navigate('analytics')} />
@@ -398,76 +380,13 @@ export default function Dashboard({ products, settings, onNavigate, onOpen }: Pr
             </div>
 
             <SilverMarketPanel savedPrice={settings.silver_price_gram} />
-
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-              <StageLoadPanel rows={stageLoad} healthScore={productionPulse.healthScore} isLoading={batchesLoading} onNavigate={navigate} compact />
-              <DeliveryRemindersPanel entries={deliveryAttention} isLoading={todayLoading} onNavigate={navigate} />
-              <ReadyOrdersPanel summary={readyOrders} isLoading={opsLoading} onNavigate={navigate} className="md:col-span-2 xl:col-span-1" />
-            </div>
-
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-              <Panel
-                title="Κορυφαία SKU"
-                subtitle={`Σε τεμάχια · ${periodLabel}`}
-                isLoading={financeLoading}
-                hint={DASHBOARD_TERM_HINTS.topVariants}
-                action={{ label: 'Πλήρης ανάλυση', onClick: openTopVariants }}
-              >
-                {topVariants.length === 0 ? (
-                  <EmptyNote message={`Δεν βρέθηκαν πωλήσεις για ${periodLabel.toLowerCase()}.`} />
-                ) : (
-                  <div className="-mx-5 -mb-5">
-                    {topVariants.slice(0, 6).map((row, index) => (
-                      <RankRow
-                        key={row.key}
-                        rank={index + 1}
-                        onClick={openTopVariants}
-                        title={(
-                          <>
-                            <SkuColorizedText sku={row.sku} suffix={row.variantSuffix} gender={row.gender} className="text-sm" />
-                            <SpecialCreationNote sku={row.sku} note={row.itemNote} compact className="mt-0.5" />
-                          </>
-                        )}
-                        subtitle={row.category}
-                        value={`${formatNumber(row.quantity)} τεμ.`}
-                        valueSub={<Money value={row.revenue} />}
-                      />
-                    ))}
-                  </div>
-                )}
-              </Panel>
-              <Panel
-                title="Κορυφαίοι πελάτες"
-                subtitle={`Με βάση τα καθαρά έσοδα · ${periodLabel}`}
-                isLoading={financeLoading}
-                hint={DASHBOARD_TERM_HINTS.topCustomers}
-                action={{ label: 'Πελάτες', onClick: () => navigate('customers') }}
-              >
-                {(finance?.topCustomers.length ?? 0) === 0 ? (
-                  <EmptyNote message={`Δεν βρέθηκαν πωλήσεις για ${periodLabel.toLowerCase()}.`} />
-                ) : (
-                  <div className="-mx-5 -mb-5">
-                    {finance!.topCustomers.slice(0, 6).map((customer, index) => {
-                      const share = totals && totals.realizedNet > 0 ? (customer.revenue / totals.realizedNet) * 100 : 0;
-                      return (
-                        <RankRow
-                          key={customer.id}
-                          rank={index + 1}
-                          title={customer.name}
-                          subtitle={`${formatCount(customer.orders, 'παραγγελία', 'παραγγελίες')} · ${formatDecimal(share, 1)}% των εσόδων`}
-                          value={<Money value={customer.revenue} />}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
-              </Panel>
-            </div>
           </div>
         )}
 
         {activeTab === 'sales' && (
           <SalesTab
+            periodSelector={periodSelector}
+            periodText={periodInSentence(financePeriodMode)}
             isLoading={financeLoading}
             periodLabel={periodLabel}
             finance={finance}
@@ -487,6 +406,8 @@ export default function Dashboard({ products, settings, onNavigate, onOpen }: Pr
 
         {activeTab === 'finance' && (
           <FinanceTab
+            periodSelector={periodSelector}
+            periodText={periodInSentence(financePeriodMode)}
             isLoading={financeLoading}
             periodLabel={periodLabel}
             finance={finance}
@@ -508,7 +429,8 @@ export default function Dashboard({ products, settings, onNavigate, onOpen }: Pr
             inventoryLoading={inventoryLoading}
             stageLoad={stageLoad}
             healthScore={productionPulse.healthScore}
-            readyBatches={productionPulse.ready}
+            readyOrders={readyOrders}
+            readyLoading={opsLoading}
             inProduction={inProduction}
             stuckBatches={stuckBatches}
             stageLabel={getProductionStageLabel}

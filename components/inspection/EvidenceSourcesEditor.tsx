@@ -12,7 +12,7 @@ export default function EvidenceSourcesEditor({ value, onChange }: { value: Insp
   const update = (id: string, patch: Partial<InspectionEvidenceSource>) => onChange(value.map((row) => row.id === id
     ? { ...row, ...patch, confirmed: false, verifiedAt: null } : row));
   return <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
-    <h3 className="text-base font-semibold text-slate-900">Πηγές στοιχείων για έλεγχο</h3>
+    <h3 className="font-display text-lg font-bold text-slate-900">Πηγές στοιχείων για έλεγχο</h3>
     <p className="text-sm text-slate-600">Καταγράψτε πού βρίσκονται τα βιβλία, οι αγορές, τα στοιχεία υλικών/τεχνιτών και η τεκμηρίωση απογραφής ή απαλλαγής. Η επιβεβαίωση αφορά τη διαθεσιμότητα του αρχείου.</p>
     {value.map((source) => <fieldset key={source.id} className="grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-2">
       <legend className="pr-2 text-sm font-semibold text-slate-900">{source.title || 'Πηγή στοιχείων'}</legend>

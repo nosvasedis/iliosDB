@@ -97,7 +97,7 @@ function SettingsSection({ title, description, danger = false, children }: {
     return (
         <section className={`overflow-hidden rounded-2xl border bg-white ${danger ? 'border-red-300' : 'border-slate-200'}`}>
             <div className={`border-b px-5 py-3.5 ${danger ? 'border-red-200 bg-red-50' : 'border-slate-100'}`}>
-                <h2 className={`flex items-center gap-2 text-base font-semibold ${danger ? 'text-red-800' : 'text-slate-900'}`}>
+                <h2 className={`font-display flex items-center gap-2 text-lg font-bold ${danger ? 'text-red-800' : 'text-slate-900'}`}>
                     {danger ? <AlertTriangle size={17} aria-hidden /> : null}{title}
                 </h2>
                 {description ? <p className={`mt-0.5 text-sm ${danger ? 'text-red-800' : 'text-slate-500'}`}>{description}</p> : null}
@@ -586,20 +586,20 @@ export default function SettingsPage() {
 
     const handleClearSyncQueue = async () => {
         const yes = await confirm({
-            title: 'Εκκαθάριση Ουράς Συγχρονισμού',
-            message: 'Αυτό θα διαγράψει ΟΛΕΣ τις εκκρεμείς αλλαγές που δεν έχουν ανέβει στην απομακρυσμένη αποθήκευση. Χρησιμοποιήστε το μόνο αν ο συγχρονισμός έχει κολλήσει μόνιμα.',
+            title: 'Διαγραφή αλλαγών που κόλλησαν',
+            message: 'Θα χαθούν ΟΛΕΣ οι αλλαγές που δεν έχουν ανέβει ακόμη. Κάντε το μόνο αν έχουν κολλήσει και δεν ανεβαίνουν.',
             isDestructive: true,
-            confirmText: 'Εκκαθάριση'
+            confirmText: 'Διαγραφή'
         });
         if (yes) {
             setIsMaintenanceAction(true);
             try {
                 await offlineDb.clearSyncQueue();
                 await refreshPendingSyncCount();
-                showToast("Η ουρά εκκαθαρίστηκε. Ο συγχρονισμός θα σταματήσει.", "success");
+                showToast("Οι αλλαγές που κόλλησαν διαγράφηκαν.", "success");
                 requestAppRestart('Οι αλλαγές αποθηκεύτηκαν. Επανεκκινήστε όταν είστε έτοιμοι.');
             } catch (err) {
-                showToast("Σφάλμα εκκαθάρισης.", "error");
+                showToast("Δεν έγινε. Δοκιμάστε ξανά.", "error");
                 setIsMaintenanceAction(false);
             }
         }
@@ -607,19 +607,19 @@ export default function SettingsPage() {
 
     const handleWipeCache = async () => {
         const yes = await confirm({
-            title: 'Εκκαθάριση Τοπικής Μνήμης',
-            message: 'Αυτό θα διαγράψει ΟΛΑ τα τοπικά δεδομένα του browser (Cache & Sync Queue). Θα πρέπει να είστε online για να ξαναφορτώσετε το ERP. Είστε σίγουροι;',
+            title: 'Διαγραφή μνήμης της συσκευής',
+            message: 'Θα σβηστούν ΟΛΑ όσα έχει αποθηκεύσει αυτή η συσκευή, μαζί με αλλαγές που δεν ανέβηκαν ακόμη. Χρειάζεται σύνδεση στο ίντερνετ για να φορτώσουν ξανά. Θέλετε να συνεχίσουμε;',
             isDestructive: true,
-            confirmText: 'Διαγραφή Cache'
+            confirmText: 'Διαγραφή'
         });
         if (yes) {
             setIsMaintenanceAction(true);
             try {
                 await offlineDb.clearAll();
-                showToast("Η τοπική μνήμη εκκαθαρίστηκε. Γίνεται ανανέωση...", "success");
+                showToast("Η μνήμη της συσκευής καθαρίστηκε.", "success");
                 requestAppRestart('Οι αλλαγές αποθηκεύτηκαν. Επανεκκινήστε όταν είστε έτοιμοι.');
             } catch (err) {
-                showToast("Σφάλμα εκκαθάρισης.", "error");
+                showToast("Δεν έγινε. Δοκιμάστε ξανά.", "error");
                 setIsMaintenanceAction(false);
             }
         }
@@ -1085,11 +1085,11 @@ export default function SettingsPage() {
 
             <SettingsSection
                 danger
-                title="Ζώνη κινδύνου"
-                description="Χρησιμοποιήστε τις μόνο αν κάτι έχει κολλήσει. Ζητείται επιβεβαίωση πριν από κάθε ενέργεια."
+                title="Αν κάτι κολλήσει"
+                description="Αλλιώς δεν χρειάζονται. Θα σας ρωτήσουμε πριν γίνει οτιδήποτε."
             >
-                <ActionRow danger title="Εκκαθάριση ουράς" description="Διαγράφει εκκρεμείς αλλαγές που δεν έχουν ανέβει." action="Εκκαθάριση ουράς" icon={AlertTriangle} disabled={isMaintenanceAction} onClick={handleClearSyncQueue} />
-                <ActionRow danger title="Εκκαθάριση cache" description="Σβήνει όλα τα τοπικά δεδομένα αυτής της συσκευής." action="Εκκαθάριση cache" icon={Trash2} disabled={isMaintenanceAction} onClick={handleWipeCache} />
+                <ActionRow danger title="Αλλαγές που κόλλησαν" description="Σβήνει οριστικά όσες αλλαγές δεν ανέβηκαν ακόμη." action="Διαγραφή τους" icon={AlertTriangle} disabled={isMaintenanceAction} onClick={handleClearSyncQueue} />
+                <ActionRow danger title="Μνήμη της συσκευής" description="Σβήνει ό,τι έχει αποθηκευτεί μόνο σε αυτή τη συσκευή και τα φορτώνει ξανά." action="Διαγραφή μνήμης" icon={Trash2} disabled={isMaintenanceAction} onClick={handleWipeCache} />
                 <ActionRow danger title="Αλλαγή σύνδεσης" description="Αφαιρεί τα στοιχεία σύνδεσης από αυτή τη συσκευή." action="Αλλαγή σύνδεσης" icon={Unplug} disabled={isMaintenanceAction || isSaving} onClick={handleResetConnection} />
             </SettingsSection>
         </div>

@@ -26,7 +26,7 @@ export const TodayPanel = memo(function TodayPanel({ tasks, isLoading, onSelect,
 
   return (
     <section aria-label="Τι κάνω σήμερα" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <h2 className="flex items-baseline gap-2 px-4 pb-2 pt-4 text-base font-semibold text-slate-900 sm:px-5">
+      <h2 className="font-display flex items-baseline gap-2 px-4 pb-2 pt-4 text-lg font-bold text-slate-900 sm:px-5">
         Τι κάνω σήμερα
         {!isLoading && tasks.length > 0 ? <span className="text-sm font-medium tabular-nums text-slate-500">{formatNumber(tasks.length)}</span> : null}
       </h2>
@@ -37,7 +37,7 @@ export const TodayPanel = memo(function TodayPanel({ tasks, isLoading, onSelect,
       ) : tasks.length === 0 ? (
         <p className="flex items-center gap-2.5 px-4 pb-4 text-sm text-slate-600 sm:px-5">
           <CheckCircle2 size={18} className="shrink-0 text-emerald-600" aria-hidden />
-          Τίποτα δεν περιμένει σήμερα: ούτε παράδοση, ούτε αποστολή, ούτε παραστατικό.
+          Καμία εκκρεμότητα για σήμερα. Καλή δουλειά!
         </p>
       ) : (
         <>

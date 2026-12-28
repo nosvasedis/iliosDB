@@ -741,7 +741,7 @@ const SettingStoneModal: React.FC<{
             ) : (
                 <div className="divide-y divide-slate-200">
                     <section className="px-5 py-4">
-                        <h3 className="text-base font-semibold text-slate-900">Απαιτούμενες πέτρες</h3>
+                        <h3 className="font-display text-lg font-bold text-slate-900">Απαιτούμενες πέτρες</h3>
                         {stones.length > 0 ? (
                             <div className="mt-1 divide-y divide-slate-100">
                                 {stones.map((stone, i) => (
@@ -759,7 +759,7 @@ const SettingStoneModal: React.FC<{
                         )}
                     </section>
                     <section className="px-5 py-4">
-                        <h3 className="text-base font-semibold text-slate-900">Παρτίδες</h3>
+                        <h3 className="font-display text-lg font-bold text-slate-900">Παρτίδες</h3>
                         <div className="mt-1 divide-y divide-slate-100">
                             {selectedBatches.map(b => (
                                 <div key={b.id} className="flex items-center justify-between gap-3 py-2.5">

@@ -31,7 +31,7 @@ function ResourceRow({ row, booked, share }: { row: ResourceQuantityRow; booked:
   const [limit, setLimit] = useState(PAGE_SIZE);
   const Icon = KIND_META[row.kind].icon;
   const family = STONE_FAMILIES.find((entry) => entry.id === row.stoneFamily) || (row.componentFamily ? { label: componentFamilyLabel(row.componentFamily), shortLabel: componentFamilyLabel(row.componentFamily), tone: 'bg-slate-100 text-slate-700 ring-slate-200' } : undefined);
-  const sourceLabel = booked ? (row.products.length === 1 ? 'εγγραφή' : 'εγγραφές') : (row.products.length === 1 ? 'κωδικός' : 'κωδικοί');
+  const sourceLabel = booked ? (row.products.length === 1 ? 'έξοδο' : 'έξοδα') : (row.products.length === 1 ? 'κωδικός' : 'κωδικοί');
   return (
     <div className={`border-b border-slate-100 last:border-0 ${open ? 'bg-slate-50' : ''}`}>
       <button
@@ -49,7 +49,7 @@ function ResourceRow({ row, booked, share }: { row: ResourceQuantityRow; booked:
           {row.description && <span className="mt-0.5 block wrap-break-word text-xs text-slate-500">{row.description}</span>}
         </span>
         <span className="hidden h-1 w-32 shrink-0 overflow-hidden rounded-full bg-slate-100 md:block" aria-hidden="true">
-          <span className="block h-full rounded-full bg-slate-500" style={{ width: `${Math.max(3, share * 100)}%` }} />
+          <span className="block h-full rounded-full bg-laurel-400" style={{ width: `${Math.max(3, share * 100)}%` }} />
         </span>
         <span className="hidden w-24 shrink-0 text-right text-xs tabular-nums text-slate-500 sm:block">{formatNumber(row.products.length)} {sourceLabel}</span>
         <span className="w-24 shrink-0 text-right text-sm font-semibold tabular-nums text-slate-900">
@@ -68,7 +68,7 @@ function ResourceSources({ row, booked, limit, onMore }: { row: ResourceQuantity
   return (
     <div className="pb-3 pl-12 pr-12">
       <div className="border-l-2 border-slate-200 pl-4">
-        <p className="pb-1 text-xs text-slate-500">{booked ? 'Από εγγραφές εξόδων' : 'Από κωδικούς'}</p>
+        <p className="pb-1 text-xs text-slate-500">{booked ? 'Από αυτά τα έξοδα' : 'Σε αυτούς τους κωδικούς'}</p>
         <div className="divide-y divide-slate-200/70">
           {row.products.slice(0, limit).map((source, index) => (
             <div key={JSON.stringify([source.sku, source.variantSuffix, index])} className="flex items-center gap-3 py-2 text-xs">
@@ -76,7 +76,7 @@ function ResourceSources({ row, booked, limit, onMore }: { row: ResourceQuantity
                 {booked ? <span className="font-medium text-slate-800">{source.sku}</span> : (
                   <>
                     <SkuColorizedText sku={source.sku} suffix={source.variantSuffix} />
-                    <span className="block text-xs text-slate-500">{formatNumber(source.pieces)} τεμ. προϊόντος</span>
+                    <span className="block text-xs text-slate-500">{formatNumber(source.pieces)} κοσμήματα</span>
                   </>
                 )}
               </span>
@@ -167,18 +167,18 @@ export default memo(function ResourceQuantitiesPanel({ realized, backlog, period
 
   const subtitle = booked
     ? periodLabel
-    : scope === 'realized' ? `Αποσταλμένα · ${periodLabel}` : 'Υπόλοιπο προς αποστολή · όλες οι ανοιχτές παραγγελίες';
+    : scope === 'realized' ? `Σε όσα έφυγαν · ${periodLabel}` : 'Σε όσα περιμένουν να φύγουν';
   const howItWorks = booked
-    ? 'Από τις καταγεγραμμένες γραμμές εξόδων. Χωρίς αναμενόμενα έξοδα, αμοιβές εργασίας ή ανάλυση συνταγών. Οι μονάδες λαμβάνονται από τη γραμμή ή, αν λείπουν, από το τρέχον μητρώο.'
-    : 'Υπολογισμός από τις τρέχουσες συνταγές, μαζί με τα υλικά μέσα στα STX. Τα εξαρτήματα και τα υλικά τους εμφανίζονται χωριστά και δεν αθροίζονται μεταξύ τους. Δεν αποτελεί μέτρηση πραγματικής κατανάλωσης εργαστηρίου.';
+    ? 'Μετράμε όσα υλικά έχετε γράψει στα έξοδα. Δεν μετράνε εργατικά και λογαριασμοί που δεν ήρθαν ακόμη. Αν λείπει η μονάδα, παίρνουμε αυτή που έχει το υλικό στον κατάλογο.'
+    : 'Το βρίσκουμε από τις συνταγές των κοσμημάτων, μαζί με όσα υλικά έχουν τα εξαρτήματα (STX). Εξαρτήματα και υλικά τα δείχνουμε χωριστά. Στην πράξη το εργαστήριο μπορεί να χρησιμοποίησε λίγο περισσότερα ή λιγότερα.';
 
   return (
     <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white" aria-label="Ποσότητες πετρών, υλικών και STX">
       <div className="flex flex-wrap items-center gap-3 px-5 py-4">
         <div className="min-w-0 flex-1 basis-64">
-          <h3 className="text-base font-semibold text-slate-900">{booked ? 'Αγορές · Πέτρες, υλικά & STX' : 'Πέτρες, υλικά & STX'}</h3>
+          <h3 className="font-display text-lg font-bold text-slate-900">{booked ? 'Τι υλικά αγοράσαμε' : 'Πέτρες, υλικά & STX'}</h3>
           <p className="mt-0.5 text-sm text-slate-500">
-            {subtitle}{!booked && <> · <span className="tabular-nums">{formatNumber(report.pieces)} τεμ. προϊόντων</span></>}
+            {subtitle}{!booked && <> · <span className="tabular-nums">{formatNumber(report.pieces)} κοσμήματα</span></>}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -188,7 +188,7 @@ export default memo(function ResourceQuantitiesPanel({ realized, backlog, period
               size="sm"
               value={scope}
               onChange={(value) => { setScope(value); resetPage(); }}
-              options={[{ value: 'realized', label: 'Αποσταλμένα' }, { value: 'backlog', label: 'Εκκρεμή' }]}
+              options={[{ value: 'realized', label: 'Όσα έφυγαν' }, { value: 'backlog', label: 'Όσα περιμένουν' }]}
             />
           )}
           <IconButton icon={Download} label="Εξαγωγή ποσοτήτων σε CSV" bordered onClick={exportCsv} />
@@ -249,7 +249,7 @@ export default memo(function ResourceQuantitiesPanel({ realized, backlog, period
         {/* Method note and data warnings, out of the way until needed */}
         <details className="group text-xs text-slate-600">
           <summary className="flex w-fit cursor-pointer list-none items-center gap-1 font-medium text-slate-600 hover:text-slate-900">
-            Πώς υπολογίζεται
+            Πώς το μετράμε;
             <ChevronDown size={14} className="transition-transform group-open:rotate-180" aria-hidden="true" />
           </summary>
           <p className="mt-1.5 max-w-3xl leading-relaxed">{howItWorks}{note ? ` ${note}` : ''}</p>
@@ -258,7 +258,7 @@ export default memo(function ResourceQuantitiesPanel({ realized, backlog, period
           <details className="group rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
             <summary className="flex cursor-pointer list-none items-center gap-2 font-medium">
               <AlertTriangle size={16} className="shrink-0 text-amber-700" aria-hidden="true" />
-              {booked ? 'Έλεγχος μονάδων / αντιστοίχισης' : 'Ελλιπή στοιχεία συνταγών · οι ποσότητες είναι μερικές'}
+              {booked ? 'Σε κάποια έξοδα λείπει η μονάδα ή το υλικό' : 'Σε κάποιες συνταγές λείπουν στοιχεία, άρα ίσως χρειάζονται περισσότερα'}
               <span className="font-semibold tabular-nums">{formatNumber(report.warnings.length)}</span>
               <ChevronDown size={16} className="ml-auto shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
             </summary>
@@ -270,7 +270,7 @@ export default memo(function ResourceQuantitiesPanel({ realized, backlog, period
       <div className="border-t border-slate-200">
         {filtered.length > 0 && (
           <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-2 text-xs font-semibold text-slate-500">
-            <span>{formatNumber(filtered.length)} {filtered.length === 1 ? 'είδος' : 'είδη'}{filtersActive ? ' · φιλτραρισμένα' : ''}</span>
+            <span>{formatNumber(filtered.length)} {filtered.length === 1 ? 'είδος' : 'είδη'}{filtersActive ? ' με αυτά τα φίλτρα' : ''}</span>
             <span className="pr-7">Ποσότητα</span>
           </div>
         )}
@@ -283,7 +283,7 @@ export default memo(function ResourceQuantitiesPanel({ realized, backlog, period
               variant="plain"
               size="compact"
               icon={Package}
-              title={filtersActive ? 'Τίποτα με αυτά τα φίλτρα' : 'Δεν βρέθηκαν καταγεγραμμένα υλικά'}
+              title={filtersActive ? 'Τίποτα με αυτά τα φίλτρα' : 'Δεν υπάρχουν υλικά εδώ'}
               action={filtersActive ? <Button size="sm" onClick={clearFilters}>Καθαρισμός φίλτρων</Button> : undefined}
             />
           )}

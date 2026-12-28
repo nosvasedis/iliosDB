@@ -463,7 +463,7 @@ export default function MobileOffers({ onPrintOffer }: Props) {
 
                 <div className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto overscroll-contain bg-white">
                     <section className="space-y-3 p-4" aria-label="Πελάτης">
-                        <h2 className="text-base font-semibold text-slate-900">Πελάτης</h2>
+                        <h2 className="font-display text-lg font-bold text-slate-900">Πελάτης</h2>
                         {isRetailCustomer ? <RetailClientField
                             value={retailClientLabel} onChange={setRetailClientLabel}
                             onChangeCustomer={() => { setCustomerId(null); setCustomerName(''); setRetailClientLabel(''); setCustomerPhone(''); }}
@@ -494,7 +494,7 @@ export default function MobileOffers({ onPrintOffer }: Props) {
                     </section>
 
                     <section className="space-y-3 p-4" aria-label="Είδη">
-                        <h2 className="text-base font-semibold text-slate-900">Είδη {items.length > 0 ? <span className="font-normal tabular-nums text-slate-500">{formatNumber(items.length)}</span> : null}</h2>
+                        <h2 className="font-display text-lg font-bold text-slate-900">Είδη {items.length > 0 ? <span className="font-normal tabular-nums text-slate-500">{formatNumber(items.length)}</span> : null}</h2>
                         <p className="-mt-2 text-xs text-slate-500">Η προσφορά δεν δεσμεύει απόθεμα.</p>
                         <div className="flex gap-2">
                             <input

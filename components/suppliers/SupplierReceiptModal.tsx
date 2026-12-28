@@ -73,7 +73,7 @@ export default function SupplierReceiptModal({ order, onClose, onConfirm }: Prop
         await queryClient.invalidateQueries({ queryKey: ['materials'] });
       }
       await queryClient.invalidateQueries({ queryKey: financeKeys.all });
-      showToast('Το έξοδο της παραλαβής καταχωρίστηκε στον Οικονομικό Έλεγχο.', 'success');
+      showToast('Η παραλαβή γράφτηκε και στα έξοδα.', 'success');
     } catch (cause) {
       showToast(`Η παραλαβή ολοκληρώθηκε, αλλά το έξοδο δεν καταχωρίστηκε: ${cause instanceof Error ? cause.message : ''}`, 'error');
     }

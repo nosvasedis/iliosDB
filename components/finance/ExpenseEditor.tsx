@@ -374,12 +374,12 @@ export default function ExpenseEditor({ workspace, parties, settings, initial = 
           </Field>
           {isExpected && (
             <p className="flex items-center gap-2 rounded-xl bg-sky-50 px-3 py-2.5 text-sm text-sky-900">
-              <CalendarClock size={16} className="shrink-0" aria-hidden /> Εκτίμηση από επαναλαμβανόμενο έξοδο. Συμπληρώστε το πραγματικό ποσό και επιβεβαιώστε.
+              <CalendarClock size={16} className="shrink-0" aria-hidden /> Το ποσό είναι περίπου. Γράψτε το σωστό μόλις έρθει ο λογαριασμός.
             </p>
           )}
           {initial.source_kind && initial.source_kind !== 'manual' && !isExpected && (
             <p className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
-              <FileText size={16} className="shrink-0" aria-hidden /> Δημιουργήθηκε αυτόματα ({initial.source_kind === 'supplier_order' ? 'εντολή αγοράς' : initial.source_kind === 'worker_statement' ? 'εκκαθάριση συνεργάτη' : initial.source_kind === 'commission' ? 'προμήθεια πλασιέ' : 'επαναλαμβανόμενο'}).
+              <FileText size={16} className="shrink-0" aria-hidden /> Γράφτηκε αυτόματα ({initial.source_kind === 'supplier_order' ? 'παραγγελία σε προμηθευτή' : initial.source_kind === 'worker_statement' ? 'δουλειά συνεργάτη' : initial.source_kind === 'commission' ? 'προμήθεια πλασιέ' : 'σταθερός λογαριασμός'}).
             </p>
           )}
         </div>

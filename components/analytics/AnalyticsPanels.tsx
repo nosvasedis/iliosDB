@@ -5,14 +5,10 @@ import {
   Cell,
   ComposedChart,
   Line,
-  ReferenceLine,
   ResponsiveContainer,
-  Scatter,
-  ScatterChart,
   Tooltip,
   XAxis,
   YAxis,
-  ZAxis,
 } from 'recharts';
 import {
   AlertTriangle,
@@ -35,7 +31,6 @@ import {
   type Insight,
   type InsightTone,
   type ParetoSummary,
-  type PeriodForecast,
   type ProfitDimension,
   type ProfitabilityRow,
   type TrendPoint,
@@ -81,64 +76,24 @@ function marginTone(margin: number): string {
 }
 
 function Margin({ margin }: { margin: number }) {
-  return <span className={`font-semibold tabular-nums ${marginTone(margin)}`} title="Περιθώριο">{formatDecimal(margin, 1)}%</span>;
+  return <span className={`font-semibold tabular-nums ${marginTone(margin)}`} title="Τι μένει από κάθε 100 €">{formatNumber(Math.round(margin))} €</span>;
 }
 
-const ABC_STYLE: Record<AbcClass, string> = {
-  A: 'bg-laurel-100 text-laurel-700',
-  B: 'bg-slate-200 text-slate-800',
-  C: 'bg-slate-100 text-slate-500',
+/** Which rows carry the shop: the few that bring most of the sales, the middle, and the long tail. */
+const WEIGHT: Record<AbcClass, { label: string; one: string; hint: string; className: string; bar: string }> = {
+  A: { label: 'Δυνατά', one: 'δυνατό', hint: 'Μαζί φέρνουν 80 € από κάθε 100 € πωλήσεων', className: 'bg-laurel-100 text-laurel-700', bar: 'bg-laurel-600' },
+  B: { label: 'Μεσαία', one: 'μεσαίο', hint: 'Μαζί φέρνουν τα επόμενα 15 €', className: 'bg-slate-100 text-slate-700', bar: 'bg-laurel-300' },
+  C: { label: 'Μικρά', one: 'μικρό', hint: 'Μαζί φέρνουν τα τελευταία 5 €', className: 'bg-slate-100 text-slate-500', bar: 'bg-slate-200' },
 };
 
-function AbcBadge({ value }: { value: AbcClass }) {
-  return (
-    <span
-      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold ${ABC_STYLE[value]}`}
-      title={value === 'A' ? 'Κατηγορία A: φέρνει το πρώτο 80% των εσόδων' : value === 'B' ? 'Κατηγορία B: το επόμενο 15% των εσόδων' : 'Κατηγορία C: το τελευταίο 5% των εσόδων'}
-    >
-      {value}
-    </span>
-  );
+function WeightBadge({ value }: { value: AbcClass }) {
+  return <span className={`inline-flex h-5 shrink-0 items-center rounded-full px-2 text-xs font-medium ${WEIGHT[value].className}`} title={WEIGHT[value].hint}>{WEIGHT[value].one}</span>;
 }
 
 /** Change against the comparison period, or that there was nothing to compare with. */
 function RowDelta({ row, newLabel }: { row: ProfitabilityRow; newLabel: string }) {
   if (row.delta === null && row.previousRevenue === 0) return <span className="text-xs font-semibold text-sky-700">{newLabel}</span>;
   return <DeltaBadge delta={row.delta} />;
-}
-
-/** Margin change expressed in percentage points. */
-export function PointsDelta({ points }: { points: number | null }) {
-  if (points === null || !Number.isFinite(points)) return null;
-  const flat = Math.abs(points) < 0.1;
-  const classes = flat ? 'text-slate-500' : points > 0 ? 'text-emerald-700' : 'text-red-700';
-  return (
-    <span className={`inline-flex items-center whitespace-nowrap text-xs font-semibold tabular-nums ${classes}`} title="Μεταβολή σε ποσοστιαίες μονάδες">
-      {points > 0 ? '+' : ''}
-      {formatDecimal(points, 1)} μον.
-    </span>
-  );
-}
-
-// ─── Forecast ──────────────────────────────────────────────────────────────────
-
-/** Last line of the key numbers: where the running period is heading. */
-export function ForecastRow({ forecast }: { forecast: PeriodForecast }) {
-  const hidden = useHidden();
-  return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 bg-white px-5 py-3 text-sm">
-      <span className="text-slate-600">
-        Πρόβλεψη τέλους περιόδου{' '}
-        <span className="font-semibold tabular-nums text-slate-900">{hidden ? HIDDEN : compactEuro(forecast.projectedRevenue)}</span>
-      </span>
-      <span className="h-1.5 min-w-32 flex-1 overflow-hidden rounded-full bg-slate-100" aria-hidden>
-        <span className="block h-full rounded-full bg-slate-600" style={{ width: `${forecast.elapsedPct}%` }} />
-      </span>
-      <span className="text-xs tabular-nums text-slate-500">
-        {formatDecimal(forecast.elapsedPct, 0)}% της περιόδου · απομένουν {formatNumber(forecast.daysLeft)} ημέρες
-      </span>
-    </div>
-  );
 }
 
 // ─── Insights ──────────────────────────────────────────────────────────────────
@@ -159,19 +114,19 @@ export const InsightsPanel = memo(function InsightsPanel({
 }) {
   const hidden = useHidden();
   const [expanded, setExpanded] = useState(false);
-  const visible = expanded ? insights : insights.slice(0, 6);
+  const visible = expanded ? insights : insights.slice(0, 4);
 
   return (
     <Panel
-      title="Τι αξίζει να προσέξετε"
-      headerExtra={insights.length > 6 ? (
+      title="Καλό είναι να ξέρετε"
+      headerExtra={insights.length > 4 ? (
         <Button variant="quiet" size="sm" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
-          {expanded ? 'Λιγότερα' : `Όλες (${insights.length})`}
+          {expanded ? 'Λιγότερα' : `Δείτε τα όλα (${insights.length})`}
         </Button>
       ) : undefined}
     >
       {insights.length === 0 ? (
-        <EmptyNote message="Όλα φαίνονται ομαλά — καμία ιδιαίτερη παρατήρηση για την περίοδο." />
+        <EmptyNote message="Όλα πάνε ομαλά. Δεν υπάρχει κάτι που να θέλει την προσοχή σας." />
       ) : (
         <ul className="-mx-5 -mb-5 grid grid-cols-1 gap-px border-t border-slate-100 bg-slate-100 md:grid-cols-2">
           {visible.map((insight) => {
@@ -208,9 +163,9 @@ export const InsightsPanel = memo(function InsightsPanel({
 type TrendMetric = 'money' | 'pieces' | 'orders';
 
 const TREND_OPTIONS: Array<{ value: TrendMetric; label: string }> = [
-  { value: 'money', label: 'Έσοδα & κέρδος' },
-  { value: 'pieces', label: 'Τεμάχια' },
-  { value: 'orders', label: 'Παραγγελίες' },
+  { value: 'money', label: 'Σε ευρώ' },
+  { value: 'pieces', label: 'Σε κομμάτια' },
+  { value: 'orders', label: 'Σε παραγγελίες' },
 ];
 
 function TrendTooltip({ active, payload, metric, hidden }: { active?: boolean; payload?: Array<{ payload: TrendPoint & { inPeriod: boolean } }>; metric: TrendMetric; hidden: boolean }) {
@@ -222,17 +177,17 @@ function TrendTooltip({ active, payload, metric, hidden }: { active?: boolean; p
     <ChartTooltipBox title={point.label}>
       {metric === 'money' ? (
         <>
-          <Row color={CHART.revenue} label="Έσοδα" value={money(point.revenue)} />
-          <Row color={CHART.profit} label="Κέρδος" value={money(point.profit)} />
-          <Row label="Περιθώριο" value={`${formatDecimal(point.margin, 1)}%`} />
+          <Row color={CHART.revenue} label="Πουλήσαμε" value={money(point.revenue)} />
+          <Row color={CHART.profit} label="Μας έμειναν" value={money(point.profit)} />
+          <Row label="Στα 100 €" value={`${formatNumber(Math.round(point.margin))} €`} />
           <div className="my-1.5 border-t border-slate-100" />
           <Row color={CHART.previous} label="Ίδιος μήνας πέρσι" value={money(point.lastYearRevenue)} />
-          {yoy !== null ? <Row label="Μεταβολή" value={<DeltaBadge delta={yoy} />} /> : null}
+          {yoy !== null ? <Row label="Διαφορά" value={<DeltaBadge delta={yoy} />} /> : null}
         </>
       ) : (
         <>
-          <Row color={CHART.revenue} label={metric === 'pieces' ? 'Τεμάχια' : 'Παραγγελίες'} value={formatNumber(metric === 'pieces' ? point.pieces : point.orders)} />
-          <Row label="Έσοδα" value={money(point.revenue)} />
+          <Row color={CHART.revenue} label={metric === 'pieces' ? 'Κομμάτια' : 'Παραγγελίες'} value={formatNumber(metric === 'pieces' ? point.pieces : point.orders)} />
+          <Row label="Πουλήσαμε" value={money(point.revenue)} />
         </>
       )}
     </ChartTooltipBox>
@@ -272,27 +227,27 @@ export const TrendChartPanel = memo(function TrendChartPanel({
 
   return (
     <Panel
-      title="Πορεία 12 μηνών"
-      subtitle="Ανά μήνα αποστολής · τονισμένοι οι μήνες της επιλεγμένης περιόδου"
+      title="Μήνα με τον μήνα"
+      subtitle="Οι τελευταίοι 12 μήνες, δίπλα σε πέρσι"
       className={className}
-      headerExtra={<Segmented<TrendMetric> value={metric} onChange={setMetric} options={TREND_OPTIONS} ariaLabel="Μέτρο γραφήματος" />}
+      headerExtra={<Segmented<TrendMetric> value={metric} onChange={setMetric} options={TREND_OPTIONS} ariaLabel="Τι δείχνει το γράφημα" />}
     >
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600">
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-xs" style={{ background: CHART.revenue }} aria-hidden /> {metric === 'money' ? 'Έσοδα' : metric === 'pieces' ? 'Τεμάχια' : 'Παραγγελίες'}</span>
-        {metric === 'money' ? <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded-sm" style={{ background: CHART.profit }} aria-hidden /> Κέρδος</span> : null}
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-xs" style={{ background: CHART.revenue }} aria-hidden /> {metric === 'money' ? 'Πουλήσαμε' : metric === 'pieces' ? 'Κομμάτια' : 'Παραγγελίες'}</span>
+        {metric === 'money' ? <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded-sm" style={{ background: CHART.profit }} aria-hidden /> Μας έμειναν</span> : null}
         {metric === 'money' ? (
           <button
             type="button"
             onClick={() => setShowLastYear((value) => !value)}
             aria-pressed={showLastYear}
-            title={showLastYear ? 'Απόκρυψη περσινών' : 'Εμφάνιση περσινών'}
+            title={showLastYear ? 'Κρύψτε τα περσινά' : 'Δείτε τα περσινά'}
             className={`flex items-center gap-1.5 rounded-lg px-1.5 py-1 transition-colors hover:bg-slate-100 ${showLastYear ? '' : 'text-slate-400 line-through'}`}
           >
             <span className="h-0 w-4 border-t-2 border-dashed border-slate-400" aria-hidden /> Πέρσι
           </button>
         ) : null}
         {metric === 'money' && yoy !== null ? (
-          <span className="ml-auto flex items-center gap-1.5">12μηνο έναντι προηγούμενου <DeltaBadge delta={yoy} /></span>
+          <span className="ml-auto flex items-center gap-1.5">Από πέρσι <DeltaBadge delta={yoy} /></span>
         ) : null}
       </div>
       {hasData ? (
@@ -309,7 +264,7 @@ export const TrendChartPanel = memo(function TrendChartPanel({
                 tickFormatter={(value: number) => (metric === 'money' ? (hidden ? '' : compactEuro(value)) : formatNumber(value))}
               />
               <Tooltip cursor={{ fill: CHART.cursor }} content={<TrendTooltip metric={metric} hidden={hidden} />} />
-              <Bar dataKey={barKey} radius={[3, 3, 0, 0]} maxBarSize={32}>
+              <Bar dataKey={barKey} radius={[6, 6, 0, 0]} maxBarSize={32}>
                 {data.map((point) => (
                   <Cell key={point.key} fill={point.inPeriod ? CHART.revenue : CHART.revenueMuted} />
                 ))}
@@ -322,7 +277,7 @@ export const TrendChartPanel = memo(function TrendChartPanel({
           </ResponsiveContainer>
         </div>
       ) : (
-        <EmptyNote message="Δεν υπάρχουν αποστολές τους τελευταίους 12 μήνες." />
+        <EmptyNote message="Δεν έφυγε κάτι τους τελευταίους 12 μήνες." />
       )}
     </Panel>
   );
@@ -350,14 +305,14 @@ export const ProfitBridgePanel = memo(function ProfitBridgePanel({ lines, classN
   const net = lines.find((line) => line.id === 'net')?.value ?? 0;
 
   return (
-    <Panel title="Από τα έσοδα στο κέρδος" className={className}>
+    <Panel title="Πώς βγαίνει ό,τι μένει" className={className}>
       {net <= 0 ? (
-        <EmptyNote message="Δεν υπάρχουν έσοδα στην περίοδο." />
+        <EmptyNote message="Δεν πουλήσαμε κάτι σε αυτό το διάστημα." />
       ) : (
         <ul className="space-y-2">
           {bars.map(({ line, left, width }) => {
             const strong = line.kind === 'subtotal' || line.kind === 'result';
-            const color = line.kind === 'minus' ? 'bg-gold-400' : line.kind === 'result' ? (line.value < 0 ? 'bg-red-600' : line.value > 0 ? 'bg-emerald-600' : 'bg-slate-400') : line.kind === 'subtotal' ? 'bg-slate-700' : 'bg-slate-300';
+            const color = line.kind === 'minus' ? 'bg-gold-400' : line.kind === 'result' ? (line.value < 0 ? 'bg-red-600' : line.value > 0 ? 'bg-laurel-700' : 'bg-slate-400') : line.kind === 'subtotal' ? 'bg-laurel-400' : 'bg-slate-300';
             const share = net > 0 && line.id !== 'list' ? (line.value / net) * 100 : null;
             return (
               <li key={line.id} className={strong ? 'border-t border-slate-300 pt-2' : ''}>
@@ -368,7 +323,7 @@ export const ProfitBridgePanel = memo(function ProfitBridgePanel({ lines, classN
                   </span>
                   <span className="flex items-baseline gap-2">
                     {share !== null && line.id !== 'net' ? (
-                      <span className="text-xs tabular-nums text-slate-500">{formatDecimal(share, 1)}%</span>
+                      <span className="text-xs tabular-nums text-slate-500">{formatNumber(Math.round(share))} € στα 100</span>
                     ) : null}
                     <Money value={line.value} className={line.kind === 'result' ? `font-semibold ${line.value < 0 ? 'text-red-700' : line.value > 0 ? 'text-emerald-700' : 'text-slate-900'}` : strong ? 'font-semibold text-slate-900' : 'text-slate-700'} />
                   </span>
@@ -392,7 +347,6 @@ export const RankedMixPanel = memo(function RankedMixPanel({
   subtitle,
   rows,
   limit = 7,
-  showAbc = false,
   onOpenAll,
   className = '',
 }: {
@@ -400,35 +354,32 @@ export const RankedMixPanel = memo(function RankedMixPanel({
   subtitle: string;
   rows: ProfitabilityRow[];
   limit?: number;
-  showAbc?: boolean;
   onOpenAll: () => void;
   className?: string;
 }) {
   const top = rows.slice(0, limit);
   const max = Math.max(1, ...top.map((row) => row.revenue));
   return (
-    <Panel title={title} subtitle={subtitle} className={className} action={{ label: 'Ανάλυση', onClick: onOpenAll }}>
+    <Panel title={title} subtitle={subtitle} className={className} action={{ label: 'Όλα', onClick: onOpenAll }}>
       {top.length === 0 ? (
-        <EmptyNote message="Δεν υπάρχουν πωλήσεις στην περίοδο." />
+        <EmptyNote message="Δεν πουλήσαμε κάτι σε αυτό το διάστημα." />
       ) : (
         <ul className="-mx-5 -mb-5 border-t border-slate-100">
           {top.map((row) => (
             <li key={row.key} className="min-w-0 border-b border-slate-100 px-5 py-2.5 last:border-b-0">
               <div className="flex items-center justify-between gap-3 text-sm">
                 <span className="flex min-w-0 items-center gap-2">
-                  {showAbc ? <AbcBadge value={row.abc} /> : null}
                   <span className="min-w-0 font-medium text-slate-900"><GroupName name={row.label} /></span>
-                  {row.missingCost ? <AlertTriangle size={14} className="shrink-0 text-amber-600" aria-label="Ελλιπές κόστος" /> : null}
+                  {row.missingCost ? <AlertTriangle size={14} className="shrink-0 text-amber-600" aria-label="Λείπει το κόστος" /> : null}
                 </span>
                 <Money value={row.revenue} decimals={false} className="shrink-0 font-semibold text-slate-900" />
               </div>
               <div className="mt-1 flex items-center gap-3 text-xs text-slate-500">
                 <span className="h-1 flex-1 overflow-hidden rounded-full bg-slate-100" aria-hidden>
-                  <span className="block h-full rounded-full bg-slate-500" style={{ width: `${Math.max(2, (row.revenue / max) * 100)}%` }} />
+                  <span className="block h-full rounded-full bg-laurel-400" style={{ width: `${Math.max(2, (row.revenue / max) * 100)}%` }} />
                 </span>
                 {row.delta !== null ? <DeltaBadge delta={row.delta} /> : null}
                 <Margin margin={row.margin} />
-                <span className="w-11 text-right tabular-nums" title="Μερίδιο εσόδων">{formatDecimal(row.share, 1)}%</span>
               </div>
             </li>
           ))}
@@ -442,130 +393,71 @@ export const RankedMixPanel = memo(function RankedMixPanel({
 
 type SortKey = 'label' | 'quantity' | 'orders' | 'revenue' | 'share' | 'profit' | 'margin' | 'delta';
 
-const QUADRANTS = [
-  { id: 'stars', label: 'Πυλώνες', hint: 'Μεγάλο μερίδιο, υψηλό περιθώριο — προστατέψτε τα.', color: CHART.profit },
-  { id: 'opportunities', label: 'Ευκαιρίες', hint: 'Υψηλό περιθώριο, μικρό μερίδιο — αξίζει προώθηση.', color: CHART.revenue },
-  { id: 'volume', label: 'Όγκος χωρίς κέρδος', hint: 'Μεγάλο μερίδιο, χαμηλό περιθώριο — ελέγξτε τιμές/κόστη.', color: CHART.cost },
-  { id: 'review', label: 'Υπό εξέταση', hint: 'Μικρό μερίδιο, χαμηλό περιθώριο.', color: '#a9b09d' },
+const GROUPS = [
+  { id: 'stars', label: 'Τα δυνατά μας', hint: 'Πουλάνε πολύ και αφήνουν καλά. Να μη λείπουν ποτέ.', color: CHART.profit },
+  { id: 'opportunities', label: 'Αξίζει να τα δείξουμε', hint: 'Αφήνουν καλά, αλλά πουλάνε λίγο.', color: CHART.revenue },
+  { id: 'volume', label: 'Πουλάνε, αλλά αφήνουν λίγα', hint: 'Δείτε μήπως χρειάζεται καλύτερη τιμή.', color: CHART.cost },
+  { id: 'review', label: 'Δεν τραβάνε', hint: 'Πουλάνε λίγο και αφήνουν λίγα.', color: '#b5b1a4' },
 ] as const;
 
-type QuadrantId = (typeof QUADRANTS)[number]['id'];
+type QuadrantId = (typeof GROUPS)[number]['id'];
 
 function quadrantOf(row: ProfitabilityRow, avgShare: number, avgMargin: number): QuadrantId {
   const highShare = row.share >= avgShare;
-  const highMargin = row.margin >= avgMargin;
+  // A couple of euros around the average is no difference worth acting on.
+  const highMargin = row.margin >= avgMargin - 3;
   if (highShare && highMargin) return 'stars';
   if (!highShare && highMargin) return 'opportunities';
   if (highShare) return 'volume';
   return 'review';
 }
 
-function ProfitMap({ rows, avgMargin }: { rows: ProfitabilityRow[]; avgMargin: number }) {
-  const hidden = useHidden();
-  const plotted = rows.filter((row) => row.revenue > 0).slice(0, 60);
-  const avgShare = plotted.length > 0 ? 100 / plotted.length : 0;
-  const counts = new Map<QuadrantId, number>();
-  const data = plotted.map((row) => {
-    const quadrant = quadrantOf(row, avgShare, avgMargin);
-    counts.set(quadrant, (counts.get(quadrant) ?? 0) + 1);
-    return { ...row, quadrant, x: row.share, y: row.margin, z: row.revenue };
-  });
+const GROUP_SIZE = 6;
 
-  if (data.length < 2) return <EmptyNote message="Χρειάζονται τουλάχιστον δύο εγγραφές για τον χάρτη." />;
-
+/** What to do with each: four plain groups in place of a scatter chart. */
+function WhatToDo({ rows, avgMargin }: { rows: ProfitabilityRow[]; avgMargin: number }) {
+  const considered = rows.filter((row) => row.revenue > 0).slice(0, 60);
+  if (considered.length < 2) return <EmptyNote message="Μόλις πουληθούν περισσότερα, θα τα χωρίσουμε εδώ σε ομάδες." />;
+  const avgShare = 100 / considered.length;
   return (
-    <div>
-      <div className="h-72">
-        <ResponsiveContainer width="100%" height="100%">
-          <ScatterChart margin={{ top: 10, right: 16, bottom: 18, left: 0 }}>
-            <CartesianGrid stroke={CHART.grid} />
-            <XAxis
-              type="number"
-              dataKey="x"
-              name="Μερίδιο"
-              tick={AXIS_TICK}
-              tickFormatter={(value: number) => `${formatDecimal(value, 0)}%`}
-              axisLine={false}
-              tickLine={false}
-              label={{ value: 'Μερίδιο εσόδων', position: 'insideBottom', offset: -10, ...AXIS_TICK }}
-            />
-            <YAxis
-              type="number"
-              dataKey="y"
-              name="Περιθώριο"
-              width={44}
-              tick={AXIS_TICK}
-              tickFormatter={(value: number) => `${formatDecimal(value, 0)}%`}
-              axisLine={false}
-              tickLine={false}
-            />
-            <ZAxis type="number" dataKey="z" range={[40, 420]} />
-            <ReferenceLine y={avgMargin} stroke={CHART.previous} strokeDasharray="4 4" />
-            <ReferenceLine x={avgShare} stroke={CHART.previous} strokeDasharray="4 4" />
-            <Tooltip
-              cursor={{ strokeDasharray: '3 3' }}
-              content={({ active, payload }) => {
-                if (!active || !payload?.length) return null;
-                const row = payload[0].payload as (typeof data)[number];
-                const quadrant = QUADRANTS.find((item) => item.id === row.quadrant)!;
-                return (
-                  <ChartTooltipBox title={row.label}>
-                    <Row label="Έσοδα" value={hidden ? HIDDEN : `${formatDecimal(row.revenue, 2)} €`} />
-                    <Row label="Μερίδιο" value={`${formatDecimal(row.share, 1)}%`} />
-                    <Row label="Περιθώριο" value={`${formatDecimal(row.margin, 1)}%`} />
-                    <Row color={quadrant.color} label={quadrant.label} value={null} />
-                  </ChartTooltipBox>
-                );
-              }}
-            />
-            <Scatter data={data}>
-              {data.map((row) => (
-                <Cell key={row.key} fill={QUADRANTS.find((item) => item.id === row.quadrant)!.color} fillOpacity={0.75} />
-              ))}
-            </Scatter>
-          </ScatterChart>
-        </ResponsiveContainer>
-      </div>
-      <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-slate-100 pt-4 lg:grid-cols-4">
-        {QUADRANTS.map((quadrant) => (
-          <div key={quadrant.id}>
-            <dt className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: quadrant.color }} aria-hidden />
-              {quadrant.label}
-              <span className="font-medium tabular-nums text-slate-500">{formatNumber(counts.get(quadrant.id) ?? 0)}</span>
-            </dt>
-            <dd className="mt-0.5 text-xs leading-snug text-slate-500">{quadrant.hint}</dd>
-          </div>
-        ))}
-      </dl>
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {GROUPS.map((group) => {
+        const members = considered.filter((row) => quadrantOf(row, avgShare, avgMargin) === group.id);
+        return (
+          <section key={group.id} className="rounded-2xl bg-slate-50 p-4">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: group.color }} aria-hidden />
+              {group.label}
+            </h3>
+            <p className="mt-1 text-xs leading-snug text-slate-500">{group.hint}</p>
+            {members.length === 0 ? <p className="mt-3 text-sm text-slate-500">Κανένα αυτή τη στιγμή.</p> : (
+              <ul className="mt-3 space-y-1.5 text-sm">
+                {members.slice(0, GROUP_SIZE).map((row) => (
+                  <li key={row.key} className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 truncate text-slate-800" title={row.label}>{row.label}</span>
+                    <Margin margin={row.margin} />
+                  </li>
+                ))}
+                {members.length > GROUP_SIZE ? <li className="text-xs text-slate-500">και άλλα {formatNumber(members.length - GROUP_SIZE)}</li> : null}
+              </ul>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }
 
-function ParetoStrip({ summary, dimensionLabel }: { summary: ParetoSummary; dimensionLabel: string }) {
+function ParetoStrip({ summary }: { summary: ParetoSummary }) {
   if (summary.count === 0) return null;
-  const segments: Array<{ cls: AbcClass; count: number; color: string; text: string }> = [
-    { cls: 'A', count: summary.aCount, color: 'bg-laurel-600', text: '80% εσόδων' },
-    { cls: 'B', count: summary.bCount, color: 'bg-slate-400', text: '15% εσόδων' },
-    { cls: 'C', count: summary.cCount, color: 'bg-slate-200', text: '5% εσόδων' },
-  ];
+  const segments = (['A', 'B', 'C'] as const).map((cls) => ({ cls, count: { A: summary.aCount, B: summary.bCount, C: summary.cCount }[cls] }));
   return (
     <div className="mb-5">
       <p className="text-sm text-slate-600">
-        <span className="font-semibold text-slate-900">{formatNumber(summary.aCount)}</span> από {formatNumber(summary.count)} {dimensionLabel.toLowerCase()} (
-        {formatDecimal(summary.aShareOfRows, 0)}%) φέρνουν το 80% των εσόδων.
+        <b className="font-semibold text-slate-900">{formatNumber(summary.aCount)} από τα {formatNumber(summary.count)}</b> φέρνουν 80 € από κάθε 100 € πωλήσεων. Αυτά είναι τα δυνατά μας.
       </p>
-      <div className="mt-2 flex h-1.5 gap-px overflow-hidden rounded-full" aria-hidden>
-        {segments.map((segment) => (
-          <div key={segment.cls} className={segment.color} style={{ width: `${(segment.count / summary.count) * 100}%` }} />
-        ))}
-      </div>
-      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">
-        {segments.map((segment) => (
-          <span key={segment.cls} className="flex items-center gap-1.5 tabular-nums">
-            <AbcBadge value={segment.cls} /> {formatNumber(segment.count)} · {segment.text}
-          </span>
-        ))}
+      <div className="mt-2 flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+        {segments.map((segment) => <div key={segment.cls} className={WEIGHT[segment.cls].bar} style={{ width: `${(segment.count / summary.count) * 100}%` }} />)}
       </div>
     </div>
   );
@@ -632,15 +524,15 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
     const data = filtered.map((row, index) => ({
       '#': index + 1,
       [dimensionMeta.singular]: row.label,
-      ABC: row.abc,
-      'Τεμάχια': row.quantity,
+      'Πόσο μετράει': WEIGHT[row.abc].one,
+      'Κομμάτια': row.quantity,
       'Παραγγελίες': row.orders,
-      'Έσοδα (€)': row.revenue.toFixed(2),
-      'Μερίδιο (%)': row.share.toFixed(1),
+      'Πουλήσαμε (€)': row.revenue.toFixed(2),
+      'Από κάθε 100 € πωλήσεων': row.share.toFixed(1),
       'Κόστος (€)': row.cost.toFixed(2),
-      'Κέρδος (€)': row.profit.toFixed(2),
-      'Περιθώριο (%)': row.margin.toFixed(1),
-      ...(hasComparison ? { 'Μεταβολή (%)': row.delta === null ? '' : row.delta.toFixed(1) } : {}),
+      'Μένουν (€)': row.profit.toFixed(2),
+      'Μένουν στα 100 €': row.margin.toFixed(1),
+      ...(hasComparison ? { 'Διαφορά (%)': row.delta === null ? '' : row.delta.toFixed(1) } : {}),
     }));
     downloadFile(`﻿${convertToCSV(data)}`, `kerdoforia-${dimension}-${periodLabel.replace(/\s+/g, '-').toLowerCase()}.csv`, 'text/csv;charset=utf-8');
   };
@@ -662,16 +554,16 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
   return (
     <div className="space-y-5">
       <Panel
-        title="Πίνακας κερδοφορίας"
-        subtitle={`${dimensionMeta.label} · ${periodLabel}${hasComparison ? ' · με σύγκριση περιόδου' : ''}`}
-        headerExtra={<Segmented value={dimension} onChange={onDimensionChange} options={PROFIT_DIMENSIONS.map(({ value, label }) => ({ value, label }))} ariaLabel="Διάσταση ανάλυσης" />}
+        title="Τι πουλάει και τι μας αφήνει"
+        subtitle={`Όσα έφυγαν ${periodLabel}`}
+        headerExtra={<Segmented value={dimension} onChange={onDimensionChange} options={PROFIT_DIMENSIONS.map(({ value, label }) => ({ value, label }))} ariaLabel="Πώς να τα χωρίσουμε" />}
       >
         <div className="mb-5 flex flex-wrap items-center gap-2">
           <SearchField
             value={query}
             onChange={setQuery}
             label={`Αναζήτηση: ${dimensionMeta.label}`}
-            placeholder={`Αναζήτηση ${dimensionMeta.label.toLowerCase()}…`}
+            placeholder="Αναζήτηση…"
             className="min-w-56 flex-1"
           />
           <Segmented<AbcClass | 'all'>
@@ -679,20 +571,20 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
             onChange={setAbcFilter}
             options={[
               { value: 'all', label: 'Όλα' },
-              { value: 'A', label: 'A' },
-              { value: 'B', label: 'B' },
-              { value: 'C', label: 'C' },
+              { value: 'A', label: WEIGHT.A.label },
+              { value: 'B', label: WEIGHT.B.label },
+              { value: 'C', label: WEIGHT.C.label },
             ]}
-            ariaLabel="Φίλτρο ABC"
+            ariaLabel="Πόσο μετράνε στις πωλήσεις"
           />
-          <Button icon={Download} onClick={exportCsv} disabled={filtered.length === 0}>CSV</Button>
+          <Button icon={Download} onClick={exportCsv} disabled={filtered.length === 0}>Excel</Button>
         </div>
 
-        {dimension === 'collection' && <p className="mb-3 text-xs leading-relaxed text-slate-500">Οι ονομασμένες συλλογές εμφανίζονται χωριστά. Τα είδη χωρίς συλλογή αναλύονται ανά φύλο και κατηγορία, χωρίς να δημιουργούνται νέες συλλογές.</p>}
-        <ParetoStrip summary={pareto} dimensionLabel={dimension === 'collection' ? 'ομάδες συλλογών / ειδών' : dimensionMeta.label} />
+        {dimension === 'collection' && <p className="mb-3 text-xs leading-relaxed text-slate-500">Όσα κοσμήματα δεν ανήκουν σε συλλογή τα βάζουμε μαζί ανά φύλο και είδος.</p>}
+        <ParetoStrip summary={pareto} />
 
         {filtered.length === 0 ? (
-          <EmptyNote message="Δεν βρέθηκαν εγγραφές." />
+          <EmptyNote message="Δεν βρήκαμε κάτι. Δοκιμάστε άλλη λέξη ή πατήστε «Όλα»." />
         ) : (
           <div className={`-mx-5 overflow-x-auto ${filtered.length > limit ? '' : '-mb-5'}`}>
             <table className="w-full min-w-[860px] border-collapse text-sm">
@@ -700,13 +592,12 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
                 <tr>
                   <th className={`${TH} text-left`}>#</th>
                   {header('label', dimensionMeta.singular, 'left')}
-                  {header('quantity', 'Τεμ.')}
-                  {header('orders', 'Παραγγ.')}
-                  {header('revenue', 'Έσοδα')}
-                  {header('share', 'Μερίδιο')}
-                  {header('profit', 'Κέρδος')}
-                  {header('margin', 'Περιθώριο')}
-                  {hasComparison ? header('delta', 'Μεταβολή') : null}
+                  {header('quantity', 'Κομμάτια')}
+                  {header('orders', 'Παραγγελίες')}
+                  {header('revenue', 'Πουλήσαμε')}
+                  {header('profit', 'Μένουν')}
+                  {header('margin', 'Στα 100 €')}
+                  {hasComparison ? header('delta', 'Διαφορά') : null}
                 </tr>
               </thead>
               <tbody>
@@ -717,13 +608,13 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
                       <td className={`${TD} tabular-nums text-slate-500`}>{index + 1}</td>
                       <td className={`max-w-72 ${TD}`}>
                         <span className="flex min-w-0 items-center gap-2">
-                          <AbcBadge value={row.abc} />
+                          <WeightBadge value={row.abc} />
                           {clickable ? (
                             <button
                               type="button"
                               onClick={() => onOpenSku!(row.sku!)}
                               className="inline-flex min-w-0 items-center gap-1 truncate font-medium text-slate-900 underline-offset-2 hover:underline"
-                              title="Άνοιγμα στο Μητρώο"
+                              title="Δείτε τον στον κατάλογο"
                             >
                               <span className="truncate">{row.label}</span>
                               <ArrowUpRight size={14} className="shrink-0 text-slate-400 group-hover:text-slate-700" aria-hidden />
@@ -731,20 +622,12 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
                           ) : (
                             <span className="whitespace-normal wrap-break-word font-medium text-slate-900" title={row.label}>{row.label}</span>
                           )}
-                          {row.missingCost ? <AlertTriangle size={14} className="shrink-0 text-amber-600" aria-label="Ελλιπές κόστος" /> : null}
+                          {row.missingCost ? <AlertTriangle size={14} className="shrink-0 text-amber-600" aria-label="Λείπει το κόστος" /> : null}
                         </span>
                       </td>
                       <td className={`${TD} text-right tabular-nums text-slate-600`}>{formatNumber(row.quantity)}</td>
                       <td className={`${TD} text-right tabular-nums text-slate-600`}>{formatNumber(row.orders)}</td>
                       <td className={`${TD} whitespace-nowrap text-right`}><Money value={row.revenue} className="font-semibold text-slate-900" /></td>
-                      <td className={TD}>
-                        <span className="ml-auto flex w-28 items-center gap-2">
-                          <span className="h-1 flex-1 overflow-hidden rounded-full bg-slate-100" aria-hidden>
-                            <span className="block h-full rounded-full bg-slate-500" style={{ width: `${Math.min(100, Math.max(2, row.share))}%` }} />
-                          </span>
-                          <span className="w-12 text-right tabular-nums text-slate-600">{formatDecimal(row.share, 1)}%</span>
-                        </span>
-                      </td>
                       <td className={`${TD} whitespace-nowrap text-right`}><Money value={row.profit} className={row.profit < 0 ? 'font-semibold text-red-700' : 'text-slate-700'} /></td>
                       <td className={`${TD} text-right`}><Margin margin={row.margin} /></td>
                       {hasComparison ? <td className={`${TD} text-right`}><RowDelta row={row} newLabel="Νέο" /></td> : null}
@@ -756,12 +639,11 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
                 <tr className={PANEL_TOTAL}>
                   <td className={TD} />
                   <td className={TD}>
-                    Σύνολο {filtered.length !== rows.length ? `(${formatNumber(filtered.length)} φιλτραρισμένα)` : ''}
+                    Σύνολο {filtered.length !== rows.length ? `(${formatNumber(filtered.length)} από ${formatNumber(rows.length)})` : ''}
                   </td>
                   <td className={`${TD} text-right tabular-nums`}>{formatNumber(totals.quantity)}</td>
                   <td className={TD} />
                   <td className={`${TD} whitespace-nowrap text-right`}><Money value={totals.revenue} /></td>
-                  <td className={TD} />
                   <td className={`${TD} whitespace-nowrap text-right`}><Money value={totals.profit} className={totals.profit < 0 ? 'text-red-700' : ''} /></td>
                   <td className={`${TD} text-right`}><Margin margin={totals.revenue > 0 ? (totals.profit / totals.revenue) * 100 : 0} /></td>
                   {hasComparison ? <td className={TD} /> : null}
@@ -772,16 +654,16 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
         )}
         {filtered.length > limit ? (
           <Button className="mt-4 self-center" onClick={() => setLimit((value) => value + 50)}>
-            Εμφάνιση περισσότερων ({formatNumber(filtered.length - limit)} ακόμη)
+            Δείτε περισσότερα ({formatNumber(filtered.length - limit)} ακόμη)
           </Button>
         ) : null}
       </Panel>
 
       <Panel
-        title="Χάρτης κερδοφορίας"
-        subtitle={`Μερίδιο εσόδων × περιθώριο · γραμμές στον μέσο όρο (${formatDecimal(avgMargin, 1)}%)`}
+        title="Τι να κάνουμε με το καθένα"
+        subtitle={`Δίπλα στο καθένα, τι μένει από κάθε 100 €. Κατά μέσο όρο μένουν ${formatNumber(Math.round(avgMargin))} €.`}
       >
-        <ProfitMap rows={rows} avgMargin={avgMargin} />
+        <WhatToDo rows={rows} avgMargin={avgMargin} />
       </Panel>
     </div>
   );
@@ -789,7 +671,7 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
 
 // ─── Customers & sellers ───────────────────────────────────────────────────────
 
-const CONCENTRATION_COLORS = ['#353b2e', '#757d6d', '#b1842c', '#d3b374', '#c8cec0'];
+const CONCENTRATION_COLORS = ['#405723', '#8aa65d', '#cda23b', '#ead59a', '#d1cdc0'];
 
 export const CustomersPanel = memo(function CustomersPanel({
   rows,
@@ -804,23 +686,23 @@ export const CustomersPanel = memo(function CustomersPanel({
   const top5Share = top5.reduce((sum, row) => sum + row.share, 0);
   const totalRevenue = rows.reduce((sum, row) => sum + row.revenue, 0);
   const avgPerCustomer = rows.length > 0 ? totalRevenue / rows.length : 0;
-  const risk = (rows[0]?.share ?? 0) >= 25 || top5Share >= 70 ? 'Υψηλή' : top5Share >= 50 ? 'Μέτρια' : 'Χαμηλή';
-  const riskClass = risk === 'Υψηλή' ? 'text-red-700' : risk === 'Μέτρια' ? 'text-amber-700' : 'text-emerald-700';
+  const risk = (rows[0]?.share ?? 0) >= 25 || top5Share >= 70 ? 'Πολύ' : top5Share >= 50 ? 'Αρκετά' : 'Λίγο';
+  const riskClass = risk === 'Πολύ' ? 'text-amber-700' : risk === 'Αρκετά' ? 'text-amber-700' : 'text-emerald-700';
 
   return (
-    <Panel title="Πελάτες" subtitle="Έσοδα, συχνότητα και κερδοφορία ανά πελάτη" action={{ label: 'Πλήρης πίνακας', onClick: onOpenAll }}>
+    <Panel title="Οι πελάτες μας" subtitle="Ποιοι αγοράζουν, πόσο συχνά και τι μας μένει" action={{ label: 'Όλοι', onClick: onOpenAll }}>
       {rows.length === 0 ? (
-        <EmptyNote message="Δεν υπάρχουν πωλήσεις σε πελάτες στην περίοδο." />
+        <EmptyNote message="Δεν αγόρασε κάποιος πελάτης σε αυτό το διάστημα." />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
-            <MiniStat label="Ενεργοί πελάτες" value={formatNumber(rows.length)} />
-            <MiniStat label="Μ.Ο. ανά πελάτη" value={<Money value={avgPerCustomer} decimals={false} />} />
-            <MiniStat label="Μερίδιο πρώτων 5" value={`${formatDecimal(top5Share, 0)}%`} />
-            <MiniStat label="Εξάρτηση" value={risk} valueClassName={riskClass} />
+            <MiniStat label="Αγόρασαν" value={formatNumber(rows.length)} />
+            <MiniStat label="Ο καθένας περίπου" value={<Money value={avgPerCustomer} decimals={false} />} />
+            <MiniStat label="Οι πρώτοι 5 φέρνουν" value={`${formatDecimal(top5Share, 0)} € στα 100`} />
+            <MiniStat label="Στηριζόμαστε σε λίγους;" value={risk} valueClassName={riskClass} />
           </div>
 
-          <div className="mb-5 mt-4 flex h-2 gap-px overflow-hidden rounded-full bg-slate-100" role="img" aria-label="Συγκέντρωση εσόδων στους πέντε πρώτους πελάτες">
+          <div className="mb-5 mt-4 flex h-2 gap-px overflow-hidden rounded-full bg-slate-100" role="img" aria-label="Τι μέρος των πωλήσεων φέρνουν οι πέντε πρώτοι πελάτες">
             {top5.map((row, index) => (
               <div key={row.key} style={{ width: `${row.share}%`, background: CONCENTRATION_COLORS[index] }} title={`${row.label}: ${formatDecimal(row.share, 1)}%`} />
             ))}
@@ -831,10 +713,9 @@ export const CustomersPanel = memo(function CustomersPanel({
               <thead>
                 <tr>
                   <th className={`${TH} text-left`}>Πελάτης</th>
-                  {hasComparison ? <th className={`${TH} text-right`}>Μεταβολή</th> : null}
-                  <th className={`${TH} text-right`}>Περιθώριο</th>
-                  <th className={`${TH} text-right`}>Μερίδιο</th>
-                  <th className={`${TH} text-right`}>Έσοδα</th>
+                  {hasComparison ? <th className={`${TH} text-right`}>Διαφορά</th> : null}
+                  <th className={`${TH} text-right`}>Μένουν στα 100 €</th>
+                  <th className={`${TH} text-right`}>Αγόρασε</th>
                 </tr>
               </thead>
               <tbody>
@@ -846,14 +727,13 @@ export const CustomersPanel = memo(function CustomersPanel({
                         <span className="min-w-0">
                           <span className="block truncate font-medium text-slate-900" title={row.label}>{row.label}</span>
                           <span className="block truncate text-xs text-slate-500">
-                            {formatNumber(row.orders)} {row.orders === 1 ? 'παραγγελία' : 'παραγγελίες'} · μ.ο. <Money value={row.orders > 0 ? row.revenue / row.orders : 0} decimals={false} />
+                            {formatNumber(row.orders)} {row.orders === 1 ? 'παραγγελία' : 'παραγγελίες'} · περίπου <Money value={row.orders > 0 ? row.revenue / row.orders : 0} decimals={false} />
                           </span>
                         </span>
                       </span>
                     </td>
                     {hasComparison ? <td className={`${TD} text-right`}><RowDelta row={row} newLabel="Νέος" /></td> : null}
                     <td className={`${TD} text-right`}><Margin margin={row.margin} /></td>
-                    <td className={`${TD} text-right tabular-nums text-slate-600`}>{formatDecimal(row.share, 1)}%</td>
                     <td className={`${TD} whitespace-nowrap text-right`}><Money value={row.revenue} decimals={false} className="font-semibold text-slate-900" /></td>
                   </tr>
                 ))}
@@ -871,14 +751,14 @@ export const SellersPanel = memo(function SellersPanel({ sellers }: { sellers: F
   const pending = sellers.reduce((sum, seller) => sum + seller.pendingCommission, 0);
   const max = Math.max(1, ...sellers.map((seller) => seller.revenue + seller.pendingRevenue));
   return (
-    <Panel title="Πλασιέ & προμήθειες">
+    <Panel title="Οι πλασιέ μας">
       {sellers.length === 0 ? (
-        <EmptyNote message="Δεν υπάρχουν πωλήσεις από πλασιέ στην περίοδο." />
+        <EmptyNote message="Οι πλασιέ δεν πούλησαν κάτι σε αυτό το διάστημα." />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-x-6">
-            <MiniStat label="Κερδισμένες προμήθειες" value={<Money value={earned} />} />
-            <MiniStat label="Εκκρεμείς προμήθειες" value={<Money value={pending} />} />
+            <MiniStat label="Κέρδισαν προμήθειες" value={<Money value={earned} />} />
+            <MiniStat label="Θα κερδίσουν ακόμη" value={<Money value={pending} />} />
           </div>
           <ul className="-mx-5 mt-4 border-t border-slate-100">
             {sellers.slice(0, 8).map((seller) => (
@@ -888,18 +768,18 @@ export const SellersPanel = memo(function SellersPanel({ sellers }: { sellers: F
                   <Money value={seller.revenue} decimals={false} className="font-semibold text-slate-900" />
                 </div>
                 <div className="mt-1.5 flex h-1.5 gap-px overflow-hidden rounded-full bg-slate-100" aria-hidden>
-                  <div className="bg-slate-700" style={{ width: `${(seller.revenue / max) * 100}%` }} />
+                  <div className="bg-laurel-600" style={{ width: `${(seller.revenue / max) * 100}%` }} />
                   <div className="bg-slate-300" style={{ width: `${(seller.pendingRevenue / max) * 100}%` }} />
                 </div>
                 <p className="mt-1.5 text-xs text-slate-500">
-                  {formatNumber(seller.orders)} παραγγ. · προμήθεια <Money value={seller.earnedCommission} /> · εκκρεμεί <Money value={seller.pendingCommission} />
+                  {formatNumber(seller.orders)} {seller.orders === 1 ? 'παραγγελία' : 'παραγγελίες'} · κέρδισε <Money value={seller.earnedCommission} /> · θα κερδίσει ακόμη <Money value={seller.pendingCommission} />
                 </p>
               </li>
             ))}
           </ul>
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-slate-700" aria-hidden /> Πραγματοποιημένα</span>
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-slate-300" aria-hidden /> Σε ανοιχτές παραγγελίες</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-laurel-600" aria-hidden /> Όσα έφυγαν</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-slate-300" aria-hidden /> Όσα περιμένουν</span>
           </div>
         </>
       )}
@@ -910,10 +790,10 @@ export const SellersPanel = memo(function SellersPanel({ sellers }: { sellers: F
 // ─── Cost structure ────────────────────────────────────────────────────────────
 
 const COST_SLICES = [
-  { key: 'silver', label: 'Ασήμι', color: CHART.revenue },
+  { key: 'silver', label: 'Ασήμι', color: '#a5a7a8' },
   { key: 'labor', label: 'Εργατικά', color: CHART.cost },
-  { key: 'materials', label: 'Πέτρες & υλικά', color: CHART.profit },
-  { key: 'other', label: 'Εκτιμήσεις (SP) / λοιπά', color: '#a9b09d' },
+  { key: 'materials', label: 'Πέτρες & υλικά', color: CHART.revenue },
+  { key: 'other', label: 'Ειδικές δημιουργίες & άλλα', color: '#b5b1a4' },
 ] as const;
 
 export const CostStructurePanel = memo(function CostStructurePanel({
@@ -935,9 +815,9 @@ export const CostStructurePanel = memo(function CostStructurePanel({
   const revenuePerPiece = totals.shippedPieces > 0 ? totals.realizedNet / totals.shippedPieces : 0;
 
   return (
-    <Panel title="Δομή κόστους" subtitle="Εκτιμώμενο κόστος παραγωγής πωληθέντων">
+    <Panel title="Τι μας κόστισαν" subtitle="Περίπου, με τις συνταγές και τις σημερινές τιμές">
       {totals.estimatedCost <= 0 ? (
-        <EmptyNote message="Δεν υπάρχει κόστος για την περίοδο." />
+        <EmptyNote message="Δεν έφυγε κάτι σε αυτό το διάστημα." />
       ) : (
         <>
           <div className="flex h-2 gap-px overflow-hidden rounded-full bg-slate-100" aria-hidden>
@@ -948,8 +828,8 @@ export const CostStructurePanel = memo(function CostStructurePanel({
           <table className="-mx-5 mt-4 w-[calc(100%+2.5rem)] text-sm">
             <thead>
               <tr>
-                <th className={`${TH} text-left`}>Κόστος</th>
-                <th className={`${TH} text-right`}>Μερίδιο</th>
+                <th className={`${TH} text-left`}>Τι</th>
+                <th className={`${TH} text-right`}>Στα 100 €</th>
                 <th className={`${TH} text-right`}>Ποσό</th>
               </tr>
             </thead>
@@ -960,23 +840,23 @@ export const CostStructurePanel = memo(function CostStructurePanel({
                     <span className="mr-2 inline-block h-2.5 w-2.5 rounded-xs" style={{ background: slice.color }} aria-hidden />
                     {slice.label}
                   </td>
-                  <td className={`${TD} text-right tabular-nums text-slate-500`}>{formatDecimal((slice.value / totals.estimatedCost) * 100, 0)}%</td>
+                  <td className={`${TD} text-right tabular-nums text-slate-500`}>{formatDecimal((slice.value / totals.estimatedCost) * 100, 0)} €</td>
                   <td className={`${TD} whitespace-nowrap text-right`}><Money value={slice.value} className="text-slate-900" /></td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr className={PANEL_TOTAL}>
-                <td className={TD} colSpan={2}>Σύνολο κόστους</td>
+                <td className={TD} colSpan={2}>Σύνολο</td>
                 <td className={`${TD} whitespace-nowrap text-right`}><Money value={totals.estimatedCost} /></td>
               </tr>
             </tfoot>
           </table>
           <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
-            <MiniStat label="Κόστος / έσοδα" value={`${formatDecimal(cogs, 0)}%`} />
+            <MiniStat label="Κόστος στα 100 €" value={`${formatDecimal(cogs, 0)} €`} />
             <MiniStat label="Ασήμι" value={`${formatDecimal(totals.silverWeightKg, 2)} kg`} />
-            <MiniStat label="Κόστος/τεμ." value={hidden ? HIDDEN : `${formatDecimal(costPerPiece, 2)} €`} />
-            <MiniStat label="Τιμή/τεμ." value={hidden ? HIDDEN : `${formatDecimal(revenuePerPiece, 2)} €`} />
+            <MiniStat label="Κοστίζει το κομμάτι" value={hidden ? HIDDEN : `${formatDecimal(costPerPiece, 2)} €`} />
+            <MiniStat label="Το πουλάμε" value={hidden ? HIDDEN : `${formatDecimal(revenuePerPiece, 2)} €`} />
           </div>
         </>
       )}
@@ -988,7 +868,7 @@ export const CostStructurePanel = memo(function CostStructurePanel({
         >
           <AlertTriangle size={16} className="shrink-0 text-amber-700" aria-hidden />
           <span className="min-w-0 flex-1">
-            <b>{formatNumber(missingCostCount)}</b> {missingCostCount === 1 ? 'κωδικός δεν έχει' : 'κωδικοί δεν έχουν'} κόστος — το κέρδος υπερεκτιμάται.
+            <b>{formatNumber(missingCostCount)}</b> {missingCostCount === 1 ? 'κωδικός δεν έχει' : 'κωδικοί δεν έχουν'} κόστος, γι’ αυτό φαίνεται ότι μας μένουν περισσότερα από όσα πραγματικά μένουν.
           </span>
           <ChevronRight size={16} className="shrink-0" aria-hidden />
         </button>
@@ -1006,24 +886,24 @@ export const RevenueQualityPanel = memo(function RevenueQualityPanel({ finance }
   const specialShare = totals.realizedNet > 0 ? (totals.specialNet / totals.realizedNet) * 100 : 0;
   const specialMargin = totals.specialNet > 0 ? (totals.specialProfit / totals.specialNet) * 100 : 0;
   return (
-    <Panel title="Ποιότητα εσόδων" subtitle="Εκπτώσεις, ΦΠΑ και ειδικές κατασκευές">
+    <Panel title="Εκπτώσεις, ΦΠΑ και ειδικές δημιουργίες">
       <div className="grid grid-cols-2 gap-x-6">
-        <MiniStat label="Εκπτώσεις" value={<Money value={totals.discount} />} sub={`${formatDecimal(discountRate, 1)}% της αξίας τιμοκαταλόγου`} />
-        <MiniStat label="ΦΠΑ αποστολών" value={<Money value={totals.vat} />} sub={<>Μικτά <Money value={totals.realizedGross} decimals={false} /></>} />
+        <MiniStat label="Κάναμε εκπτώσεις" value={<Money value={totals.discount} />} sub={`${formatDecimal(discountRate, 1)} € στα 100 €`} />
+        <MiniStat label="ΦΠΑ που χρεώσαμε" value={<Money value={totals.vat} />} sub={<>πωλήσεις μαζί με ΦΠΑ <Money value={totals.realizedGross} decimals={false} /></>} />
       </div>
       <div className="mt-5 border-t border-slate-100 pt-4">
         <div className="flex items-baseline justify-between gap-3">
-          <h3 className="text-sm font-semibold text-slate-900">Ειδικές κατασκευές (SP)</h3>
-          <span className="text-xs tabular-nums text-slate-500">{formatDecimal(specialShare, 1)}% των εσόδων</span>
+          <h3 className="text-sm font-semibold text-slate-900">Ειδικές δημιουργίες</h3>
+          <span className="text-xs tabular-nums text-slate-500">{formatDecimal(specialShare, 1)} € από κάθε 100 € πωλήσεων</span>
         </div>
         {totals.specialPieces > 0 ? (
           <div className="mt-3 grid grid-cols-3 gap-x-6">
-            <MiniStat label="Έσοδα" value={<Money value={totals.specialNet} decimals={false} />} />
-            <MiniStat label="Κομμάτια" value={`${formatNumber(totals.specialCreations)} · ${formatNumber(totals.specialPieces)} τεμ.`} />
-            <MiniStat label="Εκτ. περιθώριο" value={`${formatDecimal(specialMargin, 0)}%`} />
+            <MiniStat label="Πουλήσαμε" value={<Money value={totals.specialNet} decimals={false} />} />
+            <MiniStat label="Κομμάτια" value={formatNumber(totals.specialPieces)} sub={`σε ${formatNumber(totals.specialCreations)} ${totals.specialCreations === 1 ? 'σχέδιο' : 'σχέδια'}`} />
+            <MiniStat label="Μένουν στα 100 €" value={`${formatDecimal(specialMargin, 0)} €`} />
           </div>
         ) : (
-          <p className="mt-1 text-sm text-slate-500">Καμία ειδική κατασκευή στην περίοδο.</p>
+          <p className="mt-1 text-sm text-slate-500">Δεν φτιάξαμε κάτι ειδικό σε αυτό το διάστημα.</p>
         )}
       </div>
     </Panel>
@@ -1042,22 +922,22 @@ export const LegalReconciliationPanel = memo(function LegalReconciliationPanel({
   const coverage = totals.realizedNet > 0 ? (legal.issuedNet / totals.realizedNet) * 100 : 0;
   return (
     <Panel
-      title="Συμφωνία με παραστατικά"
-      subtitle="Αποστολές έναντι εκδοθέντων παραστατικών (χωρίς δελτία αποστολής)"
+      title="Τιμολογήθηκαν όλα;"
+      subtitle="Όσα στείλαμε δίπλα σε όσα τιμολογήσαμε"
       action={onOpenLegal ? { label: 'Παραστατικά', onClick: onOpenLegal } : undefined}
     >
       {legal.issuedCount === 0 ? (
-        <EmptyNote message="Δεν έχουν εκδοθεί παραστατικά στην περίοδο." />
+        <EmptyNote message="Δεν βγήκε κάποιο τιμολόγιο σε αυτό το διάστημα." />
       ) : (
         <>
           <table className="-mx-5 w-[calc(100%+2.5rem)] text-sm">
             <tbody className="border-t border-slate-100">
               <tr className="border-b border-slate-100">
-                <td className={`${TD} text-slate-700`}>Πραγματοποιημένα (αποστολές)</td>
+                <td className={`${TD} text-slate-700`}>Στείλαμε</td>
                 <td className={`${TD} whitespace-nowrap text-right`}><Money value={totals.realizedNet} className="text-slate-900" /></td>
               </tr>
               <tr>
-                <td className={`${TD} text-slate-700`}>Καθαρή αξία παραστατικών ({formatNumber(legal.issuedCount)})</td>
+                <td className={`${TD} text-slate-700`}>Τιμολογήσαμε, σε {formatNumber(legal.issuedCount)} παραστατικά</td>
                 <td className={`${TD} whitespace-nowrap text-right`}><Money value={legal.issuedNet} className="text-slate-900" /></td>
               </tr>
             </tbody>
@@ -1066,7 +946,7 @@ export const LegalReconciliationPanel = memo(function LegalReconciliationPanel({
                 <td className={TD}>
                   <span className="mr-3">Διαφορά</span>
                   <StatusPill tone={matched ? 'success' : 'warning'} icon={matched ? undefined : AlertTriangle}>
-                    {matched ? 'Τα ποσά συμφωνούν' : legal.netGap > 0 ? 'Ατιμολόγητες αποστολές' : 'Τιμολογήθηκαν περισσότερα'}
+                    {matched ? 'Συμφωνούν' : legal.netGap > 0 ? 'Ίσως λείπει τιμολόγιο' : 'Τιμολογήσαμε περισσότερα'}
                   </StatusPill>
                 </td>
                 <td className={`${TD} whitespace-nowrap text-right`}><Money value={legal.netGap} className={matched ? 'text-emerald-700' : 'text-amber-700'} /></td>
@@ -1074,9 +954,9 @@ export const LegalReconciliationPanel = memo(function LegalReconciliationPanel({
             </tfoot>
           </table>
           <div className="mt-4 grid grid-cols-3 gap-x-6">
-            <MiniStat label="Κάλυψη" value={`${formatDecimal(coverage, 0)}%`} />
-            <MiniStat label="ΦΠΑ" value={<Money value={legal.issuedVat} decimals={false} />} />
-            <MiniStat label="Μικτά" value={<Money value={legal.issuedGross} decimals={false} />} />
+            <MiniStat label="Έχουν τιμολογηθεί" value={`${formatDecimal(coverage, 0)}%`} />
+            <MiniStat label="ΦΠΑ στα τιμολόγια" value={<Money value={legal.issuedVat} decimals={false} />} />
+            <MiniStat label="Μαζί με ΦΠΑ" value={<Money value={legal.issuedGross} decimals={false} />} />
           </div>
         </>
       )}

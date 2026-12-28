@@ -6,7 +6,7 @@ import { formatDecimal } from '../../utils/numberFormat';
 const ATHENS = 'Europe/Athens';
 const dateFormat = new Intl.DateTimeFormat('el-GR', { timeZone: ATHENS, day: 'numeric', month: 'short' });
 const timeFormat = new Intl.DateTimeFormat('el-GR', { timeZone: ATHENS, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const INK = '#12170c';
+const INK = '#16150f';
 const GOLD = '#b1842c';
 const intervalMs = { '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
 

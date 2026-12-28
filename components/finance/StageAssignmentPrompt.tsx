@@ -92,7 +92,7 @@ export function useStageAssignmentPrompt() {
             {worker.id === lastWorker && <StatusPill tone="brand">Τελευταίος</StatusPill>}
           </button>
         ))}
-        <p className="pt-1 text-xs text-slate-500">Η εργασία εμφανίζεται στην «Εκκαθάριση εργασιών» του Οικονομικού Ελέγχου.</p>
+        <p className="pt-1 text-xs text-slate-500">Θα τη βρείτε στα Έσοδα & έξοδα, στις «Δουλειές για χρέωση» του συνεργάτη.</p>
       </div>
     </FinanceModal>
   ) : null;

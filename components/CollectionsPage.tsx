@@ -624,7 +624,7 @@ export default function CollectionsPage({ products: allProducts, onPrint }: Prop
                                                 <CollectionCover images={preview.images} total={preview.total} />
                                             </div>
                                             <div className="mt-3 flex items-baseline justify-between gap-3 px-0.5">
-                                                <h3 className="min-w-0 truncate text-base font-semibold text-slate-900">{c.name}</h3>
+                                                <h3 className="font-display min-w-0 truncate text-lg font-bold text-slate-900">{c.name}</h3>
                                                 <span className="shrink-0 text-sm tabular-nums text-slate-500">{productCountLabel(preview.total)}</span>
                                             </div>
                                             {c.description && <p className="mt-0.5 line-clamp-2 px-0.5 text-sm text-slate-500">{c.description}</p>}
@@ -832,7 +832,7 @@ export default function CollectionsPage({ products: allProducts, onPrint }: Prop
 
                         <section aria-label="Περιεχόμενα συλλογής">
                             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                                <h2 className="text-base font-semibold tabular-nums text-slate-900">
+                                <h2 className="font-display text-lg font-bold tabular-nums text-slate-900">
                                     {collectionSearch
                                         ? `${formatNumber(visibleCollectionProducts.length)} / ${productCountLabel(productsInSelectedCollection.length)}`
                                         : productCountLabel(productsInSelectedCollection.length)}

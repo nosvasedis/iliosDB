@@ -82,14 +82,14 @@ const mobileLoadingDetails: Record<MobileAdminPage, string> = {
   resources: 'Υλικά & λάστιχα',
   customers: 'Πελάτες',
   suppliers: 'Προμηθευτές',
-  finance: 'Οικονομικός έλεγχος',
+  finance: 'Έσοδα & έξοδα',
   sellers: 'Πλασιέ',
   pricing: 'Τιμολόγηση',
   'batch-print': 'Μαζική εκτύπωση',
   collections: 'Συλλογές',
   pricelist: 'Τιμοκατάλογος',
   offers: 'Προσφορές',
-  analytics: 'Οικονομικά',
+  analytics: 'Στατιστικά',
   legal: 'Παραστατικά',
 };
 

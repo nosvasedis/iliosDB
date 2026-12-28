@@ -71,7 +71,7 @@ const SORT_OPTIONS: { id: VariantAnalyticsSort; label: string }[] = [
   { id: 'quantity', label: 'Τεμάχια' },
   { id: 'revenue', label: 'Έσοδα' },
   { id: 'profit', label: 'Κέρδος' },
-  { id: 'margin', label: 'Περιθώριο' },
+  { id: 'margin', label: 'Μένουν στα 100 €' },
 ];
 
 /** Quantity, revenue, profit, margin: shared by the column heads and every row. */
@@ -186,7 +186,7 @@ const VariantListRow = memo(function VariantListRow({
           <Metric label="Τεμ." value={formatNumber(row.quantity)} active={sort === 'quantity'} />
           <Metric label="Έσοδα" value={formatCurrency(row.revenue)} active={sort === 'revenue'} />
           <Metric label="Κέρδος" value={formatCurrency(row.profit)} active={sort === 'profit'} tone={negative ? 'negative' : undefined} title={profitNote ?? undefined} />
-          <Metric label="Περιθ." value={marginLabel} active={sort === 'margin'} title={profitNote ?? undefined} />
+          <Metric label="Στα 100 €" value={marginLabel} active={sort === 'margin'} title={profitNote ?? undefined} />
         </div>
       </div>
 
@@ -194,7 +194,7 @@ const VariantListRow = memo(function VariantListRow({
         <Metric label="Τεμ." value={formatNumber(row.quantity)} active={sort === 'quantity'} labelled />
         <Metric label="Έσοδα" value={formatCurrency(row.revenue)} active={sort === 'revenue'} labelled />
         <Metric label="Κέρδος" value={formatCurrency(row.profit)} active={sort === 'profit'} tone={negative ? 'negative' : undefined} labelled />
-        <Metric label="Περιθ." value={marginLabel} active={sort === 'margin'} labelled />
+        <Metric label="Στα 100 €" value={marginLabel} active={sort === 'margin'} labelled />
       </div>
     </button>
   );
@@ -517,7 +517,7 @@ function TopVariantsModalBody({
         <SummaryStat label="Έσοδα" value={formatCurrency(summary.revenue)} />
         <SummaryStat label="Κέρδος" value={formatCurrency(summary.profit)} tone={summary.profit < 0 ? 'negative' : 'positive'} />
         <div className="col-span-2 sm:col-span-1">
-          <SummaryStat label="Περιθώριο" value={summary.revenue > 0 ? `${formatDecimal(summary.margin, 1)}%` : '—'} />
+          <SummaryStat label="Μένουν στα 100 €" value={summary.revenue > 0 ? `${formatDecimal(summary.margin, 0)} €` : '—'} />
         </div>
       </div>
 
@@ -633,7 +633,7 @@ function TopVariantsModalBody({
                   <span className={sort === 'quantity' ? 'font-semibold text-slate-900' : ''}>Τεμ.</span>
                   <span className={sort === 'revenue' ? 'font-semibold text-slate-900' : ''}>Έσοδα</span>
                   <span className={sort === 'profit' ? 'font-semibold text-slate-900' : ''}>Κέρδος</span>
-                  <span className={sort === 'margin' ? 'font-semibold text-slate-900' : ''}>Περιθ.</span>
+                  <span className={sort === 'margin' ? 'font-semibold text-slate-900' : ''}>Στα 100 €</span>
                 </span>
               </div>
             ) : null}

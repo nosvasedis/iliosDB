@@ -34,7 +34,7 @@ function Section({ title, description, action, children }: { title: string; desc
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
       <div className="flex min-h-12 items-center justify-between gap-3 border-b border-slate-100 px-4 py-2">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+          <h2 className="font-display text-lg font-bold text-slate-900">{title}</h2>
           {description ? <p className="text-xs text-slate-500">{description}</p> : null}
         </div>
         {action}
@@ -78,12 +78,12 @@ function BreakdownList({ rows, empty }: { rows: BreakdownRow[]; empty: string })
           key={row.id}
           name={row.name}
           amount={formatCurrency(row.revenue)}
-          detail={`${formatNumber(row.quantity)} τεμ. · Κέρδος ${formatCurrency(row.profit)}`}
+          detail={`${formatNumber(row.quantity)} κομμάτια · μένουν ${formatCurrency(row.profit)}`}
         />
       ))}
       {rows.length > SHORT_LIST ? (
         <button type="button" aria-expanded={showAll} onClick={() => setShowAll((value) => !value)} className="flex h-11 w-full items-center justify-center text-sm font-semibold text-slate-600 active:bg-slate-50">
-          {showAll ? 'Λιγότερα' : `Εμφάνιση όλων (${formatNumber(rows.length)})`}
+          {showAll ? 'Λιγότερα' : `Δείτε τα όλα (${formatNumber(rows.length)})`}
         </button>
       ) : null}
     </div>
@@ -112,10 +112,10 @@ export default function MobileAnalytics({ products, onPrint }: Props) {
   if (isError && !stats) {
     return (
       <div className="min-h-full bg-slate-50">
-        <MobileScreenHeader icon={BarChart3} title="Οικονομικά" />
+        <MobileScreenHeader icon={BarChart3} title="Στατιστικά" />
         <div className="px-4 pt-4">
           <PageErrorState
-            message="Δεν φορτώθηκαν τα οικονομικά στοιχεία."
+            message="Τα στατιστικά δεν φόρτωσαν."
             detail={(error as Error)?.message || 'Δοκιμάστε ξανά σε λίγο.'}
             onRetry={() => refetch()}
           />
@@ -132,8 +132,8 @@ export default function MobileAnalytics({ products, onPrint }: Props) {
     <div className="min-h-full bg-slate-50 pb-6">
       <MobileScreenHeader
         icon={BarChart3}
-        title="Οικονομικά"
-        subtitle={`Περίοδος: ${stats.period.label}`}
+        title="Στατιστικά"
+        subtitle="Τι πουλάμε και τι μας μένει"
         right={<Button icon={Printer} onClick={handlePrint} className="h-11">PDF</Button>}
       />
 
@@ -143,25 +143,25 @@ export default function MobileAnalytics({ products, onPrint }: Props) {
         </div>
 
         <MetricStrip
-          label="Βασικά μεγέθη"
+          label="Με λίγα λόγια"
           items={[
-            { id: 'revenue', label: stats.labels.realizedRevenue, value: formatCurrency(stats.totals.realizedNet), hint: `${formatNumber(stats.totals.shippedPieces)} τεμ. απεστάλησαν · χωρίς ΦΠΑ` },
-            { id: 'profit', label: stats.labels.grossProfit, value: formatCurrency(stats.totals.estimatedProfit), hint: `Περιθώριο ${formatDecimal(stats.totals.margin, 1)}%`, tone: stats.totals.estimatedProfit < 0 ? 'danger' : 'neutral' },
-            { id: 'backlog', label: stats.labels.backlogValue, value: formatCurrency(stats.totals.backlogNet), hint: `${formatNumber(stats.totals.backlogPieces)} τεμ. δεν έχουν φύγει` },
-            { id: 'discount', label: stats.labels.discount, value: formatCurrency(stats.totals.discount), hint: 'Αφαιρέθηκε πριν τον ΦΠΑ' },
-            { id: 'vat', label: stats.labels.vat, value: formatCurrency(stats.totals.vat), hint: `Μικτή αξία ${formatCurrency(stats.totals.realizedGross)}` },
+            { id: 'revenue', label: 'Πουλήσαμε', value: formatCurrency(stats.totals.realizedNet), hint: `${formatNumber(stats.totals.shippedPieces)} κομμάτια έφυγαν · χωρίς ΦΠΑ` },
+            { id: 'profit', label: 'Μας έμειναν', value: formatCurrency(stats.totals.estimatedProfit), hint: `${formatDecimal(stats.totals.margin, 0)} € από κάθε 100 €`, tone: stats.totals.estimatedProfit < 0 ? 'danger' : 'neutral' },
+            { id: 'backlog', label: 'Περιμένουν να φύγουν', value: formatCurrency(stats.totals.backlogNet), hint: `${formatNumber(stats.totals.backlogPieces)} κομμάτια` },
+            { id: 'discount', label: 'Κάναμε εκπτώσεις', value: formatCurrency(stats.totals.discount), hint: 'από τις κανονικές τιμές' },
+            { id: 'vat', label: 'ΦΠΑ που χρεώσαμε', value: formatCurrency(stats.totals.vat), hint: `Πωλήσεις με ΦΠΑ ${formatCurrency(stats.totals.realizedGross)}` },
           ]}
         />
 
         <Section
-          title="Πορεία εσόδων και κέρδους"
-          description="Με βάση τις αποστολές"
+          title="Μήνα με τον μήνα"
+          description="Οι τελευταίοι 6 μήνες"
         >
           {salesTrend.length > 0 ? (
             <div className="px-2 pb-3 pt-3">
               <div className="mb-1 flex gap-4 px-2 text-xs text-slate-600">
-                <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: CHART.revenue }} aria-hidden /> Έσοδα</span>
-                <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: CHART.profit }} aria-hidden /> Κέρδος</span>
+                <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: CHART.revenue }} aria-hidden /> Πουλήσαμε</span>
+                <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: CHART.profit }} aria-hidden /> Μας έμειναν</span>
               </div>
               <div className="h-52">
                 <ResponsiveContainer width="100%" height="100%">
@@ -169,17 +169,17 @@ export default function MobileAnalytics({ products, onPrint }: Props) {
                     <CartesianGrid vertical={false} stroke={CHART.grid} />
                     <XAxis dataKey="name" tick={AXIS_TICK} stroke={CHART.grid} tickLine={false} />
                     <YAxis hide />
-                    <Tooltip formatter={(value: number) => formatCurrency(value)} contentStyle={{ borderRadius: 10, border: '1px solid #dfe3d9', fontSize: 12 }} />
-                    <Area type="monotone" dataKey="revenue" stroke={CHART.revenue} strokeWidth={2} fill={CHART.revenue} fillOpacity={0.07} name="Έσοδα" />
-                    <Area type="monotone" dataKey="profit" stroke={CHART.profit} strokeWidth={2} fill={CHART.profit} fillOpacity={0.1} name="Κέρδος" />
+                    <Tooltip formatter={(value: number) => formatCurrency(value)} contentStyle={{ borderRadius: 10, border: '1px solid #e6e3d9', fontSize: 12 }} />
+                    <Area type="monotone" dataKey="revenue" stroke={CHART.revenue} strokeWidth={2} fill={CHART.revenue} fillOpacity={0.07} name="Πουλήσαμε" />
+                    <Area type="monotone" dataKey="profit" stroke={CHART.profit} strokeWidth={2} fill={CHART.profit} fillOpacity={0.1} name="Μας έμειναν" />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
             </div>
-          ) : <Note text="Δεν υπάρχουν αποστολές για την επιλεγμένη περίοδο." />}
+          ) : <Note text="Δεν έφυγε κάτι σε αυτό το διάστημα." />}
         </Section>
 
-        <Section title="Πιο δυνατά προϊόντα">
+        <Section title="Κωδικοί που ξεχωρίζουν">
           {topProducts.length > 0 ? (
             <div className="divide-y divide-slate-100">
               {topProducts.map((product, index) => (
@@ -188,16 +188,16 @@ export default function MobileAnalytics({ products, onPrint }: Props) {
                   rank={index + 1}
                   name={<span className="font-mono">{product.sku}</span>}
                   amount={formatCurrency(product.revenue)}
-                  detail={`${formatNumber(product.quantity)} τεμ. · Κέρδος ${formatCurrency(product.profit)}`}
+                  detail={`${formatNumber(product.quantity)} κομμάτια · μένουν ${formatCurrency(product.profit)}`}
                 >
                   <SpecialCreationNote sku={product.sku} note={product.itemNote} compact className="mt-1" />
                 </Row>
               ))}
             </div>
-          ) : <Note text="Δεν υπάρχουν προϊόντα με πραγματοποιημένα έσοδα." />}
+          ) : <Note text="Δεν πουλήσαμε κάτι σε αυτό το διάστημα." />}
         </Section>
 
-        <Section title="Καλύτεροι πελάτες">
+        <Section title="Οι καλύτεροι πελάτες μας">
           {topCustomers.length > 0 ? (
             <div className="divide-y divide-slate-100">
               {topCustomers.map((customer, index) => (
@@ -210,30 +210,30 @@ export default function MobileAnalytics({ products, onPrint }: Props) {
                 />
               ))}
             </div>
-          ) : <Note text="Δεν υπάρχουν αρκετά στοιχεία πελατών για κατάταξη." />}
+          ) : <Note text="Δεν αγόρασε κάποιος πελάτης σε αυτό το διάστημα." />}
         </Section>
 
         <Section
-          title="Κατηγορίες SKU"
-          description={categoryDetail ? 'Ανά αναλυτική κατηγορία' : 'Ανά κύρια κατηγορία'}
+          title="Τι πουλάει"
+          description="Ανά είδος κοσμήματος"
           action={(
             <Button aria-pressed={categoryDetail} onClick={() => setCategoryDetail(value => !value)} className="h-11 px-3!">
-              {categoryDetail ? 'Κύριες' : 'Αναλυτικά'}
+              {categoryDetail ? 'Πιο απλά' : 'Αναλυτικά'}
             </Button>
           )}
         >
           <BreakdownList
             rows={(categoryDetail ? stats.subcategoryChartData : stats.categoryChartData).map((row) => ({ ...row, id: row.name }))}
-            empty="Δεν υπάρχουν πωλήσεις για την περίοδο."
+            empty="Δεν πουλήσαμε κάτι σε αυτό το διάστημα."
           />
         </Section>
 
         <Section title="Θέματα">
-          <BreakdownList rows={stats.themeChartData.map((row) => ({ ...row, id: row.name }))} empty="Δεν υπάρχουν πωλήσεις για την περίοδο." />
+          <BreakdownList rows={stats.themeChartData.map((row) => ({ ...row, id: row.name }))} empty="Δεν πουλήσαμε κάτι σε αυτό το διάστημα." />
         </Section>
 
-        <Section title="Συλλογές που ξεχώρισαν" description="Τα είδη χωρίς συλλογή εμφανίζονται ανά φύλο και αναλυτική κατηγορία.">
-          <BreakdownList rows={topCollections.map((row) => ({ ...row, id: row.key || String(row.id) }))} empty="Δεν υπάρχουν πωλήσεις για την περίοδο." />
+        <Section title="Συλλογές που ξεχώρισαν" description="Όσα δεν ανήκουν σε συλλογή τα βάζουμε μαζί ανά είδος.">
+          <BreakdownList rows={topCollections.map((row) => ({ ...row, id: row.key || String(row.id) }))} empty="Δεν πουλήσαμε κάτι σε αυτό το διάστημα." />
         </Section>
 
         <ResourceQuantitiesPanel realized={stats.resourceQuantities} backlog={stats.backlogResourceQuantities} periodLabel={stats.period.label} />
@@ -245,15 +245,15 @@ export default function MobileAnalytics({ products, onPrint }: Props) {
             aria-expanded={legalReconciliationOpen}
             className="flex min-h-13 w-full items-center justify-between gap-3 px-4 text-left active:bg-slate-50"
           >
-            <h2 className="text-base font-semibold text-slate-900">Συμφωνία με παραστατικά</h2>
+            <h2 className="font-display text-lg font-bold text-slate-900">Τιμολογήθηκαν όλα;</h2>
             <ChevronDown size={18} className={`shrink-0 text-slate-500 transition-transform ${legalReconciliationOpen ? 'rotate-180' : ''}`} aria-hidden />
           </button>
           {legalReconciliationOpen && (
             <dl className="divide-y divide-slate-100 border-t border-slate-100 px-4 text-sm">
               {[
-                ['Καθαρά', formatCurrency(stats.legal.issuedNet)],
+                ['Τιμολογήσαμε, χωρίς ΦΠΑ', formatCurrency(stats.legal.issuedNet)],
                 ['ΦΠΑ', formatCurrency(stats.legal.issuedVat)],
-                ['Πλήθος', formatNumber(stats.legal.issuedCount)],
+                ['Παραστατικά', formatNumber(stats.legal.issuedCount)],
               ].map(([label, value]) => (
                 <div key={label} className="flex items-center justify-between py-2.5">
                   <dt className="text-slate-600">{label}</dt>
@@ -261,7 +261,7 @@ export default function MobileAnalytics({ products, onPrint }: Props) {
                 </div>
               ))}
               <div className="flex items-center justify-between py-2.5">
-                <dt className="text-slate-600">Διαφορά</dt>
+                <dt className="text-slate-600">Διαφορά από όσα στείλαμε</dt>
                 <dd><StatusPill tone={Math.abs(stats.legal.netGap) < 0.01 ? 'success' : 'warning'} className="tabular-nums">{formatCurrency(stats.legal.netGap)}</StatusPill></dd>
               </div>
             </dl>

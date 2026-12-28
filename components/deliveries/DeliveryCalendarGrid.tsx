@@ -51,12 +51,12 @@ function DeliveryPill({ item, isSelected, detail, onClick }: { item: EnrichedDel
       aria-pressed={isSelected}
       onClick={onClick}
       className={`pointer-events-auto relative flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 text-left text-xs font-medium transition-colors ${detail ? '' : 'w-full'} ${pillTone(item, isSelected)}`}
-      title={`${getOrderDisplayName(item.order)} · ${late ? 'εκπρόθεσμο · ' : ''}${readiness.text}`}
+      title={`${getOrderDisplayName(item.order)} · ${late ? 'άργησε · ' : ''}${readiness.text}`}
     >
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${readiness.dot}`} aria-hidden />
       <span className="min-w-0 truncate"><OrderCustomerName order={item.order} /></span>
       {detail && <span className={`shrink-0 ${isSelected ? 'text-laurel-700' : 'text-slate-500'}`}>{detail}</span>}
-      <span className="sr-only">{late ? 'εκπρόθεσμο, ' : ''}{readiness.text}</span>
+      <span className="sr-only">{late ? 'άργησε, ' : ''}{readiness.text}</span>
     </button>
   );
 }
@@ -268,7 +268,7 @@ export default function DeliveryCalendarGrid({
             <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden /> Έτοιμο</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden /> Εν μέρει έτοιμο</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-slate-400" aria-hidden /> Στην παραγωγή</span>
-            <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-red-100" aria-hidden /> Εκπρόθεσμο</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-red-100" aria-hidden /> Άργησε</span>
           </p>
         </>
       )}

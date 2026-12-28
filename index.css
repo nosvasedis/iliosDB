@@ -67,27 +67,27 @@
   --color-slate-400: #74849c;
 }
 
-/* Screen theme: oxidised-silver neutrals, tighter corners, calmer weights. It changes the values
+/* Screen theme: warm paper neutrals, soft corners, calmer weights. It changes the values
    behind the existing utilities, so every screen shares it. Printed documents keep the stock
    values above: they render inside .print-view (or with print media), and the page breaks of legal
    documents are measured from them. */
 @media screen {
   body.ilios-screen {
-    --color-slate-50: #f6f7f4;
-    --color-slate-100: #eef0ea;
-    --color-slate-200: #dfe3d9;
-    --color-slate-300: #c8cec0;
-    --color-slate-400: #757d6d;
-    --color-slate-500: #5f6756;
-    --color-slate-600: #4a5142;
-    --color-slate-700: #353b2e;
-    --color-slate-800: #21271b;
-    --color-slate-900: #12170c;
-    --color-slate-950: #080c04;
-    --radius-3xl: 1.125rem;
-    --radius-2xl: 0.875rem;
-    --radius-xl: 0.625rem;
-    --radius-lg: 0.5rem;
+    --color-slate-50: #f8f7f2;
+    --color-slate-100: #f1efe8;
+    --color-slate-200: #e6e3d9;
+    --color-slate-300: #d1cdc0;
+    --color-slate-400: #726f65;
+    --color-slate-500: #605d53;
+    --color-slate-600: #4c4a40;
+    --color-slate-700: #38362e;
+    --color-slate-800: #24231c;
+    --color-slate-900: #16150f;
+    --color-slate-950: #0b0a06;
+    --radius-3xl: 1.5rem;
+    --radius-2xl: 1.25rem;
+    --radius-xl: 0.875rem;
+    --radius-lg: 0.625rem;
     --font-weight-black: 700;
     --font-weight-extrabold: 700;
     --font-weight-bold: 600;
@@ -122,12 +122,12 @@
     *::-webkit-scrollbar { width: 10px; height: 10px; }
     *::-webkit-scrollbar-track { background: transparent; }
     *::-webkit-scrollbar-thumb {
-      background-color: #c8cec0;
+      background-color: #d1cdc0;
       border: 2px solid transparent;
       border-radius: 999px;
       background-clip: content-box;
     }
-    *::-webkit-scrollbar-thumb:hover { background-color: #9aa18f; }
+    *::-webkit-scrollbar-thumb:hover { background-color: #a29e91; }
     *::-webkit-scrollbar-button { display: none; }
   }
 }

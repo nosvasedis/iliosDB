@@ -30,6 +30,8 @@ export function buildInsights(params: {
   commissions: readonly SellerCommission[];
   assignments: readonly ProductionStageAssignment[];
   expenses: readonly FinanceExpense[];
+  /** False until the first receipt is written down: before that every delivery looks unpaid. */
+  tracksReceipts?: boolean;
   receiptsTotal: number;
   previousReceiptsTotal: number;
   today: string;
@@ -37,20 +39,20 @@ export function buildInsights(params: {
   const insights: FinanceInsight[] = [];
 
   const overdueCustomers = params.customerBalances.filter((balance) => balance.maxDaysOverdue > 60 && balance.total > 1);
-  if (overdueCustomers.length > 0) {
+  if (params.tracksReceipts !== false && overdueCustomers.length > 0) {
     const amount = overdueCustomers.reduce((sum, balance) => sum + balance.aging.d90 + balance.aging.d90plus + balance.aging.d60, 0);
     insights.push({
       id: 'overdue-customers', tone: 'bad', target: 'income', weight: 100 + amount / 100,
-      title: `${overdueCustomers.length} ${overdueCustomers.length === 1 ? 'πελάτης εκπρόθεσμος' : 'πελάτες εκπρόθεσμοι'} > 60 ημ.`,
-      detail: `${formatEuro(amount)} σε καθυστέρηση. Μεγαλύτερο υπόλοιπο: ${overdueCustomers[0].customerName}.`,
+      title: `${overdueCustomers.length} ${overdueCustomers.length === 1 ? 'πελάτης άργησε' : 'πελάτες άργησαν'} πάνω από 2 μήνες`,
+      detail: `Περιμένουμε ${formatEuro(amount, 0)}. Ίσως αξίζει ένα τηλεφώνημα, πρώτα στον πελάτη ${overdueCustomers[0].customerName}.`,
     });
   }
 
   const overLimit = params.customerBalances.filter((balance) => balance.overCreditLimit);
-  if (overLimit.length > 0) {
+  if (params.tracksReceipts !== false && overLimit.length > 0) {
     insights.push({
       id: 'credit-limit', tone: 'warn', target: 'income', weight: 80,
-      title: `${overLimit.length} ${overLimit.length === 1 ? 'πελάτης ξεπερνά' : 'πελάτες ξεπερνούν'} το πιστωτικό όριο`,
+      title: `${overLimit.length} ${overLimit.length === 1 ? 'πελάτης ξεπερνά' : 'πελάτες ξεπερνούν'} το όριο που τους έχουμε βάλει`,
       detail: overLimit.slice(0, 3).map((balance) => balance.customerName).join(', '),
     });
   }
@@ -60,7 +62,7 @@ export function buildInsights(params: {
     const amount = overduePayables.reduce((sum, balance) => sum + balance.overdue, 0);
     insights.push({
       id: 'overdue-payables', tone: 'warn', target: 'partners', weight: 85,
-      title: `${formatEuro(amount)} ληξιπρόθεσμα προς ${overduePayables.length} ${overduePayables.length === 1 ? 'συνεργάτη' : 'συνεργάτες'}`,
+      title: `Έπρεπε να έχουμε πληρώσει ${formatEuro(amount, 0)} σε ${overduePayables.length} ${overduePayables.length === 1 ? 'συνεργάτη' : 'συνεργάτες'}`,
       detail: overduePayables.slice(0, 3).map((balance) => balance.party?.name || '—').join(', '),
     });
   }
@@ -69,8 +71,8 @@ export function buildInsights(params: {
   if (unbilled.length > 0) {
     insights.push({
       id: 'unbilled-work', tone: 'info', target: 'partners', weight: 60 + unbilled.length,
-      title: `${unbilled.length} ${unbilled.length === 1 ? 'παρτίδα αχρέωτη' : 'παρτίδες αχρέωτες'} σε συνεργάτες`,
-      detail: 'Έτοιμες για εκκαθάριση με βάση τους τιμοκαταλόγους τους.',
+      title: `${unbilled.length} ${unbilled.length === 1 ? 'δουλειά συνεργάτη δεν έχει χρεωθεί' : 'δουλειές συνεργατών δεν έχουν χρεωθεί'}`,
+      detail: 'Υπολογίστε τι τους χρωστάμε, με βάση τις τιμές τους.',
     });
   }
 
@@ -78,7 +80,7 @@ export function buildInsights(params: {
   if (pendingRecurring.length > 0) {
     insights.push({
       id: 'expected-bills', tone: 'info', target: 'expenses', weight: 70,
-      title: `${pendingRecurring.length} ${pendingRecurring.length === 1 ? 'αναμενόμενος λογαριασμός' : 'αναμενόμενοι λογαριασμοί'} προς επιβεβαίωση`,
+      title: `${pendingRecurring.length} ${pendingRecurring.length === 1 ? 'λογαριασμός μάλλον ήρθε' : 'λογαριασμοί μάλλον ήρθαν'}. Γράψτε το ποσό`,
       detail: pendingRecurring.slice(0, 3).map((expense) => expense.description || '—').join(', '),
     });
   }
@@ -86,8 +88,8 @@ export function buildInsights(params: {
   params.budgets.filter((usage) => usage.ratio >= 0.9).slice(0, 2).forEach((usage) => {
     insights.push({
       id: `budget-${usage.category.id}`, tone: usage.ratio > 1 ? 'bad' : 'warn', target: 'expenses', weight: 75 * usage.ratio,
-      title: `${usage.category.name}: ${Math.round(usage.ratio * 100)}% του προϋπολογισμού`,
-      detail: `${formatEuro(usage.spent)} από ${formatEuro(usage.budget)}.`,
+      title: usage.ratio > 1 ? `${usage.category.name}: ξεπεράσαμε όσα είχαμε υπολογίσει` : `${usage.category.name}: φτάνουμε όσα είχαμε υπολογίσει`,
+      detail: `Ξοδέψαμε ${formatEuro(usage.spent, 0)} από τα ${formatEuro(usage.budget, 0)}.`,
     });
   });
 
@@ -104,8 +106,8 @@ export function buildInsights(params: {
   movers.slice(0, 2).forEach((mover) => {
     insights.push({
       id: `mover-${mover.category.id}`, tone: mover.change > 0 ? 'warn' : 'good', target: 'expenses', weight: 50 + Math.abs(mover.change) * 10,
-      title: `${mover.category.name} ${pct(mover.change)} έναντι προηγούμενης περιόδου`,
-      detail: `${formatEuro(mover.now)} τώρα, ${formatEuro(mover.before)} πριν.`,
+      title: `${mover.category.name}: ξοδέψαμε ${mover.change > 0 ? 'περισσότερα' : 'λιγότερα'} από πριν (${pct(mover.change)})`,
+      detail: `${formatEuro(mover.now, 0)} τώρα, ${formatEuro(mover.before, 0)} την προηγούμενη περίοδο.`,
     });
   });
 
@@ -113,7 +115,7 @@ export function buildInsights(params: {
   if (owed.length > 0) {
     insights.push({
       id: 'commissions', tone: 'info', target: 'partners', weight: 55,
-      title: `Προμήθειες πλασιέ προς εξόφληση: ${formatEuro(owed.reduce((sum, commission) => sum + commission.owed, 0))}`,
+      title: `Χρωστάμε ${formatEuro(owed.reduce((sum, commission) => sum + commission.owed, 0), 0)} σε προμήθειες πλασιέ`,
       detail: owed.slice(0, 3).map((commission) => `${commission.sellerName} ${formatEuro(commission.owed)}`).join(' · '),
     });
   }
@@ -123,8 +125,8 @@ export function buildInsights(params: {
     if (Math.abs(change) >= 0.1) {
       insights.push({
         id: 'receipts-trend', tone: change > 0 ? 'good' : 'warn', target: 'income', weight: 45,
-        title: `Εισπράξεις ${pct(change)} έναντι προηγούμενης περιόδου`,
-        detail: `${formatEuro(params.receiptsTotal)} τώρα, ${formatEuro(params.previousReceiptsTotal)} πριν.`,
+        title: `Μπήκαν ${change > 0 ? 'περισσότερα' : 'λιγότερα'} χρήματα από πριν (${pct(change)})`,
+        detail: `${formatEuro(params.receiptsTotal, 0)} τώρα, ${formatEuro(params.previousReceiptsTotal, 0)} την προηγούμενη περίοδο.`,
       });
     }
   }
@@ -134,8 +136,8 @@ export function buildInsights(params: {
     if (xShare >= 0.4) {
       insights.push({
         id: 'x-share', tone: 'info', target: 'expenses', weight: 30,
-        title: `${Math.round(xShare * 100)}% των εξόδων χωρίς παραστατικό`,
-        detail: 'Τα έξοδα Χ δεν εκπίπτουν· ελέγξτε αν κάποια μπορούν να γίνουν με τιμολόγιο.',
+        title: `Από κάθε 100 € εξόδων, τα ${Math.round(xShare * 100)} € είναι χωρίς τιμολόγιο`,
+        detail: 'Δεν μετράνε στην εφορία. Δείτε αν κάποια μπορούν να γίνουν με τιμολόγιο.',
       });
     }
   }

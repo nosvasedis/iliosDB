@@ -27,18 +27,18 @@ export function Money({ value, className = '', decimals }: { value: number; clas
 
 // ─── Charts ────────────────────────────────────────────────────────────────────
 
-/** One meaning per colour in every money chart: revenue ink, profit emerald, cost/expense gold. */
+/** One meaning per colour in every money chart: what came in is leaf green, what is left dark laurel, what went out gold. */
 export const CHART = {
-  revenue: '#353b2e',
-  revenueMuted: '#c8cec0',
-  profit: '#059669',
-  cost: '#b1842c',
-  previous: '#757d6d',
-  grid: '#e8ebe3',
-  cursor: 'rgba(18, 23, 12, 0.04)',
+  revenue: '#8aa65d',
+  revenueMuted: '#d1cdc0',
+  profit: '#32441d',
+  cost: '#cda23b',
+  previous: '#8f8b7e',
+  grid: '#edeae1',
+  cursor: 'rgba(80, 107, 44, 0.07)',
 } as const;
 
-export const AXIS_TICK = { fontSize: 11, fill: '#5f6756' } as const;
+export const AXIS_TICK = { fontSize: 11, fill: '#605d53' } as const;
 
 export function ChartTooltipBox({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -122,11 +122,11 @@ export const Panel = memo(function Panel({
     <section className={`flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white ${className}`}>
       <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 pb-3 pt-4">
         <div className="min-w-0 flex-1 basis-48">
-          <h2 className="flex items-center gap-1.5 text-base font-semibold text-slate-900">
+          <h2 className="flex items-center gap-1.5 font-display text-lg font-bold leading-snug text-slate-900">
             <span className="min-w-0">{title}</span>
             {hint ? <DashboardTermHint text={hint} /> : null}
           </h2>
-          {subtitle ? <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p> : null}
+          {subtitle ? <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p> : null}
         </div>
         {headerExtra || action ? (
           <div className="flex max-w-full flex-wrap items-center gap-2">
@@ -296,6 +296,40 @@ export const KpiTile = memo(function KpiTile({
   );
 });
 
+/** The few numbers under a story: words first, then the number. Borderless, on the tint of `StoryCard`. */
+export function StoryFigures({ label, items, isLoading = false }: {
+  label: string;
+  items: ReadonlyArray<{ id: string; label: string; value: React.ReactNode; sub?: React.ReactNode; hint?: string; onClick?: () => void }>;
+  isLoading?: boolean;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-3">
+      {items.map((item) => {
+        const Wrapper = item.onClick ? 'button' : 'div';
+        return (
+          <Wrapper
+            key={item.id}
+            {...(item.onClick ? { type: 'button' as const, onClick: item.onClick } : {})}
+            className={`group min-w-44 flex-1 rounded-2xl bg-white px-4 py-3.5 text-left ${item.onClick ? 'transition-colors hover:bg-laurel-100/60' : ''}`}
+          >
+            <span className="flex items-center gap-1.5 text-sm text-slate-600">
+              <span className="min-w-0">{item.label}</span>
+              {item.hint ? <DashboardTermHint text={item.hint} /> : null}
+              {item.onClick ? <ChevronRight size={16} className="ml-auto shrink-0 text-slate-400 transition-colors group-hover:text-slate-700" aria-hidden /> : null}
+            </span>
+            {isLoading ? <Shimmer className="mt-2 h-7 w-2/3" /> : (
+              <>
+                <span className="mt-0.5 block font-display text-2xl font-bold leading-tight tabular-nums text-slate-900">{item.value}</span>
+                {item.sub ? <span className="mt-0.5 block text-xs text-slate-500">{item.sub}</span> : null}
+              </>
+            )}
+          </Wrapper>
+        );
+      })}
+    </div>
+  );
+}
+
 // ─── Small stat ────────────────────────────────────────────────────────────────
 
 /** Supporting figure inside a panel: label over value, no box. */
@@ -351,7 +385,7 @@ export const BarList = memo(function BarList({
               <span className="block truncate text-slate-800" title={typeof row.label === 'string' ? row.label : undefined}>{row.label}</span>
             </td>
             <td className="w-1/3 py-2 pr-3" aria-hidden>
-              <span className="block h-1.5 rounded-full bg-slate-600" style={{ width: `${Math.max(2, (row.value / max) * 100)}%` }} />
+              <span className="block h-1.5 rounded-full bg-laurel-400" style={{ width: `${Math.max(2, (row.value / max) * 100)}%` }} />
             </td>
             {withSecondary ? <td className="whitespace-nowrap py-2 pr-4 text-right text-slate-500">{row.secondary}</td> : null}
             <td className="whitespace-nowrap py-2 text-right font-semibold tabular-nums text-slate-900">{formatValue(row.value)}</td>

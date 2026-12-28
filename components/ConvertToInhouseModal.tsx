@@ -274,7 +274,7 @@ export default function ConvertToInhouseModal({ product, settings, allMaterials,
                     </div>
 
                     <section>
-                        <h3 className="mb-3 text-base font-semibold text-slate-900">Ανάλυση Κόστους — Παλιό vs Νέο</h3>
+                        <h3 className="font-display mb-3 text-lg font-bold text-slate-900">Ανάλυση Κόστους — Παλιό vs Νέο</h3>
                         <ColumnHeads first="Στοιχείο" before="Εισαγωγή" after="Ιδιοπαραγωγή" />
                         <CostRow label="Ασήμι" oldVal={oldSilver} newVal={newSilver} sub={`${formatDecimal(product.weight_g + (product.secondary_weight_g || 0))}g`} />
                         <CostRow label="Χύτευση" oldVal={oldCasting} newVal={newCasting} sub={`${formatDecimal(totalWeight)}g × ${formatDecimal(getPricingRules(settings).casting_rate)}`} />
@@ -311,7 +311,7 @@ export default function ConvertToInhouseModal({ product, settings, allMaterials,
 
                     {hasVariants && (
                         <section>
-                            <h3 className="mb-3 text-base font-semibold text-slate-900">Κόστος Παραλλαγών</h3>
+                            <h3 className="font-display mb-3 text-lg font-bold text-slate-900">Κόστος Παραλλαγών</h3>
                             <ColumnHeads first="Παραλλαγή" before="Παλιό" after="Νέο" />
                             {variantPreviews.map((v) => (
                                 <div key={v.suffix} className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 border-b border-slate-100 py-2 last:border-b-0">
@@ -332,7 +332,7 @@ export default function ConvertToInhouseModal({ product, settings, allMaterials,
                     )}
 
                     <section className="border-t border-slate-200 pt-4">
-                        <h3 className="text-base font-semibold text-slate-900">Τι αλλάζει μετά τη μετατροπή</h3>
+                        <h3 className="font-display text-lg font-bold text-slate-900">Τι αλλάζει μετά τη μετατροπή</h3>
                         <ul className="mt-2 list-outside list-disc space-y-1 pl-5 text-sm text-slate-700">
                             <li>Ο τύπος γίνεται <strong>Ιδιοπαραγωγή</strong> — εμφανίζονται οι καρτέλες Συνταγή & Εργατικά</li>
                             <li>Εργατικά τεχνίτη υπολογίζονται αυτόματα με κλιμακωτή χρέωση βάσει βάρους</li>

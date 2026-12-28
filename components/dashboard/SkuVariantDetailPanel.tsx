@@ -146,7 +146,7 @@ export default function SkuVariantDetailPanel({ detail, gender, onSelectVariant 
               <Kpi label="Τεμάχια" value={formatNumber(summary.quantity)} />
               <Kpi label="Έσοδα" value={formatCurrency(summary.revenue)} />
               <Kpi label="Κέρδος" value={formatCurrency(summary.profit)} tone={summary.profit < 0 ? 'negative' : 'positive'} />
-              <Kpi label="Περιθώριο" value={summary.revenue > 0 ? `${formatDecimal(summary.margin, 1)}%` : '—'} />
+              <Kpi label="Μένουν στα 100 €" value={summary.revenue > 0 ? `${formatDecimal(summary.margin, 0)} €` : '—'} />
               <Kpi label="Πελάτες" value={formatNumber(summary.customerCount)} />
               <Kpi label="Παραγγελίες" value={formatNumber(summary.orderCount)} />
               <Kpi label="Αποστολές" value={formatNumber(summary.shipmentCount)} />

@@ -812,7 +812,7 @@ export default function PricingManager({ products, settings, materials }: Props)
       {mode === 'history' && (
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 md:grid-cols-[minmax(17rem,1fr)_minmax(0,2fr)]">
           <section aria-label="Λίστα αντιγράφων" className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
-            <h2 className="flex h-14 shrink-0 items-center border-b border-slate-200 px-4 text-base font-semibold text-slate-900">Αντίγραφα τιμών</h2>
+            <h2 className="font-display flex h-14 shrink-0 items-center border-b border-slate-200 px-4 text-lg font-bold text-slate-900">Αντίγραφα τιμών</h2>
             <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto">
               {loadingSnapshots ? <Spinner className="mx-auto mt-10 text-slate-400" /> : snapshots?.map(snap => {
                 const isSelected = selectedSnapshot?.id === snap.id;
@@ -844,7 +844,7 @@ export default function PricingManager({ products, settings, materials }: Props)
               <>
                 <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-2.5">
                   <div className="min-w-0">
-                    <h2 className="text-base font-semibold text-slate-900">Σύγκριση με τις σημερινές τιμές</h2>
+                    <h2 className="font-display text-lg font-bold text-slate-900">Σύγκριση με τις σημερινές τιμές</h2>
                     <p className="truncate text-xs text-slate-500">{new Date(selectedSnapshot.created_at).toLocaleString('el-GR')} · {selectedSnapshot.notes}</p>
                   </div>
                   <IconButton icon={X} label="Κλείσιμο σύγκρισης" onClick={() => setSelectedSnapshot(null)} />

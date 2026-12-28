@@ -29,15 +29,15 @@ export function eventsInWindow(events: FinanceLineEvent[], window: PeriodWindow)
 export type ProfitDimension = 'category' | 'subcategory' | 'theme' | 'collection' | 'product' | 'customer';
 
 export const PROFIT_DIMENSIONS: Array<{ value: ProfitDimension; label: string; singular: string }> = [
-  { value: 'category', label: 'Κατηγορίες', singular: 'Κατηγορία' },
-  { value: 'subcategory', label: 'Υποκατηγορίες', singular: 'Υποκατηγορία' },
+  { value: 'category', label: 'Είδη', singular: 'Είδος' },
+  { value: 'subcategory', label: 'Πιο αναλυτικά', singular: 'Είδος' },
   { value: 'theme', label: 'Θέματα', singular: 'Θέμα' },
   { value: 'collection', label: 'Συλλογές', singular: 'Συλλογή' },
   { value: 'product', label: 'Κωδικοί', singular: 'Κωδικός' },
   { value: 'customer', label: 'Πελάτες', singular: 'Πελάτης' },
 ];
 
-export const SPECIAL_CREATIONS_LABEL = 'Ειδικές κατασκευές (SP)';
+export const SPECIAL_CREATIONS_LABEL = 'Ειδικές δημιουργίες';
 
 export type AbcClass = 'A' | 'B' | 'C';
 
@@ -317,8 +317,8 @@ export function buildInsights(input: InsightInput): Insight[] {
     insights.push({
       id: 'missing-costs',
       tone: 'warning',
-      title: `${missingCostCount} ${missingCostCount === 1 ? 'κωδικός χωρίς κόστος' : 'κωδικοί χωρίς κόστος'}`,
-      detail: 'Το κέρδος εμφανίζεται μεγαλύτερο από το πραγματικό μέχρι να συμπληρωθούν στο Μητρώο.',
+      title: `${missingCostCount} ${missingCostCount === 1 ? 'κωδικός δεν έχει κόστος' : 'κωδικοί δεν έχουν κόστος'}`,
+      detail: 'Συμπληρώστε το, για να βλέπουμε σωστά τι μας μένει.',
       action: 'missing-costs',
     });
   }
@@ -328,10 +328,10 @@ export function buildInsights(input: InsightInput): Insight[] {
     insights.push({
       id: 'legal-gap',
       tone: gapShare > 0.05 ? 'warning' : 'info',
-      title: `Απόκλιση ${money(Math.abs(legal.netGap))} από τα παραστατικά`,
+      title: `Πωλήσεις και τιμολόγια διαφέρουν κατά ${money(Math.abs(legal.netGap))}`,
       detail: legal.netGap > 0
-        ? 'Έχουν αποσταλεί περισσότερα από όσα έχουν τιμολογηθεί στην περίοδο.'
-        : 'Έχουν τιμολογηθεί περισσότερα από όσα καταγράφονται ως αποστολές.',
+        ? 'Στείλαμε περισσότερα από όσα τιμολογήσαμε. Ίσως λείπει κάποιο παραστατικό.'
+        : 'Τιμολογήσαμε περισσότερα από όσα στείλαμε.',
       action: 'legal',
     });
   }
@@ -342,8 +342,8 @@ export function buildInsights(input: InsightInput): Insight[] {
       insights.push({
         id: 'revenue-change',
         tone: change > 0 ? 'positive' : 'negative',
-        title: `Έσοδα ${change > 0 ? '+' : ''}${pct(change)} ${comparisonLabel}`,
-        detail: `${money(totals.realizedNet)} έναντι ${money(previous.revenue)}.`,
+        title: `Πουλήσαμε ${pct(Math.abs(change), 0)} ${change > 0 ? 'περισσότερα' : 'λιγότερα'} ${comparisonLabel}`,
+        detail: `${money(totals.realizedNet)} τώρα, ${money(previous.revenue)} τότε.`,
       });
     }
     const marginChange = totals.margin - previous.margin;
@@ -351,8 +351,8 @@ export function buildInsights(input: InsightInput): Insight[] {
       insights.push({
         id: 'margin-change',
         tone: marginChange > 0 ? 'positive' : 'negative',
-        title: `Περιθώριο ${marginChange > 0 ? '+' : ''}${formatDecimal(marginChange, 1)} μον.`,
-        detail: `Από ${pct(previous.margin)} σε ${pct(totals.margin)} — ${marginChange > 0 ? 'καλύτερο μείγμα ή τιμές' : 'ελέγξτε εκπτώσεις και κόστη'}.`,
+        title: `Μας μένουν ${marginChange > 0 ? 'περισσότερα' : 'λιγότερα'} από κάθε πώληση`,
+        detail: `Στα 100 € μένουν ${formatDecimal(totals.margin, 0)} €, ενώ τότε έμεναν ${formatDecimal(previous.margin, 0)} €.${marginChange > 0 ? '' : ' Ίσως φταίνε οι εκπτώσεις ή το κόστος.'}`,
       });
     }
   }
@@ -361,8 +361,8 @@ export function buildInsights(input: InsightInput): Insight[] {
     insights.push({
       id: 'forecast',
       tone: 'info',
-      title: `Πρόβλεψη περιόδου ≈ ${money(forecast.projectedRevenue)}`,
-      detail: `Με τον τρέχοντα ρυθμό · ${pct(forecast.elapsedPct, 0)} της περιόδου έχει περάσει, ${forecast.daysLeft} ημέρες απομένουν.`,
+      title: `Θα κλείσουμε κοντά στα ${money(forecast.projectedRevenue)}`,
+      detail: `Αν συνεχίσουμε έτσι. ${forecast.daysLeft === 1 ? 'Μένει ακόμη 1 μέρα' : `Μένουν ακόμη ${forecast.daysLeft} μέρες`}.`,
     });
   }
 
@@ -372,8 +372,8 @@ export function buildInsights(input: InsightInput): Insight[] {
     insights.push({
       id: 'customer-concentration',
       tone: 'warning',
-      title: 'Υψηλή εξάρτηση από λίγους πελάτες',
-      detail: `Ο/η ${topCustomer.label} φέρνει ${pct(topCustomer.share, 0)} και οι 5 πρώτοι ${pct(top5, 0)} των εσόδων.`,
+      title: 'Στηριζόμαστε σε λίγους πελάτες',
+      detail: `Από κάθε 100 € πωλήσεων, τα ${formatDecimal(top5, 0)} € έρχονται από 5 πελάτες. Πρώτος πελάτης: ${topCustomer.label}, με ${formatDecimal(topCustomer.share, 0)} €.`,
       action: 'profitability-customer',
     });
   }
@@ -386,8 +386,8 @@ export function buildInsights(input: InsightInput): Insight[] {
       insights.push({
         id: 'category-margin',
         tone: 'info',
-        title: `${best.label}: το πιο κερδοφόρο (${pct(best.margin, 0)})`,
-        detail: `Το χαμηλότερο περιθώριο έχει «${worst.label}» με ${pct(worst.margin, 0)} σε ${pct(worst.share, 0)} των εσόδων.`,
+        title: `${best.label}: εδώ μας μένουν τα περισσότερα`,
+        detail: `Στα 100 € μένουν ${formatDecimal(best.margin, 0)} €. Τα λιγότερα αφήνει το είδος «${worst.label}»: ${formatDecimal(worst.margin, 0)} €.`,
         action: 'profitability-category',
       });
     }
@@ -399,8 +399,8 @@ export function buildInsights(input: InsightInput): Insight[] {
     insights.push({
       id: 'product-riser',
       tone: 'positive',
-      title: `${riser.label} σε άνοδο (+${pct(riser.delta ?? 0, 0)})`,
-      detail: `${money(riser.revenue)} στην περίοδο έναντι ${money(riser.previousRevenue ?? 0)}.`,
+      title: `${riser.label} ανεβαίνει (+${pct(riser.delta ?? 0, 0)})`,
+      detail: `${money(riser.revenue)} τώρα, ${money(riser.previousRevenue ?? 0)} τότε.`,
       action: 'profitability-product',
     });
   }
@@ -409,8 +409,8 @@ export function buildInsights(input: InsightInput): Insight[] {
     insights.push({
       id: 'product-faller',
       tone: 'negative',
-      title: `${faller.label} σε πτώση (${pct(faller.delta ?? 0, 0)})`,
-      detail: `${money(faller.revenue)} στην περίοδο έναντι ${money(faller.previousRevenue ?? 0)}.`,
+      title: `${faller.label} πέφτει (${pct(faller.delta ?? 0, 0)})`,
+      detail: `${money(faller.revenue)} τώρα, ${money(faller.previousRevenue ?? 0)} τότε.`,
       action: 'profitability-product',
     });
   }
@@ -421,8 +421,8 @@ export function buildInsights(input: InsightInput): Insight[] {
     insights.push({
       id: 'discounts',
       tone: discountRate >= 15 ? 'warning' : 'info',
-      title: `Εκπτώσεις ${pct(discountRate)} της αξίας`,
-      detail: `${money(totals.discount)} δόθηκαν σε εκπτώσεις στην περίοδο.`,
+      title: `Κάνουμε έκπτωση ${formatDecimal(discountRate, 0)} € στα 100 €`,
+      detail: `Συνολικά ${money(totals.discount)}.`,
     });
   }
 
@@ -431,8 +431,8 @@ export function buildInsights(input: InsightInput): Insight[] {
     insights.push({
       id: 'backlog-cover',
       tone: 'info',
-      title: `Ανοιχτές παραγγελίες ≈ ${formatDecimal(months, 1)} μήνες πωλήσεων`,
-      detail: `${money(totals.backlogNet)} σε ${totals.activeOrderCount} ανοιχτές παραγγελίες, με μέσο μηνιαίο τζίρο ${money(monthlyRunRate)}.`,
+      title: months < 1 ? 'Όσα περιμένουν να φύγουν είναι λιγότερα από τις πωλήσεις ενός μήνα' : `Όσα περιμένουν να φύγουν φτάνουν για ${formatDecimal(months, 1)} μήνες πωλήσεων`,
+      detail: `Περιμένουν ${money(totals.backlogNet)}. Έναν συνηθισμένο μήνα πουλάμε ${money(monthlyRunRate)}.`,
     });
   }
 

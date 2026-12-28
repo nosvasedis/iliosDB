@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronRight, FolderPlus, Paperclip, Pencil, Plus, Repeat } from 'lucide-react';
 import type { GlobalSettings, Material, Product, Supplier } from '../../types';
+import { formatCount } from '../../utils/numberFormat';
 import BookedResourceQuantitiesPanel from './BookedResourceQuantitiesPanel';
 import {
   buildCategoryTree,
@@ -26,17 +27,17 @@ import { BillingBadge, CategoryGlyph, EmptyNote, ProgressBar, SectionCard, forma
 type StatusFilter = 'all' | 'open' | 'expected' | 'paid';
 
 const STATUS_FILTERS: Array<{ value: StatusFilter; label: string }> = [
-  { value: 'all', label: 'Περιόδου' },
-  { value: 'open', label: 'Ανοιχτά' },
-  { value: 'expected', label: 'Αναμενόμενα' },
-  { value: 'paid', label: 'Εξοφλημένα' },
+  { value: 'all', label: 'Όλα' },
+  { value: 'open', label: 'Απλήρωτα' },
+  { value: 'expected', label: 'Έρχονται' },
+  { value: 'paid', label: 'Πληρωμένα' },
 ];
 
 const STATUS_META: Record<FinanceExpense['status'], { label: string; tone: Tone }> = {
   unpaid: { label: 'Απλήρωτο', tone: 'warning' },
-  partial: { label: 'Μερικώς', tone: 'warning' },
-  paid: { label: 'Εξοφλημένο', tone: 'success' },
-  expected: { label: 'Αναμενόμενο', tone: 'info' },
+  partial: { label: 'Πληρώθηκε ένα μέρος', tone: 'warning' },
+  paid: { label: 'Πληρωμένο', tone: 'success' },
+  expected: { label: 'Έρχεται', tone: 'info' },
 };
 
 export default function ExpensesTab({ workspace, summary, parties, settings, period, billingFilter, materials, products }: {
@@ -101,7 +102,7 @@ export default function ExpensesTab({ workspace, summary, parties, settings, per
             type="button"
             onClick={() => setCollapsed((previous) => { const next = new Set(previous); if (next.has(category.id)) next.delete(category.id); else next.add(category.id); return next; })}
             className={`rounded-sm p-0.5 text-slate-500 ${node.children.length ? '' : 'invisible'}`}
-            aria-label={isCollapsed ? 'Ανάπτυξη' : 'Σύμπτυξη'}
+            aria-label={isCollapsed ? 'Άνοιγμα' : 'Κλείσιμο'}
             aria-expanded={!isCollapsed}
           >
             <ChevronRight size={14} className={`transition-transform ${isCollapsed ? '' : 'rotate-90'}`} />
@@ -142,11 +143,10 @@ export default function ExpensesTab({ workspace, summary, parties, settings, per
   return (
     <div className="grid gap-5 lg:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[21rem_minmax(0,1fr)]">
       <SectionCard
-        title="Κατηγορίες"
-        subtitle={`${formatEuro(summary.total)} στην περίοδο`}
-        actions={<Button variant="quiet" size="sm" onClick={() => setManagingCategories(true)}>Διαχείριση</Button>}
+        title="Σε τι ξοδεύουμε"
+        actions={<Button variant="quiet" size="sm" onClick={() => setManagingCategories(true)}>Αλλαγές</Button>}
         bodyClassName="border-t border-slate-100 p-2"
-        className="self-start lg:sticky lg:top-0"
+        className="self-start lg:sticky lg:top-0 [&>header]:flex-nowrap"
       >
         <button
           type="button"
@@ -158,17 +158,17 @@ export default function ExpensesTab({ workspace, summary, parties, settings, per
         </button>
         <div className="max-h-[60vh] space-y-0.5 overflow-y-auto pr-1 custom-scrollbar">{tree.map(renderNode)}</div>
         <button type="button" onClick={() => setCategoryEditing({ parent_id: null })} className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900">
-          <FolderPlus size={16} aria-hidden /> Νέο Είδος εξόδων
+          <FolderPlus size={16} aria-hidden /> Νέα κατηγορία
         </button>
         <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
-          <div>Πάγια <div className="text-sm font-semibold tabular-nums text-slate-900">{formatEuro(summary.fixed, 0)}</div></div>
-          <div>Μεταβλητά <div className="text-sm font-semibold tabular-nums text-slate-900">{formatEuro(summary.variable, 0)}</div></div>
+          <div>Σταθερά <div className="text-sm font-semibold tabular-nums text-slate-900">{formatEuro(summary.fixed, 0)}</div></div>
+          <div>Που αλλάζουν <div className="text-sm font-semibold tabular-nums text-slate-900">{formatEuro(summary.variable, 0)}</div></div>
         </div>
       </SectionCard>
 
       <div className="min-w-0 space-y-5">
         {expected.length > 0 && (
-          <SectionCard title="Αναμενόμενοι λογαριασμοί" subtitle="Συμπληρώστε το πραγματικό ποσό όταν έρθει ο λογαριασμός" bodyClassName="border-t border-slate-100">
+          <SectionCard title="Λογαριασμοί που περιμένουμε" subtitle="Μόλις έρθει ο λογαριασμός, γράψτε το ποσό του" bodyClassName="border-t border-slate-100">
             <ul className="max-h-64 overflow-y-auto custom-scrollbar">
               {expected.map((expense) => (
                 <li key={expense.id} className="border-b border-slate-100 last:border-b-0">
@@ -176,7 +176,7 @@ export default function ExpensesTab({ workspace, summary, parties, settings, per
                     <span className="w-22 shrink-0 tabular-nums text-slate-500">{formatDay(expense.expense_date)}</span>
                     <span className="min-w-0 flex-1 truncate font-medium text-slate-900">{expense.description}</span>
                     <span className="tabular-nums text-slate-600">~{formatEuro(expense.amount_gross)}</span>
-                    <span className="flex items-center gap-0.5 whitespace-nowrap text-xs font-semibold text-sky-800">Επιβεβαίωση ποσού <ChevronRight size={14} aria-hidden /></span>
+                    <span className="flex items-center gap-0.5 whitespace-nowrap text-xs font-semibold text-laurel-700">Γράψτε το ποσό <ChevronRight size={14} aria-hidden /></span>
                   </button>
                 </li>
               ))}
@@ -185,8 +185,8 @@ export default function ExpensesTab({ workspace, summary, parties, settings, per
         )}
 
         <SectionCard
-          title={selectedCategory ? categoryBreadcrumb(selectedCategory, workspace.categories) : 'Καταχωρίσεις'}
-          subtitle={`${rows.length} εγγραφές`}
+          title={selectedCategory ? categoryBreadcrumb(selectedCategory, workspace.categories) : 'Τα έξοδά μας'}
+          subtitle={rows.length > 0 ? formatCount(rows.length, 'έξοδο', 'έξοδα') : undefined}
           actions={selectedCategory ? <Button icon={Plus} onClick={() => setEditing({ category_id: selectedCategory })}>Νέο έξοδο εδώ</Button> : null}
           bodyClassName="p-0"
         >
@@ -195,7 +195,7 @@ export default function ExpensesTab({ workspace, summary, parties, settings, per
             <SearchField value={search} onChange={setSearch} label="Αναζήτηση εξόδων" placeholder="Αναζήτηση…" className="min-w-44 flex-1" />
           </div>
           {rows.length === 0 ? (
-            <div className="border-t border-slate-100"><EmptyNote title="Καμία καταχώριση" detail="Πατήστε «Νέο έξοδο» για γρήγορη καταχώριση." /></div>
+            <div className="border-t border-slate-100"><EmptyNote title="Δεν υπάρχει κάποιο έξοδο εδώ" detail="Πατήστε «Νέο έξοδο» πάνω δεξιά και γράψτε το πρώτο. Θέλει μόνο ποσό και κατηγορία." /></div>
           ) : (
             <div className="overflow-x-auto border-t border-slate-200">
               <table className="w-full min-w-2xl text-sm">
@@ -224,7 +224,7 @@ export default function ExpensesTab({ workspace, summary, parties, settings, per
                                   {expense.description || category?.name || 'Έξοδο'}
                                 </button>
                                 {expense.attachment_key && (
-                                  <IconButton icon={Paperclip} size="sm" label="Προβολή παραστατικού" className="-my-1.5" onClick={(event) => { event.stopPropagation(); setViewingAttachment(expense.attachment_key!); }} />
+                                  <IconButton icon={Paperclip} size="sm" label="Δείτε το παραστατικό" className="-my-1.5" onClick={(event) => { event.stopPropagation(); setViewingAttachment(expense.attachment_key!); }} />
                                 )}
                               </div>
                               <div className="truncate text-xs text-slate-500">
@@ -251,16 +251,16 @@ export default function ExpensesTab({ workspace, summary, parties, settings, per
           )}
         </SectionCard>
 
-        <BookedResourceQuantitiesPanel expenses={rows} categories={workspace.categories} materials={materials} products={products} periodLabel={status === 'open' ? 'Ανοιχτά έξοδα · όλες οι ημερομηνίες · τρέχοντα φίλτρα' : `${period.from} – ${period.to} · τρέχοντα φίλτρα`} />
+        {rows.length === 0 ? null : <BookedResourceQuantitiesPanel expenses={rows} categories={workspace.categories} materials={materials} products={products} periodLabel={status === 'open' ? 'Από όσα έξοδα βλέπετε πιο πάνω, όλες οι ημερομηνίες' : 'Από όσα έξοδα βλέπετε πιο πάνω'} />}
 
         <SectionCard
-          title="Επαναλαμβανόμενα έξοδα"
-          subtitle="Ρεύμα, τηλέφωνα, ενοίκια: εμφανίζονται αυτόματα πριν λήξουν"
+          title="Έξοδα που έρχονται ξανά και ξανά"
+          subtitle="Ρεύμα, τηλέφωνο, ενοίκιο: τα θυμόμαστε εμείς για εσάς πριν λήξουν"
           actions={<Button icon={Plus} onClick={() => setRecurringEditing({})}>Νέο</Button>}
           bodyClassName="border-t border-slate-100"
         >
           {workspace.recurring.length === 0 ? (
-            <EmptyNote icon={Repeat} title="Κανένα επαναλαμβανόμενο έξοδο" detail="Π.χ. ΔΕΗ κάθε 2 μήνες, κινητό κάθε μήνα." />
+            <EmptyNote icon={Repeat} title="Δεν έχουμε βάλει κάποιο ακόμη" detail="Για παράδειγμα, ΔΕΗ κάθε 2 μήνες ή κινητό κάθε μήνα." />
           ) : (
             <div>
               {workspace.recurring.map((template) => {
@@ -270,7 +270,7 @@ export default function ExpensesTab({ workspace, summary, parties, settings, per
                     <CategoryGlyph icon={categoryIconKey(template.category_id, workspace.categories)} color={categoryColor(template.category_id, workspace.categories)} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-slate-900">{template.description || category?.name}</span>
-                      <span className="block text-xs text-slate-500">{FREQUENCY_LABELS[template.frequency]}{template.is_active ? '' : ' · ανενεργό'}</span>
+                      <span className="block text-xs text-slate-500">{FREQUENCY_LABELS[template.frequency]}{template.is_active ? '' : ' · σε παύση'}</span>
                     </span>
                     <BillingBadge billing={template.billing} compact />
                     <span className="w-24 text-right text-sm font-semibold tabular-nums text-slate-900">~{formatEuro(template.estimated_amount)}</span>

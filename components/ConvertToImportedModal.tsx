@@ -166,7 +166,7 @@ export default function ConvertToImportedModal({
                     {step === 3 && (
                         <>
                             <section>
-                                <h3 className="text-base font-semibold text-slate-900">Κόστος — παλιό vs νέο</h3>
+                                <h3 className="font-display text-lg font-bold text-slate-900">Κόστος — παλιό vs νέο</h3>
                                 <dl className="mt-2 text-sm">
                                     <div className="flex items-baseline justify-between border-b border-slate-100 py-2">
                                         <dt className="text-slate-600">Ιδιοπαραγωγή</dt>
@@ -183,7 +183,7 @@ export default function ConvertToImportedModal({
                                 </dl>
                             </section>
                             <section className="border-t border-slate-200 pt-4">
-                                <h3 className="text-base font-semibold text-slate-900">Τι αλλάζει</h3>
+                                <h3 className="font-display text-lg font-bold text-slate-900">Τι αλλάζει</h3>
                                 <ul className="mt-2 list-outside list-disc space-y-1 pl-5 text-sm text-slate-700">
                                     <li>Ο τύπος γίνεται <strong>Εισαγωγή</strong> — φεύγουν Συνταγή και Εργατικά εργαστηρίου</li>
                                     <li>Συνταγή και λάστιχα αδειάζουν</li>

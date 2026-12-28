@@ -72,14 +72,14 @@ export default function SilverMarketPanel({ savedPrice, controls }: { savedPrice
   return (
     <section aria-labelledby={titleId} className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white">
       <header className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2 sm:px-5">
-        <h2 id={titleId} className="text-base font-semibold text-slate-900">Ασήμι</h2>
+        <h2 id={titleId} className="font-display text-lg font-bold text-slate-900">Η τιμή του ασημιού</h2>
         <button
           type="button" disabled={!canRefresh || refreshing}
           onClick={() => { void quote.refetch(); void history.refetch(); }}
           className="-mr-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60"
         >
           <RefreshCw size={14} className={refreshing ? 'motion-safe:animate-spin' : undefined} aria-hidden="true" />
-          Ανανέωση αγοράς
+          Νέα τιμή
         </button>
       </header>
 
@@ -87,14 +87,14 @@ export default function SilverMarketPanel({ savedPrice, controls }: { savedPrice
       <div className={`grid min-w-0 grid-cols-2 divide-x divide-slate-100 ${full ? 'md:grid-cols-3' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1.2fr)]'}`}>
         <div className={cell}>
           <p className="flex items-center gap-2 text-xs font-medium text-slate-600">
-            <span className="h-0 w-3.5 shrink-0 border-t-2 border-dashed border-gold-500" aria-hidden="true" />Τιμή προγράμματος
+            <span className="h-0 w-3.5 shrink-0 border-t-2 border-dashed border-gold-500" aria-hidden="true" />Εμείς υπολογίζουμε με
           </p>
           <Price value={savedPrice} />
-          <p className="mt-0.5 text-xs text-slate-500">Βάση κοστολόγησης</p>
+          <p className="mt-0.5 text-xs text-slate-500">με αυτήν βγαίνουν τα κόστη</p>
         </div>
         <div className={cell}>
           <p className="flex items-center gap-2 text-xs font-medium text-slate-600">
-            <span className="h-0.5 w-3.5 shrink-0 bg-laurel-600" aria-hidden="true" />Τιμή αγοράς
+            <span className="h-0.5 w-3.5 shrink-0 bg-laurel-600" aria-hidden="true" />Στην αγορά τώρα
           </p>
           <Price value={marketPrice} />
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
@@ -110,12 +110,12 @@ export default function SilverMarketPanel({ savedPrice, controls }: { savedPrice
           </div>
         </div>
         <div className={`col-span-2 border-t border-slate-100 ${cell} ${full ? 'md:col-span-1 md:border-t-0' : 'lg:col-span-1 lg:border-t-0'}`}>
-          <p className="text-xs font-medium text-slate-600">Διαφορά αγοράς–προγράμματος</p>
+          <p className="text-xs font-medium text-slate-600">Η αγορά είναι</p>
           {difference !== undefined ? (
             <>
               <p className="flex flex-wrap items-baseline gap-x-1.5 tabular-nums text-slate-900">
                 <span className="self-center" aria-hidden="true">{movementIcon}</span>
-                <span className="text-2xl font-semibold leading-tight tracking-tight">{signed(difference / savedPrice * 100, 1)}%</span>
+                <span className="text-2xl font-semibold leading-tight tracking-tight">{Math.abs(difference / savedPrice) < 0.0005 ? 'ίδια' : `${formatDecimal(Math.abs(difference / savedPrice) * 100, 1)}% ${difference < 0 ? 'πιο κάτω' : 'πιο πάνω'}`}</span>
               </p>
               <p className="mt-0.5 text-xs tabular-nums text-slate-500">{signed(difference, 3)} €/g</p>
             </>
@@ -124,7 +124,7 @@ export default function SilverMarketPanel({ savedPrice, controls }: { savedPrice
 
         {!full && (
           <div className={`col-span-2 border-t border-slate-100 lg:col-span-1 lg:border-t-0 ${cell}`}>
-            <p className="text-xs font-medium text-slate-600">Πορεία 7 ημερών</p>
+            <p className="text-xs font-medium text-slate-600">Οι τελευταίες 7 μέρες</p>
             {visibleHistory ? <SilverHistoryChart series={series} compact /> : (
               <p className="flex h-14 items-center text-xs text-slate-500">
                 {history.isLoading ? 'Φόρτωση ιστορικού…' : 'Δεν υπάρχουν διαθέσιμα σημεία για προεπισκόπηση'}
@@ -187,7 +187,7 @@ export default function SilverMarketPanel({ savedPrice, controls }: { savedPrice
             type="button" aria-expanded={expanded} aria-controls={historyId} onClick={() => setExpanded(!expanded)}
             className="-mr-2 ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
           >
-            {expanded ? 'Σύμπτυξη γραφήματος' : 'Πλήρες γράφημα'}
+            {expanded ? 'Κλείσιμο γραφήματος' : 'Δείτε το γράφημα'}
             <ChevronDown size={15} className={expanded ? 'rotate-180' : undefined} aria-hidden="true" />
           </button>
         )}

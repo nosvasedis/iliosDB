@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Ilios Kosmima ERP</title>
     <meta name="description" content="Jewelry Manufacturing Management System" />
-    <meta name="theme-color" content="#f6f7f4" />
+    <meta name="theme-color" content="#f8f7f2" />
     
     <link rel="manifest" href="/manifest.json?v=ilios-sun-v2" />
     <link rel="icon" type="image/x-icon" href="/icons/ilios-sun-v2/favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256" />
@@ -28,7 +28,7 @@
       html, body { overscroll-behavior-y: none; }
       body {
         font-family: 'Inter', sans-serif;
-        background-color: #f6f7f4;
+        background-color: #f8f7f2;
         margin: 0;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
@@ -49,14 +49,14 @@
       
       /* Opening of the app. Used twice: by the markup in #root, on screen before any script has
          loaded, and by IliosLoader while the account and the data are being fetched. */
-      .ilios-splash { height: 100vh; height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #f6f7f4; color: #21271b; }
+      .ilios-splash { height: 100vh; height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #f8f7f2; color: #24231c; }
       .ilios-splash-sun { position: relative; display: grid; place-items: center; width: 104px; height: 104px; }
       .ilios-splash-sun::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, rgba(205,162,59,.30), rgba(205,162,59,0) 68%); animation: ilios-glow 2.4s ease-in-out var(--splash-phase, 0ms) infinite; }
       .ilios-splash-sun img { position: relative; width: 72px; height: 72px; }
       .ilios-splash-name { margin-top: 14px; font: 700 17px/1.2 'Commissioner', 'Inter', sans-serif; word-spacing: .12em; }
-      .ilios-splash-bar { position: relative; overflow: hidden; width: 112px; height: 3px; margin-top: 18px; border-radius: 3px; background: #dfe3d9; }
+      .ilios-splash-bar { position: relative; overflow: hidden; width: 112px; height: 3px; margin-top: 18px; border-radius: 3px; background: #e6e3d9; }
       .ilios-splash-bar::after { content: ''; position: absolute; inset: 0; width: 45%; border-radius: 3px; background: #506b2c; animation: ilios-slide 1.2s cubic-bezier(.45,0,.4,1) var(--splash-phase, 0ms) infinite; }
-      .ilios-splash-detail { height: 0; font-size: 13px; color: #5f6756; transform: translateY(14px); animation: ilios-late .3s ease-out 2.5s backwards; }
+      .ilios-splash-detail { height: 0; font-size: 13px; color: #605d53; transform: translateY(14px); animation: ilios-late .3s ease-out 2.5s backwards; }
       @keyframes ilios-glow { 0%, 100% { transform: scale(.8); opacity: .5; } 50% { transform: scale(1.25); opacity: 1; } }
       @keyframes ilios-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
       @keyframes ilios-late { from { opacity: 0; } }
@@ -70,12 +70,12 @@
       
       /* Firefox only — Chromium keeps the ::-webkit-scrollbar styling below. */
       @supports not selector(::-webkit-scrollbar) {
-        .custom-scrollbar { scrollbar-width: thin; scrollbar-color: #dfe3d9 transparent; }
+        .custom-scrollbar { scrollbar-width: thin; scrollbar-color: #e6e3d9 transparent; }
       }
       .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
       .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-      .custom-scrollbar::-webkit-scrollbar-thumb { background: #dfe3d9; border-radius: 10px; }
-      .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #c8cec0; }
+      .custom-scrollbar::-webkit-scrollbar-thumb { background: #e6e3d9; border-radius: 10px; }
+      .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #d1cdc0; }
 
       /* Sidebar and other chrome that must never show browser scrollbars. */
       .ilios-no-scrollbar {

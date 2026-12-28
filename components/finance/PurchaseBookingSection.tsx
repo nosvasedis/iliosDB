@@ -76,7 +76,7 @@ export default function PurchaseBookingSection({ order, onChange }: { order: Sup
     <div className="rounded-xl border border-slate-200">
       <label className="flex cursor-pointer items-center gap-3 px-4 py-3">
         <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} className="h-4 w-4 accent-ink" />
-        <span className="flex-1 text-sm font-semibold text-slate-900">Καταχώριση εξόδου στον Οικονομικό Έλεγχο</span>
+        <span className="flex-1 text-sm font-semibold text-slate-900">Γράψτε το και στα έξοδα</span>
         {enabled && <span className="text-sm font-semibold tabular-nums text-slate-900">{formatEuro(gross)}</span>}
       </label>
       {enabled && lines && (

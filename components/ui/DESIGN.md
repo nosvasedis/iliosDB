@@ -3,6 +3,12 @@
 A silver workshop's ledger: calm, exact, quick to read. Oxidised-silver neutrals, near-black ink,
 and the gold of the Ilios sun. The jewellery photographs and the numbers are the decoration.
 
+## Voice
+- Friendly, never corporate: warm neutrals, soft corners, display headings, and sentences a person would say aloud.
+- «Πουλήσαμε», «Μας έμειναν», «Από κάθε 100 € μένουν» in place of «Πραγματοποιημένα έσοδα», «Μικτό κέρδος», «Περιθώριο». «Άργησε», not «Εκπρόθεσμο».
+- `StoryCard`: one plain sentence that answers the page, at most one per page, with `StoryFigures` below it. `Tip` explains what may surprise.
+- Never raise an alarm the data cannot support: until receipts are recorded, nobody is called late.
+
 ## Colour
 - **Neutrals**: `slate-*` (already re-tinted for the screen in index.css). Canvas is the page background; content sits on white.
 - **Laurel** (`laurel-*`): the accent. Solid `laurel-600` with white text for the main action, one per screen or dialog; a light tint for what is selected; `laurel-600` ring for focus.

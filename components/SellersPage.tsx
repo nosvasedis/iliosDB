@@ -264,9 +264,9 @@ export default function SellersPage() {
         <MetricStrip label="Σύνοψη πλασιέ" items={[
           { id: 'active', label: 'Ενεργοί πλασιέ', value: formatNumber(globalStats.activeSellers) },
           { id: 'orders', label: 'Παραγγελίες', value: formatNumber(globalStats.totalOrders), hint: 'χωρίς τις ακυρωμένες' },
-          { id: 'revenue', label: 'Πραγματοποιημένα έσοδα', value: formatCurrency(globalStats.totalRevenue) },
-          { id: 'earned', label: 'Κερδισμένες προμήθειες', value: formatCurrency(globalStats.totalCommission) },
-          { id: 'pending', label: 'Εκκρεμείς προμήθειες', value: formatCurrency(globalStats.pendingCommission) },
+          { id: 'revenue', label: 'Πούλησαν', value: formatCurrency(globalStats.totalRevenue) },
+          { id: 'earned', label: 'Κέρδισαν προμήθειες', value: formatCurrency(globalStats.totalCommission) },
+          { id: 'pending', label: 'Θα κερδίσουν ακόμη', value: formatCurrency(globalStats.pendingCommission) },
         ]} />
       )}
 
@@ -306,9 +306,9 @@ export default function SellersPage() {
 
             <div className="custom-scrollbar min-h-0 flex-1 space-y-6 overflow-y-auto p-5">
               <MetricStrip label="Αποτελέσματα πλασιέ" items={[
-                { id: 'revenue', label: 'Πραγματοποιημένα έσοδα', value: formatCurrency(detailStats.totalRevenue), hint: `μέσος όρος ${formatCurrency(detailStats.avgOrderValue)}` },
-                { id: 'earned', label: 'Κερδισμένες προμήθειες', value: formatCurrency(detailStats.totalCommission), hint: `${formatDecimal(detailStats.avgCommissionRate, 1)}% στα έσοδα` },
-                { id: 'pending', label: 'Εκκρεμείς προμήθειες', value: formatCurrency(detailStats.pendingCommission), hint: `${formatCurrency(detailStats.pendingRevenue)} εκκρεμής αξία` },
+                { id: 'revenue', label: 'Πούλησαν', value: formatCurrency(detailStats.totalRevenue), hint: `μέσος όρος ${formatCurrency(detailStats.avgOrderValue)}` },
+                { id: 'earned', label: 'Κέρδισαν προμήθειες', value: formatCurrency(detailStats.totalCommission), hint: `${formatDecimal(detailStats.avgCommissionRate, 1)}% στις πωλήσεις` },
+                { id: 'pending', label: 'Θα κερδίσουν ακόμη', value: formatCurrency(detailStats.pendingCommission), hint: `${formatCurrency(detailStats.pendingRevenue)} περιμένουν να φύγουν` },
               ]} />
 
               <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
@@ -471,7 +471,7 @@ function SellerLedger({ sellers, statsById, inactive, onDetail, onEdit, onToggle
               <th scope="col" className="py-2.5 pl-4 pr-3">Πλασιέ</th>
               <th scope="col" className="w-22 px-3 py-2.5 text-right">Προμήθεια</th>
               <th scope="col" className="hidden w-26 px-3 py-2.5 text-right @3xl:table-cell">Παραγγελίες</th>
-              <th scope="col" className="w-30 px-3 py-2.5 text-right" title="Πραγματοποιημένα έσοδα">Έσοδα</th>
+              <th scope="col" className="w-30 px-3 py-2.5 text-right" title="Όσα έφυγαν, χωρίς ΦΠΑ">Πούλησε</th>
               <th scope="col" className="hidden w-28 px-3 py-2.5 text-right @5xl:table-cell">30 ημέρες</th>
               <th scope="col" className="w-27 px-3 py-2.5 text-right" title="Κερδισμένες προμήθειες">Κερδισμένες</th>
               <th scope="col" className="hidden w-26 px-3 py-2.5 text-right @4xl:table-cell" title="Εκκρεμείς προμήθειες">Εκκρεμείς</th>

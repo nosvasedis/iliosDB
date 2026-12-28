@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Handshake, Plus, Wallet } from 'lucide-react';
 import type { GlobalSettings, Material, Product, ProductionBatch, Supplier } from '../../types';
+import { formatCount } from '../../utils/numberFormat';
 import { useUI } from '../UIProvider';
 import { useFinanceMutation } from '../../hooks/api/useFinance';
 import { financeRepository } from '../../features/finance/repository';
@@ -46,7 +47,7 @@ export default function PartnersTab({ workspace, parties, partyBalances, commiss
   batches: ProductionBatch[];
   settings?: GlobalSettings | null;
 }) {
-  const [kind, setKind] = useState<FinancePartyKind | 'all' | 'owed'>('owed');
+  const [kind, setKind] = useState<FinancePartyKind | 'all' | 'owed'>(() => (partyBalances.some((balance) => balance.balance > 0.01) || workspace.assignments.some((assignment) => !assignment.statement_id) ? 'owed' : 'all'));
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [view, setView] = useState<DetailView>('statement');
@@ -82,17 +83,17 @@ export default function PartnersTab({ workspace, parties, partyBalances, commiss
   return (
     <div className="space-y-5">
       <div className="grid gap-5 lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[21rem_minmax(0,1fr)]">
-        <SectionCard title="Συνεργάτες & Προμηθευτές" subtitle={`Υποχρεώσεις ${formatEuro(totalOwed)}`} bodyClassName="p-0" className="self-start">
+        <SectionCard title="Με ποιους δουλεύουμε" subtitle={totalOwed > 0.01 ? `Χρωστάμε συνολικά ${formatEuro(totalOwed, 0)}` : 'Δεν χρωστάμε πουθενά'} bodyClassName="p-0" className="self-start">
           <div className="space-y-3 px-5 pb-4">
             <SearchField value={search} onChange={setSearch} label="Αναζήτηση συνεργάτη" placeholder="Αναζήτηση…" />
             <div role="group" aria-label="Φίλτρο συνεργατών" className="flex flex-wrap gap-1.5">
-              {([['owed', 'Με υπόλοιπο'], ['all', 'Όλοι'], ...Object.entries(PARTY_KIND_META).map(([key, meta]) => [key, meta.label])] as Array<[string, string]>).map(([key, label]) => (
+              {([['owed', 'Τους χρωστάμε'], ['all', 'Όλοι'], ...Object.entries(PARTY_KIND_META).map(([key, meta]) => [key, meta.label])] as Array<[string, string]>).map(([key, label]) => (
                 <FilterChip key={key} active={kind === key} onClick={() => setKind(key as typeof kind)}>{label}</FilterChip>
               ))}
             </div>
           </div>
           <div className="max-h-[60vh] overflow-y-auto border-t border-slate-100 custom-scrollbar">
-            {list.length === 0 && <EmptyNote title="Κανείς σε αυτό το φίλτρο" detail="Νέους συνεργάτες (π.χ. καρφωτή, ΔΕΗ) προσθέτετε από τους Προμηθευτές." />}
+            {list.length === 0 && <EmptyNote title="Κανείς εδώ" detail="Πατήστε «Όλοι» για να τους δείτε όλους. Νέους συνεργάτες προσθέτετε από τους Προμηθευτές." />}
             {list.map((party) => {
               const balance = balanceById.get(party.id);
               const meta = PARTY_KIND_META[party.kind || 'supplier'];
@@ -113,9 +114,9 @@ export default function PartnersTab({ workspace, parties, partyBalances, commiss
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-slate-900">{party.name}</span>
                     <span className="block truncate text-xs text-slate-500">
-                      {meta.label}{unbilled ? ` · ${unbilled} αχρέωτες` : ''}
+                      {meta.label}{unbilled ? ` · ${formatCount(unbilled, 'δουλειά', 'δουλειές')} για χρέωση` : ''}
                     </span>
-                    {balance?.overdue ? <span className="block truncate text-xs font-medium text-red-700">ληξιπρόθ. {formatEuro(balance.overdue, 0)}</span> : null}
+                    {balance?.overdue ? <span className="block truncate text-xs font-medium text-amber-700">έπρεπε να πληρωθούν {formatEuro(balance.overdue, 0)}</span> : null}
                   </span>
                   <span className={`text-sm tabular-nums ${(balance?.balance || 0) > 0.01 ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>{formatEuro(balance?.balance || 0, 0)}</span>
                 </button>
@@ -132,9 +133,9 @@ export default function PartnersTab({ workspace, parties, partyBalances, commiss
                 <div className="min-w-0 flex-1 basis-56">
                   <h2 className="font-display text-xl font-bold text-slate-900">{selected.name}</h2>
                   <p className="mt-0.5 text-sm text-slate-500">
-                    {[PARTY_KIND_META[selected.kind || 'supplier'].label, selected.vat_number && `ΑΦΜ ${selected.vat_number}`, selected.iban && `IBAN ${selected.iban}`, selected.payment_terms_days ? `Πίστωση ${selected.payment_terms_days} ημ.` : null].filter(Boolean).join(' · ')}
+                    {[PARTY_KIND_META[selected.kind || 'supplier'].label, selected.vat_number && `ΑΦΜ ${selected.vat_number}`, selected.iban && `IBAN ${selected.iban}`, selected.payment_terms_days ? `Πληρώνουμε σε ${selected.payment_terms_days} μέρες` : null].filter(Boolean).join(' · ')}
                   </p>
-                  {!selected.vat_number && !selected.iban && !selected.payment_terms_days ? <p className="text-xs text-slate-500">Συμπληρώστε ΑΦΜ / IBAN / όρους από τους Προμηθευτές.</p> : null}
+                  {!selected.vat_number && !selected.iban && !selected.payment_terms_days ? <p className="text-xs text-slate-500">ΑΦΜ και IBAN συμπληρώνονται από τους Προμηθευτές.</p> : null}
                 </div>
                 <div className="flex gap-2">
                   <Button icon={Plus} onClick={() => setEditing({ party_id: selected.id, category_id: selected.default_category_id || undefined, billing: selected.default_billing || undefined })}>Έξοδο</Button>
@@ -149,48 +150,48 @@ export default function PartnersTab({ workspace, parties, partyBalances, commiss
               onChange={setView}
               label="Στοιχεία συνεργάτη"
               options={[
-                { value: 'statement', label: 'Καρτέλα' },
-                { value: 'rates', label: 'Τιμοκατάλογος' },
-                { value: 'settlement', label: 'Εκκαθάριση εργασιών', count: unbilledByParty.get(selected.id) || undefined },
+                { value: 'statement', label: 'Κινήσεις' },
+                { value: 'rates', label: 'Οι τιμές του' },
+                { value: 'settlement', label: 'Δουλειές για χρέωση', count: unbilledByParty.get(selected.id) || undefined },
               ]}
             />
 
             {view === 'statement' && (
-              <SectionCard title="Καρτέλα" subtitle="Χρεώσεις και πληρωμές με τρέχον υπόλοιπο" bodyClassName="border-t border-slate-200">
-                {statement.length === 0 ? <EmptyNote title="Καμία κίνηση" /> : (
+              <SectionCard title="Κινήσεις" subtitle="Τι μας χρέωσε και τι του πληρώσαμε, με τη σειρά" bodyClassName="border-t border-slate-200">
+                {statement.length === 0 ? <EmptyNote title="Δεν έχουμε γράψει κάτι ακόμη" /> : (
                   <PartyStatementTable rows={[...statement].reverse()} onOpenExpense={(id) => setEditing(workspace.expenses.find((expense) => expense.id === id) || null)} />
                 )}
               </SectionCard>
             )}
             {view === 'rates' && (
-              <SectionCard title="Τιμοκατάλογος συνεργάτη">
-                {!isWorker && <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">Ο τιμοκατάλογος χρησιμοποιείται για εξωτερικούς συνεργάτες (καρφωτής, τεχνίτης, χρυσωτής). Ορίστε τον τύπο «Συνεργάτης» στους Προμηθευτές.</p>}
+              <SectionCard title="Πόσο μας χρεώνει">
+                {!isWorker && <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">Οι τιμές χρειάζονται μόνο για όσους δουλεύουν για εμάς, όπως ο καρφωτής ή ο χρυσωτής. Αν είναι ένας από αυτούς, ορίστε τον ως «Συνεργάτη» στους Προμηθευτές.</p>}
                 <RateCardEditor partyId={selected.id} cards={workspace.rateCards.filter((card) => card.party_id === selected.id)} materials={materials} />
               </SectionCard>
             )}
-            {view === 'statement' && <BookedResourceQuantitiesPanel expenses={workspace.expenses.filter((expense) => expense.party_id === selected.id)} categories={workspace.categories} materials={materials} products={products} periodLabel="Όλες οι καταγεγραμμένες αγορές αυτού του συνεργάτη / προμηθευτή" />}
+            {view === 'statement' && statement.length > 0 && <BookedResourceQuantitiesPanel expenses={workspace.expenses.filter((expense) => expense.party_id === selected.id)} categories={workspace.categories} materials={materials} products={products} periodLabel="Όσα έχουμε αγοράσει από εδώ" />}
             {view === 'settlement' && (
-              <SectionCard title="Εκκαθάριση εργασιών" subtitle="Παρτίδες Παραγωγής × τιμοκατάλογος = έξοδο">
+              <SectionCard title="Δουλειές για χρέωση" subtitle="Διαλέξτε τι έκανε. Υπολογίζουμε το ποσό με τις τιμές του και το γράφουμε στα έξοδα.">
                 <StatementBuilder party={selected} workspace={workspace} products={products} materials={materials} batches={batches} />
               </SectionCard>
             )}
           </div>
         ) : (
-          <EmptyNote icon={Handshake} title="Επιλέξτε συνεργάτη" />
+          <EmptyNote icon={Handshake} title="Διαλέξτε κάποιον από τη λίστα" />
         )}
       </div>
 
-      <SectionCard title="Προμήθειες πλασιέ" subtitle="Κερδισμένες σε παραδόσεις (καθαρή αξία) μείον όσες έχουν πληρωθεί" bodyClassName="border-t border-slate-200">
-        {commissions.length === 0 ? <EmptyNote title="Καμία προμήθεια" /> : (
+      <SectionCard title="Προμήθειες πλασιέ" subtitle="Τι κέρδισε ο καθένας από όσα έφυγαν, και τι του έχουμε ήδη δώσει" bodyClassName="border-t border-slate-200">
+        {commissions.length === 0 ? <EmptyNote title="Δεν υπάρχουν προμήθειες ακόμη" /> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-3xl text-sm">
               <thead>
                 <tr className={TABLE_HEAD}>
                   <th className={TH}>Πλασιέ</th>
-                  <th className={`${TH} text-right`}>Σε αναμονή</th>
-                  <th className={`${TH} text-right`}>Κερδισμένη</th>
-                  <th className={`${TH} text-right`}>Πληρωμένη</th>
-                  <th className={`${TH} text-right`}>Οφείλεται</th>
+                  <th className={`${TH} text-right`}>Θα κερδίσει</th>
+                  <th className={`${TH} text-right`}>Κέρδισε</th>
+                  <th className={`${TH} text-right`}>Του δώσαμε</th>
+                  <th className={`${TH} text-right`}>Του χρωστάμε</th>
                   <th className={TH}><span className="sr-only">Ενέργειες</span></th>
                 </tr>
               </thead>
@@ -199,7 +200,7 @@ export default function PartnersTab({ workspace, parties, partyBalances, commiss
                   <tr key={commission.sellerId} className={TABLE_ROW}>
                     <td className={`w-full max-w-0 ${TD}`}>
                       <div className="truncate font-medium text-slate-900">{commission.sellerName}</div>
-                      <div className="truncate text-xs text-slate-500">{commission.lastPaidAt ? `Τελ. πληρωμή ${formatDay(commission.lastPaidAt)}` : 'Καμία πληρωμή'}</div>
+                      <div className="truncate text-xs text-slate-500">{commission.lastPaidAt ? `Πληρώθηκε τελευταία ${formatDay(commission.lastPaidAt)}` : 'Δεν έχει πληρωθεί ακόμη'}</div>
                     </td>
                     <td className={`${TD} whitespace-nowrap text-right tabular-nums text-slate-500`}>{formatEuro(commission.pending)}</td>
                     <td className={`${TD} whitespace-nowrap text-right tabular-nums text-slate-700`}>{formatEuro(commission.earned)}</td>
@@ -260,10 +261,10 @@ function CommissionPayModal({ commission, workspace, onClose }: { commission: Se
     <FinanceModal icon={Handshake} eyebrow="Πληρωμή προμήθειας" title={commission.sellerName} onClose={onClose} busy={pay.isPending} size="sm"
       footer={<SaveButton busy={pay.isPending} onClick={submit}><Check size={16} /> Πληρωμή</SaveButton>}>
       <div className="space-y-4">
-        <Field label="Ποσό" hint={`Οφειλόμενη: ${formatEuro(commission.owed)}`}><AmountInput value={amount} onChange={setAmount} large /></Field>
+        <Field label="Ποσό" hint={`Χρωστάμε ${formatEuro(commission.owed)}`}><AmountInput value={amount} onChange={setAmount} large /></Field>
         <Field label="Ημερομηνία"><input type="date" value={date} onChange={(event) => setDate(event.target.value)} className={inputClass} /></Field>
         <GroupField label="Παραστατικό"><BillingToggle value={billing} onChange={setBilling} /></GroupField>
-        <p className="text-xs text-slate-500">Καταχωρίζεται ως έξοδο στην «{category?.name || '—'}» και ως εξοφλημένο.</p>
+        <p className="text-xs text-slate-500">Θα γραφτεί στα έξοδα, στην κατηγορία «{category?.name || '—'}», ως πληρωμένο.</p>
       </div>
     </FinanceModal>
   );

@@ -57,7 +57,7 @@ export const DELIVERY_ACTION_COLORS: Record<DeliveryReminderAction, { border: st
 };
 
 export const DELIVERY_URGENCY_LABELS: Record<DeliveryUrgency, string> = {
-  overdue: 'Εκπρόθεσμο',
+  overdue: 'Άργησε',
   today: 'Σήμερα',
   soon: 'Άμεσα',
   upcoming: 'Επερχόμενο',

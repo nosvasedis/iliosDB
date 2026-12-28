@@ -96,7 +96,7 @@ export default function MobileDashboard({ products, settings, onNavigate, onOpen
                 iconElement={<BrandMark size={36} />}
                 iconWrapClassName="border-transparent"
                 title="Αρχική"
-                subtitle={`Καλησπέρα, ${profile?.full_name?.split(' ')[0] || 'Χρήστη'}`}
+                subtitle={`${new Date().getHours() < 12 ? 'Καλημέρα' : 'Καλησπέρα'}${profile?.full_name ? `, ${profile.full_name.split(' ')[0]}` : ''}`}
             />
 
             <div className="space-y-5 px-4 pt-4">
@@ -108,29 +108,29 @@ export default function MobileDashboard({ products, settings, onNavigate, onOpen
             />
 
             <MetricStrip
-                label="Βασικά μεγέθη"
+                label="Πώς πάμε"
                 items={[
                     {
                         id: 'pending',
-                        label: 'Εκκρεμής αξία',
+                        label: 'Περιμένουν να φύγουν',
                         value: <PrivateAmount value={stats.pendingRevenue} visible={showPendingRevenue} />,
-                        hint: formatCount(stats.activeOrdersCount, 'ανοιχτή παραγγελία', 'ανοιχτές παραγγελίες'),
+                        hint: formatCount(stats.activeOrdersCount, 'παραγγελία', 'παραγγελίες'),
                         onClick: () => setShowPendingRevenue(v => !v),
                     },
                     {
                         id: 'revenue',
-                        label: 'Έσοδα έτους',
+                        label: 'Πουλήσαμε φέτος',
                         value: <PrivateAmount value={stats.realizedRevenue} visible={showYearRevenue} />,
-                        hint: `${formatNumber(stats.shippedPieces)} τεμ. απεστάλησαν`,
+                        hint: `${formatNumber(stats.shippedPieces)} κομμάτια έφυγαν`,
                         onClick: () => setShowYearRevenue(v => !v),
                     },
                     {
                         id: 'production',
-                        label: 'Παρτίδες σε παραγωγή',
-                        value: formatNumber(stats.activeBatchesCount),
+                        label: 'Στο εργαστήριο',
+                        value: formatCount(stats.activeBatchesCount, 'παρτίδα', 'παρτίδες'),
                         hint: stats.delayedBatches > 0
-                            ? <span className="font-semibold text-amber-700">{formatCount(stats.delayedBatches, 'εκτός ορίου', 'εκτός ορίου')}</span>
-                            : 'Ομαλή ροή',
+                            ? <span className="font-semibold text-amber-700">{formatCount(stats.delayedBatches, 'παρτίδα αργεί', 'παρτίδες αργούν')}</span>
+                            : 'Όλα πάνε στην ώρα τους',
                     },
                 ]}
             />
@@ -155,13 +155,13 @@ export default function MobileDashboard({ products, settings, onNavigate, onOpen
 
             <section>
                 <div className="flex min-h-11 items-center justify-between">
-                    <h2 className="px-1 text-base font-semibold text-slate-900">Ενεργές παραγγελίες</h2>
+                    <h2 className="font-display px-1 text-lg font-bold text-slate-900">Παραγγελίες που τρέχουν</h2>
                     <button type="button" onClick={() => onNavigate?.('orders')} className="-mr-1 flex h-11 items-center gap-1 px-2 text-sm font-semibold text-slate-600">
                         Όλες <ChevronRight size={16} aria-hidden />
                     </button>
                 </div>
                 {stats.recentOrders.length === 0 ? (
-                    <EmptyState icon={CheckCircle} title="Όλες οι παραγγελίες ολοκληρώθηκαν!" size="compact" />
+                    <EmptyState icon={CheckCircle} title="Όλες οι παραγγελίες έφυγαν!" size="compact" />
                 ) : (
                     <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
                         {stats.recentOrders.map(order => {

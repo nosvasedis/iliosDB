@@ -809,7 +809,7 @@ export default function PriceListPage({ products, collections, onPrint }: Props)
                 {/* Result: what will be printed, and the button that prints it */}
                 <section aria-label="Προεπισκόπηση τιμοκαταλόγου" className="flex h-[75dvh] min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white lg:h-auto">
                     <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-4 py-2.5">
-                        <h2 className="text-base font-semibold text-slate-900">
+                        <h2 className="font-display text-lg font-bold text-slate-900">
                             Προεπισκόπηση <span className="font-medium tabular-nums text-slate-500">{formatNumber(filteredItems.length)}</span>
                         </h2>
                         <SearchField value={searchTerm} onChange={setSearchTerm} label="Αναζήτηση στη λίστα" placeholder="Αναζήτηση στη λίστα…" className="w-full max-w-xs" />

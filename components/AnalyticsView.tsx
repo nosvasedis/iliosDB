@@ -5,14 +5,14 @@ import {
   Coins,
   Eye,
   EyeOff,
-  LayoutDashboard,
   Printer,
   Receipt,
   RefreshCw,
+  Sun,
   Users,
 } from 'lucide-react';
 import { Product } from '../types';
-import { formatCount, formatDecimal, formatNumber } from '../utils/numberFormat';
+import { formatCount, formatNumber } from '../utils/numberFormat';
 import { FinancePeriodMode } from '../utils/financeAnalytics';
 import { useFinanceAnalytics } from '../hooks/api/useFinanceAnalytics';
 import { requestRegistrySku } from '../utils/registryHandoff';
@@ -34,22 +34,20 @@ import {
   type Insight,
   type ProfitDimension,
 } from '../features/analytics/analyticsViewModels';
-import { DASHBOARD_TERM_HINTS } from '../features/dashboard/dashboardTermHints';
+import { comparisonSentence, PERIOD_OPENING, periodInSentence } from '../features/dashboard/periodStory';
 import FinancePeriodSelector from './FinancePeriodSelector';
 import DesktopPageHeader from './DesktopPageHeader';
 import IliosLoader from './ui/IliosLoader';
 import PageErrorState from './ui/PageErrorState';
-import { Button, IconButton, PageTabs, SegmentedControl } from './ui/kit';
-import { DashboardPrivacyContext, KpiStrip, KpiTile, Money } from './dashboard/DashboardKit';
+import { Button, IconButton, PageTabs, SegmentedControl, StoryCard } from './ui/kit';
+import { DashboardPrivacyContext, Money, StoryFigures } from './dashboard/DashboardKit';
 import MissingCostsModal from './dashboard/MissingCostsModal';
 import ResourceQuantitiesPanel from './finance/ResourceQuantitiesPanel';
 import {
   CostStructurePanel,
   CustomersPanel,
-  ForecastRow,
   InsightsPanel,
   LegalReconciliationPanel,
-  PointsDelta,
   ProfitBridgePanel,
   ProfitabilityWorkspace,
   RankedMixPanel,
@@ -69,11 +67,11 @@ interface Props {
 
 type AnalyticsTab = 'overview' | 'profitability' | 'customers' | 'costs';
 
-const TABS: Array<{ id: AnalyticsTab; label: string; icon: typeof LayoutDashboard }> = [
-  { id: 'overview', label: 'Επισκόπηση', icon: LayoutDashboard },
-  { id: 'profitability', label: 'Κερδοφορία', icon: Receipt },
-  { id: 'customers', label: 'Πελάτες & Πλασιέ', icon: Users },
-  { id: 'costs', label: 'Κόστος & Παραστατικά', icon: Coins },
+const TABS: Array<{ id: AnalyticsTab; label: string; icon: typeof Sun }> = [
+  { id: 'overview', label: 'Με μια ματιά', icon: Sun },
+  { id: 'profitability', label: 'Τι αξίζει περισσότερο', icon: Receipt },
+  { id: 'customers', label: 'Πελάτες & πλασιέ', icon: Users },
+  { id: 'costs', label: 'Κόστος & τιμολόγια', icon: Coins },
 ];
 
 const STORAGE = {
@@ -225,8 +223,8 @@ export default function AnalyticsView({ products, onBack, onPrint, onNavigate, e
   if (isError && !stats) {
     return (
       <PageErrorState
-        title="Δεν φορτώθηκαν τα οικονομικά στοιχεία"
-        message={`Δοκιμάστε ξανά. Αν συνεχιστεί, ελέγξτε τη σύνδεση και τα δεδομένα παραστατικών. (${(error as Error)?.message || 'Άγνωστο σφάλμα'})`}
+        title="Τα στατιστικά δεν φόρτωσαν"
+        message={`Ελέγξτε τη σύνδεση και δοκιμάστε ξανά.${(error as Error)?.message ? ` (${(error as Error).message})` : ''}`}
         onRetry={refetch}
       />
     );
@@ -237,21 +235,25 @@ export default function AnalyticsView({ products, onBack, onPrint, onNavigate, e
   }
 
   const { totals } = stats;
+  // Without sales in the earlier period every line would only say «Νέο».
+  const hasComparison = Boolean(previousEvents?.length);
+  const opening = PERIOD_OPENING[periodMode];
+  const inSentence = periodInSentence(periodMode);
 
-  const amountsLabel = hideAmounts ? 'Ποσά κρυφά' : 'Ποσά ορατά';
-  const amountsTitle = hideAmounts ? 'Εμφάνιση ποσών' : 'Απόκρυψη ποσών';
+  const amountsLabel = hideAmounts ? 'Δείτε τα ποσά' : 'Κρύψτε τα ποσά';
+  const amountsTitle = hideAmounts ? 'Τα ποσά είναι κρυμμένα' : 'Τα ποσά φαίνονται';
 
   const analyticsControls = (
     <>
       <FinancePeriodSelector value={periodMode} onChange={setPeriodMode} />
       {embedded ? (
         // The finance hub shows its own main action and one more row of tabs: keep this line short.
-        <IconButton icon={hideAmounts ? EyeOff : Eye} label={`${amountsLabel} · ${amountsTitle}`} bordered aria-pressed={hideAmounts} onClick={() => setHideAmounts((value) => !value)} />
+        <IconButton icon={hideAmounts ? EyeOff : Eye} label={amountsLabel} bordered aria-pressed={hideAmounts} onClick={() => setHideAmounts((value) => !value)} />
       ) : (
         <Button icon={hideAmounts ? EyeOff : Eye} title={amountsTitle} aria-pressed={hideAmounts} onClick={() => setHideAmounts((value) => !value)}>{amountsLabel}</Button>
       )}
-      <IconButton icon={RefreshCw} label="Ανανέωση δεδομένων" bordered onClick={() => refetch()} />
-      <Button variant={embedded ? 'secondary' : 'primary'} icon={Printer} onClick={handlePrint}>Αναφορά PDF</Button>
+      <IconButton icon={RefreshCw} label="Φέρτε τα πιο πρόσφατα" bordered onClick={() => refetch()} />
+      <Button variant={embedded ? 'secondary' : 'primary'} icon={Printer} onClick={handlePrint}>Εκτύπωση</Button>
     </>
   );
 
@@ -274,10 +276,10 @@ export default function AnalyticsView({ products, onBack, onPrint, onNavigate, e
         ) : (
           <DesktopPageHeader
             icon={BarChart3}
-            title="Οικονομική Ανάλυση"
-            subtitle={`${stats.period.label}${comparisonLabel ? ` · σύγκριση ${comparisonLabel}` : ''}`}
+            title="Στατιστικά"
+            subtitle="Τι πουλάμε, σε ποιους, και τι μας αφήνει το καθένα"
             leading={onBack ? (
-              <IconButton icon={ArrowLeft} label="Πίσω στον πίνακα ελέγχου" onClick={onBack} className="-ml-1" />
+              <IconButton icon={ArrowLeft} label="Πίσω στην αρχική" onClick={onBack} className="-ml-1" />
             ) : undefined}
             tail={analyticsControls}
             tailClassName="flex min-w-0 flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end"
@@ -285,55 +287,31 @@ export default function AnalyticsView({ products, onBack, onPrint, onNavigate, e
           />
         )}
 
-        {/* ── Executive summary (always visible) ─────────────────────────── */}
-        <KpiStrip label="Βασικά μεγέθη περιόδου" fiveUp footer={forecast ? <ForecastRow forecast={forecast} /> : undefined}>
-          <KpiTile
-            label="Καθαρά έσοδα"
-            hint={DASHBOARD_TERM_HINTS.realizedRevenue}
-            value={<Money value={totals.realizedNet} />}
-            delta={comparisonLabel ? deltas.revenue : undefined}
-            deltaLabel={comparisonLabel ?? undefined}
-            sub={<span>{formatNumber(totals.shippedPieces)} τεμ.</span>}
-            sparkline={trend.map((point) => point.revenue)}
-          />
-          <KpiTile
-            label="Μικτό κέρδος"
-            hint={DASHBOARD_TERM_HINTS.estimatedProfit}
-            value={<Money value={totals.estimatedProfit} />}
-            valueClassName={totals.estimatedProfit < 0 ? 'text-red-700' : undefined}
-            delta={comparisonLabel ? deltas.profit : undefined}
-            deltaLabel={comparisonLabel ?? undefined}
-            sub={<span>κόστος <Money value={totals.estimatedCost} decimals={false} /></span>}
-            sparkline={trend.map((point) => point.profit)}
-          />
-          <KpiTile
-            label="Περιθώριο"
-            value={`${formatDecimal(totals.margin, 1)}%`}
-            sub={comparisonLabel && deltas.margin !== null ? <PointsDelta points={deltas.margin} /> : <span>κέρδος / καθαρά έσοδα</span>}
-            sparkline={trend.map((point) => point.margin)}
-          />
-          <KpiTile
-            label="Παραγγελίες"
-            hint={DASHBOARD_TERM_HINTS.orderEconomics}
-            value={formatNumber(totals.realizedOrderCount)}
-            delta={comparisonLabel ? deltas.orders : undefined}
-            deltaLabel={comparisonLabel ?? undefined}
-            sub={<span>μ.ο. <Money value={totals.averageOrderValue} decimals={false} /> · {formatDecimal(totals.averageBasketSize, 1)} τεμ.</span>}
-            sparkline={trend.map((point) => point.orders)}
-          />
-          <KpiTile
-            label="Ανοιχτές παραγγελίες"
-            hint={DASHBOARD_TERM_HINTS.backlogValue}
-            value={<Money value={totals.backlogNet} />}
-            sub={<span>{formatCount(totals.activeOrderCount, 'παραγγελία', 'παραγγελίες')} · {formatNumber(totals.backlogPieces)} τεμ.</span>}
-            onClick={onNavigate ? () => onNavigate('orders') : undefined}
-          />
-        </KpiStrip>
-        <p className="-mt-3 px-1 text-xs text-slate-500">
-          {embedded && comparisonLabel && (deltas.revenue !== null || deltas.profit !== null || deltas.orders !== null || deltas.margin !== null) ? `Μεταβολές: ${comparisonLabel} · ` : ''}Έσοδα από αποστολές, μετά την έκπτωση, χωρίς ΦΠΑ · Καμπύλες: τελευταίοι 12 μήνες
-        </p>
+        {activeTab === 'overview' && (
+          <StoryCard
+            title={totals.realizedNet === 0 ? `${opening} δεν έχει φύγει ακόμη καμία παραγγελία.` : (
+              <>{opening} πουλήσαμε <Money value={totals.realizedNet} decimals={false} />{totals.estimatedProfit >= 0 ? <> και μας έμειναν περίπου <Money value={totals.estimatedProfit} decimals={false} />.</> : '.'}</>
+            )}
+            detail={totals.realizedNet === 0 ? undefined : (
+              <>
+                {comparisonSentence(deltas.revenue, comparisonLabel ?? undefined)}
+                {forecast ? <> Αν συνεχίσουμε έτσι, θα κλείσουμε κοντά στα <Money value={forecast.projectedRevenue} decimals={false} />.</> : null}
+                {' '}Μετράμε όσα έφυγαν, χωρίς ΦΠΑ.
+              </>
+            )}
+          >
+            <StoryFigures
+              label="Με λίγα λόγια"
+              items={[
+                { id: 'left', label: 'Από κάθε 100 € μένουν', value: `${formatNumber(Math.round(totals.margin))} €`, sub: deltas.margin !== null && Math.abs(deltas.margin) >= 1 ? `${formatNumber(Math.round(Math.abs(deltas.margin)))} € ${deltas.margin > 0 ? 'περισσότερα' : 'λιγότερα'} από τότε` : 'μετά το ασήμι, τα εργατικά και τα υλικά' },
+                { id: 'orders', label: 'Παραγγελίες που έφυγαν', value: formatNumber(totals.realizedOrderCount), sub: <>{formatNumber(totals.shippedPieces)} κομμάτια · περίπου <Money value={totals.averageOrderValue} decimals={false} /> η καθεμία</> },
+                { id: 'open', label: 'Περιμένουν να φύγουν', value: <Money value={totals.backlogNet} decimals={false} />, sub: `${formatCount(totals.activeOrderCount, 'παραγγελία', 'παραγγελίες')} · ${formatCount(totals.backlogPieces, 'κομμάτι', 'κομμάτια')}`, onClick: onNavigate ? () => onNavigate('orders') : undefined },
+              ]}
+            />
+          </StoryCard>
+        )}
 
-        {activeTab === 'overview' && <InsightsPanel insights={insights} onAction={handleInsightAction} />}
+        {activeTab === 'overview' && <InsightsPanel insights={insights.filter((insight) => insight.id !== 'forecast')} onAction={handleInsightAction} />}
 
         {/* ── Workspace ──────────────────────────────────────────────────── */}
         {activeTab === 'overview' && (
@@ -341,24 +319,23 @@ export default function AnalyticsView({ products, onBack, onPrint, onNavigate, e
             <TrendChartPanel points={trend} periodStart={stats.period.start} periodEnd={stats.period.end} className="lg:col-span-7 xl:col-span-8" />
             <ProfitBridgePanel lines={profitLoss} className="lg:col-span-5 xl:col-span-4" />
             <RankedMixPanel
-              title="Κατηγορίες"
-              subtitle="Έσοδα, περιθώριο και μεταβολή"
+              title="Είδη"
+              subtitle="Πόσα πουλήσαμε και τι μένει στα 100 €"
               rows={categoryRows}
               onOpenAll={() => openProfitability('category')}
               className="lg:col-span-4"
             />
             <RankedMixPanel
               title="Συλλογές"
-              subtitle="Έσοδα, περιθώριο και μεταβολή"
+              subtitle="Πόσα πουλήσαμε και τι μένει στα 100 €"
               rows={collectionRows}
               onOpenAll={() => openProfitability('collection')}
               className="lg:col-span-4"
             />
             <RankedMixPanel
-              title="Κορυφαίοι κωδικοί"
-              subtitle="Με κατάταξη ABC"
+              title="Κωδικοί που ξεχωρίζουν"
+              subtitle="Πόσα πουλήσαμε και τι μένει στα 100 €"
               rows={productRows}
-              showAbc
               onOpenAll={() => openProfitability('product')}
               className="lg:col-span-4"
             />
@@ -372,10 +349,10 @@ export default function AnalyticsView({ products, onBack, onPrint, onNavigate, e
               rows={dimensionRows}
               dimension={dimension}
               onDimensionChange={setDimension}
-              hasComparison={Boolean(previousEvents)}
+              hasComparison={hasComparison}
               avgMargin={totals.margin}
               pareto={pareto}
-              periodLabel={stats.period.label}
+              periodLabel={inSentence}
               onOpenSku={onNavigate ? openSku : undefined}
             />
           </div>
@@ -384,7 +361,7 @@ export default function AnalyticsView({ products, onBack, onPrint, onNavigate, e
         {activeTab === 'customers' && (
           <div className="grid grid-cols-1 gap-5 animate-in fade-in slide-in-from-bottom-2 duration-200 lg:grid-cols-12">
             <div className="lg:col-span-7">
-              <CustomersPanel rows={customerRows} hasComparison={Boolean(previousEvents)} onOpenAll={() => openProfitability('customer')} />
+              <CustomersPanel rows={customerRows} hasComparison={hasComparison} onOpenAll={() => openProfitability('customer')} />
             </div>
             <div className="lg:col-span-5">
               <SellersPanel sellers={stats.topSellers} />
@@ -394,11 +371,11 @@ export default function AnalyticsView({ products, onBack, onPrint, onNavigate, e
 
         {activeTab === 'costs' && (
           <div className="grid grid-cols-1 gap-5 animate-in fade-in slide-in-from-bottom-2 duration-200 lg:grid-cols-2">
-            <div className="lg:col-span-2"><ResourceQuantitiesPanel realized={stats.resourceQuantities} backlog={stats.backlogResourceQuantities} periodLabel={stats.period.label} /></div>
             <CostStructurePanel finance={stats} missingCostCount={missingCostRows.length} onOpenMissingCosts={() => setMissingCostsOpen(true)} />
             <ProfitBridgePanel lines={profitLoss} />
             <LegalReconciliationPanel finance={stats} onOpenLegal={onNavigate ? () => onNavigate('legal') : undefined} />
             <RevenueQualityPanel finance={stats} />
+            <div className="lg:col-span-2"><ResourceQuantitiesPanel realized={stats.resourceQuantities} backlog={stats.backlogResourceQuantities} periodLabel={inSentence} /></div>
           </div>
         )}
 

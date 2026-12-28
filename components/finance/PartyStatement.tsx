@@ -9,10 +9,10 @@ type StatementRow = ReturnType<typeof buildPartyStatement>[number];
 /** Where we stand with a party: four figures in one line, under a heading. */
 export function BalanceFigures({ balance }: { balance: PartyBalance }) {
   const figures = [
-    { label: 'Χρεώσεις', value: balance.billed, tone: 'text-slate-900' },
-    { label: 'Πληρωμές', value: balance.paid, tone: 'text-slate-900' },
-    { label: 'Υπόλοιπο', value: balance.balance, tone: 'text-slate-900' },
-    { label: 'Ληξιπρόθεσμα', value: balance.overdue, tone: balance.overdue > 0.01 ? 'text-red-700' : 'text-slate-500' },
+    { label: 'Μας χρέωσε', value: balance.billed, tone: 'text-slate-900' },
+    { label: 'Πληρώσαμε', value: balance.paid, tone: 'text-slate-900' },
+    { label: 'Χρωστάμε', value: balance.balance, tone: 'text-slate-900' },
+    { label: 'Έπρεπε να πληρωθούν', value: balance.overdue, tone: balance.overdue > 0.01 ? 'text-amber-700' : 'text-slate-500' },
   ];
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-slate-100 px-5 py-4 sm:grid-cols-4">
@@ -26,7 +26,7 @@ export function BalanceFigures({ balance }: { balance: PartyBalance }) {
   );
 }
 
-/** Καρτέλα: charges, payments and running balance. Expense rows open when `onOpenExpense` is given. */
+/** Κινήσεις: charges, payments and running balance. Expense rows open when `onOpenExpense` is given. */
 export function PartyStatementTable({ rows, onOpenExpense }: { rows: readonly StatementRow[]; onOpenExpense?: (expenseId: string) => void }) {
   return (
     <div className="overflow-x-auto">
@@ -34,11 +34,11 @@ export function PartyStatementTable({ rows, onOpenExpense }: { rows: readonly St
         <thead>
           <tr className={TABLE_HEAD}>
             <th className={TH}>Ημερομηνία</th>
-            <th className={TH}>Κίνηση</th>
+            <th className={TH}>Τι έγινε</th>
             <th className={TH}>Τ/Χ</th>
-            <th className={`${TH} text-right`}>Χρέωση</th>
-            <th className={`${TH} text-right`}>Πληρωμή</th>
-            <th className={`${TH} text-right`}>Υπόλοιπο</th>
+            <th className={`${TH} text-right`}>Μας χρέωσε</th>
+            <th className={`${TH} text-right`}>Πληρώσαμε</th>
+            <th className={`${TH} text-right`}>Χρωστούσαμε</th>
           </tr>
         </thead>
         <tbody>

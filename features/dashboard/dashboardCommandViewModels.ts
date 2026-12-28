@@ -24,7 +24,7 @@ export interface PeriodWindow {
 export interface PeriodComparison {
   current: PeriodWindow;
   previous: PeriodWindow;
-  /** e.g. «έναντι ίδιου διαστήματος πέρσι» */
+  /** Ends a sentence: «12% πάνω από πέρσι τέτοια εποχή». */
   label: string;
 }
 
@@ -42,13 +42,13 @@ export function resolvePeriodComparison(period: ResolvedFinancePeriod, now: Date
   let label: string;
   if (period.mode === 'current_month') {
     previousStart = new Date(start.getFullYear(), start.getMonth() - 1, 1);
-    label = 'έναντι ίδιου διαστήματος προηγ. μήνα';
+    label = 'από τις ίδιες μέρες του προηγούμενου μήνα';
   } else if (period.mode === 'current_quarter') {
     previousStart = new Date(start.getFullYear(), start.getMonth() - 3, 1);
-    label = 'έναντι ίδιου διαστήματος προηγ. τριμήνου';
+    label = 'από το ίδιο διάστημα του προηγούμενου τριμήνου';
   } else {
     previousStart = new Date(start.getFullYear() - 1, start.getMonth(), 1);
-    label = 'έναντι ίδιου διαστήματος πέρσι';
+    label = 'από πέρσι τέτοια εποχή';
   }
   const previousEnd = new Date(Math.min(previousStart.getTime() + elapsed, start.getTime()));
 
@@ -244,7 +244,7 @@ export function buildOrderPipeline(params: {
       label: 'Προσφορές',
       count: pendingOffers.length,
       value: pendingOffers.reduce((sum, offer) => sum + (offer.total_price || 0), 0),
-      caption: 'σε αναμονή απάντησης',
+      caption: 'ο πελάτης το σκέφτεται',
       page: 'offers',
     },
     {
@@ -252,15 +252,15 @@ export function buildOrderPipeline(params: {
       label: 'Νέες παραγγελίες',
       count: countStatus(OrderStatus.Pending),
       value: backlogByStatus.get(OrderStatus.Pending) ?? 0,
-      caption: 'δεν έχουν μπει σε παραγωγή',
+      caption: 'δεν ξεκίνησαν ακόμη',
       page: 'orders',
     },
     {
       id: 'production',
-      label: 'Σε παραγωγή',
+      label: 'Στο εργαστήριο',
       count: countStatus(OrderStatus.InProduction),
       value: backlogByStatus.get(OrderStatus.InProduction) ?? 0,
-      caption: 'στο εργαστήριο',
+      caption: 'φτιάχνονται τώρα',
       page: 'production',
     },
     {
@@ -268,23 +268,23 @@ export function buildOrderPipeline(params: {
       label: 'Έτοιμες',
       count: params.readyOrders.total,
       value: null,
-      caption: 'έτοιμες 100% για αποστολή',
+      caption: 'μπορούν να φύγουν',
       page: 'orders',
     },
     {
       id: 'partial',
-      label: 'Μερικώς σταλμένες',
+      label: 'Μισοσταλμένες',
       count: countStatus(OrderStatus.PartiallyDelivered),
       value: backlogByStatus.get(OrderStatus.PartiallyDelivered) ?? 0,
-      caption: 'υπόλοιπο προς αποστολή',
+      caption: 'στέλνουμε και τα υπόλοιπα',
       page: 'deliveries',
     },
     {
       id: 'shipped',
-      label: 'Αποστολές περιόδου',
+      label: 'Έφυγαν',
       count: params.realizedOrderCount,
       value: params.realizedRevenue,
-      caption: 'παραγγελίες με αποστολή',
+      caption: 'στο διάστημα που βλέπετε',
       page: 'orders',
     },
   ];
@@ -320,22 +320,22 @@ export function buildAttentionItems(params: {
   const onHold = params.stageLoad.reduce((sum, row) => sum + row.onHold, 0);
 
   if (onHold > 0) {
-    items.push({ id: 'hold', severity: 'warning', count: onHold, title: 'Παρτίδες σε αναμονή', detail: 'Παγωμένες στην παραγωγή', page: 'production' });
+    items.push({ id: 'hold', severity: 'warning', count: onHold, title: 'Δουλειές σε παύση', detail: 'Μήπως μπορούν να συνεχίσουν;', page: 'production' });
   }
   if (params.lowStockCount > 0) {
-    items.push({ id: 'low-stock', severity: 'warning', count: params.lowStockCount, title: 'Χαμηλό απόθεμα', detail: 'Κάτω από το σημείο αναπαραγγελίας', page: 'inventory' });
+    items.push({ id: 'low-stock', severity: 'warning', count: params.lowStockCount, title: 'Κωδικοί που τελειώνουν', detail: 'Καλό είναι να τους ξαναφτιάξουμε', page: 'inventory' });
   }
   if (params.costWarningCount > 0) {
-    items.push({ id: 'cost', severity: 'warning', count: params.costWarningCount, title: 'Ελλιπή κόστη', detail: 'Πωληθέντες κωδικοί χωρίς κόστος', page: 'registry', opens: 'missing-costs' });
+    items.push({ id: 'cost', severity: 'warning', count: params.costWarningCount, title: 'Πουλήθηκαν χωρίς κόστος', detail: 'Συμπληρώστε το, για να ξέρουμε τι μένει', page: 'registry', opens: 'missing-costs' });
   }
   if (params.legalGap !== null && Math.abs(params.legalGap) >= 1) {
-    items.push({ id: 'legal', severity: 'info', count: 1, title: 'Απόκλιση παραστατικών', detail: 'Έσοδα ≠ εκδοθέντα παραστατικά', page: 'legal' });
+    items.push({ id: 'legal', severity: 'info', count: 1, title: 'Πωλήσεις και τιμολόγια διαφέρουν', detail: 'Ίσως λείπει κάποιο παραστατικό', page: 'legal' });
   }
   if (params.pendingOffers > 0) {
-    items.push({ id: 'offers', severity: 'info', count: params.pendingOffers, title: 'Ανοιχτές προσφορές', detail: 'Περιμένουν απάντηση πελάτη', page: 'offers' });
+    items.push({ id: 'offers', severity: 'info', count: params.pendingOffers, title: 'Προσφορές χωρίς απάντηση', detail: 'Ίσως αξίζει ένα τηλεφώνημα', page: 'offers' });
   }
   if (params.demandPressureCount > 0) {
-    items.push({ id: 'demand', severity: 'info', count: params.demandPressureCount, title: 'Ζήτηση > διαθέσιμο', detail: 'Θα καλυφθούν από παραγωγή', page: 'inventory' });
+    items.push({ id: 'demand', severity: 'info', count: params.demandPressureCount, title: 'Κωδικοί που δεν φτάνουν', detail: 'Τα υπόλοιπα κομμάτια θα τα φτιάξουμε', page: 'inventory' });
   }
 
   return items.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
@@ -513,14 +513,14 @@ export function buildProfitLoss(finance: FinanceAnalytics): ProfitLossLine[] {
   const breakdownSum = costBreakdown.silver + costBreakdown.labor + costBreakdown.materials;
   const otherCost = totals.estimatedCost - breakdownSum;
   const lines: ProfitLossLine[] = [
-    { id: 'list', label: 'Αξία προ έκπτωσης', value: totals.realizedNet + totals.discount, kind: 'base' },
+    { id: 'list', label: 'Αξία πριν από τις εκπτώσεις', value: totals.realizedNet + totals.discount, kind: 'base' },
     { id: 'discount', label: 'Εκπτώσεις', value: totals.discount, kind: 'minus' },
-    { id: 'net', label: 'Καθαρά έσοδα', value: totals.realizedNet, kind: 'subtotal' },
-    { id: 'silver', label: 'Κόστος ασημιού', value: costBreakdown.silver, kind: 'minus' },
+    { id: 'net', label: 'Πουλήσαμε', value: totals.realizedNet, kind: 'subtotal' },
+    { id: 'silver', label: 'Ασήμι', value: costBreakdown.silver, kind: 'minus' },
     { id: 'labor', label: 'Εργατικά', value: costBreakdown.labor, kind: 'minus' },
     { id: 'materials', label: 'Πέτρες & υλικά', value: costBreakdown.materials, kind: 'minus' },
   ];
-  if (Math.abs(otherCost) >= 0.5) lines.push({ id: 'other', label: 'Λοιπά κόστη', value: otherCost, kind: 'minus' });
-  lines.push({ id: 'profit', label: 'Μικτό κέρδος', value: totals.estimatedProfit, kind: 'result' });
+  if (Math.abs(otherCost) >= 0.5) lines.push({ id: 'other', label: 'Άλλα κόστη', value: otherCost, kind: 'minus' });
+  lines.push({ id: 'profit', label: 'Μας μένουν', value: totals.estimatedProfit, kind: 'result' });
   return lines;
 }

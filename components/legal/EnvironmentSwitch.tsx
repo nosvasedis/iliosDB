@@ -34,7 +34,7 @@ export default function EnvironmentSwitch({
     <section className={`overflow-hidden rounded-2xl border bg-white ${current === 'dev' ? 'border-amber-300' : 'border-slate-200'}`}>
       <div className={`flex flex-wrap items-start justify-between gap-3 border-b px-5 py-4 ${current === 'dev' ? 'border-amber-200 bg-amber-50' : 'border-slate-100'}`}>
         <div className="min-w-0">
-          <h2 className="text-base font-semibold text-slate-900">Περιβάλλον έκδοσης</h2>
+          <h2 className="font-display text-lg font-bold text-slate-900">Περιβάλλον έκδοσης</h2>
           <p className="mt-0.5 max-w-3xl text-sm text-slate-600">
             Ορίζει πού διαβιβάζονται τα νέα παραστατικά. Η αλλαγή αποθηκεύεται αμέσως, μετά από επιβεβαίωση, και φαίνεται σε όλες τις καρτέλες.
           </p>

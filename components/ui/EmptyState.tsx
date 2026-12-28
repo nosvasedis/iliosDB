@@ -30,10 +30,10 @@ export default function EmptyState({
 
   return (
     <div className={`flex flex-col items-center justify-center text-center ${compact ? 'px-4 py-8' : 'px-6 py-14'} ${frame} ${className}`}>
-      <div className={`flex items-center justify-center bg-slate-100 text-slate-500 ${compact ? 'mb-3 h-11 w-11 rounded-xl' : 'mb-4 h-14 w-14 rounded-2xl'}`}>
+      <div className={`flex items-center justify-center bg-laurel-50 text-laurel-600 ${compact ? 'mb-3 h-11 w-11 rounded-xl' : 'mb-4 h-14 w-14 rounded-2xl'}`}>
         <Icon size={compact ? 20 : 24} />
       </div>
-      <p className="text-sm font-semibold text-slate-800">{title}</p>
+      <p className={`font-display font-bold text-slate-900 ${compact ? 'text-base' : 'text-lg'}`}>{title}</p>
       {hint ? <p className="mt-1 max-w-md text-sm text-slate-500">{hint}</p> : null}
       {action ? <div className="mt-5">{action}</div> : null}
     </div>

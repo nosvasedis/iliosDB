@@ -71,7 +71,7 @@ export default function AuditLogsModal({ onClose }: Props) {
                 ) : isError ? (
                     <PageErrorState message="Το ιστορικό δεν φορτώθηκε." detail={(error as Error)?.message} onRetry={() => { void refetch(); }} className="m-5" />
                 ) : filteredLogs.length === 0 ? (
-                    <EmptyState icon={Clock} title="Δεν βρέθηκαν εγγραφές" hint={searchTerm ? 'Δοκιμάστε άλλον όρο αναζήτησης' : undefined} variant="plain" className="flex-1" />
+                    <EmptyState icon={Clock} title="Δεν βρήκαμε κάτι" hint={searchTerm ? 'Δοκιμάστε άλλον όρο αναζήτησης' : undefined} variant="plain" className="flex-1" />
                 ) : (
                     <div ref={listParentRef} className="custom-scrollbar min-h-0 flex-1 overflow-y-auto">
                         <div style={{ height: `${rowVirtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }}>

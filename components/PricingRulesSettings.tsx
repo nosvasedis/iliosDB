@@ -49,7 +49,7 @@ export default function PricingRulesSettings({ settings, onChange }: Props) {
   return (
     <section aria-labelledby="pricing-rules-title" className="rounded-2xl border border-slate-200 bg-white">
       <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 px-5 py-3">
-        <h2 id="pricing-rules-title" className="text-base font-semibold text-slate-900">Κόστη παραγωγής & Ilios Formula</h2>
+        <h2 id="pricing-rules-title" className="font-display text-lg font-bold text-slate-900">Κόστη παραγωγής & Ilios Formula</h2>
         <Button size="sm" icon={RotateCcw} onClick={() => onChange({ ...settings, pricing_rules: { ...DEFAULT_PRICING_RULES } })}>Επαναφορά προεπιλογών</Button>
       </div>
 
