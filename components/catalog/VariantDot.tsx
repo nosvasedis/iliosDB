@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Gender } from '../../types';
 import { FINISH_CODES } from '../../constants';
-import { getVariantComponents } from '../../utils/pricingEngine';
+import { getVariantComponents, type VariantDescriptionSource } from '../../utils/pricingEngine';
 import { SELLER_STONE_TEXT_COLORS } from '../seller/skuColors';
 
 /** The metals as they look on the bench. */
@@ -13,8 +13,8 @@ const METAL: Record<string, string> = {
     H: 'linear-gradient(135deg,#e9eef2,#a7b6c2)',
 };
 
-export function describeVariant(suffix: string, gender: Gender) {
-    const { finish, stone } = getVariantComponents(suffix, gender);
+export function describeVariant(suffix: string, gender: Gender, described?: VariantDescriptionSource) {
+    const { finish, stone } = getVariantComponents(suffix, gender, described);
     return {
         metal: finish.code,
         metalName: FINISH_CODES[finish.code] ?? (finish.name || finish.code || 'Λουστρέ'),
@@ -23,8 +23,8 @@ export function describeVariant(suffix: string, gender: Gender) {
     };
 }
 
-export const variantLabel = (suffix: string, gender: Gender) => {
-    const { metalName, stoneName } = describeVariant(suffix, gender);
+export const variantLabel = (suffix: string, gender: Gender, described?: VariantDescriptionSource) => {
+    const { metalName, stoneName } = describeVariant(suffix, gender, described);
     return stoneName ? `${metalName} · ${stoneName}` : metalName;
 };
 

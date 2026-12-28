@@ -102,7 +102,7 @@ export default function ShipmentCreationModal({ order, batches, products, delive
     if (!searchTerm) return readyItems;
     return readyItems.filter(item => {
       const product = products.find(p => p.sku === item.sku);
-      const { finish, stone } = getVariantComponents(item.variant_suffix ?? '', product?.gender);
+      const { finish, stone } = getVariantComponents(item.variant_suffix ?? '', product?.gender, product);
       const haystack = [
         item.sku,
         item.variant_suffix,
@@ -360,7 +360,7 @@ export default function ShipmentCreationModal({ order, batches, products, delive
                 const key = getItemIdentityKey(item);
                 const qty = isFullOrderShipment ? item.quantity : (shipQtys[key] || 0);
                 const product = products.find(p => p.sku === item.sku);
-                const { finish, stone } = getVariantComponents(item.variant_suffix ?? '', product?.gender);
+                const { finish, stone } = getVariantComponents(item.variant_suffix ?? '', product?.gender, product);
                 const price = getPrice(item.sku, item.variant_suffix, item.size_info, item.cord_color as OrderShipmentItem['cord_color'], item.enamel_color as OrderShipmentItem['enamel_color'], item.line_id || null);
                 const isSelected = qty > 0;
                 const details = [

@@ -51,5 +51,6 @@ export const STONE_CHIP_STYLES: Record<string, { bg: string; text: string; dot: 
 const DEFAULT_STONE_STYLE = { bg: 'bg-slate-50', text: 'text-slate-600', dot: 'bg-slate-300' };
 
 export function getStoneChipStyle(code: string) {
-  return STONE_CHIP_STYLES[code] ?? DEFAULT_STONE_STYLE;
+  // Filters write MUL as MUL:doublet / MUL:zircon; the colour is the same.
+  return STONE_CHIP_STYLES[code.split(':')[0]] ?? DEFAULT_STONE_STYLE;
 }

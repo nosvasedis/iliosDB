@@ -72,7 +72,7 @@ export const LaborCostFormulaRow: React.FC<LaborCostFormulaRowProps> = React.mem
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 max-sm:gap-1">
           <input
             type="number"
             step="0.01"
@@ -80,7 +80,7 @@ export const LaborCostFormulaRow: React.FC<LaborCostFormulaRowProps> = React.mem
             value={rate}
             disabled={inputsDisabled}
             onChange={(e) => onRateChange(parseNum(e.target.value))}
-            className={`${inputBase} w-20 text-right ${inputsDisabled ? locked : editable}`}
+            className={`${inputBase} w-20 max-sm:w-16 text-right ${inputsDisabled ? locked : editable}`}
           />
           <span className="text-slate-400" aria-hidden>×</span>
           <input
@@ -91,7 +91,7 @@ export const LaborCostFormulaRow: React.FC<LaborCostFormulaRowProps> = React.mem
             readOnly={weightReadOnly || inputsDisabled}
             disabled={inputsDisabled && !weightReadOnly}
             onChange={weightReadOnly || inputsDisabled ? undefined : (e) => onWeightChange(parseNum(e.target.value))}
-            className={`${inputBase} w-20 text-right ${weightReadOnly || inputsDisabled ? locked : editable}`}
+            className={`${inputBase} w-20 max-sm:w-16 text-right ${weightReadOnly || inputsDisabled ? locked : editable}`}
           />
           <span className="text-xs text-slate-500">{weightUnit}</span>
           <span className="text-slate-400" aria-hidden>=</span>
@@ -102,7 +102,7 @@ export const LaborCostFormulaRow: React.FC<LaborCostFormulaRowProps> = React.mem
             value={total}
             disabled={inputsDisabled}
             onChange={(e) => onTotalChange(parseNum(e.target.value))}
-            className={`${inputBase} w-24 text-right font-semibold ${inputsDisabled ? locked : manual ? 'border-amber-300 bg-amber-50 text-amber-900 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15' : editable}`}
+            className={`${inputBase} w-24 max-sm:w-20 text-right font-semibold ${inputsDisabled ? locked : manual ? 'border-amber-300 bg-amber-50 text-amber-900 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15' : editable}`}
           />
           <span className="w-3 text-sm text-slate-500">€</span>
           <span className="grid h-8 w-8 place-items-center">

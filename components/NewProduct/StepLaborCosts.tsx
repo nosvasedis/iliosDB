@@ -88,7 +88,7 @@ export const StepLaborCosts: React.FC<Props> = ({ formState, allProducts }) => {
         <div className="animate-in fade-in duration-200">
             <StepHeader
                 title="Εργατικά"
-                subtitle="Οι τιμές υπολογίζονται από τα βάρη — κλειδώστε για χειροκίνητη τιμή."
+                subtitle="Τα υπολογίζουμε από τα βάρη. Κλειδώστε όποιο θέλετε να γράψετε εσείς."
             />
                 <div className="border-t border-slate-200">
                     <LaborCostFormulaRow
@@ -105,7 +105,7 @@ export const StepLaborCosts: React.FC<Props> = ({ formState, allProducts }) => {
                         }}
                         onTotalChange={(t) => handleFormulaTotalChange('casting', t)}
                         onToggleOverride={() => toggleOverride('casting')}
-                        hint={state.isSTX ? 'Εξάρτημα STX — χωρίς χυτήριο' : 'Από συνολικό βάρος'}
+                        hint={state.isSTX ? 'Εξάρτημα STX, χωρίς χυτήριο' : 'Από συνολικό βάρος'}
                     />
                     <LaborCostCard
                         icon={<Crown size={14} />}

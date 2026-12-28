@@ -10,6 +10,7 @@ import { formatCount, formatDecimal, formatNumber } from '../utils/numberFormat'
 
 import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { Product, ProductVariant, GlobalSettings, Collection, Material, Mold, Gender, PlatingType, ProductionType } from '../types';
+import { splitRegistryStones } from '../features/products/stoneGroups';
 import { Check, Database, ImageIcon, Edit3, Tag, Puzzle, X, LayoutGrid, List, Printer, Factory, ShoppingBag, Lock, ChevronLeft, ChevronRight, Plus, ScanLine, SlidersHorizontal, Wand2 } from 'lucide-react';
 import ProductDetails from './ProductDetails';
 import NewProduct from './NewProduct';
@@ -1118,9 +1119,10 @@ export default function ProductRegistry({ setPrintItems }: Props) {
                                     ))}
                                 </div>
                                 {/* Dynamic stone chips: the dot is the stone's own colour */}
-                                {availableStones.length > 0 && (
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {availableStones.map(s => {
+                                {splitRegistryStones(availableStones).map(({ label, stones }) => (
+                                    <div key={label ?? 'plain'} className="flex flex-wrap items-center gap-1.5">
+                                        {label && <span className="w-full text-xs text-slate-500">{label}</span>}
+                                        {stones.map(s => {
                                             const isActive = subFilters.stone === s.id;
                                             const isDisabled = subFilters.stone === 'without';
                                             return (
@@ -1139,7 +1141,7 @@ export default function ProductRegistry({ setPrintItems }: Props) {
                                             );
                                         })}
                                     </div>
-                                )}
+                                ))}
                             </FilterGroup>
 
                             <FilterGroup title="Φινίρισμα">

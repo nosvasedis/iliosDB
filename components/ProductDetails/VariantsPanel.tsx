@@ -168,6 +168,7 @@ export default function VariantsPanel({
                 allProducts={allProducts}
                 existingVariants={product.variants || []}
                 onAddVariants={addVariants}
+                onGenderChange={gender => setProduct(prev => ({ ...prev, gender }))}
                 showToast={showToast}
             />
         </div>

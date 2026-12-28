@@ -183,7 +183,7 @@ export default function RepairSheet({ ctl, item, onClose, onRework }: { ctl: Rep
 
       <DrawerSection title="Το κόσμημα">
         <dl className="-my-2 divide-y divide-slate-100">
-          {item.product_sku && <InfoRow label="Κωδικός"><span className="inline-flex flex-wrap items-center justify-end gap-2"><SkuCode sku={item.product_sku} suffix={item.variant_suffix} gender={product?.gender} /><VariantTags suffix={item.variant_suffix} gender={product?.gender} /></span></InfoRow>}
+          {item.product_sku && <InfoRow label="Κωδικός"><span className="inline-flex flex-wrap items-center justify-end gap-2"><SkuCode sku={item.product_sku} suffix={item.variant_suffix} gender={product?.gender} /><VariantTags suffix={item.variant_suffix} gender={product?.gender} product={product} /></span></InfoRow>}
           <InfoRow label="Προέλευση">{REPAIR_ORIGIN_LABELS[item.origin_type]}</InfoRow>
           {item.source_order_id && <InfoRow label="Παραγγελία">#{formatOrderId(item.source_order_id)}</InfoRow>}
           {item.size_info && <InfoRow label="Μέγεθος">{item.size_info}</InfoRow>}

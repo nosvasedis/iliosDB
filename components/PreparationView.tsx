@@ -110,7 +110,7 @@ export default function PreparationView({ batches, allMaterials, allProducts, al
         });
 
         if (!hasRecipeStones) {
-            const { stone } = getVariantComponents(batch.variant_suffix || '', product.gender);
+            const { stone } = getVariantComponents(batch.variant_suffix || '', product.gender, product);
             if (stone.code) {
                 stoneRows.push({
                     key: `variant-${stone.code}`,

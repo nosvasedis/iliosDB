@@ -41,7 +41,7 @@ export function LookupResults<T extends LookupProduct>({ matches, total, loading
                                 <Photo url={product.image_url} className="h-18 w-18 rounded-xl" />
                                 <span className="min-w-0 flex-1">
                                     <SkuColorizedText sku={product.sku} suffix={variant?.suffix || ''} gender={product.gender} className="block truncate text-base leading-tight" />
-                                    <span className="mt-1 block truncate text-xs text-slate-500">{variant ? variantLabel(variant.suffix, product.gender) : product.category}</span>
+                                    <span className="mt-1 block truncate text-xs text-slate-500">{variant ? variantLabel(variant.suffix, product.gender, product) : product.category}</span>
                                 </span>
                                 <span className="shrink-0 text-right">
                                     <span className="block text-lg font-semibold leading-tight tabular-nums text-slate-900">{priceLabel(match, priceMultiplier)}</span>

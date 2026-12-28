@@ -5,7 +5,7 @@ import { isSpecialCreationSku } from '../../utils/specialCreationSku';
 import { Gender } from '../../types';
 import { formatCurrency } from '../../utils/pricingEngine';
 import { getSkuFinishTextColor, getSkuStoneTextColor } from '../../utils/skuColoring';
-import { getVariantComponents } from '../../utils/pricingEngine';
+import { getVariantComponents, type VariantDescriptionSource } from '../../utils/pricingEngine';
 import SkuColorizedText from '../SkuColorizedText';
 import EmptyState from '../ui/EmptyState';
 import { PageTabs, ProgressBar, StatusPill } from '../ui/kit';
@@ -20,6 +20,8 @@ type DetailTab = 'summary' | 'customers' | 'lines' | 'backlog';
 interface Props {
   detail: SkuVariantDetail | null;
   gender?: Gender;
+  /** Its variants say which multicolour stones a MUL code stands for. */
+  product?: VariantDescriptionSource;
   onSelectVariant?: (variantSuffix: string, itemNote?: string | null) => void;
 }
 
@@ -75,7 +77,7 @@ function TimelineBars({ timeline }: { timeline: SkuVariantDetail['timeline'] }) 
   );
 }
 
-export default function SkuVariantDetailPanel({ detail, gender, onSelectVariant }: Props) {
+export default function SkuVariantDetailPanel({ detail, gender, product, onSelectVariant }: Props) {
   const [tab, setTab] = useState<DetailTab>('summary');
 
   if (!detail) {
@@ -91,7 +93,7 @@ export default function SkuVariantDetailPanel({ detail, gender, onSelectVariant 
   }
 
   const suffix = detail.variantSuffix;
-  const { finish, stone } = getVariantComponents(suffix, gender);
+  const { finish, stone } = getVariantComponents(suffix, gender, product);
   const finishColor = getSkuFinishTextColor(finish.code);
   const stoneColor = getSkuStoneTextColor(stone.code);
   const { summary } = detail;
@@ -285,7 +287,7 @@ export default function SkuVariantDetailPanel({ detail, gender, onSelectVariant 
 
         {activeTab === 'lines' && (
           <>
-            <p className="mb-3 text-xs text-slate-500">Κάθε γραμμή είναι μία αποστολή ή πραγματοποιημένη πώληση αυτού του κωδικού.</p>
+            <p className="mb-3 text-xs text-slate-500">Κάθε γραμμή είναι μία αποστολή ή πώληση αυτού του κωδικού.</p>
             {detail.lines.length === 0 ? (
               <p className="py-8 text-center text-sm text-slate-500">Δεν βρέθηκαν γραμμές πώλησης.</p>
             ) : (

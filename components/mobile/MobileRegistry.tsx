@@ -4,8 +4,11 @@ import UnassignedCollectionSelect from '../catalog/UnassignedCollectionSelect';
 import { getProductCollectionOptions } from '../../utils/productCollectionScopes';
 import { formatCount, formatNumber } from '../../utils/numberFormat';
 
-import React, { useState, useMemo, useEffect, useDeferredValue } from 'react';
-import { Product, Gender } from '../../types';
+import { splitRegistryStones } from '../../features/products/stoneGroups';
+import React, { Suspense, useState, useMemo, useEffect, useDeferredValue } from 'react';
+import { createPortal } from 'react-dom';
+import { lazyWithChunkRecovery } from '../../lib/chunkLoadRecovery';
+import { Product, Gender, Mold } from '../../types';
 import {
     Check,
     ChevronLeft,
@@ -13,6 +16,7 @@ import {
     Database,
     Factory,
     ImageIcon,
+    Plus,
     ScanBarcode,
     SearchX,
     ShoppingBag,
@@ -46,8 +50,12 @@ import { getLinkedSkus, useProductLinkIndex } from '../../features/products/prod
 
 interface Props {
   products: Product[];
+  /** Needed to add a product; without it the button is left out. */
+  molds?: Mold[];
   onProductSelect: (product: Product, variantSuffix?: string) => void;
 }
+
+const NewProduct = lazyWithChunkRecovery(() => import('../NewProduct'));
 
 const FilterGroup: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
     <section className="space-y-3 border-b border-slate-100 py-5 first:pt-0 last:border-b-0 last:pb-0">
@@ -194,7 +202,7 @@ function countActiveRegistryFilters(params: {
     return n;
 }
 
-export default function MobileRegistry({ products, onProductSelect }: Props) {
+export default function MobileRegistry({ products, molds, onProductSelect }: Props) {
     const { data: materials } = useMaterials();
     const { data: collections } = useCollections();
     const collectionOptions = useMemo(() => getProductCollectionOptions(products || [], collections || []), [products, collections]);
@@ -210,6 +218,7 @@ export default function MobileRegistry({ products, onProductSelect }: Props) {
     const [search, setSearch] = useState('');
     const deferredSearch = useDeferredValue(search.trim());
     const [filterCategory, setFilterCategory] = useState<string>('All');
+    const [isCreating, setIsCreating] = useState(false);
     const [showScanner, setShowScanner] = useState(false);
 
     const [showFilterSheet, setShowFilterSheet] = useState(false);
@@ -313,14 +322,26 @@ export default function MobileRegistry({ products, onProductSelect }: Props) {
         <div className="flex h-full min-h-0 flex-col bg-slate-50">
             <MobileScreenHeader
                 icon={Database}
-                title="Μητρώο Κωδικών"
+                title="Μητρώο"
                 subtitle={formatCount(filteredProducts.length, 'κωδικός', 'κωδικοί')}
                 right={
-                    <Button icon={ScanBarcode} className="h-11" onClick={() => setShowScanner(true)} aria-label="Σάρωση barcode">
-                        Σάρωση
-                    </Button>
+                    <>
+                        <Button icon={ScanBarcode} className="h-11" onClick={() => setShowScanner(true)} aria-label="Σάρωση barcode">
+                            <span className="max-sm:hidden">Σάρωση</span>
+                        </Button>
+                        {molds && <Button variant="primary" icon={Plus} className="h-11" onClick={() => setIsCreating(true)} aria-label="Νέο προϊόν">Νέο</Button>}
+                    </>
                 }
             />
+
+            {isCreating && molds && createPortal(
+                <div role="dialog" aria-modal="true" aria-label="Νέο Προϊόν" className="fixed inset-0 z-90 bg-white pb-[env(safe-area-inset-bottom,0px)] pt-[env(safe-area-inset-top,0px)]">
+                    <Suspense fallback={<IliosLoader variant="section" detail="Νέο Προϊόν" />}>
+                        <NewProduct fullScreen products={products} materials={materials} molds={molds} onCancel={() => setIsCreating(false)} />
+                    </Suspense>
+                </div>,
+                document.body,
+            )}
 
             <div className="shrink-0 space-y-2 border-b border-slate-200 bg-white px-4 py-3">
                 <div className="flex gap-2">
@@ -489,9 +510,10 @@ export default function MobileRegistry({ products, onProductSelect }: Props) {
                                 <FilterChip key={f.value} className="h-11" active={stoneQuickActive === f.value} onClick={() => setSubFilters((p) => ({ ...p, stone: f.value }))}>{f.label}</FilterChip>
                             ))}
                         </div>
-                        {availableStones.length > 0 && (
-                            <div className="flex flex-wrap gap-2">
-                                {availableStones.map((s) => {
+                        {splitRegistryStones(availableStones).map(({ label, stones }) => (
+                            <div key={label ?? 'plain'} className="flex flex-wrap items-center gap-2">
+                                {label && <span className="w-full text-xs text-slate-500">{label}</span>}
+                                {stones.map((s) => {
                                     const isActive = subFilters.stone === s.id;
                                     return (
                                         <FilterChip key={s.id} className="h-11" count={s.count} active={isActive} onClick={() => setSubFilters((p) => ({ ...p, stone: isActive ? 'all' : s.id }))}>
@@ -502,7 +524,7 @@ export default function MobileRegistry({ products, onProductSelect }: Props) {
                                     );
                                 })}
                             </div>
-                        )}
+                        ))}
                     </FilterGroup>
 
                     <FilterGroup title="Φινίρισμα">

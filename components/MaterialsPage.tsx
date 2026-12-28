@@ -4,7 +4,7 @@ import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { formatNumber } from '../utils/numberFormat';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Collection, Material, MaterialType, GlobalSettings, Mold, Product } from '../types';
+import { Collection, Gender, Material, MaterialType, GlobalSettings, Mold, Product } from '../types';
 import type { PrintLabelItem } from '../features/printing';
 import {
     Trash2, Plus, Gem, Box, Activity, Puzzle, Palette, Scroll, Check, Pencil, Copy, Tag, AlertTriangle,
@@ -23,7 +23,7 @@ import { Button, DIALOG, DialogFooter, DialogHeader, Field, IconButton, FilterCh
 import { StockChange } from './inventory/ui/StockControls';
 import { FloatingActions, FloatingPrimary, ResourceSwitch, SearchKey, SortHeader, TOOLBAR_SELECT, ViewSwitch } from './resources/ResourcePageParts';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
-import { getStoneFamily, stoneFamilyLabel, materialResourceTab, isStoneResource, type StoneFamily } from '../features/resources/stoneFamilies';
+import { getStoneFamily, stoneFamilyLabel, materialResourceTab, isStoneResource, materialAudience, type StoneFamily } from '../features/resources/stoneFamilies';
 import { StoneFamilyBadge, StoneFamilyFilters, StoneFamilyHint } from './resources/StoneFamily';
 import ProductDetails from './ProductDetails';
 
@@ -82,10 +82,9 @@ const iconFor = (type: MaterialType) =>
         : Box;
 
 const detectGender = (material: Material): 'men' | 'women' | 'neutral' => {
-    const nameLower = material.name.toLowerCase();
+    const audience = materialAudience(material);
+    if (audience) return audience === Gender.Men ? 'men' : 'women';
     const variantCodes = Object.keys(material.variant_prices || {});
-    if (['ανδρ', 'αντρ', 'άντρας'].some(kw => nameLower.includes(kw))) return 'men';
-    if (['γυναικ', 'γυναίκα'].some(kw => nameLower.includes(kw))) return 'women';
     const hasMenCode = variantCodes.some(vc => ['KR', 'GSU', 'RSU', 'QN', 'TG', 'IA', 'BSU', 'MA'].includes(vc));
     const hasWomenCode = variantCodes.some(vc => ['SB', 'PAX', 'MAX', 'KAX', 'PCO', 'MCO', 'CO', 'AP', 'AM', 'AZM', 'CI', 'MUL'].includes(vc));
     if (hasMenCode && !hasWomenCode) return 'men';

@@ -55,8 +55,8 @@ export function CustomerNoteChips({ note }: { note?: CustomerNote }) {
 // ──────────────────────────────────────────────
 
 /** Μέταλλο και πέτρα του κωδικού, γραμμένα ολογράφως. */
-export function VariantTags({ suffix, gender, size }: { suffix?: string | null; gender?: Product['gender']; size?: string | null }) {
-  const variant = describeVariant(suffix, gender);
+export function VariantTags({ suffix, gender, size, product }: { suffix?: string | null; gender?: Product['gender']; size?: string | null; product?: Product | null }) {
+  const variant = describeVariant(suffix, gender, product);
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       {(suffix || variant.stoneName) && variant.finishName && (

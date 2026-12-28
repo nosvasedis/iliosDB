@@ -1069,7 +1069,7 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
                                                 <span className={GROUP_LABEL}>2. Πέτρα <span className="font-normal text-slate-500">· πατήστε για προσθήκη</span></span>
                                                 <div className="grid grid-cols-2 gap-2">
                                                     {variantsForSelectedFinish.map(v => {
-                                                        const { stone } = getVariantComponents(v.suffix, activeMaster.gender);
+                                                        const { stone } = getVariantComponents(v.suffix, activeMaster.gender, v.description);
                                                         const price = getOrderCatalogPrice(activeMaster, v.suffix, priceMode);
                                                         const stoneColor = SKU_STONE_TEXT_COLORS[stone.code] || 'text-violet-600';
                                                         return (
@@ -1309,7 +1309,7 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
                             <Field label="Πέτρα">
                                 <select value={editVariantSuffix} onChange={e => setEditVariantSuffix(e.target.value)} className={PHONE_INPUT}>
                                     {editStoneOptions.map(v => {
-                                        const { stone } = getVariantComponents(v.suffix, editingProduct?.gender);
+                                        const { stone } = getVariantComponents(v.suffix, editingProduct?.gender, v.description);
                                         const stoneLabel = stone.name && stone.code
                                             ? `${stone.name} (${stone.code})`
                                             : (stone.name || stone.code || 'Χωρίς πέτρα');

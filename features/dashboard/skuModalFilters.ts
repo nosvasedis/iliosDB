@@ -337,7 +337,7 @@ export function buildSlimEnrichedRowsFromEvents(
 export function formatVariantMargin(row: Pick<EnrichedVariantAnalyticsRow, 'revenue' | 'margin' | 'giftQuantity' | 'quantity'>): string {
   if (row.revenue <= 0.001 && row.giftQuantity > 0) return '—';
   if (row.revenue <= 0.001) return '—';
-  return `${formatDecimal(row.margin, 1)}%`;
+  return `${formatDecimal(row.margin, 0)} €`;
 }
 
 export function describeNegativeProfit(row: Pick<EnrichedVariantAnalyticsRow, 'profit' | 'giftQuantity' | 'belowCostQuantity' | 'quantity'>): string | null {

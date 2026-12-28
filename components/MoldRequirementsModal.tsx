@@ -3,7 +3,8 @@ import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { formatNumber } from '../utils/numberFormat';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Material, MaterialType, GlobalSettings } from '../types';
+import { Gender, Material, MaterialType, GlobalSettings } from '../types';
+import { materialAudience } from '../features/resources/stoneFamilies';
 import { Trash2, Plus, Save, Gem, Box, Activity, Puzzle, Palette, Scroll, Search, X, Globe, Package, MoreHorizontal, User, CircleEuro, Check, XCircle, LayoutGrid, List as ListIcon, Calculator } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
@@ -98,26 +99,8 @@ const MaterialCard: React.FC<MaterialCardProps> = ({
     const isStrand = material.stones_per_strand !== null && material.stones_per_strand !== undefined;
 
     // Gender Detection for Visuals
-    const detectGender = () => {
-        const nameLower = material.name.toLowerCase();
-        const variantCodes = Object.keys(material.variant_prices || {});
-        
-        const menKeywords = ['ανδρ', 'αντρ', 'άντρας'];
-        const womenKeywords = ['γυναικ', 'γυναίκα'];
-
-        if (menKeywords.some(kw => nameLower.includes(kw))) return 'men';
-        if (womenKeywords.some(kw => nameLower.includes(kw))) return 'women';
-
-        // Code based heuristics
-        const hasMenCode = variantCodes.some(vc => ['KR','GSU','RSU','QN','TG','IA','BSU','MA'].includes(vc));
-        const hasWomenCode = variantCodes.some(vc => ['SB','PAX','MAX','KAX','PCO','MCO','CO','AP','AM','AZM','CI','MUL'].includes(vc));
-        
-        if (hasMenCode && !hasWomenCode) return 'men';
-        if (hasWomenCode && !hasMenCode) return 'women';
-        return 'neutral';
-    };
-
-    const gender = detectGender();
+    const audience = materialAudience(material);
+    const gender = audience === Gender.Men ? 'men' : audience === Gender.Women ? 'women' : 'neutral';
 
     return (
         <div className={`

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Plus } from 'lucide-react';
 import { Gender } from '../../types';
 import { getVariantComponents } from '../../utils/pricingEngine';
 import { getSkuFinishBadgeSurface } from '../../utils/skuColoring';
@@ -7,7 +8,7 @@ import SkuColorizedText from '../SkuColorizedText';
 // Shared building blocks for the Νέο Προϊόν wizard so every step reads as one surface.
 
 export const npInputClass =
-    'h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-hidden transition-colors placeholder:text-slate-400 hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500';
+    'h-10 max-sm:h-12 max-sm:text-base w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-hidden transition-colors placeholder:text-slate-400 hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500';
 
 export const npMonoInputClass = `${npInputClass} font-mono uppercase placeholder:font-sans placeholder:normal-case`;
 
@@ -59,6 +60,68 @@ export function Panel({ title, subtitle, actions, className = '', bodyClassName 
             )}
             <div className={bodyClassName}>{children}</div>
         </section>
+    );
+}
+
+const numberText = (value: number | null) => (value ? String(value).replace('.', ',') : '');
+
+/** A weight in grams. Empty instead of 0, takes a comma or a dot, and never rewrites what is being typed. */
+export function WeightInput({ value, onChange, id, ariaLabel, disabled, placeholder = '0' }: { value: number | null; onChange: (value: number) => void; id: string; ariaLabel?: string; disabled?: boolean; placeholder?: string }) {
+    const [text, setText] = React.useState(numberText(value));
+    const parse = (raw: string) => Number(raw.replace(',', '.')) || 0;
+    // Follow changes made elsewhere (from the moulds, a copied piece), not the echo of our own typing.
+    React.useEffect(() => { setText((current) => (parse(current) === (value || 0) ? current : numberText(value))); }, [value]);
+    return (
+        <div className="relative">
+            <input
+                id={id}
+                aria-label={ariaLabel}
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={text}
+                placeholder={placeholder}
+                disabled={disabled}
+                onChange={(e) => {
+                    const raw = e.target.value.trim();
+                    if (!/^\d*[.,]?\d*$/.test(raw)) return;
+                    setText(raw);
+                    onChange(parse(raw));
+                }}
+                className={`${npInputClass} pr-8 font-semibold tabular-nums`}
+            />
+            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">g</span>
+        </div>
+    );
+}
+
+/** A quick answer offered by the form. One tap applies it. */
+export function SuggestionChip({ onClick, children, title }: { onClick: () => void; children: React.ReactNode; title?: string }) {
+    return (
+        <button type="button" onClick={onClick} title={title} className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full bg-laurel-50 px-3 py-1 text-left text-sm font-medium text-laurel-800 transition-colors hover:bg-laurel-100 max-md:min-h-11">
+            {children}
+        </button>
+    );
+}
+
+/** Something needed only now and then, folded until asked for. */
+export function Disclosure({ label, children, className = '', defaultOpen = false }: { label: string; children: React.ReactNode; className?: string; defaultOpen?: boolean }) {
+    const [open, setOpen] = React.useState(defaultOpen);
+    const id = React.useId();
+    return (
+        <div className={className}>
+            <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={id}
+                onClick={() => setOpen((v) => !v)}
+                className="-ml-2 inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-laurel-700 transition-colors hover:bg-laurel-50 max-sm:h-11"
+            >
+                <Plus size={15} aria-hidden className={`transition-transform ${open ? 'rotate-45' : ''}`} />
+                {label}
+            </button>
+            <div id={id} hidden={!open} className="pt-2">{children}</div>
+        </div>
     );
 }
 
@@ -126,7 +189,7 @@ export function VariantSuffixBadge({ suffix, gender, sku, size = 'md', className
             {suffix || sku ? (
                 <SkuColorizedText sku={sku || ''} suffix={suffix} gender={resolvedGender} mono />
             ) : (
-                <span className="font-semibold text-slate-400">BAS</span>
+                <span className="font-sans font-semibold text-slate-500">Σκέτο</span>
             )}
         </span>
     );

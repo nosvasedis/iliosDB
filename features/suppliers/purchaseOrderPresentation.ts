@@ -80,7 +80,7 @@ export function getPurchaseOrderLinePresentation(item: SupplierOrderItem, produc
   const suffix = product && item.item_name.startsWith(product.sku)
     ? item.item_name.slice(product.sku.length)
     : '';
-  const { finish, stone } = getVariantComponents(suffix, product?.gender || Gender.Unisex);
+  const { finish, stone } = getVariantComponents(suffix, product?.gender || Gender.Unisex, product);
   const isProduct = item.item_type === 'Product';
   const finishStyle = isProduct
     ? PURCHASE_FINISH_STYLES[finish.code] || PURCHASE_FINISH_STYLES['']

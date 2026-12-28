@@ -1,5 +1,5 @@
 import type { Product } from '../../types';
-import { getVariantComponents } from '../../utils/pricingEngine';
+import { getVariantComponents, type VariantDescriptionSource } from '../../utils/pricingEngine';
 import {
   searchSkuProductOptions,
   selectionFromOption,
@@ -134,8 +134,8 @@ export interface VariantDescription {
   label: string;
 }
 
-export function describeVariant(suffix: string | null | undefined, gender?: Product['gender']): VariantDescription {
-  const { finish, stone } = getVariantComponents(suffix || '', gender);
+export function describeVariant(suffix: string | null | undefined, gender?: Product['gender'], described?: VariantDescriptionSource): VariantDescription {
+  const { finish, stone } = getVariantComponents(suffix || '', gender, described);
   return {
     finishCode: finish.code,
     finishName: finish.name,

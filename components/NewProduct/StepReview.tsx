@@ -1,10 +1,11 @@
 import { formatDecimal, formatNumber } from '../../utils/numberFormat';
 import React from 'react';
-import { ImageIcon, Wand2, Info, Globe, Puzzle, Hand } from 'lucide-react';
+import { AlertTriangle, ImageIcon, Wand2, Info, Globe, Puzzle, Hand } from 'lucide-react';
 import { ProductionType, Gender } from '../../types';
 import { useNewProductState } from '../../hooks/useNewProductState';
+import { useCollections } from '../../hooks/api/useCollections';
 import { formatCurrency } from '../../utils/pricingEngine';
-import { Button, SegmentedControl, StatusPill, TABLE_HEAD, TABLE_NUMBER, TABLE_ROW } from '../ui/kit';
+import { Button, SegmentedControl, StatusPill, Tip, TABLE_HEAD, TABLE_NUMBER, TABLE_ROW } from '../ui/kit';
 import { Panel, StepHeader, StatPill, VariantSuffixBadge, npInputClass, npLabelClass } from './wizardUi';
 
 interface Props {
@@ -21,6 +22,7 @@ export const StepReview: React.FC<Props> = ({ formState, settings, materials, pr
     const { state, setters, actions } = formState;
     const gender = (state.gender || Gender.Unisex) as Gender;
     const masterSku = state.detectedMasterSku || state.sku;
+    const { data: collections = [] } = useCollections();
 
     const silver = state.costBreakdown?.silver || 0;
     const labor = state.costBreakdown?.labor || 0;
@@ -32,23 +34,41 @@ export const StepReview: React.FC<Props> = ({ formState, settings, materials, pr
         { label: 'Υλικά / Πέτρες', value: mats, color: 'bg-sky-500' },
     ];
 
-    const rows = state.costedVariants.map((v) => {
+    // In formula mode these are the very prices that will be saved.
+    const auto = state.useIliosFormula ? state.formulaPricing : null;
+    const masterPrice = auto ? auto.master : state.sellingPrice;
+    const masterMargin = masterPrice > 0 ? ((masterPrice - state.masterEstimatedCost) / masterPrice) * 100 : 0;
+    const rows = (auto ? auto.variants : state.costedVariants).map((v) => {
         const cost = v.active_price ?? 0;
-        const price = v.selling_price || state.sellingPrice;
+        const price = v.selling_price || masterPrice;
         const profit = price - cost;
         return { v, cost, price, profit, margin: price > 0 ? (profit / price) * 100 : 0 };
     });
-    const avgMargin = rows.length > 0 ? rows.reduce((s, r) => s + r.margin, 0) / rows.length : state.masterMargin;
+    const avgMargin = rows.length > 0 ? rows.reduce((s, r) => s + r.margin, 0) / rows.length : masterMargin;
 
     return (
         <div className="animate-in fade-in duration-200">
             <StepHeader
-                title="Τιμολόγηση & Αποθήκευση"
-                subtitle="Ελέγξτε κόστος και περιθώρια πριν την αποθήκευση."
+                title="Τιμή και αποθήκευση"
+                subtitle="Μια τελευταία ματιά πριν το αποθηκεύσετε."
                 aside={<>
-                    {!state.isSTX && <StatPill label="Μέσο περιθώριο" value={`${formatDecimal(avgMargin, 0)}%`} tone={avgMargin < 30 ? 'rose' : avgMargin < 50 ? 'amber' : 'emerald'} />}
+                    {!state.isSTX && <StatPill label="Μένουν στα 100 €" value={`${formatDecimal(avgMargin, 0)} €`} tone={avgMargin < 30 ? 'rose' : avgMargin < 50 ? 'amber' : 'emerald'} />}
                 </>}
             />
+
+            {(state.missingFields.length > 0 || state.duplicateSku) && (
+                <Tip icon={AlertTriangle} className="mb-6">
+                    {state.duplicateSku && <p>Το <strong className="font-mono">{state.duplicateSku.existingFullSku}</strong> υπάρχει ήδη. <button type="button" onClick={() => setters.setCurrentStep(1)} className="font-semibold text-laurel-700 underline underline-offset-2">Αλλάξτε κωδικό</button></p>}
+                    {state.missingFields.length > 0 && (
+                        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            Πριν αποθηκεύσετε, συμπληρώστε:
+                            {state.missingFields.map((field) => (
+                                <button key={field.label} type="button" onClick={() => setters.setCurrentStep(field.step)} className="inline-flex min-h-8 items-center font-semibold text-laurel-700 underline underline-offset-2">{field.label}</button>
+                            ))}
+                        </p>
+                    )}
+                </Tip>
+            )}
 
             <div className="mb-8 flex items-center gap-5">
                 <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-slate-50 ring-1 ring-slate-200">
@@ -137,6 +157,17 @@ export const StepReview: React.FC<Props> = ({ formState, settings, materials, pr
                             ) : <span className="text-sm text-slate-500">Κανένα υλικό</span>}
                         </div>
 
+                        {!state.isSTX && (
+                            <div>
+                                <div className="mb-1.5 text-sm font-semibold text-slate-800">Συλλογές</div>
+                                {state.collectionIds.length > 0 ? (
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {state.collectionIds.map((id) => <StatusPill key={id}>{collections.find((c) => c.id === id)?.name ?? '…'}</StatusPill>)}
+                                    </div>
+                                ) : <span className="text-sm text-slate-500">Καμία συλλογή</span>}
+                            </div>
+                        )}
+
                         <div>
                             <div className="mb-1.5 text-sm font-semibold text-slate-800">Λάστιχα</div>
                             {state.selectedMolds.length > 0 ? (
@@ -154,7 +185,7 @@ export const StepReview: React.FC<Props> = ({ formState, settings, materials, pr
                             <div className="flex items-center justify-between gap-2">
                                 <span className="text-sm font-semibold text-slate-800">Βάρος παραστατικού</span>
                                 <StatusPill tone={state.invoiceTotalWeightResult.source === 'missing' ? 'warning' : 'neutral'}>
-                                    {state.invoiceTotalWeightResult.source === 'manual' ? 'Χειροκίνητο' : state.invoiceTotalWeightResult.source === 'automatic' ? 'Αυτόματο' : 'Ελλιπές'}
+                                    {state.invoiceTotalWeightResult.source === 'manual' ? 'Χειροκίνητο' : state.invoiceTotalWeightResult.source === 'automatic' ? 'Αυτόματο' : 'Λείπουν βάρη'}
                                 </StatusPill>
                             </div>
                             <span className="mt-1 block text-sm font-semibold tabular-nums text-slate-900">
@@ -170,33 +201,36 @@ export const StepReview: React.FC<Props> = ({ formState, settings, materials, pr
                 <div className="order-first space-y-8 xl:order-none xl:col-span-8">
                     {!state.isSTX ? (
                         <Panel
-                            title="Τιμολόγηση"
+                            title="Τιμή χονδρικής"
                             actions={
                                 <SegmentedControl<'formula' | 'manual'>
                                     label="Τρόπος τιμολόγησης"
                                     size="sm"
                                     value={state.useIliosFormula ? 'formula' : 'manual'}
-                                    onChange={(mode) => setters.setUseIliosFormula(mode === 'formula')}
+                                    onChange={actions.changePricingMode}
                                     options={[
                                         { value: 'formula', label: 'Τύπος Ilios', icon: Wand2 },
-                                        { value: 'manual', label: 'Χειροκίνητη', icon: Hand },
+                                        { value: 'manual', label: 'Δική σας', icon: Hand },
                                     ]}
                                 />
                             }
                         >
                             {state.useIliosFormula ? (
                                 <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <p className="max-w-md text-sm text-slate-600">Οι τιμές χονδρικής υπολογίζονται αυτόματα με τον Τύπο Ilios κατά την αποθήκευση.</p>
-                                    <Button icon={Wand2} onClick={actions.handleApplyIliosFormula}>Εφαρμογή Τύπου Ilios</Button>
+                                    <p className="max-w-md text-sm text-slate-600">Τις υπολογίζουμε εμείς από το κόστος και τα βάρη. Αν θέλετε άλλη τιμή, διαλέξτε «Δική σας».</p>
+                                    <div className="sm:text-right">
+                                        <div className="text-xs text-slate-500">Βασική χονδρική</div>
+                                        <div className="text-2xl font-semibold tabular-nums text-slate-900">{formatCurrency(masterPrice)}</div>
+                                    </div>
                                 </div>
                             ) : (
                                 <div className="space-y-4">
                                     <div className="flex flex-wrap items-end gap-3">
                                         <div className="w-56">
-                                            <label className={npLabelClass}>Master χονδρική</label>
+                                            <label className={npLabelClass}>Βασική χονδρική</label>
                                             <div className="relative">
                                                 <input
-                                                    aria-label="Master χονδρική"
+                                                    aria-label="Βασική χονδρική"
                                                     type="number"
                                                     step="0.01"
                                                     value={state.sellingPrice || 0}
@@ -210,7 +244,7 @@ export const StepReview: React.FC<Props> = ({ formState, settings, materials, pr
                                             </div>
                                         </div>
                                         {state.variants.length > 0 && (
-                                            <Button onClick={actions.applyManualPriceToVariants}>Αντιγραφή Master σε όλες</Button>
+                                            <Button onClick={actions.applyManualPriceToVariants}>Ίδια τιμή σε όλες</Button>
                                         )}
                                     </div>
                                     {state.variants.length > 0 && (
@@ -243,9 +277,9 @@ export const StepReview: React.FC<Props> = ({ formState, settings, materials, pr
                     )}
 
                     <Panel
-                        title="Κερδοφορία παραλλαγών"
+                        title="Τι κερδίζετε σε κάθε παραλλαγή"
                         bodyClassName="-mt-4"
-                        actions={<span className="text-sm text-slate-500">{formatNumber(state.variants.length)} παραλλαγές</span>}
+                        actions={<span className="text-sm text-slate-500">{state.variants.length === 1 ? '1 παραλλαγή' : `${formatNumber(state.variants.length)} παραλλαγές`}</span>}
                     >
                         <div className="overflow-x-auto custom-scrollbar">
                             <table className="w-full text-left text-sm">
@@ -255,7 +289,7 @@ export const StepReview: React.FC<Props> = ({ formState, settings, materials, pr
                                         <th className="px-3 py-2.5 text-right">Κόστος</th>
                                         <th className="px-3 py-2.5 text-right">Χονδρική</th>
                                         <th className="px-3 py-2.5 text-right">Κέρδος</th>
-                                        <th className="w-1/4 px-3 py-2.5">Περιθώριο</th>
+                                        <th className="w-1/4 px-3 py-2.5">Στα 100 €</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -280,7 +314,7 @@ export const StepReview: React.FC<Props> = ({ formState, settings, materials, pr
                                                             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
                                                                 <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${Math.min(100, Math.max(0, margin))}%` }} />
                                                             </div>
-                                                            <span className={`w-10 text-right text-sm font-semibold tabular-nums ${tone.text}`}>{formatDecimal(margin, 0)}%</span>
+                                                            <span className={`w-12 whitespace-nowrap text-right text-sm font-semibold tabular-nums ${tone.text}`}>{formatDecimal(margin, 0)} €</span>
                                                         </div>
                                                     )}
                                                 </td>
@@ -290,7 +324,7 @@ export const StepReview: React.FC<Props> = ({ formState, settings, materials, pr
                                         <tr>
                                             <td colSpan={5} className="p-8 text-center">
                                                 <div className="inline-flex items-center gap-2 text-sm text-slate-600">
-                                                    <Info size={14} /> Θα δημιουργηθεί μόνο το Master προϊόν (χωρίς παραλλαγές).
+                                                    <Info size={14} /> Θα αποθηκευτεί μόνο ο βασικός κωδικός, χωρίς παραλλαγές.
                                                 </div>
                                             </td>
                                         </tr>

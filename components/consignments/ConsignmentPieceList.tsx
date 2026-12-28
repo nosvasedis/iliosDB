@@ -75,7 +75,7 @@ export default function ConsignmentPieceList({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <SkuCode sku={row.sku} suffix={row.variantSuffix} gender={product?.gender} size="lg" />
-                      <VariantTags suffix={row.variantSuffix} gender={product?.gender} />
+                      <VariantTags suffix={row.variantSuffix} gender={product?.gender} product={product} />
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                       {(product?.description || product?.category) && <span className="max-w-[280px] truncate">{product?.description || product?.category}</span>}

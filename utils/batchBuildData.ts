@@ -66,7 +66,7 @@ export function buildBatchBuildData(
     });
 
     // 3. Variant Info
-    const { finish, stone } = getVariantComponents(batch.variant_suffix || '', product.gender);
+    const { finish, stone } = getVariantComponents(batch.variant_suffix || '', product.gender, product);
     const fullDescription = [product.category, finish.name, stone.name].filter(Boolean).join(' • ');
 
     return {

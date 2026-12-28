@@ -97,7 +97,7 @@ export default function SettleConsignmentModal({ ctl, entry }: { ctl: Consignmen
                   <PieceThumb size="lg" product={product} sku={line.product_sku} quantity={line.pending_quantity} />
                   <div className="min-w-[160px] flex-1">
                     <SkuCode sku={line.product_sku} suffix={line.variant_suffix} gender={product?.gender} />
-                    <div className="mt-0.5"><VariantTags suffix={line.variant_suffix} gender={product?.gender} size={line.size_info} /></div>
+                    <div className="mt-0.5"><VariantTags suffix={line.variant_suffix} gender={product?.gender} product={product} size={line.size_info} /></div>
                     <div className="mt-0.5 text-xs text-slate-500">{formatGreekNumber(line.pending_quantity)} στον πελάτη · {formatGreekMoney(consignmentUnitPrice(line))}/τεμ.{line.offer_line_total != null ? ' (προσφορά)' : ''}</div>
                   </div>
                   <div className="flex gap-3">

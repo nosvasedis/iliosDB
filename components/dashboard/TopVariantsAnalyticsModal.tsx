@@ -375,7 +375,7 @@ function TopVariantsModalBody({
     return null;
   }, [deferredQuery, selectedRow, listRealized, listBacklog]);
 
-  const inspectGender = inspectDetail ? productsMap.get(inspectDetail.sku)?.gender : undefined;
+  const inspectProduct = inspectDetail ? productsMap.get(inspectDetail.sku) : undefined;
 
   const virtualizer = useVirtualizer({
     count: showDesigns ? 0 : displayed.length,
@@ -716,7 +716,8 @@ function TopVariantsModalBody({
           </button>
           <SkuVariantDetailPanel
             detail={inspectDetail}
-            gender={inspectGender as Gender | undefined}
+            gender={inspectProduct?.gender as Gender | undefined}
+            product={inspectProduct}
             onSelectVariant={handleSelectVariant}
           />
         </section>

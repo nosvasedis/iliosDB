@@ -224,7 +224,7 @@ export default function PieceSearchInput({
                       role="option"
                       data-index={own}
                       aria-selected={highlighted}
-                      aria-label={`${option.displaySku} ${describeVariant(option.variant_suffix, gender).label}`}
+                      aria-label={`${option.displaySku} ${describeVariant(option.variant_suffix, gender, option.product).label}`}
                       onMouseEnter={() => setActive(own)}
                       onClick={() => pickOption(option)}
                       className={`flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left transition ${highlighted ? 'bg-slate-100' : 'hover:bg-slate-50'}`}
@@ -232,7 +232,7 @@ export default function PieceSearchInput({
                       {!several && <PieceThumb product={option.product} sku={option.sku} size="md" />}
                       <span className="min-w-0 flex-1">
                         <span className="block"><SkuCode sku={option.sku} suffix={option.variant_suffix} gender={gender} /></span>
-                        <span className="mt-0.5 block"><VariantTags suffix={option.variant_suffix} gender={gender} /></span>
+                        <span className="mt-0.5 block"><VariantTags suffix={option.variant_suffix} gender={gender} product={option.product} /></span>
                         {!several && option.product?.category && <span className="block truncate text-xs text-slate-500">{option.product.description || option.product.category}</span>}
                       </span>
                       <span className="shrink-0 text-right">

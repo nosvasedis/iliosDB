@@ -10,6 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import { CalendarDayEvent, GlobalSettings, Material, Product, Mold, ProductVariant, RecipeItem, Gender, PlatingType, Collection, Order, OrderItem, ProductionBatch, OrderStatus, ProductionStage, Customer, Warehouse, Supplier, BatchType, MaterialType, PriceSnapshot, PriceSnapshotItem, ProductionType, Offer, SupplierOrder, AuditLog, VatRegime, OrderDeliveryPlan, OrderDeliveryReminder, OrderShipment, OrderShipmentItem, BatchStageHistoryEntry, SyncOfflineResult, LegalSettings, LegalSystemItem, LegalEnvironment, LegalNumberingSequence, LegalNumberingAlignmentPreview, LegalNumberingAlignmentResult, LegalCarrier, LegalDocument, LegalDocumentLine, LegalTransmission, LegalDeliveryEvent, AadeProxyResult, AadeCredentialStatus, AadeCredentialSavePayload, AadeRegistryCredentialSavePayload, AadeVatRegistryResult, PublicVatLookupResult, LegalRegistryConnectionStatus, ProformaDocument, ProformaDocumentLine, LegalSyncParams, LegalSyncRun, AadeDocumentType, LegalExternalItemAlias, LegalOrderLinkMode, LegalOrderLineAllocation } from '../types';
 import { INITIAL_SETTINGS, MOCK_MATERIALS, requiresAssemblyStage, requiresSettingStage } from '../constants';
 import { getVariantComponents } from '../utils/pricingEngine';
+import { stoneCodeNeedsSetting, ZIRCON_CODES } from '../features/products/multicolorStones';
 import { CATALOG_IMAGE_PREPARE_HEADER, CatalogPrepareFailedError, compressImage } from '../utils/imageHelpers';
 import { offlineDb } from './offlineDb';
 import {
@@ -1017,8 +1018,6 @@ function buildBatchInsertFromOrderItem(
     allMaterials: Material[],
     createdAt: string,
 ): Record<string, unknown> | null {
-    const ZIRCON_CODES = ['LE', 'PR', 'AK', 'MP', 'KO', 'MV', 'RZ', 'CI', 'MUL'];
-    const NON_ZIRCON_STONE_CODES = ['TKO', 'TPR', 'TMP'];
     const nowUpdated = new Date().toISOString();
 
     if (isSpecialCreationSku(item.sku)) {
@@ -1048,7 +1047,7 @@ function buildBatchInsertFromOrderItem(
 
     const suffix = item.variant_suffix || '';
     const stone = getVariantComponents(suffix, product.gender).stone;
-    const hasZirconsFromSuffix = stone?.code && ZIRCON_CODES.includes(stone.code) && !NON_ZIRCON_STONE_CODES.includes(stone.code);
+    const hasZirconsFromSuffix = stoneCodeNeedsSetting(stone?.code, product.recipe, (id) => allMaterials.find((m) => m.id === id));
     const hasZirconsFromRecipe = product.recipe.some((r: RecipeItem) => {
         if (r.type !== 'raw') return false;
         const material = allMaterials.find((m) => m.id === r.id);
@@ -1084,8 +1083,6 @@ function buildBatchIdentityPayloadFromOrderItem(
     product: Product | undefined,
     allMaterials: Material[],
 ): Record<string, unknown> {
-    const ZIRCON_CODES = ['LE', 'PR', 'AK', 'MP', 'KO', 'MV', 'RZ', 'CI', 'MUL'];
-    const NON_ZIRCON_STONE_CODES = ['TKO', 'TPR', 'TMP'];
     const payload: Record<string, unknown> = {
         sku: item.sku,
         variant_suffix: item.variant_suffix || null,
@@ -1108,7 +1105,7 @@ function buildBatchIdentityPayloadFromOrderItem(
 
     const suffix = item.variant_suffix || '';
     const stone = getVariantComponents(suffix, product.gender).stone;
-    const hasZirconsFromSuffix = stone?.code && ZIRCON_CODES.includes(stone.code) && !NON_ZIRCON_STONE_CODES.includes(stone.code);
+    const hasZirconsFromSuffix = stoneCodeNeedsSetting(stone?.code, product.recipe, (id) => allMaterials.find((m) => m.id === id));
     const hasZirconsFromRecipe = product.recipe.some((r: RecipeItem) => {
         if (r.type !== 'raw') return false;
         const material = allMaterials.find((m) => m.id === r.id);
@@ -3462,8 +3459,6 @@ const apiMethods = {
         ]);
         const productsBySku = new Map(allProducts.map((product) => [product.sku, product]));
         const materialsById = new Map(allMaterials.map((material) => [material.id, material]));
-        const ZIRCON_CODES = ['LE', 'PR', 'AK', 'MP', 'KO', 'MV', 'RZ', 'CI', 'MUL'];
-        const NON_ZIRCON_STONE_CODES = ['TKO', 'TPR', 'TMP'];
         const now = new Date().toISOString();
 
         const batches: any[] = order.items
@@ -3472,7 +3467,7 @@ const apiMethods = {
                 const product = isSpecialCreationSku(item.sku) ? null : productsBySku.get(item.sku);
                 const suffix = item.variant_suffix || '';
                 const stone = product ? getVariantComponents(suffix, product.gender).stone : null;
-                const hasZirconsFromSuffix = !!stone?.code && ZIRCON_CODES.includes(stone.code) && !NON_ZIRCON_STONE_CODES.includes(stone.code);
+                const hasZirconsFromSuffix = stoneCodeNeedsSetting(stone?.code, product?.recipe, (id) => materialsById.get(id));
                 const hasZirconsFromRecipe = !!product?.recipe.some((recipeItem: any) => {
                     if (recipeItem.type !== 'raw') return false;
                     const material = materialsById.get(recipeItem.id);
@@ -3989,8 +3984,6 @@ const apiMethods = {
         const shipmentSnapshot = await getOrderShipmentsSnapshot(orderId);
         const nextOrderStatus = getProductionSendOrderStatus(shipmentSnapshot.shipments.length);
 
-        const ZIRCON_CODES = ['LE', 'PR', 'AK', 'MP', 'KO', 'MV', 'RZ', 'CI', 'MUL'];
-        const NON_ZIRCON_STONE_CODES = ['TKO', 'TPR', 'TMP'];
         const batches: any[] = [];
         const existingBatches = await fetchBatchesByOrderId(orderId);
         const plannedItemsToSend = planNonDuplicateProductionSendItems(itemsToSend, existingBatches);
@@ -4095,7 +4088,7 @@ const apiMethods = {
 
             const suffix = item.variant || '';
             const stone = getVariantComponents(suffix, product.gender).stone;
-            const hasZirconsFromSuffix = stone?.code && ZIRCON_CODES.includes(stone.code) && !NON_ZIRCON_STONE_CODES.includes(stone.code);
+            const hasZirconsFromSuffix = stoneCodeNeedsSetting(stone?.code, product.recipe, (id) => allMaterials.find((m) => m.id === id));
             const hasZirconsFromRecipe = product.recipe.some(r => {
                 if (r.type !== 'raw') return false;
                 const material = allMaterials.find(m => m.id === r.id);

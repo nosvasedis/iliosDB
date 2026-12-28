@@ -1,5 +1,6 @@
 import { Order, OrderItem, OrderShipment, OrderShipmentItem, OrderStatus, Product, ProductionBatch, ProductionStage } from '../../types';
 import { getVariantComponents } from '../../utils/pricingEngine';
+import { MULTICOLOR_CODE, MULTICOLOR_NEUTRAL_NAME } from '../products/multicolorStones';
 import { getProductionStageLabel, PRODUCTION_STAGE_ORDER_INDEX } from '../../utils/productionStages';
 import { getOrderDisplayName } from '../../utils/deliveryLabels';
 import { buildFullSku, itemMatchesSkuQuery } from '../../utils/skuSearchMatch';
@@ -192,7 +193,7 @@ function getMatchedItem(
   options: SkuOrderSearchDataOptions,
 ): SkuOrderSearchMatchedItem {
   const suffix = (item.variant_suffix || '').trim().toUpperCase();
-  const { finish, stone } = getVariantComponents(suffix, product?.gender);
+  const { finish, stone } = getVariantComponents(suffix, product?.gender, product);
   const key = lineIdentityKey(item);
   const legacyDeliveredQty = order.status === OrderStatus.Delivered && orderShipments.length === 0 ? item.quantity : 0;
   const shippedQty = Math.max(shippedByLine.get(key) || 0, legacyDeliveredQty);
@@ -314,7 +315,9 @@ export function buildSkuOrderSearchFacets(results: SkuOrderSearchMatchedOrder[])
     matchedItems.forEach((match) => {
       incrementFacet(finishes, match.finishCode, match.finishName, match.finishCode);
       if (match.stoneCode) {
-        incrementFacet(stones, match.stoneCode, match.stoneName || match.stoneCode, match.stoneCode);
+        // One entry for both kinds of MUL, so it carries the name that covers them.
+        const stoneLabel = match.stoneCode === MULTICOLOR_CODE ? MULTICOLOR_NEUTRAL_NAME : match.stoneName || match.stoneCode;
+        incrementFacet(stones, match.stoneCode, stoneLabel, match.stoneCode);
       }
     });
   });

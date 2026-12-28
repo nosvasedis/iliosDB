@@ -1,5 +1,6 @@
 import type { PricingSettings } from '../../utils/pricingRules';
 import { Product, ProductVariant } from '../../types';
+import { isMulticolorSuffix } from '../products/multicolorStones';
 import { FINISH_CODES, STONE_CODES_MEN, STONE_CODES_WOMEN } from '../../constants';
 import { codifyPrice, formatCurrency, getLabelDisplayPrice } from '../../utils/pricingEngine';
 import { SIZE_TYPE_LENGTH, type ProductSizingInfo } from '../../utils/sizing';
@@ -81,7 +82,8 @@ export function getDefaultLabelStone(product: Product, variant?: ProductVariant)
   }
 
   if (variant?.description) {
-    let desc = variant.description;
+    // A label only has room for the name, not for the list of stones behind «Πολύχρωμες Διπλέτες (Κόπερ, Λάπις)».
+    let desc = isMulticolorSuffix(suffix) ? variant.description.replace(/\s*\([^)]*\)\s*$/, '') : variant.description;
     const finishes = Object.values(FINISH_CODES);
     finishes.forEach((finish) => {
       if (finish) {

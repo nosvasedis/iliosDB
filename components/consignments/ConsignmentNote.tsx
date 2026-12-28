@@ -48,7 +48,7 @@ function Piece({ ctl, bundle, line }: { ctl: ConsignmentController; bundle: Cons
       <div className={`flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4 ${gone ? 'opacity-60' : ''}`}>
         <div className="min-w-0 flex-1">
           <SkuCode size="lg" sku={line.product_sku} suffix={line.variant_suffix} gender={product?.gender} />
-          <div className="mt-0.5"><VariantTags suffix={line.variant_suffix} gender={product?.gender} size={line.size_info} /></div>
+          <div className="mt-0.5"><VariantTags suffix={line.variant_suffix} gender={product?.gender} product={product} size={line.size_info} /></div>
           <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500">
             <span className="tabular-nums">{formatGreekMoney(consignmentUnitPrice(line))} το τεμ.{line.offer_line_total != null ? ' (προσφορά)' : ''}</span>
             {line.sold_quantity > 0 && <span className="font-medium text-emerald-700">{formatGreekNumber(line.sold_quantity)} πουλήθηκαν</span>}

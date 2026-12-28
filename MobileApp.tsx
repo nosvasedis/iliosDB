@@ -253,7 +253,7 @@ export default function MobileApp({ isOnline = true, isSyncing = false, pendingI
     consignments: <ConsignmentsPage />,
     repairs: <RepairsPage />,
     inventory: <MobileInventory products={products} onProductSelect={handleProductSelect} onOpenConsignments={() => setActivePage('consignments')} />,
-    registry: <MobileRegistry products={products} onProductSelect={handleProductSelect} />,
+    registry: <MobileRegistry products={products} molds={molds} onProductSelect={handleProductSelect} />,
     settings: <MobileSettings />,
     resources: <MobileResources products={products} onOpenProduct={handleProductSelect} />,
     customers: <MobileCustomers mode="customers" />,

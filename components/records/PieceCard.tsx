@@ -28,7 +28,7 @@ export default function PieceCard({
       <PieceThumb product={product} sku={`${sku}${variantSuffix || ''}`} size="lg" />
       <div className="min-w-0 flex-1">
         <SkuCode size="lg" sku={sku} suffix={variantSuffix} gender={product?.gender} />
-        <div className="mt-0.5"><VariantTags suffix={variantSuffix} gender={product?.gender} size={sizeInfo} /></div>
+        <div className="mt-0.5"><VariantTags suffix={variantSuffix} gender={product?.gender} product={product} size={sizeInfo} /></div>
         <div className="mt-0.5 truncate text-xs text-slate-500">{detail ?? (product ? product.description || product.category : 'Εκτός καταλόγου')}</div>
       </div>
       {onChange && (

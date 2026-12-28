@@ -1,4 +1,4 @@
-import { MaterialType, type Material } from '../../types';
+import { Gender, MaterialType, type Material } from '../../types';
 
 export type StoneFamily = 'doublet' | 'zircon' | 'necklace' | 'strand' | 'pearl';
 export const STONE_FAMILIES: Array<{ id: StoneFamily; label: string; shortLabel: string; tone: string }> = [
@@ -14,6 +14,15 @@ export const normalizeStoneName = (name: string) => (name || '').normalize('NFD'
 
 export const isPearlMaterial = (material: Pick<Material, 'type' | 'name'>): boolean =>
   (material.type === MaterialType.Stone || material.type === MaterialType.Component) && /μαργαριταρ|περλ|pearl/.test(normalizeStoneName(material.name));
+
+/** Whom a material is for, when its name says so («… γυναικεία», «… αντρική»). */
+export function materialAudience(material: Pick<Material, 'name'>): Gender.Men | Gender.Women | null {
+  const name = normalizeStoneName(material.name);
+  if (/ανδρ|αντρ/.test(name)) return Gender.Men;
+  if (name.includes('γυναικ')) return Gender.Women;
+  return null;
+}
+
 /** Classification for resource screens/reports only. Pricing continues to use the stored MaterialType. */
 export const isStoneResource = (material: Pick<Material, 'type' | 'name'>): boolean => material.type === MaterialType.Stone || isPearlMaterial(material);
 export const materialResourceTab = (material: Pick<Material, 'type' | 'name'>): MaterialType => isStoneResource(material) ? MaterialType.Stone : material.type;

@@ -69,7 +69,7 @@ export default function CatalogProductView<T extends CatalogCardProduct, V exten
         return () => window.removeEventListener('keydown', onKey);
     }, [onStep, zoomed]);
 
-    const parts = useMemo(() => variants.map((variant) => describeVariant(variant.suffix, product.gender)), [variants, product.gender]);
+    const parts = useMemo(() => variants.map((variant) => describeVariant(variant.suffix, product.gender, product)), [variants, product]);
     const at = Math.min(index, Math.max(0, variants.length - 1));
     const current = variants[at] ?? null;
     const chosen = parts[at];
@@ -183,7 +183,7 @@ export default function CatalogProductView<T extends CatalogCardProduct, V exten
                                                 <li key={variant.suffix || i}>
                                                     <button type="button" onClick={() => setIndex(i)} aria-pressed={i === at} className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm transition-colors lg:min-h-9 ${i === at ? 'bg-laurel-50' : 'hover:bg-slate-50'}`}>
                                                         <VariantDot metal={parts[i].metal} stone={parts[i].stone} size={18} />
-                                                        <span className="min-w-0 flex-1 truncate text-slate-700">{variantLabel(variant.suffix, product.gender)}</span>
+                                                        <span className="min-w-0 flex-1 truncate text-slate-700">{variantLabel(variant.suffix, product.gender, product)}</span>
                                                         <span className={`shrink-0 tabular-nums ${stockOf(variant) > 0 ? 'font-semibold text-emerald-700' : 'text-slate-400'}`}>{stockOf(variant) > 0 ? `${formatNumber(stockOf(variant))} τεμ.` : '—'}</span>
                                                         <span className="w-20 shrink-0 text-right font-semibold tabular-nums text-slate-900">{priceOf(variant) > 0 ? formatCurrency(priceOf(variant)) : '—'}</span>
                                                     </button>

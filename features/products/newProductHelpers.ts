@@ -134,16 +134,16 @@ export function getMoldSuggestions(molds: Mold[], selectedMolds: ProductMold[], 
   const suggested: Mold[] = [];
   const others: Mold[] = [];
 
-  if (suggestionKeyword) {
-    filteredMolds.forEach((mold) => {
-      if (mold.description.toLowerCase().includes(suggestionKeyword!)) suggested.push(mold);
-      else others.push(mold);
-    });
-  } else {
-    others.push(...filteredMolds);
-  }
+  // A mould is usually described with the code of the piece it makes.
+  const makesThisPiece = (mold: Mold) => /\d/.test(upperSku) && upperSku.length >= 4
+    && mold.description.toUpperCase().split(/[^\p{L}\p{N}]+/u).includes(upperSku);
+  filteredMolds.forEach((mold) => {
+    if (makesThisPiece(mold) || (suggestionKeyword && mold.description.toLowerCase().includes(suggestionKeyword))) suggested.push(mold);
+    else others.push(mold);
+  });
 
-  const sortFn = (a: Mold, b: Mold) => a.code.localeCompare(b.code, undefined, { numeric: true });
+  const sortFn = (a: Mold, b: Mold) => Number(makesThisPiece(b)) - Number(makesThisPiece(a))
+    || a.code.localeCompare(b.code, undefined, { numeric: true });
   suggested.sort(sortFn);
   others.sort(sortFn);
 
@@ -234,6 +234,33 @@ export function buildNewProductVariantTypeInfo(suffix: string, gender: Gender) {
 
 export function createVariantDescription(suffix: string, gender: Gender, plating: PlatingType): string {
   return analyzeSuffix(suffix, gender, plating) || suffix;
+}
+
+const PLATING_BY_FINISH: Record<string, PlatingType> = {
+  X: PlatingType.GoldPlated,
+  D: PlatingType.TwoTone,
+  H: PlatingType.Platinum,
+};
+
+/**
+ * The plating saved on the master: that of the first finish chosen. A piece also offered plain (Λουστρέ)
+ * keeps an unplated master, otherwise its plain variants would inherit the plating cost.
+ */
+export function resolveMasterPlating(
+  selectedFinishes: readonly string[],
+  detectedPlating: PlatingType,
+  variants: ReadonlyArray<Pick<ProductVariant, 'suffix'>> = [],
+  gender: Gender | '' = '',
+): PlatingType {
+  const hasPlain = selectedFinishes.includes('')
+    || variants.some((variant) => getVariantComponents(variant.suffix, gender || undefined).finish.code === '');
+  if (hasPlain) return PlatingType.None;
+  return selectedFinishes.length > 0 ? PLATING_BY_FINISH[selectedFinishes[0]] ?? PlatingType.None : detectedPlating;
+}
+
+export function finishesForPlating(plating: PlatingType | null | undefined): string[] {
+  const code = Object.keys(PLATING_BY_FINISH).find((finish) => PLATING_BY_FINISH[finish] === plating);
+  return code ? [code] : [];
 }
 
 export function getVariantFinishLabel(selectedFinishes: string[], plating: PlatingType): string {

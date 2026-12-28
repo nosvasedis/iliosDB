@@ -591,9 +591,9 @@ export function buildMobileSettingStoneBreakdown(
     });
 
     if (!hasRecipeStones) {
-      const { stone } = getVariantComponents(batch.variant_suffix || '', product.gender);
+      const { stone } = getVariantComponents(batch.variant_suffix || '', product.gender, product);
       if (stone.code) {
-        const key = `sfx_${stone.code}`;
+        const key = `sfx_${stone.code}_${stone.name}`;
         const existing = stoneMap.get(key);
         if (existing) existing.quantity += batch.quantity;
         else stoneMap.set(key, { name: stone.name || stone.code, quantity: batch.quantity, unit: 'τεμ' });

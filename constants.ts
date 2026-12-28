@@ -48,7 +48,8 @@ export const STONE_CODES_WOMEN: Record<string, string> = {
   'RZ': 'Ροζ Ζιργκόν',
   'AK': 'Άκουα Ζιργκόν',
   'CI': 'Κίτρινα Ζιργκόν',
-  'MUL': 'Πολύχρωμα Ζιργκόν',
+  // Either several Διπλέτες or several Ζιργκόν: see features/products/multicolorStones.ts
+  'MUL': 'Πολύχρωμες Πέτρες',
   'XAL': 'Χαλκηδόνιο'
 };
 

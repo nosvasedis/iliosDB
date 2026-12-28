@@ -75,7 +75,7 @@ function PlacedPieceRow({ ctl, piece, onOpen }: { ctl: ConsignmentController; pi
       <div className="grid min-w-0 flex-1 gap-3 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-6">
         <div className="min-w-0">
           <SkuCode size="lg" sku={piece.sku} suffix={piece.variantSuffix} gender={product?.gender} />
-          <div className="mt-0.5"><VariantTags suffix={piece.variantSuffix} gender={product?.gender} /></div>
+          <div className="mt-0.5"><VariantTags suffix={piece.variantSuffix} gender={product?.gender} product={product} /></div>
           <div className="mt-1 text-xs tabular-nums text-slate-500">{formatGreekMoney(piece.value)}</div>
         </div>
         <ul className="divide-y divide-slate-100">

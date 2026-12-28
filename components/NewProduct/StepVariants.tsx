@@ -1,13 +1,17 @@
 import { formatNumber } from '../../utils/numberFormat';
 import React, { useCallback } from 'react';
-import { Trash2, Layers } from 'lucide-react';
+import { AlertTriangle, Trash2, Layers } from 'lucide-react';
 import { Gender } from '../../types';
 import { useNewProductState } from '../../hooks/useNewProductState';
-import { estimateVariantCost, formatCurrency } from '../../utils/pricingEngine';
+import { isStoneOfOtherGender } from '../../features/products/variantSmartAdd';
+import { estimateVariantCost, formatCurrency, getVariantComponents } from '../../utils/pricingEngine';
 import SmartVariantBuilder from '../variants/SmartVariantBuilder';
 import { Button, IconButton } from '../ui/kit';
 import EmptyState from '../ui/EmptyState';
 import { Panel, StepHeader, VariantSuffixBadge } from './wizardUi';
+
+/** The suffix holds a stone that only the other gender's list knows (AX on a women's piece). */
+const belongsToOtherGender = (suffix: string, gender: Gender) => isStoneOfOtherGender(getVariantComponents(suffix, gender).stone.code, gender);
 
 interface Props {
     formState: ReturnType<typeof useNewProductState>;
@@ -22,7 +26,7 @@ export const StepVariants: React.FC<Props> = ({ formState, settings, materials, 
     const masterSku = (state.detectedMasterSku || state.sku || '').toUpperCase();
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const plan = useCallback(actions.planVariantBatch, [state.variants, state.plating]);
+    const plan = useCallback(actions.planVariantBatch, [state.variants, state.detectedMasterSku, state.sku]);
     const estimateCost = useCallback(
         (suffix: string) => estimateVariantCost(state.currentTempProduct, suffix, settings, materials, products).total,
         [state.currentTempProduct, settings, materials, products],
@@ -32,12 +36,12 @@ export const StepVariants: React.FC<Props> = ({ formState, settings, materials, 
         <div className="animate-in fade-in duration-200">
             <StepHeader
                 title="Παραλλαγές"
-                subtitle="Επιλέξτε φινιρίσματα και πέτρες — δημιουργούνται μόνο οι συνδυασμοί που λείπουν."
+                subtitle="Διαλέξτε φινιρίσματα και πέτρες. Προσθέτουμε μόνο όσα λείπουν."
             />
 
             <div className="grid grid-cols-1 gap-10 min-[1500px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
                 {/* Builder */}
-                <Panel title="Έξυπνη προσθήκη" subtitle="Κάντε κλικ για επιλογή — πολλαπλές πέτρες μαζί">
+                <Panel title="Νέες παραλλαγές" subtitle="Μπορείτε να διαλέξετε πολλά μαζί">
                     <SmartVariantBuilder
                         masterSku={masterSku}
                         gender={gender}
@@ -46,12 +50,15 @@ export const StepVariants: React.FC<Props> = ({ formState, settings, materials, 
                         onCreate={actions.addVariantsBatch}
                         onManualAdd={actions.addManualVariant}
                         estimateCost={estimateCost}
+                        recipeStones={state.recipeStones}
+                        onGenderChange={actions.changeGender}
+                        showGenderChoice
                     />
                 </Panel>
                 {/* Variant list */}
                 <Panel
-                    title={`Λίστα παραλλαγών${state.variants.length > 0 ? ` · ${formatNumber(state.variants.length)}` : ''}`}
-                    subtitle="Η χονδρική ορίζεται στο τελευταίο βήμα"
+                    title={`Όσες έχετε προσθέσει${state.variants.length > 0 ? ` · ${formatNumber(state.variants.length)}` : ''}`}
+                    subtitle="Η τιμή χονδρικής μπαίνει στο τελευταίο βήμα"
                     bodyClassName="-mt-4 divide-y divide-slate-100"
                     actions={state.variants.length > 0 ? (
                         <Button size="sm" variant="danger-quiet" icon={Trash2} onClick={actions.clearVariants}>Διαγραφή όλων</Button>
@@ -64,6 +71,7 @@ export const StepVariants: React.FC<Props> = ({ formState, settings, materials, 
                         const details = breakdown.breakdown.details;
                         const platingCost = details.plating_cost || 0;
                         const stoneDiff = details.stone_diff || 0;
+                        const wrongGender = belongsToOtherGender(variant.suffix, gender);
 
                         return (
                             <div key={`${variant.suffix}-${index}`} className="flex items-center gap-3 py-2.5">
@@ -84,6 +92,11 @@ export const StepVariants: React.FC<Props> = ({ formState, settings, materials, 
                                             <span>{diff > 0 ? '+' : ''}{formatCurrency(diff)}</span>
                                         )}
                                     </div>
+                                    {wrongGender && (
+                                        <p className="mt-0.5 flex items-center gap-1 px-1 text-xs font-medium text-amber-800">
+                                            <AlertTriangle size={12} className="shrink-0" aria-hidden /> Η πέτρα δεν υπάρχει στα {gender === Gender.Women ? 'γυναικεία' : 'ανδρικά'}
+                                        </p>
+                                    )}
                                 </div>
                                 <IconButton icon={Trash2} size="sm" danger label={`Διαγραφή ${variant.suffix || 'βασικής'}`} onClick={() => actions.removeVariant(index)} />
                             </div>
@@ -92,8 +105,8 @@ export const StepVariants: React.FC<Props> = ({ formState, settings, materials, 
                     {state.variants.length === 0 && (
                         <EmptyState
                             icon={Layers}
-                            title="Δεν υπάρχουν παραλλαγές"
-                            hint="Το προϊόν θα αποθηκευτεί μόνο στην αρχική του μορφή."
+                            title="Καμία παραλλαγή ακόμη"
+                            hint="Μπορείτε να συνεχίσετε και έτσι. Θα αποθηκευτεί μόνο ο βασικός κωδικός."
                             variant="plain"
                             size="compact"
                         />

@@ -1,6 +1,7 @@
 import { DEFAULT_PRICING_RULES, getPricingRules, type PricingSettings } from './pricingRules';
 import { Product, GlobalSettings, Material, PlatingType, Gender, ProductVariant, ProductionType, RecipeItem, LaborCost } from '../types';
 import { STONE_CODES_MEN, STONE_CODES_WOMEN, FINISH_CODES } from '../constants';
+import { MULTICOLOR_CODE, multicolorKindFromText, multicolorName } from '../features/products/multicolorStones';
 import {
     calculateTechnicianCostFromWeight,
     resolveCastingCost,
@@ -319,11 +320,25 @@ export function findProductByScannedCode<
     return null;
 }
 
+/** Where a variant's saved description can be read: the text itself, or the product that holds the variant. */
+export type VariantDescriptionSource = string | { variants?: ReadonlyArray<{ suffix: string; description?: string | null }> | null } | null;
+
 /**
  * INTELLIGENT DECOMPOSITION
  * Analyzes a variant suffix to extract the Finish Code (e.g., P, X, D) and the Stone/Detail code (e.g., CO, AI).
+ * MUL means either Διπλέτες or Ζιργκόν; pass the product (or description) to get the exact name.
  */
-export const getVariantComponents = (suffix: string, gender?: Gender) => {
+export const getVariantComponents = (suffix: string, gender?: Gender, described?: VariantDescriptionSource) => {
+    const components = parseVariantComponents(suffix, gender);
+    if (!described || components.stone.code !== MULTICOLOR_CODE) return components;
+    const wanted = suffix.trim().toUpperCase();
+    const description = typeof described === 'string'
+        ? described
+        : described.variants?.find(variant => variant.suffix.toUpperCase() === wanted)?.description;
+    return { ...components, stone: { ...components.stone, name: multicolorName(multicolorKindFromText(description)) } };
+};
+
+const parseVariantComponents = (suffix: string, gender?: Gender) => {
     let relevantStones: Record<string, string> = {};
     if (gender === Gender.Men) relevantStones = STONE_CODES_MEN;
     else if (gender === Gender.Women) relevantStones = STONE_CODES_WOMEN;

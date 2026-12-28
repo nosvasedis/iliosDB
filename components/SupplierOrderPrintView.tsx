@@ -61,7 +61,7 @@ export default function SupplierOrderPrintView({ order, products }: Props) {
             if (item.item_name.startsWith(product.sku)) {
                 suffixStr = item.item_name.slice(product.sku.length);
             }
-            const { finish, stone } = getVariantComponents(suffixStr, product.gender || Gender.Unisex);
+            const { finish, stone } = getVariantComponents(suffixStr, product.gender || Gender.Unisex, product);
             let finishDesc = 'Λουστρέ';
             if (finish.name) finishDesc = finish.name;
             let stoneDesc = '';

@@ -262,10 +262,10 @@ export default function MobileSellersPage() {
         <SearchField size="lg" label="Αναζήτηση πλασιέ" placeholder="Όνομα ή email…" value={search} onChange={setSearch} />
         {globalStats && !search && (
           <MetricStrip label="Σύνοψη πλασιέ" items={[
-            { id: 'revenue', label: 'Έσοδα', value: formatCurrency(globalStats.totalRevenue), hint: 'πραγματοποιημένα' },
+            { id: 'revenue', label: 'Πούλησαν', value: formatCurrency(globalStats.totalRevenue), hint: 'όσα έφυγαν' },
             { id: 'orders', label: 'Παραγγελίες', value: formatNumber(globalStats.totalOrders), hint: `${formatNumber(globalStats.activeSellers)} ενεργοί πλασιέ` },
-            { id: 'earned', label: 'Κερδισμένες', value: formatCurrency(globalStats.totalCommission), hint: 'προμήθειες' },
-            { id: 'pending', label: 'Εκκρεμείς', value: formatCurrency(globalStats.pendingCommission), hint: 'προμήθειες' },
+            { id: 'earned', label: 'Κέρδισαν', value: formatCurrency(globalStats.totalCommission), hint: 'από προμήθειες' },
+            { id: 'pending', label: 'Θα κερδίσουν ακόμη', value: formatCurrency(globalStats.pendingCommission), hint: 'όταν φύγουν όλα' },
           ]} />
         )}
       </div>
@@ -313,9 +313,9 @@ export default function MobileSellersPage() {
         >
           <MetricStrip label="Αποτελέσματα πλασιέ" items={[
             { id: 'orders', label: 'Παραγγελίες', value: formatNumber(detailStats.totalOrders), hint: `${formatNumber(detailStats.activeOrders)} ενεργές` },
-            { id: 'revenue', label: 'Έσοδα', value: formatCurrency(detailStats.totalRevenue), hint: `μέσος όρος ${formatCurrency(detailStats.avgOrderValue)}` },
-            { id: 'earned', label: 'Κερδισμένες προμήθειες', value: formatCurrency(detailStats.totalCommission), hint: `${formatDecimal(detailStats.avgCommissionRate, 1)}% στα έσοδα` },
-            { id: 'pending', label: 'Εκκρεμείς προμήθειες', value: formatCurrency(detailStats.pendingCommission), hint: `${formatCurrency(detailStats.pendingRevenue)} εκκρεμής αξία` },
+            { id: 'revenue', label: 'Πούλησε', value: formatCurrency(detailStats.totalRevenue), hint: `μέσος όρος ${formatCurrency(detailStats.avgOrderValue)}` },
+            { id: 'earned', label: 'Κέρδισε από προμήθειες', value: formatCurrency(detailStats.totalCommission), hint: `${formatDecimal(detailStats.avgCommissionRate, 1)}% στις πωλήσεις` },
+            { id: 'pending', label: 'Θα κερδίσει ακόμη', value: formatCurrency(detailStats.pendingCommission), hint: `${formatCurrency(detailStats.pendingRevenue)} δεν έφυγαν ακόμη` },
           ]} />
 
           <section>

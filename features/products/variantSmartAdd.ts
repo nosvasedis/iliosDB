@@ -1,5 +1,6 @@
 import { Gender, Product, ProductVariant } from '../../types';
 import { STONE_CODES_MEN, STONE_CODES_WOMEN } from '../../constants';
+import { nameMulticolorInDescription } from './multicolorStones';
 import { analyzeSuffix, estimateVariantCost, getIliosSuggestedPriceForProduct } from '../../utils/pricingEngine';
 
 export interface StoneCatalogEntry {
@@ -15,11 +16,28 @@ const FINISH_SORT_PRIORITY: Record<string, number> = {
   H: 4,
 };
 
+/** True when the code belongs only to the other gender's list, so it would be misread on this product. */
+export function isStoneOfOtherGender(code: string, gender?: Gender): boolean {
+  if (gender === Gender.Women) return code in STONE_CODES_MEN && !(code in STONE_CODES_WOMEN);
+  if (gender === Gender.Men) return code in STONE_CODES_WOMEN && !(code in STONE_CODES_MEN);
+  return false;
+}
+
+/**
+ * The stones that suit a product. Unisex gets both lists, but a stone both lists have under two codes
+ * (Πράσινος Αχάτης: AX and PAX) is offered once, as AX: without a gender PAX reads as Πατίνα + AX.
+ */
 export function getStoneCatalogForGender(gender?: Gender): StoneCatalogEntry[] {
   let codes: Record<string, string>;
   if (gender === Gender.Men) codes = STONE_CODES_MEN;
   else if (gender === Gender.Women) codes = STONE_CODES_WOMEN;
-  else codes = { ...STONE_CODES_MEN, ...STONE_CODES_WOMEN };
+  else {
+    const menNames = new Set(Object.values(STONE_CODES_MEN));
+    codes = { ...STONE_CODES_MEN };
+    Object.entries(STONE_CODES_WOMEN).forEach(([code, name]) => {
+      if (code in STONE_CODES_MEN || !menNames.has(name)) codes[code] = name;
+    });
+  }
 
   return Object.entries(codes)
     .map(([code, name]) => ({ code, name }))
@@ -84,6 +102,8 @@ export function createVariantsFromSmartAdd(params: {
   selectedFinishes: string[];
   stoneSuffix: string;
   descriptionOverride?: string;
+  /** Exact wording for the MUL code, e.g. «Πολύχρωμες Διπλέτες (Κόπερ, Λάπις)». */
+  multicolorLabel?: string;
   settings: any;
   allMaterials: any[];
   allProducts: Product[];
@@ -114,10 +134,13 @@ export function createVariantsFromSmartAdd(params: {
       params.allProducts,
     );
 
-    const autoDescription =
+    const plainDescription =
       analyzeSuffix(entry.suffix, params.product.gender, params.product.plating_type) ||
       entry.suffix ||
       'Λουστρέ';
+    const autoDescription = params.multicolorLabel
+      ? nameMulticolorInDescription(plainDescription, params.multicolorLabel)
+      : plainDescription;
 
     variants.push({
       suffix: entry.suffix,

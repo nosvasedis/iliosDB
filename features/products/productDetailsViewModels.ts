@@ -94,7 +94,7 @@ export function getProductDisplaySummary(product: Product, variants: ProductVari
   const stones = new Set<string>();
 
   variants.forEach((variant) => {
-    const { finish, stone } = getVariantComponents(variant.suffix, product.gender);
+    const { finish, stone } = getVariantComponents(variant.suffix, product.gender, variant.description);
     if (finish.code) finishCodes.add(finish.code);
     else if (variant.suffix === '') finishCodes.add('');
 

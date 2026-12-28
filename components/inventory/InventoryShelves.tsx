@@ -66,7 +66,7 @@ function StockTile({ entry, external, onOpen }: { entry: ShelfEntry; external: b
         <span className="flex w-full items-start gap-2 p-3">
           <span className="min-w-0 flex-1">
             <SkuLabel product={item.product} sku={item.productSku} variantSuffix={item.variantSuffix} className="text-sm sm:text-base" />
-            {item.product && <span className="mt-0.5 block text-xs leading-snug text-slate-500">{variantLabel(item.variantSuffix, item.product.gender)}</span>}
+            {item.product && <span className="mt-0.5 block text-xs leading-snug text-slate-500">{variantLabel(item.variantSuffix, item.product.gender, item.product)}</span>}
             {hasSizes && <span className="block truncate text-xs tabular-nums text-slate-500">{sizes}</span>}
             {reserved > 0 && <span className="block text-xs font-medium text-amber-800">{formatInventoryInteger(reserved)} {reserved === 1 ? 'δεσμευμένο' : 'δεσμευμένα'}</span>}
             {!external && item.demand > 0 && <span className="block text-xs font-medium text-sky-700">{formatInventoryInteger(item.demand)} σε παραγγελίες</span>}

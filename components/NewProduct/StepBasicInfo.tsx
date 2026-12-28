@@ -1,19 +1,29 @@
 import { ComponentFamilyBadge } from '../catalog/ProductClassificationFilters';
 import { getProductCategoryBreadcrumb, getProductCategoryPath } from '../../utils/productCategories';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Hammer, Globe, ImageIcon, Lightbulb, Scale, AlertTriangle, RotateCcw, Upload, Check } from 'lucide-react';
-import { ProductionType, Gender, PlatingType } from '../../types';
+import { ProductionType, Gender, PlatingType, Product } from '../../types';
 import { useNewProductState } from '../../hooks/useNewProductState';
 import { MoldsSection } from './MoldsSection';
+import { CollectionsSection } from './CollectionsSection';
+import { StartFromPiece } from './StartFromPiece';
 import { FINISH_CODES } from '../../constants';
 import { ACCEPTED_IMAGE_INPUT_TYPES } from '../../utils/imageHelpers';
-import { SegmentedControl, StatusPill } from '../ui/kit';
-import { Panel, StepHeader, Toggle, npInputClass, npLabelClass } from './wizardUi';
+import { formatNumber } from '../../utils/numberFormat';
+import { Button, SegmentedControl } from '../ui/kit';
+import { Disclosure, Panel, StepHeader, SuggestionChip, Toggle, WeightInput, npInputClass, npLabelClass } from './wizardUi';
 
 interface Props {
     formState: ReturnType<typeof useNewProductState>;
     suppliers?: any[];
+    products?: Product[];
 }
+
+const PLATING_LABEL: Record<string, string> = {
+    [PlatingType.GoldPlated]: FINISH_CODES.X,
+    [PlatingType.TwoTone]: FINISH_CODES.D,
+    [PlatingType.Platinum]: FINISH_CODES.H,
+};
 
 const FINISH_DOT: Record<string, string> = {
     X: 'bg-amber-500',
@@ -24,20 +34,24 @@ const FINISH_DOT: Record<string, string> = {
 };
 
 const GENDER_OPTIONS = [
-    { value: Gender.Women, label: 'Γυναικεία' },
-    { value: Gender.Men, label: 'Ανδρικά' },
+    { value: Gender.Women, label: 'Γυναικείο' },
+    { value: Gender.Men, label: 'Ανδρικό' },
     { value: Gender.Unisex, label: 'Unisex' },
 ];
 
-export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
+export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers, products = [] }) => {
     const { state, setters, actions } = formState;
+    const categories = useMemo(() => [...new Set(products.map(p => p.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'el')), [products]);
     const weightSource = state.invoiceTotalWeightResult.source;
+    const total = state.invoiceTotalWeightResult.value;
+    const weightStarted = state.weight > 0 || state.recipe.length > 0;
+    const suggestsFinishes = state.usualFinishes.length > 0 && state.selectedFinishes.length === 0;
 
     return (
         <div className="animate-in fade-in duration-200">
             <StepHeader
                 title="Βασικά στοιχεία"
-                subtitle="Ταυτότητα, βάρη και διαθέσιμα φινιρίσματα."
+                subtitle="Τι είναι, για ποιον, πόσο ζυγίζει και σε ποια συλλογή μπαίνει."
                 aside={
                     <SegmentedControl<ProductionType>
                         label="Τρόπος παραγωγής"
@@ -54,7 +68,7 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
                 {/* Photo */}
                 <div>
-                    <div className="group relative aspect-square w-full cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 transition-colors focus-within:border-laurel-500 focus-within:ring-3 focus-within:ring-laurel-500/15 hover:border-slate-300">
+                    <div className={`group relative w-full cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 transition-colors focus-within:border-laurel-500 focus-within:ring-3 focus-within:ring-laurel-500/15 hover:border-slate-300 lg:aspect-square ${state.imagePreview ? 'aspect-square max-lg:max-w-60' : 'max-lg:h-36'}`}>
                         {state.imagePreview ? (
                             <>
                                 <img src={state.imagePreview} className="h-full w-full object-cover" alt="" />
@@ -65,8 +79,8 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
                         ) : (
                             <div className="pointer-events-none flex h-full flex-col items-center justify-center gap-2 text-slate-600">
                                 <div className="grid h-14 w-14 place-items-center rounded-2xl bg-white text-slate-500 ring-1 ring-slate-200"><ImageIcon size={26} /></div>
-                                <span className="text-sm font-semibold">Μεταφόρτωση φωτογραφίας</span>
-                                <span className="text-xs text-slate-500">Κλικ ή σύρετε εδώ</span>
+                                <span className="text-sm font-semibold">Προσθέστε φωτογραφία</span>
+                                <span className="text-xs text-slate-500"><span className="lg:hidden">Από τις φωτογραφίες ή την κάμερα</span><span className="max-lg:hidden">Κλικ ή σύρετε εδώ</span></span>
                             </div>
                         )}
                         <input type="file" aria-label="Μεταφόρτωση φωτογραφίας" accept={ACCEPTED_IMAGE_INPUT_TYPES} onChange={actions.handleImageSelect} className="absolute inset-0 z-10 cursor-pointer opacity-0" />
@@ -75,21 +89,39 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
 
                 <div className="space-y-8">
                     {/* Identity */}
-                    <Panel title="Ταυτότητα προϊόντος" bodyClassName="space-y-5">
+                    <Panel title="Το κόσμημα" bodyClassName="space-y-5">
                         <div>
-                            <label className={npLabelClass}>SKU *</label>
+                            <label htmlFor="np-sku" className={npLabelClass}>Κωδικός (SKU) *</label>
                             <input
+                                id="np-sku"
+                                // On a phone it would open the keyboard over the form.
+                                autoFocus={!state.sku && window.innerWidth >= 1024}
                                 type="text"
+                                autoComplete="off"
+                                aria-invalid={!!state.duplicateSku}
+                                aria-describedby={state.duplicateSku ? 'np-sku-taken' : undefined}
                                 value={state.sku}
                                 onChange={(e) => setters.setSku(e.target.value.toUpperCase())}
                                 placeholder="π.χ. DA752"
                                 className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 font-mono text-2xl font-semibold uppercase text-slate-900 outline-hidden transition-colors placeholder:text-slate-300 hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15"
                             />
-                            {state.detectedSuffix && (
-                                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-                                    <Lightbulb size={15} className="shrink-0 text-laurel-600" aria-hidden /> Ανιχνεύθηκε ρίζα <strong className="font-mono">{state.detectedMasterSku}{state.bridge}</strong> με φινίρισμα <strong>{state.platingMasterLabel}</strong>.
+                            {state.nextSkus.length > 0 && (
+                                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                    <span className="mr-0.5 text-sm text-slate-500">Επόμενος ελεύθερος:</span>
+                                    {state.nextSkus.map(code => <SuggestionChip key={code} onClick={() => setters.setSku(code)}><strong className="font-mono">{code}</strong></SuggestionChip>)}
                                 </div>
                             )}
+                            {state.duplicateSku && (
+                                <p id="np-sku-taken" role="alert" className="mt-2 flex items-center gap-1.5 text-sm font-medium text-red-700">
+                                    <AlertTriangle size={15} className="shrink-0" aria-hidden /> Το <strong className="font-mono">{state.duplicateSku.existingFullSku}</strong> υπάρχει ήδη. Γράψτε άλλον κωδικό.
+                                </p>
+                            )}
+                            {state.detectedSuffix && (
+                                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+                                    <Lightbulb size={15} className="shrink-0 text-laurel-600" aria-hidden /> Βασικός κωδικός <strong className="font-mono">{state.detectedMasterSku}</strong>, παραλλαγή <strong className="font-mono">{state.detectedSuffix}</strong>{state.detectedVariantDesc && <> · {state.detectedVariantDesc}</>}
+                                </div>
+                            )}
+                            <StartFromPiece formState={formState} products={products} />
                         </div>
 
                         {state.productionType === ProductionType.Imported && (
@@ -110,13 +142,13 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div>
-                                <label className={npLabelClass}>Φύλο *</label>
-                                <div className="grid h-10 grid-cols-3 gap-0.5 rounded-xl bg-slate-200/60 p-1">
+                                <span className={npLabelClass}>Για ποιον είναι; *</span>
+                                <div role="group" aria-label="Φύλο" className="grid h-10 grid-cols-3 gap-0.5 rounded-xl bg-slate-200/60 p-1 max-sm:h-12">
                                     {GENDER_OPTIONS.map((g) => (
                                         <button
                                             key={g.value}
                                             type="button"
-                                            onClick={() => { setters.setGender(g.value); setters.setIsGenderManuallySet(true); }}
+                                            onClick={() => actions.changeGender(g.value)}
                                             aria-pressed={state.gender === g.value}
                                             className={`rounded-lg text-sm font-semibold transition-colors ${state.gender === g.value ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'}`}
                                         >
@@ -124,10 +156,17 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
                                         </button>
                                     ))}
                                 </div>
+                                {state.gender && !state.isGenderManuallySet && <p className="mt-1.5 text-xs text-slate-500">Το υποθέσαμε από τον κωδικό. Αλλάξτε το αν δεν ταιριάζει.</p>}
                             </div>
                             <div>
-                                <label className={npLabelClass}>Κατηγορία *</label>
-                                <input type="text" value={state.category} onChange={(e) => { setters.setCategory(e.target.value); setters.setIsCategoryManuallySet(true); }} className={npInputClass} placeholder="π.χ. Δαχτυλίδι" />
+                                <label htmlFor="np-category" className={npLabelClass}>Κατηγορία *</label>
+                                <input id="np-category" list="np-categories" autoComplete="off" type="text" value={state.category} onChange={(e) => { setters.setCategory(e.target.value); setters.setIsCategoryManuallySet(true); }} className={npInputClass} placeholder="π.χ. Δαχτυλίδι" />
+                                <datalist id="np-categories">{categories.map(c => <option key={c} value={c} />)}</datalist>
+                                {!state.category && state.gender && state.usualCategories.length > 0 && (
+                                    <div className="mt-2 flex flex-wrap gap-1.5">
+                                        {state.usualCategories.map(c => <SuggestionChip key={c} onClick={() => { setters.setCategory(c); setters.setIsCategoryManuallySet(true); }}>{c}</SuggestionChip>)}
+                                    </div>
+                                )}
                                 {getProductCategoryPath(state.category).length > 1 && <p className="mt-1.5 text-xs text-slate-500">{getProductCategoryBreadcrumb(state.category)}</p>}
                             </div>
                         </div>
@@ -135,11 +174,11 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
 
                     {/* Technical */}
                     <Panel
-                        title="Τεχνικά χαρακτηριστικά"
+                        title="Βάρος και κατασκευή"
                         bodyClassName="space-y-5"
                     >
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            <Toggle id="assemblyToggle" checked={state.isAssembly} onChange={setters.setIsAssembly} label="Χωρίς χύτευση" description="Συναρμολόγηση από υλικά — βάρος 0" />
+                            <Toggle id="assemblyToggle" checked={state.isAssembly} onChange={setters.setIsAssembly} label="Χωρίς χύτευση" description="Συναρμολογείται από έτοιμα υλικά, βάρος 0" />
                             {state.productionType === ProductionType.InHouse && (
                                 <Toggle id="stxToggle" checked={state.isSTX} onChange={(v) => { setters.setIsSTX(v); setters.setIsSTXManuallySet(true); }} label="Εξάρτημα (STX)" description="Χωρίς τιμή πώλησης" />
                             )}
@@ -161,82 +200,54 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div>
-                                <label className={`${npLabelClass} flex items-center justify-between`}>
-                                    <span>Βασικό βάρος (g) {state.isAssembly ? '· 0' : '*'}</span>
-                                    {state.productionType === ProductionType.InHouse && state.selectedMolds.length > 0 && !state.isAssembly && (
-                                        <button
-                                            onClick={actions.calculateWeightFromMolds}
-                                            className="flex items-center gap-1 rounded-md px-1.5 text-xs text-laurel-700 transition-colors hover:bg-laurel-50"
-                                            title="Υπολογισμός από Λάστιχα"
-                                            type="button"
-                                        >
-                                            <Scale size={12} aria-hidden /> Από λάστιχα
-                                        </button>
-                                    )}
-                                </label>
-                                <div className="relative">
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        value={state.weight}
-                                        onChange={e => setters.setWeight(parseFloat(e.target.value) || 0)}
-                                        disabled={state.isAssembly}
-                                        className={`${npInputClass} pr-8 font-semibold tabular-nums`}
-                                    />
-                                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">g</span>
-                                </div>
+                                <label htmlFor="np-weight" className={npLabelClass}>Βασικό βάρος {state.isAssembly ? '' : '*'}</label>
+                                <WeightInput id="np-weight" value={state.weight} onChange={setters.setWeight} disabled={state.isAssembly} />
+                                {!state.isAssembly && state.moldsWeight > 0 && state.moldsWeight !== state.weight && (
+                                    <div className="mt-2">
+                                        <SuggestionChip onClick={actions.calculateWeightFromMolds}>
+                                            <Scale size={14} className="shrink-0" aria-hidden /> Από τα λάστιχα: {formatNumber(state.moldsWeight)}g
+                                        </SuggestionChip>
+                                    </div>
+                                )}
                             </div>
                             <div>
-                                <label className={npLabelClass}>{state.secondaryWeightLabel}</label>
-                                <div className="relative">
-                                    <input type="number" step="0.01" value={state.secondaryWeight} onChange={e => setters.setSecondaryWeight(parseFloat(e.target.value) || 0)} className={`${npInputClass} pr-8 font-semibold tabular-nums`} />
-                                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">g</span>
-                                </div>
+                                <label htmlFor="np-weight-2" className={npLabelClass}>{state.secondaryWeightLabel.replace(' (g)', '')}</label>
+                                <WeightInput id="np-weight-2" value={state.secondaryWeight} onChange={setters.setSecondaryWeight} />
                             </div>
                         </div>
 
-                        <div className={weightSource === 'missing' ? 'rounded-xl border border-amber-200 bg-amber-50 p-4' : 'border-t border-slate-100 pt-5'}>
-                            <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="border-t border-slate-100 pt-4">
+                            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                                 <div>
-                                    <label className="block text-sm font-semibold text-slate-800">Συνολικό βάρος (g)</label>
-                                    <p className="mt-0.5 text-xs text-slate-500">Για παραστατικά — δεν επηρεάζει κόστος, ασήμι ή παραγωγή.</p>
+                                    <p className="text-sm font-semibold text-slate-800">Συνολικό βάρος</p>
+                                    <p className="mt-0.5 text-xs text-slate-500">Γράφεται στα παραστατικά. Δεν αλλάζει το κόστος ή την παραγωγή.</p>
                                 </div>
-                                <StatusPill tone={weightSource === 'missing' ? 'warning' : 'neutral'}>
-                                    {weightSource === 'manual' ? 'Χειροκίνητο' : weightSource === 'automatic' ? 'Αυτόματο' : 'Ελλιπές'}
-                                </StatusPill>
+                                <p className="text-sm text-slate-500">
+                                    {total === null
+                                        ? 'Θα το υπολογίσουμε από τα βάρη'
+                                        : <><strong className="text-base tabular-nums text-slate-900">{total.toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}g</strong> {weightSource === 'manual' ? '· δικό σας' : '· αυτόματα'}</>}
+                                </p>
                             </div>
-                            <div className="mt-3 flex flex-wrap items-center gap-2">
-                                <input
-                                    type="number"
-                                    min="0.01"
-                                    step="0.01"
-                                    value={state.invoiceTotalWeight ?? ''}
-                                    onChange={e => setters.setInvoiceTotalWeight(e.target.value === '' ? null : Number(e.target.value))}
-                                    className={`${npInputClass} max-w-48 font-semibold tabular-nums`}
-                                    placeholder={state.invoiceTotalWeightResult.value === null ? 'Χειροκίνητη τιμή' : state.invoiceTotalWeightResult.value.toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                />
-                                {state.invoiceTotalWeight !== null && (
-                                    <button type="button" onClick={() => setters.setInvoiceTotalWeight(null)} className="flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-                                        <RotateCcw size={13} /> Αυτόματο
-                                    </button>
-                                )}
-                                {state.invoiceTotalWeightResult.value !== null && (
-                                    <span className="text-sm font-semibold tabular-nums text-slate-700">= {state.invoiceTotalWeightResult.value.toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}gr</span>
-                                )}
-                            </div>
-                            {state.invoiceTotalWeightResult.missingItems.length > 0 && (
-                                <div className="mt-3 flex gap-2 text-sm text-amber-900">
-                                    <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-                                    <ul className="list-disc space-y-1 pl-4">
+                            {/* Nothing to warn about before there is anything to weigh. */}
+                            {weightStarted && state.invoiceTotalWeightResult.missingItems.length > 0 && (
+                                <div className="mt-3 flex gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                                    <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden />
+                                    <ul className="space-y-1">
                                         {state.invoiceTotalWeightResult.missingItems.map(item => <li key={item}>{item}</li>)}
                                     </ul>
                                 </div>
                             )}
+                            <Disclosure label="Το ζυγίσατε; Γράψτε το εσείς" className="mt-1" defaultOpen={state.invoiceTotalWeight !== null}>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <div className="w-40"><WeightInput id="np-total-weight" ariaLabel="Συνολικό βάρος" value={state.invoiceTotalWeight} onChange={value => setters.setInvoiceTotalWeight(value > 0 ? value : null)} /></div>
+                                    {state.invoiceTotalWeight !== null && <Button icon={RotateCcw} onClick={() => setters.setInvoiceTotalWeight(null)}>Αυτόματα</Button>}
+                                </div>
+                            </Disclosure>
                         </div>
                     </Panel>
 
                     {/* Finishes */}
-                    <Panel title="Διαθέσιμα φινιρίσματα" subtitle="Προεπιλογή για το βήμα των παραλλαγών">
+                    <Panel title="Σε ποια φινιρίσματα βγαίνει;" subtitle="Θα είναι ήδη επιλεγμένα στις παραλλαγές">
                         <div className="flex flex-wrap gap-2">
                             {Object.entries(FINISH_CODES).map(([code, label]) => {
                                 if (code === 'S' || code === 'E' || code === 'T' || code === 'O') return null; // Only available finishes
@@ -246,13 +257,8 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
                                         key={code || 'lustre'}
                                         type="button"
                                         aria-pressed={isSelected}
-                                        onClick={() => {
-                                            actions.toggleFinish(code);
-                                            if (state.selectedFinishes.length === 0 || (state.plating === code as any && !state.selectedFinishes.includes(code))) {
-                                                setters.setPlating(code as PlatingType);
-                                            }
-                                        }}
-                                        className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold transition-colors ${isSelected
+                                        onClick={() => actions.toggleFinish(code)}
+                                        className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold transition-colors max-sm:h-11 ${isSelected
                                             ? 'border-laurel-500 bg-laurel-50 text-slate-900'
                                             : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
                                             }`}
@@ -265,14 +271,26 @@ export const StepBasicInfo: React.FC<Props> = ({ formState, suppliers }) => {
                                 );
                             })}
                         </div>
+                        {suggestsFinishes && (
+                            <div className="mt-3">
+                                <SuggestionChip onClick={() => actions.chooseFinishes(state.usualFinishes)}>
+                                    <Lightbulb size={14} className="shrink-0" aria-hidden /> Συνήθως: {state.usualFinishes.map(code => FINISH_CODES[code]).join(', ')}
+                                </SuggestionChip>
+                            </div>
+                        )}
                         <p className="mt-3 text-xs text-slate-500">
-                            Το <strong className="text-slate-800">{state.platingMasterLabel}</strong> θα οριστεί ως Master.
+                            {state.selectedFinishes.length === 0
+                                ? 'Αν δεν διαλέξετε, το βασικό κόσμημα μένει λουστρέ.'
+                                : <>Βασικό φινίρισμα: <strong className="text-slate-800">{PLATING_LABEL[state.plating] ?? 'Χωρίς επιμετάλλωση'}</strong></>}
                         </p>
                     </Panel>
                 </div>
             </div>
 
-            {state.productionType === ProductionType.InHouse && <MoldsSection formState={formState} />}
+            <div className="mt-8 space-y-8">
+                {state.productionType === ProductionType.InHouse && <MoldsSection formState={formState} />}
+                {!state.isSTX && <CollectionsSection formState={formState} />}
+            </div>
         </div>
     );
 };

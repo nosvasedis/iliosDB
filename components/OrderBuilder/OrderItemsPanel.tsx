@@ -558,7 +558,7 @@ export const OrderItemsPanel: React.FC<Props> = ({ orderState, onOpenScanner }) 
                             <Field label="Πέτρα">
                                 <select value={editVariantSuffix} onChange={e => setEditVariantSuffix(e.target.value)} className={EDIT_SELECT}>
                                     {editStoneOptions.map(v => {
-                                        const { stone } = getVariantComponents(v.suffix, editProduct?.gender);
+                                        const { stone } = getVariantComponents(v.suffix, editProduct?.gender, v.description);
                                         const stoneLabel = stone.name && stone.code
                                             ? `${stone.name} (${stone.code})`
                                             : (stone.name || stone.code || 'Χωρίς πέτρα');

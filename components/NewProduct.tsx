@@ -17,7 +17,7 @@ import { formatCurrency, formatDecimal } from '../utils/pricingEngine';
 import { Button } from './ui/kit';
 
 /** What the product costs so far, beside every step that changes it. */
-function RunningSummary({ state }: { state: ReturnType<typeof useNewProductState>['state'] }) {
+function RunningSummary({ state, onJump }: { state: ReturnType<typeof useNewProductState>['state']; onJump: (step: number) => void }) {
     const parts = [
         { label: 'Ασήμι', value: state.costBreakdown?.silver || 0 },
         { label: 'Υλικά', value: state.costBreakdown?.materials || 0 },
@@ -59,6 +59,18 @@ function RunningSummary({ state }: { state: ReturnType<typeof useNewProductState
                     <dd className="tabular-nums text-slate-800">{formatNumber(state.variants.length)}</dd>
                 </div>
             </dl>
+            {state.missingFields.length > 0 && (
+                <div className="mt-4 border-t border-slate-200 pt-4 text-sm">
+                    <p className="text-slate-500">Για να αποθηκευτεί, λείπουν:</p>
+                    <ul className="mt-1">
+                        {state.missingFields.map(field => (
+                            <li key={field.label}>
+                                <button type="button" onClick={() => onJump(field.step)} className="-ml-2 min-h-8 rounded-lg px-2 font-semibold text-laurel-700 transition-colors hover:bg-laurel-50">{field.label}</button>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
         </aside>
     );
 }
@@ -69,9 +81,11 @@ interface Props {
     molds?: Mold[];
     onCancel?: () => void;
     duplicateTemplate?: Product;
+    /** Phones: the form fills the screen instead of sitting in a card. */
+    fullScreen?: boolean;
 }
 
-export default function NewProduct({ products, materials, molds = [], onCancel, duplicateTemplate }: Props) {
+export default function NewProduct({ products, materials, molds = [], onCancel, duplicateTemplate, fullScreen = false }: Props) {
     const { showToast, confirm } = useUI();
     const { data: settings } = useSettings();
     const { data: suppliers } = useSuppliers();
@@ -93,7 +107,7 @@ export default function NewProduct({ products, materials, molds = [], onCancel, 
     const renderStepContent = () => {
         switch (state.currentStep) {
             case 1:
-                return <StepBasicInfo formState={formState} suppliers={suppliers} />;
+                return <StepBasicInfo formState={formState} suppliers={suppliers} products={products} />;
             case 2:
                 return <StepRecipe formState={formState} materials={materials} products={products} settings={settings} />;
             case 3:
@@ -110,32 +124,49 @@ export default function NewProduct({ products, materials, molds = [], onCancel, 
     };
 
     const trimmedSku = state.sku.trim();
+
+    // The steps do not all fit on a phone: bring the current one into view.
+    const stepRail = React.useRef<HTMLElement>(null);
+    React.useEffect(() => {
+        const rail = stepRail.current;
+        const current = rail?.querySelector<HTMLElement>('[aria-current="step"]');
+        if (rail && current) rail.scrollLeft = current.offsetLeft - (rail.clientWidth - current.offsetWidth) / 2;
+    }, [state.currentStep]);
+
+    // One tap must not throw away work that was never saved.
+    const handleCancel = async () => {
+        const hasWork = !!trimmedSku || state.recipe.length > 0 || state.variants.length > 0 || !!state.imagePreview;
+        if (hasWork && !await confirm({ title: 'Να κλείσει χωρίς αποθήκευση;', message: 'Όσα γράψατε για το νέο προϊόν θα χαθούν.', confirmText: 'Ναι, κλείστε το', cancelText: 'Συνέχεια' })) return;
+        onCancel?.();
+    };
     // The imported costing step and the review carry the full cost analysis themselves.
     const showSummary = state.currentStep < state.finalStepId
         && !(state.currentStep === 2 && state.productionType === ProductionType.Imported);
     const nextStepTitle = state.STEPS.find(s => s.id === state.currentStep + 1)?.title;
 
     return (
-        <div className="relative isolate flex h-[calc(100dvh-8rem)] min-h-[32rem] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white md:h-[calc(100dvh-4rem)]">
+        <div className={`relative isolate flex flex-col overflow-hidden bg-white ${fullScreen ? 'h-full' : 'h-[calc(100dvh-8rem)] min-h-[32rem] rounded-2xl border border-slate-200 md:h-[calc(100dvh-4rem)]'}`}>
             <header className="shrink-0 border-b border-slate-200">
                 <div className="flex items-center justify-between gap-4 px-5 pt-4 sm:px-6">
                     <h2 className="flex min-w-0 items-baseline gap-3 font-display text-xl font-bold text-slate-900">
                         <span className="shrink-0">Νέο Προϊόν</span>
                         <span
                             className={`min-w-0 truncate font-mono text-base font-semibold ${trimmedSku ? 'text-laurel-700' : 'text-slate-400'}`}
-                            title={trimmedSku ? `Επιλεγμένο SKU: ${trimmedSku}` : 'Πληκτρολογήστε ένα SKU στο πρώτο βήμα'}
+                            title={trimmedSku ? `Κωδικός: ${trimmedSku}` : 'Γράψτε τον κωδικό στο πρώτο βήμα'}
                             aria-live="polite"
                         >
                             {trimmedSku || '—'}
                         </span>
                     </h2>
-                    {onCancel && <Button variant="quiet" onClick={onCancel}>Ακύρωση</Button>}
+                    {onCancel && <Button variant="quiet" onClick={handleCancel} className="max-sm:h-11">Ακύρωση</Button>}
                 </div>
 
-                <nav className="ilios-no-scrollbar mt-2 flex items-center gap-2 overflow-x-auto px-5 sm:px-6" aria-label="Βήματα">
+                <nav ref={stepRail} className="ilios-no-scrollbar relative mt-2 flex items-center gap-2 overflow-x-auto px-5 sm:px-6" aria-label="Βήματα">
                     {state.STEPS.map((step, idx) => {
                         const isPast = state.currentStep > step.id;
                         const isCurrent = state.currentStep === step.id;
+                        // A step left behind with something missing says so instead of showing a tick.
+                        const missing = isPast ? state.missingFields.filter(field => field.step === step.id).map(field => field.label) : [];
                         return (
                             <React.Fragment key={step.id}>
                                 {idx > 0 && <span className={`h-px w-5 shrink-0 ${isPast || isCurrent ? 'bg-laurel-500' : 'bg-slate-200'}`} aria-hidden />}
@@ -143,10 +174,11 @@ export default function NewProduct({ products, materials, molds = [], onCancel, 
                                     type="button"
                                     onClick={() => setters.setCurrentStep(step.id)}
                                     aria-current={isCurrent ? 'step' : undefined}
+                                    title={missing.length > 0 ? `Λείπουν: ${missing.join(', ')}` : undefined}
                                     className={`flex h-12 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-1 text-sm font-semibold transition-colors ${isCurrent ? 'border-laurel-500 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}
                                 >
-                                    <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs tabular-nums ${isCurrent ? 'bg-laurel-600 text-white' : isPast ? 'bg-laurel-100 text-laurel-700' : 'bg-slate-100 text-slate-600'}`}>
-                                        {isPast ? <Check size={13} strokeWidth={3} aria-hidden /> : formatNumber(step.id)}
+                                    <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs tabular-nums ${isCurrent ? 'bg-laurel-600 text-white' : missing.length > 0 ? 'bg-amber-100 text-amber-800' : isPast ? 'bg-laurel-100 text-laurel-700' : 'bg-slate-100 text-slate-600'}`}>
+                                        {missing.length > 0 ? '!' : isPast ? <Check size={13} strokeWidth={3} aria-hidden /> : formatNumber(step.id)}
                                     </span>
                                     {step.title}
                                 </button>
@@ -160,24 +192,24 @@ export default function NewProduct({ products, materials, molds = [], onCancel, 
                 <div key={state.currentStep} className="custom-scrollbar min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-5 sm:p-6">
                     <div className="mx-auto max-w-6xl">{renderStepContent()}</div>
                 </div>
-                {showSummary && <RunningSummary state={state} />}
+                {showSummary && <RunningSummary state={state} onJump={setters.setCurrentStep} />}
             </div>
 
             <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-white px-5 py-3 sm:px-6">
-                <Button variant="quiet" icon={ArrowLeft} onClick={setters.prevStep} disabled={state.currentStep === 1}>Πίσω</Button>
+                <Button variant="quiet" icon={ArrowLeft} onClick={setters.prevStep} disabled={state.currentStep === 1} className="max-sm:h-11">Πίσω</Button>
 
                 <div className="flex min-w-0 items-center gap-4">
                     <span className={`hidden items-baseline gap-2 text-sm text-slate-500 sm:flex ${showSummary ? 'xl:hidden' : ''}`}>
                         Κόστος <span className="text-base font-semibold tabular-nums text-slate-900">{formatCurrency(state.masterEstimatedCost)}</span>
                     </span>
                     {state.currentStep < state.finalStepId ? (
-                        <Button variant="primary" onClick={setters.nextStep}>
+                        <Button variant="primary" onClick={setters.nextStep} className="max-sm:h-11">
                             Επόμενο
                             {nextStepTitle && <span className="hidden font-medium text-slate-300 md:inline">· {nextStepTitle}</span>}
                             <ArrowRight size={17} aria-hidden />
                         </Button>
                     ) : (
-                        <Button variant="primary" onClick={actions.handleSubmit} disabled={state.isUploading} aria-busy={state.isUploading}>
+                        <Button variant="primary" onClick={actions.handleSubmit} disabled={state.isUploading} aria-busy={state.isUploading} className="max-sm:h-11">
                             {state.isUploading ? <Spinner size={17} aria-hidden /> : <Check size={17} aria-hidden />}
                             Αποθήκευση
                         </Button>

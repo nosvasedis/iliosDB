@@ -107,7 +107,7 @@ export default function InventoryStockList({
                   <ProductThumb product={item.product} />
                   <span className="min-w-0 flex-1">
                     <SkuLabel product={item.product} sku={item.productSku} variantSuffix={item.variantSuffix} className="text-base" />
-                    {item.product && <span className="block truncate text-xs text-slate-500">{variantLabel(item.variantSuffix, item.product.gender)}</span>}
+                    {item.product && <span className="block truncate text-xs text-slate-500">{variantLabel(item.variantSuffix, item.product.gender, item.product)}</span>}
                     {item.demand > 0 && <span className="block text-xs font-medium text-sky-700">{formatInventoryInteger(item.demand)} σε ανοιχτές παραγγελίες</span>}
                     {/* Phones and narrow windows: the places as one quiet line under the code. */}
                     {(places.length > 0 || item.atCustomers > 0) && (

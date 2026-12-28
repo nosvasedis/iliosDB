@@ -1,3 +1,5 @@
+import { MULTICOLOR_CODE, multicolorKindFromText } from './multicolorStones';
+import { isStoneWithExtra } from './stoneGroups';
 import { Material, MaterialType, PlatingType, Product, ProductVariant, Gender, Collection } from '../../types';
 import { getProductTheme, getReligiousCollectionIds, type ProductTheme } from './productThemes';
 import { getComponentFamily, type ComponentFamily } from '../resources/componentFamilies';
@@ -88,10 +90,12 @@ export function buildSearchableProducts(
 
     const variantStoneCodes: Array<{ code: string; name: string }> = [];
     (product.variants || []).forEach((variant) => {
-      const { finish, stone } = getVariantComponents(variant.suffix, product.gender);
+      const { finish, stone } = getVariantComponents(variant.suffix, product.gender, variant.description);
       platingTypes.add(finish.code);
       if (stone.code && stone.name) {
-        variantStoneCodes.push({ code: stone.code, name: stone.name });
+        // MUL is two different things, so each gets its own filter (MUL:doublet, MUL:zircon).
+        const kind = stone.code === MULTICOLOR_CODE ? multicolorKindFromText(variant.description) : null;
+        variantStoneCodes.push({ code: kind ? `${stone.code}:${kind}` : stone.code, name: stone.name });
       }
     });
 
@@ -138,6 +142,9 @@ export function getAvailableRegistryStones(
   });
 
   return Array.from(stoneMap.values()).sort((a, b) => {
+    // One basic stone and something extra: listed after the plain stones.
+    const extraCompare = Number(isStoneWithExtra(a.name)) - Number(isStoneWithExtra(b.name));
+    if (extraCompare !== 0) return extraCompare;
     const nameCompare = a.name.localeCompare(b.name, 'el', { sensitivity: 'base' });
     return nameCompare !== 0 ? nameCompare : a.id.localeCompare(b.id, 'el', { sensitivity: 'base' });
   });

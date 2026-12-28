@@ -101,8 +101,8 @@ describe('registry smart variant add', () => {
 
   it('adds a fully typed suffix and rejects an existing one', () => {
     const props = mount(['XTG']);
-    fireEvent.click(buttons().find((b) => textOf(b).includes('Χειροκίνητη προσθήκη'))!);
-    const suffixInput = () => view.getByLabelText('Πλήρες suffix');
+    fireEvent.click(buttons().find((b) => textOf(b).includes('Γράψτε εσείς'))!);
+    const suffixInput = () => view.getByLabelText('Πλήρης κατάληξη');
     const form = () => view.container.querySelector('form')!;
     fireEvent.change(suffixInput(), { target: { value: 'XTG' } });
     fireEvent.submit(form());

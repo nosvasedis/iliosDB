@@ -28,7 +28,7 @@ const product: Product = {
 
 describe.each([
   { code: 'CI', name: 'Κίτρινα Ζιργκόν', color: 'text-yellow-600' },
-  { code: 'MUL', name: 'Πολύχρωμα Ζιργκόν', color: 'text-fuchsia-600' },
+  { code: 'MUL', name: 'Πολύχρωμες Πέτρες', color: 'text-fuchsia-600' },
 ])('women’s zircon $code', ({ code, name, color }) => {
   it('is offered for women and unisex products and excluded from the men’s catalog', () => {
     for (const gender of [Gender.Women, Gender.Unisex, undefined]) {

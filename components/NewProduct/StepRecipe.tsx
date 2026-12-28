@@ -7,10 +7,11 @@ import { useNewProductState } from '../../hooks/useNewProductState';
 import { SmartQuantityInput } from '../ProductRegistry/SmartQuantityInput';
 import { LaborCostCard } from '../ProductRegistry/LaborCostCard';
 import { formatCurrency, formatDecimal } from '../../utils/pricingEngine';
+import { MAT_TYPE_LABELS } from '../ProductRegistry/constants';
 import { SummaryRow, getMaterialIcon } from '../ProductRegistry/utils';
 import { Button, IconButton, TABLE_HEAD, TABLE_NUMBER, TABLE_ROW } from '../ui/kit';
 import EmptyState from '../ui/EmptyState';
-import { Panel, StepHeader } from './wizardUi';
+import { Panel, StepHeader, SuggestionChip } from './wizardUi';
 import { StoneFamilyBadge } from '../resources/StoneFamily';
 
 interface Props {
@@ -23,31 +24,51 @@ interface Props {
 export const StepRecipe: React.FC<Props> = ({ formState, materials, products, settings }) => {
     const { state, setters, actions } = formState;
 
+    // Only what still exists in the registry can be offered.
+    const usual = state.usualMaterials.flatMap(({ item, uses }) => {
+        const name = item.type === 'raw' ? materials.find(m => m.id === item.id)?.name : products.find(p => p.sku === item.sku)?.sku;
+        return name ? [{ key: item.type === 'raw' ? item.id : item.sku, name, item, uses }] : [];
+    });
+
     if (state.productionType === ProductionType.InHouse) {
         return (
             <div className="animate-in fade-in duration-200">
                 <StepHeader
-                    title="Συνταγή"
-                    subtitle="Υλικά, πέτρες και εξαρτήματα STX που αποτελούν το προϊόν."
-                    aside={<div className="flex gap-2">
+                    title="Υλικά"
+                    subtitle="Πέτρες, κορδόνια και εξαρτήματα (STX) που έχει το κόσμημα."
+                    aside={<div className="flex flex-wrap gap-2">
                         <Button icon={Plus} title="Πέτρες, κορδόνια, σμάλτα…" onClick={() => setters.setIsRecipeModalOpen('raw')}>Προσθήκη υλικού</Button>
                         <Button icon={PackageOpen} title="Εξαρτήματα από το μητρώο" onClick={() => setters.setIsRecipeModalOpen('component')}>Προσθήκη STX</Button>
                     </div>}
                 />
 
+                {usual.length > 0 && (
+                    <section className="mb-6" aria-label="Συνηθισμένα υλικά">
+                        <p className="mb-2 text-sm text-slate-600">Μπαίνουν συχνά σε παρόμοια κοσμήματα. Πατήστε για προσθήκη:</p>
+                        <div className="flex flex-wrap gap-1.5">
+                            {usual.map(({ key, name, item, uses }) => (
+                                <SuggestionChip key={key} title={`Σε ${formatNumber(uses)} παρόμοιους κωδικούς`} onClick={() => actions.handleSelectRecipeItem(item, item.quantity)}>
+                                    <Plus size={14} className="shrink-0" aria-hidden /> <span className="truncate">{name}</span>
+                                    {item.quantity !== 1 && <span className="tabular-nums text-laurel-700">×{formatNumber(item.quantity)}</span>}
+                                </SuggestionChip>
+                            ))}
+                        </div>
+                    </section>
+                )}
+
                 {state.recipe.length === 0 ? (
                     <EmptyState
                         icon={Boxes}
-                        title="Δεν έχουν προστεθεί υλικά"
-                        hint={state.isAssembly ? 'Ένα προϊόν συναρμολόγησης χρειάζεται τουλάχιστον ένα υλικό.' : 'Προαιρετικό — προχωρήστε αν το προϊόν είναι μόνο ασήμι.'}
+                        title="Κανένα υλικό ακόμη"
+                        hint={state.isAssembly ? 'Χωρίς χύτευση, χρειάζεται τουλάχιστον ένα υλικό.' : 'Αν είναι μόνο ασήμι, προχωρήστε.'}
                     />
                 ) : (
-                <div className="rounded-xl border border-slate-200">
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
                     <table className="w-full text-left text-sm">
-                        <thead className={TABLE_HEAD}>
+                        <thead className={`${TABLE_HEAD} max-sm:hidden`}>
                             <tr>
                                 <th className="rounded-tl-xl px-4 py-2.5">Περιγραφή</th>
-                                <th className="px-3 py-2.5 text-right">Κόστος</th>
+                                <th className="hidden px-3 py-2.5 text-right sm:table-cell">Κόστος</th>
                                 <th className="px-3 py-2.5 text-center">Ποσότητα</th>
                                 <th className="px-3 py-2.5 text-right">Σύνολο</th>
                                 <th className="w-12 rounded-tr-xl"></th>
@@ -59,7 +80,7 @@ export const StepRecipe: React.FC<Props> = ({ formState, materials, products, se
                                 const itemDetails = isRaw ? materials.find(m => m.id === item.id) : products.find(p => p.sku === item.sku);
 
                                 const title = isRaw ? (itemDetails as Material | undefined)?.name || "Άγνωστο" : (itemDetails as Product | undefined)?.sku || "Άγνωστο";
-                                const subtitle = isRaw ? (itemDetails as Material)?.description || (itemDetails as Material)?.type : (itemDetails as Product)?.category;
+                                const subtitle = isRaw ? (itemDetails as Material)?.description || MAT_TYPE_LABELS[(itemDetails as Material)?.type] : (itemDetails as Product)?.category;
                                 const extraDesc = (!isRaw && (itemDetails as Product)?.description) ? (itemDetails as Product).description : null;
 
                                 const imageUrl = (!isRaw && (itemDetails as Product)?.image_url) ? (itemDetails as Product).image_url : null;
@@ -70,8 +91,9 @@ export const StepRecipe: React.FC<Props> = ({ formState, materials, products, se
                                 const stonesPerStrand = isRaw ? (itemDetails as Material)?.stones_per_strand : undefined;
 
                                 return (
-                                    <tr key={idx} className={TABLE_ROW}>
-                                        <td className="w-full max-w-0 px-4 py-2.5">
+                                    // Phones: the name keeps a line of its own, the numbers go under it.
+                                    <tr key={idx} className={`${TABLE_ROW} max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:justify-between max-sm:pl-2`}>
+                                        <td className="w-full max-w-0 px-4 py-2.5 max-sm:max-w-none max-sm:px-2 max-sm:pb-0">
                                             <div className="flex items-center gap-3">
                                                 <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-slate-500">
                                                     {imageUrl ? <img src={imageUrl} alt={title} className="h-full w-full object-cover" /> : icon}
@@ -87,7 +109,7 @@ export const StepRecipe: React.FC<Props> = ({ formState, materials, products, se
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className={`px-3 py-2.5 text-slate-600 ${TABLE_NUMBER}`}>{formatCurrency(unitCost)}</td>
+                                        <td className={`hidden px-3 py-2.5 text-slate-600 sm:table-cell ${TABLE_NUMBER}`}>{formatCurrency(unitCost)}</td>
                                         <td className="px-3 py-2.5"><div className="flex justify-center">
                                             <SmartQuantityInput
                                                 value={item.quantity}
@@ -105,7 +127,8 @@ export const StepRecipe: React.FC<Props> = ({ formState, materials, products, se
                         </tbody>
                         <tfoot className="border-t border-slate-200">
                                 <tr>
-                                    <td colSpan={3} className="px-3 py-3 text-right text-sm font-semibold text-slate-700">Σύνολο υλικών</td>
+                                    <td className="hidden sm:table-cell"></td>
+                                    <td colSpan={2} className="px-3 py-3 text-right text-sm font-semibold text-slate-700">Σύνολο υλικών</td>
                                     <td className="px-3 py-2.5 text-right text-base font-semibold tabular-nums text-slate-900">{formatCurrency(state.recipeTotalCost)}</td>
                                     <td></td>
                                 </tr>

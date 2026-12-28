@@ -196,7 +196,7 @@ export default function InventoryItemDrawer({
   return (
     <InventorySheet
       title={<SkuLabel product={product} sku={productSku} variantSuffix={variantSuffix} className="font-sans text-lg" />}
-      subtitle={product ? [product.category, variantLabel(variantSuffix, product.gender)].filter(Boolean).join(' · ') : undefined}
+      subtitle={product ? [product.category, variantLabel(variantSuffix, product.gender, product)].filter(Boolean).join(' · ') : undefined}
       onClose={onClose}
       width="max-w-xl"
       footer={(isAdmin || (product && onProductSelect)) && (

@@ -209,7 +209,7 @@ export default function MobileProductDetails({ product, onClose, warehouses, set
       available: 0,
   };
 
-  const variantDetails = useMemo(() => getVariantComponents(activeVariant?.suffix || '', product.gender), [activeVariant, product.gender]);
+  const variantDetails = useMemo(() => getVariantComponents(activeVariant?.suffix || '', product.gender, activeVariant?.description), [activeVariant, product.gender]);
   const displayPlating = variantDetails.finish.name || PLATING_LABELS[product.plating_type] || product.plating_type;
 
   // Clean description for QR section: Removes the plating name if it's redundant

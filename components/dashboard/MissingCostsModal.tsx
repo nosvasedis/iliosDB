@@ -20,7 +20,7 @@ export default function MissingCostsModal({ rows, periodLabel, onOpenRegistry, o
 
   return (
     <DashboardDialog
-      title="Ελλιπή κόστη"
+      title="Κωδικοί χωρίς κόστος"
       subtitle={`${formatNumber(rows.length)} ${rows.length === 1 ? 'κωδικός' : 'κωδικοί'} · ${periodLabel} και ανοιχτές παραγγελίες`}
       icon={AlertTriangle}
       onClose={onClose}
@@ -29,12 +29,11 @@ export default function MissingCostsModal({ rows, periodLabel, onOpenRegistry, o
         <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-900">
           <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-700" aria-hidden />
           <div>
-            <p className="font-semibold">Γιατί εμφανίζεται;</p>
+            <p className="font-semibold">Γιατί το βλέπετε;</p>
             <p className="mt-1">
-              Αυτοί οι κωδικοί πουλήθηκαν (ή είναι σε ανοιχτές παραγγελίες) αλλά το κόστος τους δεν μπορεί να υπολογιστεί —
-              συνήθως επειδή ο κωδικός δεν υπάρχει πλέον στο Μητρώο. Το κόστος τους μετράει ως 0 €, οπότε το μικτό κέρδος
-              εμφανίζεται μεγαλύτερο από το πραγματικό. Δημιουργήστε ή επαναφέρετε τον κωδικό στο Μητρώο για να διορθωθεί.
-              Οι ειδικές κατασκευές (SP) δεν εμφανίζονται εδώ: το κόστος τους εκτιμάται αυτόματα.
+              Τους πουλήσατε ή τους έχετε σε παραγγελία, αλλά δεν ξέρουμε πόσο κοστίζουν, συνήθως επειδή δεν υπάρχουν πια
+              στο Μητρώο. Τους μετράμε με κόστος 0 €, οπότε το κέρδος φαίνεται μεγαλύτερο από όσο είναι. Προσθέστε τους
+              ξανά στο Μητρώο και θα διορθωθεί μόνο του. Τις ειδικές κατασκευές (SP) τις εκτιμάμε αυτόματα.
             </p>
           </div>
         </div>
@@ -42,7 +41,7 @@ export default function MissingCostsModal({ rows, periodLabel, onOpenRegistry, o
         {rows.length > 0 ? (
           <dl className="mt-5 grid grid-cols-2 gap-6">
             <div>
-              <dt className="text-xs text-slate-500">Έσοδα χωρίς κόστος</dt>
+              <dt className="text-xs text-slate-500">Πωλήσεις χωρίς κόστος</dt>
               <dd className="mt-0.5 text-xl font-semibold text-slate-900"><Money value={totalRealized} /></dd>
             </div>
             <div>
@@ -54,7 +53,7 @@ export default function MissingCostsModal({ rows, periodLabel, onOpenRegistry, o
 
         <div className="mt-5">
           {rows.length === 0 ? (
-            <EmptyNote message="Όλες οι πωλήσεις έχουν υπολογισμένο κόστος." />
+            <EmptyNote message="Όλα καλά: ξέρουμε το κόστος για κάθε πώληση." />
           ) : (
             rows.map((row) => (
               <article key={row.sku} className="border-t border-slate-200 py-4">
@@ -72,10 +71,10 @@ export default function MissingCostsModal({ rows, periodLabel, onOpenRegistry, o
                 </div>
                 <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
                   {[
-                    { label: 'Τεμ. πωλήθηκαν', value: formatNumber(row.realizedQuantity) },
-                    { label: 'Έσοδα', value: <Money value={row.realizedNet} /> },
-                    { label: 'Τεμ. σε εκκρεμότητα', value: formatNumber(row.backlogQuantity) },
-                    { label: 'Αξία εκκρεμότητας', value: <Money value={row.backlogNet} /> },
+                    { label: 'Πουλήθηκαν (τεμ.)', value: formatNumber(row.realizedQuantity) },
+                    { label: 'Από πωλήσεις', value: <Money value={row.realizedNet} /> },
+                    { label: 'Περιμένουν (τεμ.)', value: formatNumber(row.backlogQuantity) },
+                    { label: 'Αξία που περιμένει', value: <Money value={row.backlogNet} /> },
                   ].map((cell) => (
                     <div key={cell.label}>
                       <dt className="text-xs text-slate-500">{cell.label}</dt>
@@ -92,7 +91,7 @@ export default function MissingCostsModal({ rows, periodLabel, onOpenRegistry, o
                       </div>
                       <div className="flex shrink-0 items-center gap-3">
                         <StatusPill tone={order.stage === 'realized' ? 'success' : 'info'}>
-                          {order.stage === 'realized' ? 'Στάλθηκε' : 'Εκκρεμεί'}
+                          {order.stage === 'realized' ? 'Στάλθηκε' : 'Περιμένει'}
                         </StatusPill>
                         <span className="w-16 text-right tabular-nums text-slate-600">{formatNumber(order.quantity)} τεμ.</span>
                         <Money value={order.net} className="w-24 text-right font-semibold text-slate-900" />

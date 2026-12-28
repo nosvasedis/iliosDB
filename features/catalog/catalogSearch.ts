@@ -2,6 +2,7 @@ import type { Gender } from '../../types';
 import { FINISH_CODES } from '../../constants';
 import { normalizeProductCategory } from '../../utils/productCategories';
 import { getVariantComponents } from '../../utils/pricingEngine';
+import { MULTICOLOR_CODE, MULTICOLOR_NEUTRAL_NAME } from '../products/multicolorStones';
 
 /**
  * Search of the seller and store catalogue. It reads what people type at the counter: a code in Greek
@@ -80,12 +81,14 @@ const entryCache = new WeakMap<object, Entry[]>();
 function entriesOf(product: SearchableProduct): Entry[] {
   const known = entryCache.get(product);
   if (known) return known;
-  const describe = (suffix: string, price: number | null | undefined, stock: number): Entry => {
-    const { finish, stone } = getVariantComponents(suffix, product.gender);
+  const describe = (suffix: string, price: number | null | undefined, stock: number, description?: string | null): Entry => {
+    const { finish, stone } = getVariantComponents(suffix, product.gender, description);
+    // The filter names MUL by the word that covers both kinds, so the text holds that word too.
+    const stoneWords = stone.code === MULTICOLOR_CODE ? `${MULTICOLOR_NEUTRAL_NAME} ${stone.name}` : stone.name || '';
     const metal = suffix ? finish.code : PLATED[product.plating_type || ''] ?? finish.code;
     const code = `${product.sku}${suffix}`;
     return {
-      text: plain(`${code} ${product.category} ${FINISH_CODES[metal] ?? finish.name ?? ''} ${stone.code ? `πέτρα ${stone.name || ''}` : 'λιτό'} ${GENDER_WORD[product.gender] || ''}`),
+      text: plain(`${code} ${product.category} ${FINISH_CODES[metal] ?? finish.name ?? ''} ${stone.code ? `πέτρα ${stoneWords}` : 'λιτό'} ${GENDER_WORD[product.gender] || ''}`),
       code: foldCode(normalizeProductCategory(code)),
       price: price || product.selling_price || 0,
       stock,
@@ -93,7 +96,7 @@ function entriesOf(product: SearchableProduct): Entry[] {
   };
   const variants = product.variants ?? [];
   const entries = variants.length > 0
-    ? variants.map((v) => describe(v.suffix, v.selling_price, v.available_qty ?? v.stock_qty ?? 0))
+    ? variants.map((v) => describe(v.suffix, v.selling_price, v.available_qty ?? v.stock_qty ?? 0, (v as { description?: string | null }).description))
     : [describe('', product.selling_price, product.available_qty ?? product.stock_qty ?? 0)];
   entryCache.set(product, entries);
   return entries;

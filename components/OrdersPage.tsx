@@ -15,6 +15,7 @@ import { withResolvedOrderSeller } from '../utils/orderSeller';
 import { useUI } from './UIProvider';
 import { useAuth } from './AuthContext';
 import { formatCurrency, getVariantComponents } from '../utils/pricingEngine';
+import { stoneCodeNeedsSetting, ZIRCON_CODES } from '../features/products/multicolorStones';
 import DesktopOrderBuilder from './DesktopOrderBuilder';
 import CustomerDetailsModal from './CustomerDetailsModal';
 import ProductionSendModal from './ProductionSendModal';
@@ -931,13 +932,11 @@ export default function OrdersPage({ products, onPrintOrder, onPrintRemainingOrd
     const materialsMap = useMemo(() => new Map(materials.map(material => [material.id, material])), [materials]);
 
     const enrichedBatches = useMemo(() => {
-        const ZIRCON_CODES = ['LE', 'PR', 'AK', 'MP', 'KO', 'MV', 'RZ', 'CI', 'MUL'];
-        const NON_ZIRCON_STONE_CODES = ['TKO', 'TPR', 'TMP'];
         return batches?.map(b => {
             const prod = isSpecialCreationSku(b.sku) ? getSpecialCreationProductStub() : productsMap.get(b.sku);
             const suffix = b.variant_suffix || '';
             const stone = getVariantComponents(suffix, prod?.gender).stone;
-            const hasZirconsFromSuffix = stone?.code && ZIRCON_CODES.includes(stone.code) && !NON_ZIRCON_STONE_CODES.includes(stone.code);
+            const hasZirconsFromSuffix = stoneCodeNeedsSetting(stone?.code, prod?.recipe, (id) => materialsMap.get(id));
             const hasZirconsFromRecipe =
                 !!prod?.recipe?.some((r) => {
                     if (r.type !== 'raw') return false;

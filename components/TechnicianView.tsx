@@ -37,7 +37,7 @@ export default function TechnicianView({ batches }: Props) {
                 const product = batch.product_details;
                 if (!product) return;
                 
-                const { finish, stone } = getVariantComponents(batch.variant_suffix || '', product.gender);
+                const { finish, stone } = getVariantComponents(batch.variant_suffix || '', product.gender, product);
                 
                 // Build complete description: Finish + Stone
                 let desc = finish.name;

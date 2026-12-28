@@ -210,7 +210,7 @@ function CatalogProductCardInner<T extends CatalogCardProduct>({ product, densit
                         <SkuColorizedText sku={product.sku} suffix={current?.suffix || ''} gender={product.gender} className={`block min-w-0 truncate leading-tight ${compact ? 'text-[13px]' : 'text-[15px]'}`} masterClassName="text-slate-900" />
                         <span key={price} className={`ilios-value-in shrink-0 font-semibold tabular-nums text-slate-900 ${compact ? 'text-[13px]' : 'text-[15px]'}`}>{price > 0 ? formatCurrency(price) : '—'}</span>
                     </span>
-                    <span className="mt-0.5 block truncate text-xs text-slate-500">{current ? variantLabel(current.suffix, product.gender) : product.category}</span>
+                    <span className="mt-0.5 block truncate text-xs text-slate-500">{current ? variantLabel(current.suffix, product.gender, product) : product.category}</span>
                 </button>
 
                 {variantCount > 1 ? (
@@ -223,8 +223,8 @@ function CatalogProductCardInner<T extends CatalogCardProduct>({ product, densit
                                     key={variant.suffix || at}
                                     type="button"
                                     aria-pressed={at === index}
-                                    aria-label={variantLabel(variant.suffix, product.gender)}
-                                    title={variantLabel(variant.suffix, product.gender)}
+                                    aria-label={variantLabel(variant.suffix, product.gender, product)}
+                                    title={variantLabel(variant.suffix, product.gender, product)}
                                     onClick={() => setViewIndex(at)}
                                     className="grid h-8 w-6.5 shrink-0 place-items-center outline-hidden focus-visible:ring-2 focus-visible:ring-laurel-600"
                                 >

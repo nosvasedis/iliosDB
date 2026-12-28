@@ -1,7 +1,8 @@
 import { formatNumber } from '../../utils/numberFormat';
 import React, { useCallback, useMemo } from 'react';
 import { Wand2 } from 'lucide-react';
-import { Product, ProductVariant } from '../../types';
+import { Gender, Product, ProductVariant } from '../../types';
+import { getRecipeStoneProfile, multicolorName, nameMulticolorInDescription, settledMulticolorKind } from '../../features/products/multicolorStones';
 import { analyzeSuffix, estimateVariantCost } from '../../utils/pricingEngine';
 import {
   buildVariantSuffixFromFinishAndStone,
@@ -20,6 +21,8 @@ interface Props {
   existingVariants: ProductVariant[];
   onAddVariants: (variants: ProductVariant[]) => void;
   showToast: (message: string, type: 'success' | 'error' | 'info') => void;
+  /** Corrects the gender in the open editor; it is saved with everything else. */
+  onGenderChange?: (gender: Gender) => void;
 }
 
 export default function SmartVariantAddPanel({
@@ -30,6 +33,7 @@ export default function SmartVariantAddPanel({
   existingVariants,
   onAddVariants,
   showToast,
+  onGenderChange,
 }: Props) {
   const existingSuffixSet = useMemo(
     () => new Set((existingVariants || []).map((variant) => variant.suffix)),
@@ -56,7 +60,12 @@ export default function SmartVariantAddPanel({
     [product, settings, allMaterials, allProducts],
   );
 
-  const handleCreate = (finishCodes: string[], stoneCodes: string[]) => {
+  const recipeStones = useMemo(
+    () => getRecipeStoneProfile(product.recipe, (id) => allMaterials.find((material) => material.id === id)),
+    [product.recipe, allMaterials],
+  );
+
+  const handleCreate = (finishCodes: string[], stoneCodes: string[], multicolorLabel?: string) => {
     if (finishCodes.length === 0) {
       showToast('Επιλέξτε τουλάχιστον ένα φινίρισμα.', 'error');
       return 0;
@@ -69,6 +78,7 @@ export default function SmartVariantAddPanel({
         product,
         selectedFinishes: finishCodes,
         stoneSuffix,
+        multicolorLabel,
         settings,
         allMaterials,
         allProducts,
@@ -100,7 +110,10 @@ export default function SmartVariantAddPanel({
     onAddVariants([
       {
         suffix: rawSuffix,
-        description: description || analyzeSuffix(rawSuffix, product.gender, product.plating_type) || rawSuffix || 'Λουστρέ',
+        description: description || nameMulticolorInDescription(
+          analyzeSuffix(rawSuffix, product.gender, product.plating_type) || rawSuffix || 'Λουστρέ',
+          multicolorName(settledMulticolorKind(recipeStones)),
+        ),
         stock_qty: 0,
         active_price: estimateCost(rawSuffix),
         selling_price: getSmartAddVariantSellingPrice(product, rawSuffix, settings, allMaterials, allProducts),
@@ -120,6 +133,8 @@ export default function SmartVariantAddPanel({
         onCreate={handleCreate}
         onManualAdd={handleManualAdd}
         estimateCost={estimateCost}
+        recipeStones={recipeStones}
+        onGenderChange={onGenderChange}
         draft={{ label: 'Νέα παραλλαγή SKU', identity: product.sku }}
       />
     </DetailsSection>

@@ -150,7 +150,7 @@ export function buildEnrichedVariantAnalyticsRows(
     const product = bySku.get(row.sku);
     const gender = product?.gender;
     const suffix = (row.variantSuffix || '').toUpperCase();
-    const { finish, stone } = getVariantComponents(suffix, gender);
+    const { finish, stone } = getVariantComponents(suffix, gender, product);
     const collectionLabel =
       (product?.collections || [])
         .map((id) => collectionById.get(id))
