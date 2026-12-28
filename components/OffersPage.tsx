@@ -17,7 +17,8 @@ import { ArrowLeft, FileText, FolderKanban, ImageIcon, Package, Percent, Plus, R
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, CLOUDFLARE_WORKER_URL, workerAuthHeaders, RETAIL_CUSTOMER_ID, RETAIL_CUSTOMER_NAME } from '../lib/supabase';
 import { useUI } from './UIProvider';
-import { formatCurrency, formatDecimal, findProductByScannedCode, calculateProductCost, calculateSuggestedWholesalePrice, expandSkuRange, estimateVariantCost, getVariantComponents, splitSkuComponents } from '../utils/pricingEngine';
+import { formatCurrency, formatDecimal, findProductByScannedCode, expandSkuRange, getVariantComponents, splitSkuComponents } from '../utils/pricingEngine';
+import { getOfferItemPrice } from '../utils/offerPricing';
 import { normalizedIncludes } from '../utils/greekSearch';
 import { generateOrderId } from '../utils/orderUtils';
 import { extractRetailClientFromNotes } from '../utils/retailNotes';
@@ -91,6 +92,8 @@ export default function OffersPage({ products, materials, settings, collections,
     const [customerPhone, setCustomerPhone] = useState('');
     const [customerId, setCustomerId] = useState<string | null>(null);
     const [customSilverPrice, setCustomSilverPrice] = useState(settings.silver_price_gram);
+    /** The silver price the lines on screen were priced at; a saved offer opens with its stored prices. */
+    const pricedAtSilver = useRef(customSilverPrice);
     const [hideSilverPriceInPdf, setHideSilverPriceInPdf] = useState(false);
     const [hideOfferValidityInPdf, setHideOfferValidityInPdf] = useState(false);
     const [offerValidityDays, setOfferValidityDays] = useState(DEFAULT_OFFER_VALIDITY_DAYS);
@@ -181,6 +184,7 @@ export default function OffersPage({ products, materials, settings, collections,
         setCustomerPhone(offer.customer_phone || '');
         setCustomerId(offer.customer_id || null);
         setCustomSilverPrice(offer.custom_silver_price);
+        pricedAtSilver.current = offer.custom_silver_price;
         setHideSilverPriceInPdf(offer.hide_silver_price_in_pdf === true);
         setHideOfferValidityInPdf(offer.hide_offer_validity_in_pdf === true);
         setOfferValidityDays(offer.offer_validity_days && offer.offer_validity_days > 0 ? Math.floor(offer.offer_validity_days) : DEFAULT_OFFER_VALIDITY_DAYS);
@@ -221,27 +225,14 @@ export default function OffersPage({ products, materials, settings, collections,
     };
 
     // Pricing Calculation Helper
-    const calculateItemPrice = (product: Product, variantSuffix: string | undefined) => {
-        // Create a temporary settings object with the CUSTOM silver price
-        const tempSettings = { ...settings, silver_price_gram: customSilverPrice };
+    const calculateItemPrice = (product: Product, variantSuffix: string | undefined) =>
+        getOfferItemPrice(product, variantSuffix, customSilverPrice, settings, materials, products);
 
-        // Calculate Cost using custom silver
-        // FIX: Use estimateVariantCost for variants to handle stone/material diffs
-        const costCalc = (variantSuffix !== undefined && variantSuffix !== null)
-            ? estimateVariantCost(product, variantSuffix, tempSettings, materials, products)
-            : calculateProductCost(product, tempSettings, materials, products);
-
-        let breakdown = costCalc.breakdown;
-        let totalWeight = costCalc.breakdown.details?.total_weight || (product.weight_g + (product.secondary_weight_g || 0));
-
-        // Calculate wholesale price based on the Ilios formula
-        const suggestedPrice = calculateSuggestedWholesalePrice(totalWeight, breakdown.silver, breakdown.labor, breakdown.materials, settings);
-        return suggestedPrice;
-    };
-
-    // Recalculate All Prices when Silver Price Changes
+    // Recalculate all prices when the silver price is changed, never just because an offer was opened
     useEffect(() => {
-        if (items.length > 0 && isCreating) {
+        if (pricedAtSilver.current === customSilverPrice) return;
+        pricedAtSilver.current = customSilverPrice;
+        if (items.length > 0) {
             setItems(prev => prev.map(item => {
                 const product = products.find(p => p.sku === item.sku);
                 if (!product) return item;
@@ -249,7 +240,7 @@ export default function OffersPage({ products, materials, settings, collections,
                 return { ...item, price_at_order: newPrice };
             }));
         }
-    }, [customSilverPrice, isCreating]);
+    }, [customSilverPrice]);
 
     // Smart input handlers (same UX as Μαζική Εκτύπωση)
     const handleSmartInput = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -828,7 +819,7 @@ export default function OffersPage({ products, materials, settings, collections,
                                         />
                                         <Button icon={RefreshCw} onClick={fetchLivePrice} disabled={isFetchingPrice}>{isFetchingPrice ? 'Ενημέρωση…' : 'Τρέχουσα τιμή'}</Button>
                                     </div>
-                                    <p className="mt-1 text-xs text-slate-500">Οι τιμές των ειδών θα υπολογιστούν αυτόματα με βάση αυτή την τιμή.</p>
+                                    <p className="mt-1 text-xs text-slate-500">Όταν την αλλάζετε, οι τιμές των ειδών υπολογίζονται ξανά αυτόματα.</p>
                                 </div>
                                 <Field label="Έκπτωση">
                                     <span className="relative block">
