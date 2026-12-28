@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import { CalendarDayEvent, GlobalSettings, Material, Product, Mold, ProductVariant, RecipeItem, Gender, PlatingType, Collection, Order, OrderItem, ProductionBatch, OrderStatus, ProductionStage, Customer, Warehouse, Supplier, BatchType, MaterialType, PriceSnapshot, PriceSnapshotItem, ProductionType, Offer, SupplierOrder, AuditLog, VatRegime, OrderDeliveryPlan, OrderDeliveryReminder, OrderShipment, OrderShipmentItem, BatchStageHistoryEntry, SyncOfflineResult, LegalSettings, LegalSystemItem, LegalEnvironment, LegalNumberingSequence, LegalNumberingAlignmentPreview, LegalNumberingAlignmentResult, LegalCarrier, LegalDocument, LegalDocumentLine, LegalTransmission, LegalDeliveryEvent, AadeProxyResult, AadeCredentialStatus, AadeCredentialSavePayload, AadeRegistryCredentialSavePayload, AadeVatRegistryResult, PublicVatLookupResult, LegalRegistryConnectionStatus, ProformaDocument, ProformaDocumentLine, LegalSyncParams, LegalSyncRun, AadeDocumentType, LegalExternalItemAlias, LegalOrderLinkMode, LegalOrderLineAllocation } from '../types';
 import { INITIAL_SETTINGS, MOCK_MATERIALS, requiresAssemblyStage, requiresSettingStage } from '../constants';
 import { getVariantComponents } from '../utils/pricingEngine';
-import { stoneCodeNeedsSetting, ZIRCON_CODES } from '../features/products/multicolorStones';
+import { variantStoneNeedsSetting, ZIRCON_CODES } from '../features/products/multicolorStones';
 import { CATALOG_IMAGE_PREPARE_HEADER, CatalogPrepareFailedError, compressImage } from '../utils/imageHelpers';
 import { offlineDb } from './offlineDb';
 import {
@@ -1047,7 +1047,7 @@ function buildBatchInsertFromOrderItem(
 
     const suffix = item.variant_suffix || '';
     const stone = getVariantComponents(suffix, product.gender).stone;
-    const hasZirconsFromSuffix = stoneCodeNeedsSetting(stone?.code, product.recipe, (id) => allMaterials.find((m) => m.id === id));
+    const hasZirconsFromSuffix = variantStoneNeedsSetting(stone?.code, suffix, product, (id) => allMaterials.find((m) => m.id === id));
     const hasZirconsFromRecipe = product.recipe.some((r: RecipeItem) => {
         if (r.type !== 'raw') return false;
         const material = allMaterials.find((m) => m.id === r.id);
@@ -1105,7 +1105,7 @@ function buildBatchIdentityPayloadFromOrderItem(
 
     const suffix = item.variant_suffix || '';
     const stone = getVariantComponents(suffix, product.gender).stone;
-    const hasZirconsFromSuffix = stoneCodeNeedsSetting(stone?.code, product.recipe, (id) => allMaterials.find((m) => m.id === id));
+    const hasZirconsFromSuffix = variantStoneNeedsSetting(stone?.code, suffix, product, (id) => allMaterials.find((m) => m.id === id));
     const hasZirconsFromRecipe = product.recipe.some((r: RecipeItem) => {
         if (r.type !== 'raw') return false;
         const material = allMaterials.find((m) => m.id === r.id);
@@ -3467,7 +3467,7 @@ const apiMethods = {
                 const product = isSpecialCreationSku(item.sku) ? null : productsBySku.get(item.sku);
                 const suffix = item.variant_suffix || '';
                 const stone = product ? getVariantComponents(suffix, product.gender).stone : null;
-                const hasZirconsFromSuffix = stoneCodeNeedsSetting(stone?.code, product?.recipe, (id) => materialsById.get(id));
+                const hasZirconsFromSuffix = variantStoneNeedsSetting(stone?.code, suffix, product, (id) => materialsById.get(id));
                 const hasZirconsFromRecipe = !!product?.recipe.some((recipeItem: any) => {
                     if (recipeItem.type !== 'raw') return false;
                     const material = materialsById.get(recipeItem.id);
@@ -4088,7 +4088,7 @@ const apiMethods = {
 
             const suffix = item.variant || '';
             const stone = getVariantComponents(suffix, product.gender).stone;
-            const hasZirconsFromSuffix = stoneCodeNeedsSetting(stone?.code, product.recipe, (id) => allMaterials.find((m) => m.id === id));
+            const hasZirconsFromSuffix = variantStoneNeedsSetting(stone?.code, suffix, product, (id) => allMaterials.find((m) => m.id === id));
             const hasZirconsFromRecipe = product.recipe.some(r => {
                 if (r.type !== 'raw') return false;
                 const material = allMaterials.find(m => m.id === r.id);

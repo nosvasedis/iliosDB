@@ -14,7 +14,7 @@ import {
 } from '../../types';
 import { getOrderCustomerName, isRetailCustomerOrder } from '../../utils/orderCustomer';
 import { getVariantComponents } from '../../utils/pricingEngine';
-import { stoneCodeNeedsSetting, ZIRCON_CODES } from '../products/multicolorStones';
+import { variantStoneNeedsSetting, ZIRCON_CODES } from '../products/multicolorStones';
 import { getProductionTimingInfo, type ProductionTimingContext } from '../../utils/productionTiming';
 import { getSpecialCreationProductStub, isSpecialCreationSku } from '../../utils/specialCreationSku';
 import { getBatchStageChronologyTimestamp } from './selectors';
@@ -105,7 +105,7 @@ export function enrichProductionBatchesForBoard(
     const suffix = batch.variant_suffix || '';
     const stone = getVariantComponents(suffix, product?.gender).stone;
     const hasZirconsFromSuffix =
-      stoneCodeNeedsSetting(stone?.code, product?.recipe, (id) => materialsMap.get(id));
+      variantStoneNeedsSetting(stone?.code, suffix, product, (id) => materialsMap.get(id));
     const hasZirconsFromRecipe = !!product?.recipe?.some((recipeItem) => {
       if (recipeItem.type !== 'raw') return false;
       const material = materialsMap.get(recipeItem.id);

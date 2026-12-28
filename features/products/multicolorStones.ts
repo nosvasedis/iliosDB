@@ -1,4 +1,5 @@
-import { Gender, MaterialType, type Material, type RecipeItem } from '../../types';
+import { FINISH_CODES, requiresSettingStage } from '../../constants';
+import { Gender, MaterialType, type Material, type Product, type RecipeItem } from '../../types';
 import { getStoneFamily, materialAudience, normalizeStoneName } from '../resources/stoneFamilies';
 
 /**
@@ -57,10 +58,51 @@ export const settledMulticolorKind = (profile: Pick<RecipeStoneProfile, 'kinds'>
 /** Zircon codes that go through the setter. */
 export const ZIRCON_CODES: readonly string[] = ['LE', 'PR', 'AK', 'MP', 'KO', 'MV', 'RZ', 'CI', MULTICOLOR_CODE];
 
-/** A variant's own stone needs setting when it is zircon. Multicolour Διπλέτες behave like every other Διπλέτα. */
-export function stoneCodeNeedsSetting(code: string | null | undefined, recipe: readonly RecipeItem[] | null | undefined, findMaterial: MaterialLookup): boolean {
+/** Only a label the builder can actually write is positive evidence for skipping the setter.
+ * Free text such as «όχι διπλέτες» must not make an otherwise unknown variant skip a stage. */
+const doubletLabel = normalizeStoneName(MULTICOLOR_NAMES.doublet);
+const finishLabels = new Set(Object.values(FINISH_CODES).map(normalizeStoneName));
+const namesZircon = (plain: string) => plain.includes('ζιργκον') || plain.includes('zircon');
+function isSavedDoubletLabel(plain: string): boolean {
+  const parts = plain.split(/\s+-\s+/);
+  if (parts.length > 2 || (parts.length === 2 && !finishLabels.has(parts[0]))) return false;
+  return parts[parts.length - 1].replace(/\s*\([^()]*\)$/, '').trim() === doubletLabel;
+}
+
+export function stoneCodeNeedsSetting(
+  code: string | null | undefined, recipe: readonly RecipeItem[] | null | undefined,
+  findMaterial: MaterialLookup, description?: string,
+): boolean {
   if (!code || !ZIRCON_CODES.includes(code)) return false;
-  return code !== MULTICOLOR_CODE || settledMulticolorKind(getRecipeStoneProfile(recipe, findMaterial)) !== 'doublet';
+  if (code !== MULTICOLOR_CODE) return true;
+  const plain = normalizeStoneName(description || '');
+  // Conflicting evidence fails towards setting, including an independently required zircon in the recipe.
+  if (namesZircon(plain)) return true;
+  let doubletMaterial = false;
+  for (const item of recipe || []) {
+    if (item.type !== 'raw') continue;
+    const material = findMaterial(item.id);
+    if (!material) return true; // An unresolved ingredient is not proof of a zircon-free recipe.
+    if (material.type !== MaterialType.Stone) continue;
+    // The resource family can be 'strand' for a named zircon sold by strand.
+    if (namesZircon(normalizeStoneName(material.name))) return true;
+    const family = getStoneFamily(material);
+    if (family === 'zircon') return true;
+    if (family === 'doublet') doubletMaterial = true;
+  }
+  return !(doubletMaterial || isSavedDoubletLabel(plain));
+}
+
+/** A sibling finish's description is not evidence about the ordered variant. */
+export function variantStoneNeedsSetting(
+  code: string | null | undefined, suffix: string, product: Pick<Product, 'sku' | 'variants' | 'recipe'> | null | undefined,
+  findMaterial: MaterialLookup,
+): boolean {
+  if (code !== MULTICOLOR_CODE) return stoneCodeNeedsSetting(code, product?.recipe, findMaterial);
+  if (product && requiresSettingStage(product.sku)) return true;
+  const wanted = suffix.trim().toUpperCase();
+  const variant = product?.variants?.find((row) => row.suffix.trim().toUpperCase() === wanted);
+  return stoneCodeNeedsSetting(code, product?.recipe, findMaterial, variant?.description);
 }
 
 /** «Πολύχρωμες Διπλέτες (Κόπερ, Λάπις)». Zircon colours drop the repeated word. */

@@ -15,7 +15,7 @@ import { withResolvedOrderSeller } from '../utils/orderSeller';
 import { useUI } from './UIProvider';
 import { useAuth } from './AuthContext';
 import { formatCurrency, getVariantComponents } from '../utils/pricingEngine';
-import { stoneCodeNeedsSetting, ZIRCON_CODES } from '../features/products/multicolorStones';
+import { variantStoneNeedsSetting, ZIRCON_CODES } from '../features/products/multicolorStones';
 import DesktopOrderBuilder from './DesktopOrderBuilder';
 import CustomerDetailsModal from './CustomerDetailsModal';
 import ProductionSendModal from './ProductionSendModal';
@@ -936,7 +936,7 @@ export default function OrdersPage({ products, onPrintOrder, onPrintRemainingOrd
             const prod = isSpecialCreationSku(b.sku) ? getSpecialCreationProductStub() : productsMap.get(b.sku);
             const suffix = b.variant_suffix || '';
             const stone = getVariantComponents(suffix, prod?.gender).stone;
-            const hasZirconsFromSuffix = stoneCodeNeedsSetting(stone?.code, prod?.recipe, (id) => materialsMap.get(id));
+            const hasZirconsFromSuffix = variantStoneNeedsSetting(stone?.code, suffix, prod, (id) => materialsMap.get(id));
             const hasZirconsFromRecipe =
                 !!prod?.recipe?.some((r) => {
                     if (r.type !== 'raw') return false;

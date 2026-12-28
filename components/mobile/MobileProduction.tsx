@@ -20,7 +20,7 @@ import MobileBatchBuildModal from './MobileBatchBuildModal';
 import BatchHistoryModal from '../BatchHistoryModal';
 import { formatOrderId } from '../../utils/orderUtils';
 import { getVariantComponents } from '../../utils/pricingEngine';
-import { stoneCodeNeedsSetting, ZIRCON_CODES } from '../../features/products/multicolorStones';
+import { variantStoneNeedsSetting, ZIRCON_CODES } from '../../features/products/multicolorStones';
 import { requiresAssemblyStage, requiresSettingStage } from '../../constants';
 import { getSpecialCreationProductStub, isSpecialCreationSku } from '../../utils/specialCreationSku';
 import { getOrderCustomerName, isRetailCustomerOrder } from '../../utils/orderCustomer';
@@ -839,7 +839,7 @@ export default function MobileProduction({ allProducts, onPrintAggregated, onPri
             const prod = isSpecialCreationSku(b.sku) ? getSpecialCreationProductStub() : allProducts.find(p => p.sku === b.sku);
             const suffix = b.variant_suffix || '';
             const stone = getVariantComponents(suffix, prod?.gender).stone;
-            const hasZirconsFromSuffix = stoneCodeNeedsSetting(stone?.code, prod?.recipe, (id) => materials.find((m) => m.id === id));
+            const hasZirconsFromSuffix = variantStoneNeedsSetting(stone?.code, suffix, prod, (id) => materials.find((m) => m.id === id));
             const hasZirconsFromRecipe =
                 !!prod?.recipe?.some((r) => {
                     if (r.type !== 'raw') return false;
