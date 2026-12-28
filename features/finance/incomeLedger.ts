@@ -27,6 +27,9 @@ import type {
   FinanceReceipt,
 } from './types';
 
+// A receipt is positive evidence of a payment, never evidence of a complete history.
+export const RECEIVABLES_NOTE = 'Τα ποσά προκύπτουν από τις παραδόσεις και τις καταχωρισμένες εισπράξεις. Αν λείπουν πληρωμές, το πραγματικό υπόλοιπο μπορεί να είναι μικρότερο.';
+
 export interface IncomeInput {
   orders: readonly Order[];
   shipments: readonly OrderShipment[];

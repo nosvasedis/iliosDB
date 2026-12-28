@@ -8,9 +8,9 @@ import PageErrorState from '../ui/PageErrorState';
 import { Button, MetricStrip, SegmentedControl, Tip } from '../ui/kit';
 import { formatCount } from '../../utils/numberFormat';
 import { useFinanceHub } from '../../hooks/api/useFinanceHub';
-import { formatEuro, inPeriod, resolvePeriod, toIsoDate, type FinancePeriodPreset } from '../../features/finance/financeMath';
+import { formatCash, formatEuro, inPeriod, resolvePeriod, toIsoDate, type FinancePeriodPreset } from '../../features/finance/financeMath';
 import BookedResourceQuantitiesPanel from './BookedResourceQuantitiesPanel';
-import type { OrderIncome } from '../../features/finance/incomeLedger';
+import { RECEIVABLES_NOTE, type OrderIncome, type MoneyPair } from '../../features/finance/incomeLedger';
 import ExpenseEditor from './ExpenseEditor';
 import ResourceQuantitiesPanel from './ResourceQuantitiesPanel';
 import { ReceiptModal } from './IncomeModals';
@@ -42,14 +42,13 @@ export default function MobileFinance({ products, settings, onOpenAnalytics }: {
   });
   const purchaseExpenses = useMemo(() => (hub.workspace?.expenses || []).filter((expense) => inPeriod(expense.expense_date, period) && (billingFilter === 'all' || expense.billing === billingFilter)), [hub.workspace?.expenses, period.from, period.to, billingFilter]);
 
+  const pick = (pair: MoneyPair) => billingFilter === 'all' ? pair.T + pair.X : pair[billingFilter];
   const owed = derived?.orderIncome
-    .filter((income) => income.outstanding.T + income.outstanding.X > 0.01)
+    .filter((income) => pick(income.outstanding) > 0.01)
     .sort((a, b) => b.daysOverdue - a.daysOverdue)
     .slice(0, 12) || [];
 
-  const tracksReceipts = (hub.workspace?.receipts.length || 0) > 0;
-  const upcoming = (derived?.forecast.events || []).filter((event) => tracksReceipts || event.kind !== 'collection');
-  const result = derived ? derived.receiptSummary.total - derived.expenseSummary.total : 0;
+  const upcoming = derived?.forecast.events || [];
 
   return (
     <div className="min-h-full bg-slate-50 pb-6">
@@ -79,13 +78,13 @@ export default function MobileFinance({ products, settings, onOpenAnalytics }: {
         ) : (
           <>
             <MetricStrip
-              label="Τι μπήκε, τι βγήκε, τι μένει"
+              label="Καταχωρισμένη ταμειακή κίνηση"
               className="mx-4"
               items={[
-                { id: 'income', label: 'Μπήκαν', value: formatEuro(derived.receiptSummary.total, 0), hint: <BillingPair t={derived.receiptSummary.byBilling.T} x={derived.receiptSummary.byBilling.X} /> },
-                { id: 'expenses', label: 'Έξοδα', value: formatEuro(derived.expenseSummary.total, 0), hint: <BillingPair t={derived.expenseSummary.byBilling.T} x={derived.expenseSummary.byBilling.X} /> },
-                { id: 'result', label: result < -0.5 ? 'Λείπουν' : 'Μένουν', value: formatEuro(Math.abs(result), 0), tone: Math.abs(result) < 0.5 ? 'neutral' : result > 0 ? 'success' : 'danger' },
-                { id: 'receivables', label: tracksReceipts ? 'Μας χρωστάνε' : 'Χωρίς είσπραξη', value: formatEuro(derived.customerBalances.reduce((sum, balance) => sum + Math.max(0, balance.total), 0), 0) },
+                { id: 'income', label: 'Εισπράξεις', value: formatCash(derived.receiptSummary.total), hint: <BillingPair t={derived.receiptSummary.byBilling.T} x={derived.receiptSummary.byBilling.X} /> },
+                { id: 'expenses', label: 'Πληρωμές', value: formatCash(derived.cash.paid), hint: <BillingPair t={derived.cash.byBilling.T} x={derived.cash.byBilling.X} /> },
+                { id: 'result', label: 'Ταμειακή μεταβολή', value: formatCash(derived.cash.net), tone: derived.cash.net === 0 ? 'neutral' : derived.cash.net > 0 ? 'success' : 'danger', hint: `Καταχωρισμένα έξοδα (πληρωμένα ή μη): ${formatCash(derived.expenseSummary.total)}` },
+                { id: 'receivables', label: 'Υπόλοιπα προς έλεγχο', value: formatEuro(derived.customerBalances.reduce((sum, balance) => sum + Math.max(0, pick(balance.balance)), 0), 0) },
               ]}
             />
 
@@ -104,19 +103,19 @@ export default function MobileFinance({ products, settings, onOpenAnalytics }: {
             )}
 
             <section>
-              <h2 className={LIST_TITLE}>{tracksReceipts ? 'Ποιοι μας χρωστάνε' : 'Δεν έχουν σημειωθεί ως πληρωμένα'}</h2>
-              {tracksReceipts || owed.length === 0 ? null : <Tip icon={Lightbulb} className="mx-4 mb-3">Όσα στείλαμε φαίνονται απλήρωτα μέχρι να γράψετε την είσπραξη. Πατήστε όποια παραγγελία έχει πληρωθεί.</Tip>}
+              <h2 className={LIST_TITLE}>Υπόλοιπα παραγγελιών προς έλεγχο</h2>
+              {owed.length === 0 ? null : <Tip icon={Lightbulb} className="mx-4 mb-3">{RECEIVABLES_NOTE}</Tip>}
               <div className={LIST}>
-                {owed.length === 0 ? <EmptyNote title="Κανείς δεν μας χρωστάει" /> : owed.map((income) => (
+                {owed.length === 0 ? <EmptyNote title="Δεν προκύπτει θετικό υπόλοιπο από τις καταχωρίσεις" /> : owed.map((income) => (
                   <button key={income.order.id} type="button" onClick={() => setReceiptFor(income)} className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left active:bg-slate-50">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-slate-900">{income.customerName}</span>
                       <span className="block truncate text-xs text-slate-500">
-                        {income.order.id}{tracksReceipts && income.daysOverdue > 0 ? <span className="text-amber-700"> · άργησε {formatCount(income.daysOverdue, 'μέρα', 'μέρες')}</span> : null}
+                        {income.order.id}{income.daysOverdue > 0 ? <span className="text-slate-500"> · από τη λήξη: {formatCount(income.daysOverdue, 'μέρα', 'μέρες')}</span> : null}
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className="block text-base font-semibold tabular-nums text-slate-900">{formatEuro(income.outstanding.T + income.outstanding.X, 0)}</span>
+                      <span className="block text-base font-semibold tabular-nums text-slate-900">{formatEuro(pick(income.outstanding), 0)}</span>
                       <BillingPair t={income.outstanding.T} x={income.outstanding.X} className="text-xs font-medium" />
                     </span>
                   </button>
@@ -125,13 +124,13 @@ export default function MobileFinance({ products, settings, onOpenAnalytics }: {
             </section>
 
             <section>
-              <h2 className={LIST_TITLE}>Τι έρχεται</h2>
+              <h2 className={LIST_TITLE}>Εκτίμηση τριμήνου (Τ και Χ)</h2>
               <div className={LIST}>
                 {upcoming.length === 0 ? <EmptyNote title="Δεν περιμένουμε κάτι σύντομα" /> : upcoming.slice(0, 8).map((event, index) => (
                   <div key={`${event.label}-${index}`} className="flex items-center gap-3 px-4 py-2.5">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-slate-900">{event.label}</span>
-                      <span className={`text-xs ${event.overdue ? 'text-amber-700' : 'text-slate-500'}`}>{event.overdue ? 'έπρεπε να έχει γίνει' : formatDay(event.date)}</span>
+                      <span className={`text-xs ${event.overdue && event.kind !== 'collection' ? 'text-amber-700' : 'text-slate-500'}`}>{event.kind === 'collection' ? 'Πιθανή είσπραξη · ' + (event.overdue ? 'προς έλεγχο' : formatDay(event.date)) : event.overdue ? 'έπρεπε να έχει γίνει' : formatDay(event.date)}</span>
                     </span>
                     <span className={`shrink-0 text-sm font-semibold tabular-nums ${event.kind === 'collection' ? 'text-emerald-700' : 'text-slate-900'}`}>{event.kind === 'collection' ? '+' : '−'}{formatEuro(event.amount, 0)}</span>
                   </div>

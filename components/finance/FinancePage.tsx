@@ -91,7 +91,7 @@ export default function FinancePage({ products, settings, initialTab = 'overview
       <DesktopPageHeader
         icon={Wallet}
         title="Έσοδα & έξοδα"
-        subtitle="Τι μπήκε, τι βγήκε και ποιος χρωστάει σε ποιον"
+        subtitle="Εισπράξεις, πληρωμές και υπόλοιπα βάσει καταχωρίσεων"
         tail={(
           <>
             <span className={isAnalytics ? 'invisible' : ''} aria-hidden={isAnalytics || undefined}><BillingToggle value={billingFilter} onChange={setBillingFilter} allowAll /></span>
@@ -134,7 +134,7 @@ export default function FinancePage({ products, settings, initialTab = 'overview
               pipeline={hub.derived.pipeline}
               customerBalances={hub.derived.customerBalances}
               partyBalances={hub.derived.partyBalances}
-              paidOut={hub.derived.paidOut}
+              cash={hub.derived.cash}
               forecast={hub.derived.forecast}
               insights={hub.derived.insights}
               billingFilter={billingFilter}

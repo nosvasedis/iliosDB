@@ -30,30 +30,28 @@ export function buildInsights(params: {
   commissions: readonly SellerCommission[];
   assignments: readonly ProductionStageAssignment[];
   expenses: readonly FinanceExpense[];
-  /** False until the first receipt is written down: before that every delivery looks unpaid. */
-  tracksReceipts?: boolean;
   receiptsTotal: number;
   previousReceiptsTotal: number;
   today: string;
 }): FinanceInsight[] {
   const insights: FinanceInsight[] = [];
 
-  const overdueCustomers = params.customerBalances.filter((balance) => balance.maxDaysOverdue > 60 && balance.total > 1);
-  if (params.tracksReceipts !== false && overdueCustomers.length > 0) {
-    const amount = overdueCustomers.reduce((sum, balance) => sum + balance.aging.d90 + balance.aging.d90plus + balance.aging.d60, 0);
+  const olderBalances = params.customerBalances.filter((balance) => balance.total > 1 && balance.aging.d90 + balance.aging.d90plus > 0.01);
+  if (olderBalances.length > 0) {
+    const amount = olderBalances.reduce((sum, balance) => sum + balance.aging.d90 + balance.aging.d90plus, 0);
     insights.push({
-      id: 'overdue-customers', tone: 'bad', target: 'income', weight: 100 + amount / 100,
-      title: `${overdueCustomers.length} ${overdueCustomers.length === 1 ? 'πελάτης άργησε' : 'πελάτες άργησαν'} πάνω από 2 μήνες`,
-      detail: `Περιμένουμε ${formatEuro(amount, 0)}. Ίσως αξίζει ένα τηλεφώνημα, πρώτα στον πελάτη ${overdueCustomers[0].customerName}.`,
+      id: 'overdue-customers', tone: 'info', target: 'income', weight: 59,
+      title: 'Υπόλοιπα άνω των 60 ημερών προς έλεγχο',
+      detail: `${formatEuro(amount)} βάσει καταχωρίσεων. Ελέγξτε αν έχουν περαστεί όλες οι εισπράξεις πριν θεωρήσετε το ποσό ληξιπρόθεσμο.`,
     });
   }
 
   const overLimit = params.customerBalances.filter((balance) => balance.overCreditLimit);
-  if (params.tracksReceipts !== false && overLimit.length > 0) {
+  if (overLimit.length > 0) {
     insights.push({
-      id: 'credit-limit', tone: 'warn', target: 'income', weight: 80,
-      title: `${overLimit.length} ${overLimit.length === 1 ? 'πελάτης ξεπερνά' : 'πελάτες ξεπερνούν'} το όριο που τους έχουμε βάλει`,
-      detail: overLimit.slice(0, 3).map((balance) => balance.customerName).join(', '),
+      id: 'credit-limit', tone: 'info', target: 'income', weight: 58,
+      title: 'Πιθανή υπέρβαση πιστωτικού ορίου',
+      detail: `${overLimit.slice(0, 3).map((balance) => balance.customerName).join(', ')}: ελέγξτε πρώτα αν έχουν καταχωριστεί όλες οι εισπράξεις.`,
     });
   }
 

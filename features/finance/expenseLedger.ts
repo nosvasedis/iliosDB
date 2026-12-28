@@ -70,6 +70,22 @@ export function summarizeExpenses(
   };
 }
 
+/**
+ * Cash movement uses dated payment rows, including advances without an expense.
+ * Never add expense.paid_amount: it is a roll-up of the same linked payments.
+ */
+export function recordedCashMovement(received: number, payments: readonly FinanceExpensePayment[], period: FinancePeriod, filter: FinanceBilling | 'all') {
+  const byBilling = { T: 0, X: 0 };
+  let paymentCount = 0;
+  for (const payment of payments) {
+    if (!inPeriod(payment.paid_at, period) || (filter !== 'all' && payment.billing !== filter)) continue;
+    byBilling[payment.billing] += payment.amount;
+    paymentCount++;
+  }
+  const paid = roundMoney(byBilling.T + byBilling.X);
+  return { paid, paymentCount, byBilling: { T: roundMoney(byBilling.T), X: roundMoney(byBilling.X) }, net: roundMoney(received - paid) };
+}
+
 export interface OpenExpense {
   expense: FinanceExpense;
   open: number;

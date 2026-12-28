@@ -121,6 +121,9 @@ export function splitExpected(net: number, vatRate: number, split: BillingSplit,
 export const formatEuro = (value: number, fractionDigits = 2): string =>
   `${(Number.isFinite(value) ? value : 0).toLocaleString('el-GR', { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits })} €`;
 
+/** Keep a cash equation exact without adding trailing decimals to whole euros. */
+export const formatCash = (value: number): string => formatEuro(value, Number.isInteger(value) ? 0 : 2);
+
 export const formatEuroCompact = (value: number): string =>
   Math.abs(value) >= 10_000 ? formatEuro(value, 0) : formatEuro(value);
 

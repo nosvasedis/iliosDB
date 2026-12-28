@@ -8,7 +8,7 @@ import { useFinanceMutation } from '../../hooks/api/useFinance';
 import { financeRepository } from '../../features/finance/repository';
 import { formatEuro, inPeriod, PAYMENT_METHOD_LABELS } from '../../features/finance/financeMath';
 import {
-  AGING_LABELS,
+  AGING_LABELS, RECEIVABLES_NOTE,
   type AgingBucket,
   type CustomerBalance,
   type OrderIncome,
@@ -29,20 +29,20 @@ const STATUS_LABELS: Partial<Record<OrderStatus, string>> = {
   [OrderStatus.Delivered]: 'Παραδόθηκε',
 };
 
-/** The older the debt, the louder the number. */
+/** Aging is relative to the recorded due date, not proof of non-payment. */
 const AGING_TONES: Record<AgingBucket, string> = {
   current: 'text-slate-700',
-  d30: 'text-amber-700',
-  d60: 'text-amber-700',
-  d90: 'text-red-700',
-  d90plus: 'font-semibold text-red-700',
+  d30: 'text-slate-700',
+  d60: 'text-slate-700',
+  d90: 'text-slate-700',
+  d90plus: 'font-semibold text-slate-700',
 };
 const AGING_BUCKETS = Object.keys(AGING_LABELS) as AgingBucket[];
 
 const ORDER_FILTERS: Array<{ value: OrderFilter; label: string }> = [
-  { value: 'owed', label: 'Απλήρωτες' },
+  { value: 'owed', label: 'Με υπόλοιπο' },
   { value: 'open', label: 'Και όσες δεν έφυγαν' },
-  { value: 'settled', label: 'Πληρωμένες' },
+  { value: 'settled', label: 'Χωρίς υπόλοιπο' },
   { value: 'all', label: 'Όλες' },
 ];
 
@@ -108,7 +108,6 @@ export default function IncomeTab({ view, onViewChange, workspace, orderIncome, 
     if (ok) await removeReceipt.mutateAsync(id).catch((error) => showToast(error.message, 'error'));
   };
 
-  const tracksReceipts = workspace.receipts.length > 0;
   const views: Array<{ value: IncomeView; label: string; count?: number }> = [
     { value: 'orders', label: 'Παραγγελίες', count: orderIncome.filter((income) => income.outstanding.T + income.outstanding.X > 0.01).length || undefined },
     { value: 'customers', label: 'Πελάτες', count: customerBalances.filter((balance) => balance.total > 0.01).length || undefined },
@@ -124,13 +123,13 @@ export default function IncomeTab({ view, onViewChange, workspace, orderIncome, 
         )}
       </div>
 
-      {!tracksReceipts && view !== 'receipts' ? (
-        <Tip icon={Lightbulb}>Δεν έχετε γράψει ακόμη καμία είσπραξη, γι’ αυτό όλες οι παραγγελίες που έφυγαν φαίνονται απλήρωτες. Πατήστε «Είσπραξη» σε όσες έχουν πληρωθεί.</Tip>
+      {view !== 'receipts' ? (
+        <Tip icon={Lightbulb}>{RECEIVABLES_NOTE}</Tip>
       ) : null}
 
       {view === 'orders' && (
         <SectionCard
-          title="Ποιες παραγγελίες πληρώθηκαν"
+          title="Υπόλοιπα παραγγελιών βάσει καταχωρίσεων"
           subtitle="Πατήστε «Είσπραξη» μόλις πληρώσει ο πελάτης."
           actions={<SegmentedControl<OrderFilter> value={filter} options={ORDER_FILTERS} onChange={setFilter} label="Φίλτρο παραγγελιών" size="sm" />}
           bodyClassName="border-t border-slate-200"
@@ -143,7 +142,7 @@ export default function IncomeTab({ view, onViewChange, workspace, orderIncome, 
                     <th className={TH}>Παραγγελία</th>
                     <th className={`${TH} text-right`}>Με τιμολόγιο (Τ)</th>
                     <th className={`${TH} text-right`}>Μετρητά (Χ)</th>
-                    <th className={`${TH} text-right`}>Μένει να πληρώσει</th>
+                    <th className={`${TH} text-right`}>Καταχωρισμένο υπόλοιπο</th>
                     <th className={TH}><span className="sr-only">Ενέργειες</span></th>
                   </tr>
                 </thead>
@@ -153,7 +152,7 @@ export default function IncomeTab({ view, onViewChange, workspace, orderIncome, 
                       <td className={`w-full max-w-0 ${TD}`}>
                         <div className="flex items-start gap-2">
                           <span className="line-clamp-2 wrap-break-word font-medium text-slate-900" title={income.customerName}>{income.customerName}</span>
-                          {tracksReceipts && income.daysOverdue > 0 && <StatusPill tone={tracksReceipts && income.daysOverdue > 60 ? 'danger' : 'warning'} className="h-5 shrink-0">{formatCount(income.daysOverdue, 'μέρα', 'μέρες')}</StatusPill>}
+                          {pick(income.outstanding) > 0.01 && income.daysOverdue > 0 && <StatusPill tone="neutral" className="h-5 shrink-0">{formatCount(income.daysOverdue, 'μέρα', 'μέρες')} από τη λήξη</StatusPill>}
                         </div>
                         <div className="truncate text-xs text-slate-500">
                           <span className="font-mono">{income.order.id}</span> · {formatDay(income.order.created_at)} · {STATUS_LABELS[income.order.status] || income.order.status}
@@ -190,8 +189,8 @@ export default function IncomeTab({ view, onViewChange, workspace, orderIncome, 
       )}
 
       {view === 'customers' && (
-        <SectionCard title="Ποιος χρωστάει και πόσο καιρό" subtitle="Μετράμε από τη μέρα που έφυγε η παραγγελία, μαζί με τον χρόνο που δώσαμε στον πελάτη" bodyClassName="border-t border-slate-200">
-          {customers.length === 0 ? <EmptyNote title="Κανείς δεν χρωστάει" /> : (
+        <SectionCard title="Υπόλοιπα πελατών προς έλεγχο" subtitle="Μετράμε από τη μέρα που έφυγε η παραγγελία, μαζί με τον χρόνο που δώσαμε στον πελάτη" bodyClassName="border-t border-slate-200">
+          {customers.length === 0 ? <EmptyNote title="Δεν προκύπτει υπόλοιπο από τις καταχωρίσεις" /> : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-5xl text-sm">
                 <thead>
@@ -208,10 +207,10 @@ export default function IncomeTab({ view, onViewChange, workspace, orderIncome, 
                       <td className={`w-full max-w-0 ${TD}`}>
                         <div className="flex items-center gap-2">
                           <span className="line-clamp-2 wrap-break-word font-medium text-slate-900" title={balance.customerName}>{balance.customerName}</span>
-                          {balance.overCreditLimit && <StatusPill tone="danger" className="h-5">Πάνω από το όριο</StatusPill>}
+                          {balance.overCreditLimit && <StatusPill tone="neutral" className="h-5">Πιθανή υπέρβαση ορίου</StatusPill>}
                         </div>
                         <div className="truncate text-xs text-slate-500">
-                          {formatCount(balance.orders.length, 'παραγγελία', 'παραγγελίες')}{balance.lastReceiptAt ? ` · πλήρωσε τελευταία ${formatDay(balance.lastReceiptAt)}` : ' · δεν γράψαμε ακόμη πληρωμή'}
+                          {formatCount(balance.orders.length, 'παραγγελία', 'παραγγελίες')}{balance.lastReceiptAt ? ` · τελευταία καταχωρισμένη είσπραξη ${formatDay(balance.lastReceiptAt)}` : ' · δεν γράψαμε ακόμη πληρωμή'}
                         </div>
                       </td>
                       {AGING_BUCKETS.map((bucket) => (

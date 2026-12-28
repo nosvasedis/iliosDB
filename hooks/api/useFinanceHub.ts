@@ -5,7 +5,7 @@ import { financeKeys } from '../../features/finance/keys';
 import { financeRepository } from '../../features/finance/repository';
 import { buildCashflowForecast } from '../../features/finance/cashflowForecast';
 import { buildSellerCommissions } from '../../features/finance/commissions';
-import { budgetUsage, buildPartyBalances, summarizeExpenses } from '../../features/finance/expenseLedger';
+import { budgetUsage, buildPartyBalances, recordedCashMovement, summarizeExpenses } from '../../features/finance/expenseLedger';
 import { inPeriod, previousPeriod, toIsoDate } from '../../features/finance/financeMath';
 import { summarizeResourceQuantities } from '../../features/finance/resourceQuantities';
 import { dedupeIdenticalFinanceEvents } from '../../utils/financeAnalytics';
@@ -89,9 +89,6 @@ export function useFinanceHub(params: {
       sellers: sellersQuery.data || EMPTY,
       expenses: workspace.expenses,
     });
-    const paymentsInPeriod = workspace.expensePayments.filter((payment) =>
-      payment.paid_at >= params.period.from && payment.paid_at <= params.period.to
-      && (params.billingFilter === 'all' || payment.billing === params.billingFilter));
     return {
       orderIncome,
       receiptSummary,
@@ -101,7 +98,7 @@ export function useFinanceHub(params: {
       customerBalances,
       expenseSummary,
       previousExpenseSummary,
-      paidOut: paymentsInPeriod.reduce((sum, payment) => sum + payment.amount, 0),
+      cash: recordedCashMovement(receiptSummary.total, workspace.expensePayments, params.period, params.billingFilter),
       partyBalances,
       budgets,
       commissions,
@@ -122,7 +119,6 @@ export function useFinanceHub(params: {
         commissions,
         assignments: workspace.assignments,
         expenses: workspace.expenses,
-        tracksReceipts: workspace.receipts.length > 0,
         receiptsTotal: receiptSummary.total,
         previousReceiptsTotal: previousReceiptSummary.total,
         today,
