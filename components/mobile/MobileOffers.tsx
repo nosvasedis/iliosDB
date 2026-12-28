@@ -16,7 +16,8 @@ import { ArrowLeft, ChevronDown, FileBadge, FolderKanban, Image as ImageIcon, Mi
 import { useUI } from '../UIProvider';
 import MobileScreenHeader, { MOBILE_HEADER_SURFACE } from './MobileScreenHeader';
 import { Button, Field, IconButton, INPUT, SearchField, SegmentedControl } from '../ui/kit';
-import { formatCurrency, formatDecimal, calculateProductCost, calculateSuggestedWholesalePrice, findProductByScannedCode, expandSkuRange } from '../../utils/pricingEngine';
+import { formatCurrency, formatDecimal, findProductByScannedCode, expandSkuRange } from '../../utils/pricingEngine';
+import { getOfferItemPrice } from '../../utils/offerPricing';
 import { normalizedIncludes } from '../../utils/greekSearch';
 import { generateOrderId } from '../../utils/orderUtils';
 import BarcodeScanner from '../BarcodeScanner';
@@ -219,10 +220,7 @@ export default function MobileOffers({ onPrintOffer }: Props) {
                 const { product, variant } = match;
 
                 // Calculate Dynamic Price based on Offer's Silver Price
-                const tempSettings = { ...settings, silver_price_gram: customSilverPrice };
-                const costCalc = calculateProductCost(product, tempSettings, materials, products);
-                const weight = costCalc.breakdown.details?.total_weight || (product.weight_g + (product.secondary_weight_g || 0));
-                const unitPrice = calculateSuggestedWholesalePrice(weight, costCalc.breakdown.silver, costCalc.breakdown.labor, costCalc.breakdown.materials, settings);
+                const unitPrice = getOfferItemPrice(product, variant?.suffix, customSilverPrice, settings, materials, products);
 
                 // Check if exists
                 const existingIdx = newItems.findIndex(i => i.sku === product.sku && i.variant_suffix === variant?.suffix);
@@ -264,11 +262,6 @@ export default function MobileOffers({ onPrintOffer }: Props) {
         let addedCount = 0;
 
         collectionProducts.forEach(p => {
-            const tempSettings = { ...settings, silver_price_gram: customSilverPrice };
-            const costCalc = calculateProductCost(p, tempSettings, materials, products);
-            const weight = costCalc.breakdown.details?.total_weight || (p.weight_g + (p.secondary_weight_g || 0));
-            const unitPrice = calculateSuggestedWholesalePrice(weight, costCalc.breakdown.silver, costCalc.breakdown.labor, costCalc.breakdown.materials, settings);
-
             if (p.variants && p.variants.length > 0) {
                 p.variants.forEach(v => {
                     const existingIdx = newItems.findIndex(i => i.sku === p.sku && i.variant_suffix === v.suffix);
@@ -277,7 +270,7 @@ export default function MobileOffers({ onPrintOffer }: Props) {
                             sku: p.sku,
                             variant_suffix: v.suffix,
                             quantity: 1,
-                            price_at_order: unitPrice,
+                            price_at_order: getOfferItemPrice(p, v.suffix, customSilverPrice, settings, materials, products),
                             product_details: p
                         });
                         addedCount++;
@@ -290,7 +283,7 @@ export default function MobileOffers({ onPrintOffer }: Props) {
                         sku: p.sku,
                         variant_suffix: undefined,
                         quantity: 1,
-                        price_at_order: unitPrice,
+                        price_at_order: getOfferItemPrice(p, undefined, customSilverPrice, settings, materials, products),
                         product_details: p
                     });
                     addedCount++;
@@ -309,10 +302,7 @@ export default function MobileOffers({ onPrintOffer }: Props) {
             const product = products.find(p => p.sku === item.sku);
             if (!product) return item;
 
-            const tempSettings = { ...settings, silver_price_gram: customSilverPrice };
-            const costCalc = calculateProductCost(product, tempSettings, materials, products);
-            const weight = costCalc.breakdown.details?.total_weight || (product.weight_g + (product.secondary_weight_g || 0));
-            const newPrice = calculateSuggestedWholesalePrice(weight, costCalc.breakdown.silver, costCalc.breakdown.labor, costCalc.breakdown.materials, settings);
+            const newPrice = getOfferItemPrice(product, item.variant_suffix, customSilverPrice, settings, materials, products);
 
             return { ...item, price_at_order: newPrice };
         });

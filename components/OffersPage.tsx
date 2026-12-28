@@ -17,7 +17,8 @@ import { ArrowLeft, FileText, FolderKanban, ImageIcon, Package, Percent, Plus, R
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, CLOUDFLARE_WORKER_URL, workerAuthHeaders, RETAIL_CUSTOMER_ID, RETAIL_CUSTOMER_NAME } from '../lib/supabase';
 import { useUI } from './UIProvider';
-import { formatCurrency, formatDecimal, findProductByScannedCode, calculateProductCost, calculateSuggestedWholesalePrice, expandSkuRange, estimateVariantCost, getVariantComponents, splitSkuComponents } from '../utils/pricingEngine';
+import { formatCurrency, formatDecimal, findProductByScannedCode, expandSkuRange, getVariantComponents, splitSkuComponents } from '../utils/pricingEngine';
+import { getOfferItemPrice } from '../utils/offerPricing';
 import { normalizedIncludes } from '../utils/greekSearch';
 import { generateOrderId } from '../utils/orderUtils';
 import { extractRetailClientFromNotes } from '../utils/retailNotes';
@@ -221,23 +222,8 @@ export default function OffersPage({ products, materials, settings, collections,
     };
 
     // Pricing Calculation Helper
-    const calculateItemPrice = (product: Product, variantSuffix: string | undefined) => {
-        // Create a temporary settings object with the CUSTOM silver price
-        const tempSettings = { ...settings, silver_price_gram: customSilverPrice };
-
-        // Calculate Cost using custom silver
-        // FIX: Use estimateVariantCost for variants to handle stone/material diffs
-        const costCalc = (variantSuffix !== undefined && variantSuffix !== null)
-            ? estimateVariantCost(product, variantSuffix, tempSettings, materials, products)
-            : calculateProductCost(product, tempSettings, materials, products);
-
-        let breakdown = costCalc.breakdown;
-        let totalWeight = costCalc.breakdown.details?.total_weight || (product.weight_g + (product.secondary_weight_g || 0));
-
-        // Calculate wholesale price based on the Ilios formula
-        const suggestedPrice = calculateSuggestedWholesalePrice(totalWeight, breakdown.silver, breakdown.labor, breakdown.materials, settings);
-        return suggestedPrice;
-    };
+    const calculateItemPrice = (product: Product, variantSuffix: string | undefined) =>
+        getOfferItemPrice(product, variantSuffix, customSilverPrice, settings, materials, products);
 
     // Recalculate All Prices when Silver Price Changes
     useEffect(() => {
