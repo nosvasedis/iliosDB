@@ -1,6 +1,26 @@
-import type { GlobalSettings, PricingRules } from '../types';
+import type { GlobalSettings, PricingRules, WholesalePricingMethod } from '../types';
 
-export type PricingSettings = Pick<GlobalSettings, 'pricing_rules'>;
+export type PricingSettings = Pick<GlobalSettings, 'pricing_rules' | 'wholesale_pricing_method'>;
+
+/** Fixed by the business; deliberately not an editable rule. */
+export const WHOLESALE_COST_MULTIPLIER = 2.2;
+
+export const WHOLESALE_METHODS: ReadonlyArray<{ value: WholesalePricingMethod; label: string; shortLabel: string }> = [
+  { value: 'ilios_formula', label: 'Ilios Formula', shortLabel: 'Τύπος Ilios' },
+  { value: 'cost_multiplier', label: 'Κόστος × 2,2', shortLabel: 'Κόστος × 2,2' },
+];
+
+/** Legacy, incomplete or unknown values mean the Ilios Formula. */
+export function getWholesaleMethod(settings?: { wholesale_pricing_method?: unknown } | null): WholesalePricingMethod {
+  return settings?.wholesale_pricing_method === 'cost_multiplier' ? 'cost_multiplier' : 'ilios_formula';
+}
+
+export const getWholesaleMethodLabel = (method: WholesalePricingMethod): string =>
+  WHOLESALE_METHODS.find(option => option.value === method)!.label;
+
+/** Name of the active method on buttons and labels that apply it. */
+export const getActiveMethodName = (settings?: PricingSettings | null): string =>
+  WHOLESALE_METHODS.find(option => option.value === getWholesaleMethod(settings))!.shortLabel;
 
 export const DEFAULT_PRICING_RULES: Readonly<PricingRules> = Object.freeze({
   casting_rate: 0.20,

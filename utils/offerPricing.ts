@@ -1,5 +1,5 @@
 import type { GlobalSettings, Material, Product } from '../types';
-import { getIliosSuggestedPriceForProduct } from './pricingEngine';
+import { getSuggestedWholesalePriceForProduct } from './pricingEngine';
 
 /**
  * Wholesale price of one offer line at the offer's own silver price.
@@ -13,5 +13,5 @@ export function getOfferItemPrice(
     materials: Material[],
     products: Product[],
 ): number {
-    return getIliosSuggestedPriceForProduct(product, variantSuffix ?? null, { ...settings, silver_price_gram: offerSilverPrice }, materials, products);
+    return getSuggestedWholesalePriceForProduct(product, variantSuffix ?? null, { ...settings, silver_price_gram: offerSilverPrice }, materials, products);
 }

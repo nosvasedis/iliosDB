@@ -1,6 +1,7 @@
 import React, { Suspense, useCallback, useState } from 'react';
 import { FilePlus2, LayoutGrid, Search, UserPlus } from 'lucide-react';
 import MobileLayout from './components/mobile/MobileLayout';
+import PricingScenarioNotice from './components/PricingScenarioNotice';
 import { PrintManager } from './components/PrintManager';
 import { lazyWithChunkRecovery } from './lib/chunkLoadRecovery';
 import { buildAggregatedPrintData } from './features/printing';
@@ -338,6 +339,10 @@ export default function MobileApp({ isOnline = true, isSyncing = false, pendingI
           {pageRegistry[activePage]}
         </Suspense>
       </MobileLayout>
+
+      {activePage !== 'settings' && activePage !== 'order-builder' && !menuOpen && !searchOpen && !selectedProduct && (
+        <PricingScenarioNotice settings={settings} onOpenSettings={() => handleNavigate('settings')} />
+      )}
 
       {menuOpen && (
         <PhoneMenuSheet

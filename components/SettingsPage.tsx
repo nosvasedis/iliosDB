@@ -2,6 +2,7 @@ import Spinner from './ui/Spinner';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { APP_BUILD_ID, requestAppRestart } from '../lib/appUpdates';
 import { formatNumber } from '../utils/numberFormat';
+import { SETTINGS_TAB_KEY } from '../constants';
 import PricingRulesSettings from './PricingRulesSettings';
 import SilverMarketPanel from './silverMarket/SilverMarketPanel';
 
@@ -37,7 +38,6 @@ const IMAGE_OPTIMIZATION_SKIPPED_KEY = 'ilios:image-optimization-skipped:v1';
 const IMAGE_OPTIMIZATION_HISTORY_KEY = 'ilios:image-optimization-history:v1';
 const IMAGE_OPTIMIZATION_MIN_BYTES = 450 * 1024;
 const IMAGE_OPTIMIZATION_MAX_EDGE = 1100;
-const SETTINGS_TAB_KEY = 'ilios:settings-tab:v1';
 const waitForBrowserIdle = () => new Promise(resolve => window.setTimeout(resolve, 150));
 
 type ImageOptimizationHistoryEntry = {

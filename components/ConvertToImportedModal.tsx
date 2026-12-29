@@ -177,8 +177,8 @@ export default function ConvertToImportedModal({
                                         <dd className="text-xl font-semibold tabular-nums text-slate-900">{formatCurrency(preview.newCost.total)}</dd>
                                     </div>
                                     <div className="flex items-baseline justify-between py-2 text-slate-600">
-                                        <dt>Προτεινόμενη Ilios</dt>
-                                        <dd className="tabular-nums">{formatCurrency(preview.oldIlios)} → {formatCurrency(preview.newIlios)}</dd>
+                                        <dt>Προτεινόμενη χονδρική</dt>
+                                        <dd className="tabular-nums">{formatCurrency(preview.oldSuggested)} → {formatCurrency(preview.newSuggested)}</dd>
                                     </div>
                                 </dl>
                             </section>

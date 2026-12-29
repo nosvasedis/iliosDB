@@ -33,6 +33,7 @@ describe('pricing PostgreSQL transaction and policy validation', () => {
     await db.exec(readFileSync(new URL('../../supabase/migrations/20260930193005_configurable_pricing_rules.sql', import.meta.url), 'utf8'));
     await db.exec(readFileSync(new URL('../../supabase/migrations/20260930201149_protect_pricing_policy_edits.sql', import.meta.url), 'utf8'));
     await db.exec(readFileSync(new URL('../../supabase/migrations/20260930202430_explicit_manual_price_replacement.sql', import.meta.url), 'utf8'));
+    await db.exec(readFileSync(new URL('../../supabase/migrations/20261229120000_wholesale_pricing_method.sql', import.meta.url), 'utf8'));
   }, 60000);
   beforeEach(async () => {
     await db.exec(`RESET ROLE; DELETE FROM pricing_recalculation_runs; DELETE FROM product_variants; DELETE FROM products; DELETE FROM global_settings; DELETE FROM recipes; DELETE FROM materials; DELETE FROM orders;
@@ -145,5 +146,36 @@ describe('pricing PostgreSQL transaction and policy validation', () => {
     } finally { await db.exec('RESET ROLE;'); }
     await db.exec("UPDATE profiles SET role='user'; SET ROLE authenticated;");
     try { expect((await db.query<any>('select count(*) n from pricing_recalculation_runs')).rows[0].n).toBe(0); } finally { await db.exec('RESET ROLE;'); }
+  });
+  it('stores a valid method for administrators only, without touching catalogue prices', async () => {
+    const before = await snapshot();
+    expect(before.settings.wholesale_pricing_method).toBe('ilios_formula');
+    await expect(db.exec("UPDATE global_settings SET wholesale_pricing_method='other'")).rejects.toThrow();
+    await expect(db.exec('UPDATE global_settings SET wholesale_pricing_method=NULL')).rejects.toThrow();
+    await db.exec("UPDATE profiles SET role='user'; SET ROLE authenticated;");
+    try {
+      await expect(db.exec("UPDATE global_settings SET wholesale_pricing_method='cost_multiplier'")).rejects.toThrow('διαχειριστής');
+      await expect(db.exec('INSERT INTO global_settings(id,silver_price_gram) VALUES(1,2) ON CONFLICT(id) DO UPDATE SET silver_price_gram=excluded.silver_price_gram')).resolves.toBeDefined();
+    } finally { await db.exec('RESET ROLE;'); }
+    await db.exec("UPDATE profiles SET role='admin'; SET ROLE authenticated;");
+    try { await db.exec("UPDATE global_settings SET wholesale_pricing_method='cost_multiplier'"); } finally { await db.exec('RESET ROLE;'); }
+    const after = await snapshot();
+    expect(after.settings.wholesale_pricing_method).toBe('cost_multiplier');
+    expect(after.products).toEqual(before.products);
+    expect(after.variants).toEqual(before.variants);
+  });
+  it('rejects a preview made before the method changed, then applies exactly what the new preview shows', async () => {
+    const stale = await snapshot();
+    await db.exec("UPDATE global_settings SET wholesale_pricing_method='cost_multiplier'");
+    const send = (s: PricingCatalogSnapshot) => apply(s.fingerprint, buildCatalogueRepricing(s).rows.map(({ sku, suffix, values }) => ({ sku, suffix, values })));
+    await expect(send(stale)).rejects.toThrow('δεδομένα άλλαξαν');
+    const fresh = await snapshot(); const plan = buildCatalogueRepricing(fresh);
+    await send(fresh);
+    const updated = await snapshot();
+    // Cost 10 + 2 + 5 = 17, × 2,2 = 37,40.
+    expect(Number(updated.products[0].selling_price)).toBe(37.4);
+    expect(plan.rows.find(r => r.suffix === '')?.suggestedSelling).toBe(37.4);
+    expect(Number(updated.variants.find(v => v.suffix === '')?.selling_price)).toBe(37.4);
+    expect(Number(updated.variants.find(v => v.suffix === 'X')?.selling_price)).toBe(70);
   });
 });

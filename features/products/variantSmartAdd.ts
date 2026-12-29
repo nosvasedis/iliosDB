@@ -1,7 +1,7 @@
 import { Gender, Product, ProductVariant } from '../../types';
 import { STONE_CODES_MEN, STONE_CODES_WOMEN } from '../../constants';
 import { nameMulticolorInDescription } from './multicolorStones';
-import { analyzeSuffix, estimateVariantCost, getIliosSuggestedPriceForProduct } from '../../utils/pricingEngine';
+import { analyzeSuffix, estimateVariantCost, getSuggestedWholesalePriceForProduct } from '../../utils/pricingEngine';
 
 export interface StoneCatalogEntry {
   code: string;
@@ -88,7 +88,7 @@ export function getSmartAddVariantSellingPrice(
   allProducts: Product[],
 ): number {
   if (product.is_component) return 0;
-  return getIliosSuggestedPriceForProduct(
+  return getSuggestedWholesalePriceForProduct(
     product,
     suffix,
     settings,

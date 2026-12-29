@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { GlobalSettings, Material, Product, ProductVariant } from '../../types';
-import { estimateVariantCost, getIliosSuggestedPriceForProduct, roundPrice } from '../../utils/pricingEngine';
+import { estimateVariantCost, getSuggestedWholesalePriceForProduct, roundPrice } from '../../utils/pricingEngine';
+import { getActiveMethodName, getWholesaleMethod } from '../../utils/pricingRules';
 import { formatNumber } from '../../utils/numberFormat';
 
 type ShowToast = (message: string, type: 'success' | 'error' | 'info') => void;
@@ -40,7 +41,7 @@ export function useSkuPricing({
     };
 
     const handleStandardFormula = () => {
-        const suggested = getIliosSuggestedPriceForProduct(editedProduct, null, settings, allMaterials, allProducts);
+        const suggested = getSuggestedWholesalePriceForProduct(editedProduct, null, settings, allMaterials, allProducts);
         setCalculatedPrice(suggested);
         if (suggested > 0 && suggested > masterCost) {
             const impliedMargin = ((suggested - masterCost) / suggested) * 100;
@@ -55,7 +56,7 @@ export function useSkuPricing({
     /** Per-variant suggestion so stone/material differences are priced precisely. */
     const getSuggestedPriceForVariant = (suffix: string, mode: 'formula' | 'margin' = 'formula', margin: number = 0) => {
         if (mode === 'formula') {
-            return getIliosSuggestedPriceForProduct(editedProduct, hasVariants ? suffix : null, settings, allMaterials, allProducts);
+            return getSuggestedWholesalePriceForProduct(editedProduct, hasVariants ? suffix : null, settings, allMaterials, allProducts);
         }
         const { total } = estimateVariantCost(editedProduct, suffix, settings, allMaterials, allProducts);
         const marginDecimal = margin / 100;
@@ -116,6 +117,8 @@ export function useSkuPricing({
     };
 
     return {
+        methodName: getActiveMethodName(settings),
+        profitLabel: getWholesaleMethod(settings) === 'cost_multiplier' ? 'Χονδρική μείον κόστος' : undefined,
         showRepriceTool,
         toggleRepriceTool: () => setShowRepriceTool(prev => !prev),
         targetMargin,

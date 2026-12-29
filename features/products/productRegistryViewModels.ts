@@ -7,7 +7,7 @@ import { isVisibleProductCatalogRow } from './catalogVisibility';
 import {
   calculateProductCost,
   estimateVariantCost,
-  getIliosSuggestedPriceForProduct,
+  getSuggestedWholesalePriceForProduct,
   getVariantComponents,
 } from '../../utils/pricingEngine';
 import { resolveInvoiceTotalWeight, type InvoiceTotalWeightResult } from '../../utils/invoiceTotalWeight';
@@ -275,7 +275,7 @@ export function buildRegistryTableVariants(
     const invoiceWeight = resolveInvoiceTotalWeight(row.product, products, materials);
     if (row.variant) {
       const estCost = estimateVariantCost(row.product, row.variant.suffix, settings, materials, products, undefined, productsMap, materialsMap);
-      const suggestedPrice = getIliosSuggestedPriceForProduct(row.product, row.variant.suffix, settings, materials, products, productsMap, materialsMap);
+      const suggestedPrice = getSuggestedWholesalePriceForProduct(row.product, row.variant.suffix, settings, materials, products, productsMap, materialsMap);
       const weight = estCost.breakdown.details?.total_weight || (row.product.weight_g + (row.product.secondary_weight_g || 0));
 
       return {
@@ -290,7 +290,7 @@ export function buildRegistryTableVariants(
     }
 
     const costCalc = calculateProductCost(row.product, settings, materials, products, 0, new Set(), undefined, productsMap, materialsMap);
-    const suggestedPrice = getIliosSuggestedPriceForProduct(row.product, null, settings, materials, products, productsMap, materialsMap);
+    const suggestedPrice = getSuggestedWholesalePriceForProduct(row.product, null, settings, materials, products, productsMap, materialsMap);
     const weight = costCalc.breakdown.details?.total_weight || (row.product.weight_g + (row.product.secondary_weight_g || 0));
 
     return {

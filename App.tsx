@@ -19,6 +19,8 @@ import AuthScreen, { PendingApprovalScreen } from './components/AuthScreen';
 import { calculateBusinessStats } from './utils/businessAnalytics';
 import { useIsMobile } from './hooks/useIsMobile';
 import { PrintManager } from './components/PrintManager';
+import { SETTINGS_TAB_KEY } from './constants';
+import PricingScenarioNotice from './components/PricingScenarioNotice';
 import { SyncStatusIndicator } from './components/SyncStatusIndicator';
 import { LiveActivityFeed } from './components/LiveActivityFeed';
 import { useLiveActivity } from './hooks/useLiveActivity';
@@ -451,6 +453,7 @@ function ErpAppContent() {
     <>
       <SyncStatusIndicator pendingItems={pendingItems} isOnline={isOnline} isSyncing={isSyncing} />
       <LiveActivityFeed notifications={liveNotifications} onDismiss={dismissLiveNotification} />
+      {activePage !== 'settings' && <PricingScenarioNotice settings={settings} onOpenSettings={() => { localStorage.setItem(SETTINGS_TAB_KEY, 'pricing'); handleNav('settings'); }} />}
 
       <PrintManager
         settings={settings}

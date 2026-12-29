@@ -11,6 +11,7 @@ export default function DetailsKpiStrip({
     price,
     margin,
     retailMultiplier,
+    profitLabel = 'Μικτό κέρδος',
     metalWeight,
     weightBreakdown,
     invoiceWeight,
@@ -24,6 +25,7 @@ export default function DetailsKpiStrip({
     price: number;
     margin: number;
     retailMultiplier: number;
+    profitLabel?: string;
     metalWeight: number;
     weightBreakdown: string;
     /** Full weight incl. recipe materials; `null` = incomplete, `undefined` = same as metal. */
@@ -69,7 +71,7 @@ export default function DetailsKpiStrip({
                             <>
                                 <CalcSign>+</CalcSign>
                                 <CalcFigure
-                                    label="Μικτό κέρδος"
+                                    label={profitLabel}
                                     value={formatCurrency(profit)}
                                     valueClass={profit >= 0 ? 'text-slate-900' : 'text-red-700'}
                                     hint={`Markup ×${formatDecimal(cost > 0 ? price / cost : 0, 2)}`}

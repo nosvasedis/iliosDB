@@ -37,4 +37,32 @@ describe('pricing policy persistence', () => {
     await expect(api.updateSettings({ ...INITIAL_SETTINGS, pricing_rules: { casting_rate: 0.3 } })).rejects.toThrow('σύνδεση');
     expect(mocks.from).not.toHaveBeenCalled(); expect(mocks.saveTable).not.toHaveBeenCalled();
   });
+  it('saves a changed method on its own, guarded by the method this device last saw', async () => {
+    mocks.single.mockResolvedValue({ data: { wholesale_pricing_method: 'cost_multiplier' }, error: null });
+    await api.updateSettings({ ...INITIAL_SETTINGS, pricing_rules: { casting_rate: 0.2 }, wholesale_pricing_method: 'cost_multiplier' });
+    expect(mocks.update.mock.calls[0][0]).toMatchObject({ wholesale_pricing_method: 'cost_multiplier' });
+    expect(mocks.update.mock.calls[0][0]).not.toHaveProperty('pricing_rules');
+    expect(mocks.eq).toHaveBeenCalledWith('wholesale_pricing_method', 'ilios_formula');
+    expect(mocks.saveTable).toHaveBeenCalledOnce();
+  });
+  it('does not send the method with other rule changes, so an older database keeps working', async () => {
+    mocks.single.mockResolvedValue({ data: { pricing_rules: { casting_rate: 0.3 } }, error: null });
+    await api.updateSettings({ ...INITIAL_SETTINGS, pricing_rules: { casting_rate: 0.3 } });
+    expect(mocks.update.mock.calls[0][0]).not.toHaveProperty('wholesale_pricing_method');
+  });
+  it('rejects an unconfirmed or offline method change without caching it', async () => {
+    const settings = { ...INITIAL_SETTINGS, pricing_rules: { casting_rate: 0.2 }, wholesale_pricing_method: 'cost_multiplier' as const };
+    mocks.single.mockResolvedValue({ data: { wholesale_pricing_method: 'ilios_formula' }, error: null });
+    await expect(api.updateSettings(settings)).rejects.toThrow('άλλη συσκευή');
+    vi.stubGlobal('navigator', { onLine: false });
+    await expect(api.updateSettings(settings)).rejects.toThrow('σύνδεση');
+    expect(mocks.saveTable).not.toHaveBeenCalled();
+  });
+  it('reads the stored method back after a reload and defaults legacy rows', async () => {
+    const row = { silver_price_gram: 1.5, loss_percentage: 0, pricing_rules: {} };
+    mocks.single.mockResolvedValue({ data: { ...row, wholesale_pricing_method: 'cost_multiplier' }, error: null });
+    expect((await api.getSettings()).wholesale_pricing_method).toBe('cost_multiplier');
+    mocks.single.mockResolvedValue({ data: row, error: null });
+    expect((await api.getSettings()).wholesale_pricing_method).toBe('ilios_formula');
+  });
 });

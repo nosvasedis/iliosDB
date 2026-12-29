@@ -129,7 +129,7 @@ export default function OverviewImportedPanel({
                     </DetailsButton>
                 )}
             >
-                <PriceTable firstColumn="Τιμή" retailMultiplier={retailMultiplier}>
+                <PriceTable firstColumn="Τιμή" retailMultiplier={retailMultiplier} profitLabel={pricing.profitLabel}>
                     <PriceRow
                         label="Τιμή πώλησης"
                         price={product.selling_price}

@@ -655,6 +655,7 @@ export default function ProductDetails({ product, allProducts, allMaterials, onC
                     price={displayedPrice}
                     margin={displayedMargin}
                     retailMultiplier={retailMultiplier}
+                    profitLabel={pricing.profitLabel}
                     metalWeight={weightView.totalWeight}
                     weightBreakdown={describeWeightBreakdown(weightView)}
                     invoiceWeight={showInvoiceTotal ? invoiceTotalWeightResult.value : undefined}

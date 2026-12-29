@@ -4,7 +4,7 @@ import type { LegalDocumentLink } from '../features/dashboard/todayTasks';
 import { requestAppRestart, protectOperation, withProtectedWrites } from './appUpdates';
 import { withCustomerPhones } from '../features/customers/customerPhones';
 import { INTERNAL_CUSTOMER_ID, INTERNAL_CUSTOMER_NAME, isReservedCustomerName, isSystemCustomerId, RETAIL_CUSTOMER_ID, RETAIL_CUSTOMER_NAME } from '../utils/retailConstants';
-import { pricingRulesMatch, validatePricingRules } from '../utils/pricingRules';
+import { pricingRulesMatch, validatePricingRules, getWholesaleMethod } from '../utils/pricingRules';
 
 import { createClient } from '@supabase/supabase-js';
 import { CalendarDayEvent, GlobalSettings, Material, Product, Mold, ProductVariant, RecipeItem, Gender, PlatingType, Collection, Order, OrderItem, ProductionBatch, OrderStatus, ProductionStage, Customer, Warehouse, Supplier, BatchType, MaterialType, PriceSnapshot, PriceSnapshotItem, ProductionType, Offer, SupplierOrder, AuditLog, VatRegime, OrderDeliveryPlan, OrderDeliveryReminder, OrderShipment, OrderShipmentItem, BatchStageHistoryEntry, SyncOfflineResult, LegalSettings, LegalSystemItem, LegalEnvironment, LegalNumberingSequence, LegalNumberingAlignmentPreview, LegalNumberingAlignmentResult, LegalCarrier, LegalDocument, LegalDocumentLine, LegalTransmission, LegalDeliveryEvent, AadeProxyResult, AadeCredentialStatus, AadeCredentialSavePayload, AadeRegistryCredentialSavePayload, AadeVatRegistryResult, PublicVatLookupResult, LegalRegistryConnectionStatus, ProformaDocument, ProformaDocumentLine, LegalSyncParams, LegalSyncRun, AadeDocumentType, LegalExternalItemAlias, LegalOrderLinkMode, LegalOrderLineAllocation } from '../types';
@@ -469,6 +469,7 @@ function mergeGlobalSettingsFromDb(
 ): GlobalSettings {
     return {
         ...((data.pricing_rules ?? local?.pricing_rules) && !validatePricingRules((data.pricing_rules ?? local?.pricing_rules) as GlobalSettings['pricing_rules']) ? { pricing_rules: (data.pricing_rules ?? local?.pricing_rules) as GlobalSettings['pricing_rules'] } : {}),
+        wholesale_pricing_method: getWholesaleMethod({ wholesale_pricing_method: data.wholesale_pricing_method ?? local?.wholesale_pricing_method }),
         silver_price_gram: Number(data.silver_price_gram),
         loss_percentage: Number(data.loss_percentage),
         barcode_width_mm: readSettingsNumber(data.barcode_width_mm, local?.barcode_width_mm, INITIAL_SETTINGS.barcode_width_mm),
@@ -2270,12 +2271,25 @@ const apiMethods = {
         delete payload.local_image_storage;
         const cached = await offlineDb.getTable('global_settings');
         const pricingChanged = !pricingRulesMatch(cached?.[0]?.pricing_rules, settings.pricing_rules);
-        if (pricingChanged && !isLocalMode) {
+        const cachedMethod = getWholesaleMethod(cached?.[0]);
+        const method = getWholesaleMethod(settings);
+        const methodChanged = cachedMethod !== method;
+        if ((pricingChanged || methodChanged) && !isLocalMode) {
             if (!navigator.onLine) throw new Error('Η αποθήκευση παραμέτρων τιμολόγησης απαιτεί σύνδεση.');
-            const { data, error } = await supabase.from('global_settings').update(payload)
-                .eq('id', 1).eq('pricing_rules', JSON.stringify(cached?.[0]?.pricing_rules ?? {})).select('pricing_rules').single();
+            // Send and guard only what this device changed, so the other half of the
+            // policy keeps whatever another device saved meanwhile.
+            if (pricingChanged) payload.pricing_rules = settings.pricing_rules ?? {};
+            else delete payload.pricing_rules;
+            if (methodChanged) payload.wholesale_pricing_method = method;
+            else delete payload.wholesale_pricing_method;
+            let request = supabase.from('global_settings').update(payload).eq('id', 1);
+            if (pricingChanged) request = request.eq('pricing_rules', JSON.stringify(cached?.[0]?.pricing_rules ?? {}));
+            if (methodChanged) request = request.eq('wholesale_pricing_method', cachedMethod);
+            const { data, error } = await request.select('*').single();
             // Compare structurally: PostgreSQL jsonb may reorder keys.
-            if (error || !data || !pricingRulesMatch(data.pricing_rules, settings.pricing_rules)) {
+            if (error || !data
+                || (pricingChanged && !pricingRulesMatch(data.pricing_rules, settings.pricing_rules))
+                || (methodChanged && data.wholesale_pricing_method !== method)) {
                 throw error || new Error('Οι ρυθμίσεις άλλαξαν σε άλλη συσκευή. Φορτώστε ξανά πριν την αποθήκευση.');
             }
             await offlineDb.saveTable('global_settings', [settings]);
@@ -2283,7 +2297,10 @@ const apiMethods = {
         }
         // General settings edits and offline queue replays must not replace a
         // pricing policy changed by another device.
-        if (!isLocalMode) delete payload.pricing_rules;
+        if (!isLocalMode) {
+            delete payload.pricing_rules;
+            delete payload.wholesale_pricing_method;
+        }
         // Mirror locally first so reload keeps user values even if cloud sync is pending.
         await offlineDb.saveTable('global_settings', [settings]);
         const result = await commitMutation('global_settings', 'UPSERT', payload, { onConflict: 'id' });

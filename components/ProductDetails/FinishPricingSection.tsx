@@ -12,10 +12,11 @@ import type { SkuPricing } from './useSkuPricing';
 const HEAD_CELL = 'px-3 py-2 font-semibold';
 
 /** Prices as a calculation, one line per finish: κόστος + κέρδος = χονδρική, then λιανική and περιθώριο. */
-export function PriceTable({ firstColumn, showSuggestion = false, retailMultiplier, children }: {
+export function PriceTable({ firstColumn, showSuggestion = false, retailMultiplier, profitLabel = 'Κέρδος', children }: {
     firstColumn: string;
     showSuggestion?: boolean;
     retailMultiplier: number;
+    profitLabel?: string;
     children: React.ReactNode;
 }) {
     return (
@@ -25,7 +26,7 @@ export function PriceTable({ firstColumn, showSuggestion = false, retailMultipli
                     <tr>
                         <th className={HEAD_CELL}>{firstColumn}</th>
                         <th className={`${HEAD_CELL} text-right`}>Κόστος</th>
-                        <th className={`${HEAD_CELL} text-right`}>+ Κέρδος</th>
+                        <th className={`${HEAD_CELL} text-right`}>+ {profitLabel}</th>
                         <th className={`${HEAD_CELL} text-right`}>= Χονδρική</th>
                         <th className={`${HEAD_CELL} text-right`}>Λιανική ×{formatDecimal(retailMultiplier, 2)}</th>
                         <th className={`${HEAD_CELL} text-right`}>Περιθώριο</th>
@@ -145,7 +146,7 @@ export default function FinishPricingSection({
                 </DetailsButton>
             )}
         >
-            <PriceTable firstColumn="Φινίρισμα" showSuggestion={showRepriceTool} retailMultiplier={retailMultiplier}>
+            <PriceTable firstColumn="Φινίρισμα" showSuggestion={showRepriceTool} retailMultiplier={retailMultiplier} profitLabel={pricing.profitLabel}>
                 {!hasVariants && (
                     <PriceRow
                         label={FINISH_CODES['']}
@@ -196,7 +197,7 @@ export default function FinishPricingSection({
                                 Εφαρμογή περιθωρίου {formatNumber(targetMargin)}%
                             </DetailsButton>
                             <DetailsButton size="md" icon={Calculator} onClick={() => handleApplyAllSuggestions('formula')}>
-                                Τύπος Ilios (Smart)
+                                {pricing.methodName}
                             </DetailsButton>
                         </div>
                     </div>

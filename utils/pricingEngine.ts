@@ -1,5 +1,5 @@
-import { DEFAULT_PRICING_RULES, getPricingRules, type PricingSettings } from './pricingRules';
-import { Product, GlobalSettings, Material, PlatingType, Gender, ProductVariant, ProductionType, RecipeItem, LaborCost } from '../types';
+import { DEFAULT_PRICING_RULES, WHOLESALE_COST_MULTIPLIER, getPricingRules, getWholesaleMethod, type PricingSettings } from './pricingRules';
+import { Product, GlobalSettings, Material, WholesalePricingMethod, PlatingType, Gender, ProductVariant, ProductionType, RecipeItem, LaborCost } from '../types';
 import { STONE_CODES_MEN, STONE_CODES_WOMEN, FINISH_CODES } from '../constants';
 import { MULTICOLOR_CODE, multicolorKindFromText, multicolorName } from '../features/products/multicolorStones';
 import {
@@ -40,7 +40,7 @@ export const getLabelDisplayPrice = (wholesale: number, tier: 'wholesale' | 'ret
     tier === 'retail' ? wholesale * getPricingRules(settings).retail_multiplier : wholesale;
 
 /**
- * Calculates the Ilios Standard Suggested Wholesale Price.
+ * Calculates the Ilios Formula wholesale price, whatever method is active.
  * Formula: (Non-Metal Costs * 2) + Metal Cost + (2€ * Total Weight)
  */
 export const calculateSuggestedWholesalePrice = (
@@ -56,6 +56,21 @@ export const calculateSuggestedWholesalePrice = (
     const suggestedPrice = (nonMetalCost * rules.ilios_labor_material_multiplier) + silverCost + weightSurcharge;
     return roundPrice(suggestedPrice, settings);
 };
+
+type CostResult = { rawTotal: number; breakdown: any };
+
+/**
+ * Wholesale price from an already calculated cost. Both methods read the same cost, and only
+ * the final price is rounded. The active method is used unless one is asked for explicitly.
+ */
+export const calculateWholesaleFromCost = (
+    cost: CostResult,
+    totalWeight: number,
+    settings?: PricingSettings,
+    method: WholesalePricingMethod = getWholesaleMethod(settings),
+): number => method === 'cost_multiplier'
+    ? roundPrice(cost.rawTotal * WHOLESALE_COST_MULTIPLIER, settings)
+    : calculateSuggestedWholesalePrice(totalWeight, cost.breakdown.silver, cost.breakdown.labor, cost.breakdown.materials, settings);
 
 export const calculateTechnicianCost = (weight_g: number, settings?: PricingSettings): number =>
     calculateTechnicianCostFromWeight(weight_g, settings);
@@ -733,9 +748,38 @@ export const estimateVariantCost = (
 };
 
 /**
- * Single source of truth for Ilios Formula suggested wholesale price.
+ * Single source of truth for the suggested wholesale price, with the method chosen in the settings.
  * Use this everywhere (Registry, ProductDetails, PricingManager, Offers, New Product) so all entry points get the same result.
+ * A null suffix is the master product; an empty suffix can be a real variant.
  */
+export const getSuggestedWholesalePriceForProduct = (
+    product: Product,
+    variantSuffix: string | null,
+    settings: GlobalSettings,
+    allMaterials: Material[],
+    allProducts: Product[],
+    productsMap?: Map<string, Product>,
+    materialsMap?: Map<string, Material>,
+    method?: WholesalePricingMethod,
+): number => {
+    const costCalc = variantSuffix !== null
+        ? estimateVariantCost(product, variantSuffix, settings, allMaterials, allProducts, undefined, productsMap, materialsMap)
+        : calculateProductCost(product, settings, allMaterials, allProducts, 0, new Set(), undefined, productsMap, materialsMap);
+    return getWholesalePriceFromProductCost(product, costCalc, settings, method);
+};
+
+/** Same price, for callers that already hold the product's cost. */
+export const getWholesalePriceFromProductCost = (
+    product: Pick<Product, 'weight_g' | 'secondary_weight_g'>,
+    costCalc: CostResult,
+    settings: GlobalSettings,
+    method?: WholesalePricingMethod,
+): number => {
+    const weight = costCalc.breakdown.details?.total_weight ?? (product.weight_g + (product.secondary_weight_g || 0));
+    return calculateWholesaleFromCost(costCalc, weight, settings, method);
+};
+
+/** The Ilios Formula price whatever method is active, for checks and comparisons. */
 export const getIliosSuggestedPriceForProduct = (
     product: Product,
     variantSuffix: string | null,
@@ -744,14 +788,7 @@ export const getIliosSuggestedPriceForProduct = (
     allProducts: Product[],
     productsMap?: Map<string, Product>,
     materialsMap?: Map<string, Material>
-): number => {
-    const isVariantRow = variantSuffix !== null;
-    const costCalc = isVariantRow
-        ? estimateVariantCost(product, variantSuffix, settings, allMaterials, allProducts, undefined, productsMap, materialsMap)
-        : calculateProductCost(product, settings, allMaterials, allProducts, 0, new Set(), undefined, productsMap, materialsMap);
-    const weight = costCalc.breakdown.details?.total_weight ?? (product.weight_g + (product.secondary_weight_g || 0));
-    return calculateSuggestedWholesalePrice(weight, costCalc.breakdown.silver, costCalc.breakdown.labor, costCalc.breakdown.materials, settings);
-};
+): number => getSuggestedWholesalePriceForProduct(product, variantSuffix, settings, allMaterials, allProducts, productsMap, materialsMap, 'ilios_formula');
 
 export const getPrevalentVariant = (variants: ProductVariant[] | undefined): ProductVariant | null => {
     if (!variants || variants.length === 0) return null;

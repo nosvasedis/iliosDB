@@ -6,6 +6,9 @@ export const APP_LOGO = 'https://ilios-image-handler.iliosdb.workers.dev/logo.pn
 
 export const APP_ICON_ONLY = 'https://ilios-image-handler.iliosdb.workers.dev/collapsed-logo.png';
 
+/** Tab the settings page opens on, per device. */
+export const SETTINGS_TAB_KEY = 'ilios:settings-tab:v1';
+
 export const DEFAULT_OFFER_VALIDITY_DAYS = 30;
 
 // Initial Mock Settings
@@ -17,6 +20,7 @@ export const INITIAL_SETTINGS: GlobalSettings = {
   retail_barcode_width_mm: 72, // Updated to 7.2cm
   retail_barcode_height_mm: 10, // Updated to 1cm
   last_calc_silver_price: 0.82,
+  wholesale_pricing_method: 'ilios_formula',
 };
 
 // Stone Codes Dictionaries

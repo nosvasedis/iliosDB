@@ -13,7 +13,7 @@ import {
 import {
   analyzeSuffix,
   calculateProductCost,
-  calculateSuggestedWholesalePrice,
+  calculateWholesaleFromCost,
   estimateVariantCost,
   getVariantComponents,
 } from '../../utils/pricingEngine';
@@ -150,7 +150,7 @@ export function getMoldSuggestions(molds: Mold[], selectedMolds: ProductMold[], 
   return { suggestedMolds: suggested, otherMolds: others };
 }
 
-export function calculateIliosVariantPrice(
+export function calculateAutoVariantPrice(
   suffix: string,
   currentTempProduct: Product,
   settings: any,
@@ -160,15 +160,12 @@ export function calculateIliosVariantPrice(
   secondaryWeight: number,
 ): number {
   const est = estimateVariantCost(currentTempProduct, suffix, settings, materials, products);
-  const silverCost = est.breakdown.silver;
-  const laborCost = est.breakdown.labor;
-  const materialCost = est.breakdown.materials;
   const totalWeight = est.breakdown.details?.total_weight || (weight + secondaryWeight);
 
-  return calculateSuggestedWholesalePrice(totalWeight, silverCost, laborCost, materialCost, settings);
+  return calculateWholesaleFromCost(est, totalWeight, settings);
 }
 
-export function calculateIliosMasterPrice(
+export function calculateAutoMasterPrice(
   currentTempProduct: Product,
   settings: any,
   materials: Material[],
@@ -181,10 +178,11 @@ export function calculateIliosMasterPrice(
   const silverCost = costBreakdown?.silver ?? est.breakdown.silver ?? 0;
   const laborCost = costBreakdown?.labor ?? est.breakdown.labor ?? 0;
   const materialCost = costBreakdown?.materials ?? est.breakdown.materials ?? 0;
-  return calculateSuggestedWholesalePrice(weight + secondaryWeight, silverCost, laborCost, materialCost, settings);
+  const breakdown = { silver: silverCost, labor: laborCost, materials: materialCost };
+  return calculateWholesaleFromCost({ rawTotal: est.rawTotal, breakdown }, weight + secondaryWeight, settings);
 }
 
-export const buildIliosMasterPrice = calculateIliosMasterPrice;
+export const buildAutoMasterPrice = calculateAutoMasterPrice;
 
 export function buildCostedVariants(
   inputVariants: ProductVariant[],
@@ -205,7 +203,7 @@ export function buildCostedVariants(
   }));
 }
 
-export function buildIliosPricedVariants(
+export function buildAutoPricedVariants(
   inputVariants: ProductVariant[],
   currentTempProduct: Product,
   settings: any,
@@ -216,7 +214,7 @@ export function buildIliosPricedVariants(
 ): ProductVariant[] {
   return inputVariants.map((variant) => ({
     ...variant,
-    selling_price: calculateIliosVariantPrice(
+    selling_price: calculateAutoVariantPrice(
       variant.suffix,
       currentTempProduct,
       settings,

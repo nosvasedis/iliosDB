@@ -15,8 +15,8 @@ import { refreshErpProducts } from '../features/erpCatalog';
 import {
     buildCostedVariants,
     buildCurrentTempProduct,
-    buildIliosMasterPrice,
-    buildIliosPricedVariants,
+    buildAutoMasterPrice,
+    buildAutoPricedVariants,
     createDefaultLaborCost,
     createVariantDescription,
     finishesForPlating,
@@ -533,11 +533,11 @@ export const useNewProductState = ({ products, materials, molds, settings, suppl
 
     const { suggestedMolds, otherMolds } = useMemo(() => getMoldSuggestions(molds, selectedMolds, sku, moldSearch), [molds, moldSearch, sku, selectedMolds]);
 
-    /** The prices the Ilios formula gives right now: what the review shows and what is saved. */
+    /** The prices the active pricing method gives right now: what the review shows and what is saved. */
     const formulaPricing = useMemo(() => {
         if (!settings || isSTX) return null;
-        const priced = buildIliosPricedVariants(costedVariants, currentTempProduct, settings, materials, products, weight, secondaryWeight);
-        const formulaMasterPrice = buildIliosMasterPrice(currentTempProduct, settings, materials, products, weight, secondaryWeight, costBreakdown);
+        const priced = buildAutoPricedVariants(costedVariants, currentTempProduct, settings, materials, products, weight, secondaryWeight);
+        const formulaMasterPrice = buildAutoMasterPrice(currentTempProduct, settings, materials, products, weight, secondaryWeight, costBreakdown);
         return { variants: priced, master: priced[0]?.selling_price || formulaMasterPrice };
     }, [costedVariants, currentTempProduct, settings, materials, products, weight, secondaryWeight, costBreakdown, isSTX]);
 
@@ -720,7 +720,7 @@ export const useNewProductState = ({ products, materials, molds, settings, suppl
         if (!isSTX) {
             if (useIliosFormula) {
                 if (!formulaPricing) {
-                    showToast("Δεν φορτώθηκαν ακόμα οι ρυθμίσεις για τον Τύπο Ilios.", "error");
+                    showToast("Δεν φορτώθηκαν ακόμα οι ρυθμίσεις για την αυτόματη τιμή.", "error");
                     setCurrentStep(finalStepId);
                     return;
                 }
@@ -738,7 +738,7 @@ export const useNewProductState = ({ products, materials, molds, settings, suppl
                 }
 
                 if (finalSellingPrice <= 0) {
-                    showToast("Γράψτε τιμή ή διαλέξτε τον Τύπο Ilios.", "error");
+                    showToast("Γράψτε τιμή ή διαλέξτε την αυτόματη τιμή.", "error");
                     setCurrentStep(finalStepId);
                     return;
                 }

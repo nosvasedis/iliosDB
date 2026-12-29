@@ -6,6 +6,7 @@ import { componentFamilyLabel, type ComponentFamily } from '../features/resource
 import UnassignedCollectionSelect from './catalog/UnassignedCollectionSelect';
 import { getProductCollectionOptions } from '../utils/productCollectionScopes';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
+import { getActiveMethodName } from '../utils/pricingRules';
 import { formatCount, formatDecimal, formatNumber } from '../utils/numberFormat';
 
 import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
@@ -894,7 +895,7 @@ export default function ProductRegistry({ setPrintItems }: Props) {
                                                         <IconButton
                                                             icon={Wand2}
                                                             size="sm"
-                                                            label="Υπολογισμός με Ilios Formula (Προτεινόμενη Τιμή)"
+                                                            label={`Προτεινόμενη τιμή · ${getActiveMethodName(settings)}`}
                                                             onMouseDown={(e) => e.preventDefault()}
                                                             onClick={(e) => {
                                                                 e.stopPropagation();

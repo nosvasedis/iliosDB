@@ -2,6 +2,7 @@ import { formatNumber } from '../utils/numberFormat';
 import React from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Button } from './ui/kit';
+import PricingScenarioSettings from './PricingScenarioSettings';
 import type { GlobalSettings, PricingRules } from '../types';
 import { DEFAULT_PRICING_RULES, PRICING_RULE_FIELDS, validatePricingRules } from '../utils/pricingRules';
 import { formatDecimal, getLabelDisplayPrice, roundPrice } from '../utils/pricingEngine';
@@ -49,11 +50,13 @@ export default function PricingRulesSettings({ settings, onChange }: Props) {
   return (
     <section aria-labelledby="pricing-rules-title" className="rounded-2xl border border-slate-200 bg-white">
       <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 px-5 py-3">
-        <h2 id="pricing-rules-title" className="font-display text-lg font-bold text-slate-900">Κόστη παραγωγής & Ilios Formula</h2>
+        <h2 id="pricing-rules-title" className="font-display text-lg font-bold text-slate-900">Κόστη παραγωγής & χονδρική</h2>
         <Button size="sm" icon={RotateCcw} onClick={() => onChange({ ...settings, pricing_rules: { ...DEFAULT_PRICING_RULES } })}>Επαναφορά προεπιλογών</Button>
       </div>
 
       {error && <p role="alert" className="mx-5 mb-4 rounded-xl bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700">{error}</p>}
+
+      <PricingScenarioSettings settings={settings} onChange={onChange} />
 
       <div className={part}>
         <div>
@@ -95,8 +98,8 @@ export default function PricingRulesSettings({ settings, onChange }: Props) {
 
       <div className={part}>
         <div>
-          <h3 className={partTitle}>Ilios Formula · Προτεινόμενη χονδρική</h3>
-          <p className={partHint}>Ο πολλαπλασιαστής εφαρμόζεται στο άθροισμα εργατικών και υλικών, εκτός ασημιού. Η προσαύξηση, σε κάθε γραμμάριο συνολικού βάρους.</p>
+          <h3 className={partTitle}>Παράμετροι της Ilios Formula</h3>
+          <p className={partHint}>Ο πολλαπλασιαστής εφαρμόζεται στο άθροισμα εργατικών και υλικών, εκτός ασημιού. Η προσαύξηση, σε κάθε γραμμάριο συνολικού βάρους. Δεν επηρεάζουν τη μέθοδο «Κόστος × 2,2».</p>
         </div>
         <div>
           <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">

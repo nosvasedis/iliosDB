@@ -2,12 +2,13 @@ import Spinner from './ui/Spinner';
 import { protectOperation } from '../lib/appUpdates';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { formatCount, formatNumber } from '../utils/numberFormat';
-import { getPricingRules } from '../utils/pricingRules';
+import { getActiveMethodName, getPricingRules, getWholesaleMethod } from '../utils/pricingRules';
+import CatalogueRepricingPanel from './CatalogueRepricingPanel';
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { Product, GlobalSettings, Material, PriceSnapshot, PriceSnapshotItem } from '../types';
-import { RefreshCw, CheckCircle, Euro, TrendingUp, Percent, History, Save, X, RotateCcw, Eye, Trash2, ArrowUpRight, ArrowDownRight, Search, Lock, ChevronDown, ChevronUp, Wand2 } from 'lucide-react';
-import { formatCurrency, formatDecimal, getIliosSuggestedPriceForProduct } from '../utils/pricingEngine';
+import { BookOpen, RefreshCw, CheckCircle, Euro, TrendingUp, Percent, History, Save, X, RotateCcw, Eye, Trash2, ArrowUpRight, ArrowDownRight, Search, Lock, ChevronDown, ChevronUp, Wand2 } from 'lucide-react';
+import { formatCurrency, formatDecimal, getSuggestedWholesalePriceForProduct } from '../utils/pricingEngine';
 import {
   buildBulkPricingPreview,
   BulkPricingItem,
@@ -15,6 +16,7 @@ import {
   filterPricingList,
   flattenInventoryForPricing,
   getCommitCandidates,
+  formatPriceChangePercent,
   getPricingItemMargin,
   PricingListFilter,
   PricingMode,
@@ -37,7 +39,7 @@ interface Props {
   materials: Material[];
 }
 
-type Mode = 'cost' | 'selling' | 'history';
+type Mode = 'cost' | 'selling' | 'catalogue' | 'history';
 type MarkupMode = 'adjust' | 'target' | 'formula';
 
 interface SnapshotComparisonItem extends PriceSnapshotItem {
@@ -47,7 +49,7 @@ interface SnapshotComparisonItem extends PriceSnapshotItem {
 
 /** Shared by the head and the rows, so the amounts line up. */
 const PRICE_GRID =
-  'grid grid-cols-[minmax(0,1.6fr)_minmax(0,0.75fr)_minmax(0,0.75fr)_minmax(0,0.85fr)_minmax(0,0.6fr)_5.5rem] items-center gap-3 px-4';
+  'grid grid-cols-[minmax(0,1.6fr)_minmax(0,0.65fr)_minmax(0,0.75fr)_minmax(0,0.75fr)_minmax(0,0.85fr)_minmax(0,0.6fr)_5.5rem] items-center gap-3 px-4';
 
 function Step({ number, title, children }: { number: number; title: string; children: React.ReactNode }) {
   return (
@@ -100,7 +102,16 @@ export default function PricingManager({ products, settings, materials }: Props)
   const queryClient = useQueryClient();
   const { showToast, confirm } = useUI();
   const parentRef = React.useRef<HTMLDivElement>(null);
-  const pricingMode: PricingMode = mode === 'history' ? 'cost' : mode;
+  const isPriceList = mode === 'cost' || mode === 'selling';
+  const pricingMode: PricingMode = mode === 'selling' ? 'selling' : 'cost';
+  const methodName = getActiveMethodName(settings);
+
+  // A preview belongs to the settings it was calculated with. Any change asks for a new one.
+  const pricingBasis = JSON.stringify([settings.silver_price_gram, getWholesaleMethod(settings), getPricingRules(settings)]);
+  useEffect(() => {
+    setIsCalculated(false);
+    setCalculatedData([]);
+  }, [pricingBasis]);
 
   const { data: snapshots, isLoading: loadingSnapshots } = useQuery({ 
       queryKey: ['price_snapshots'], 
@@ -129,7 +140,7 @@ export default function PricingManager({ products, settings, materials }: Props)
   );
 
   const handleRecalculate = () => {
-    if (mode === 'history') return;
+    if (!isPriceList) return;
 
     const items = buildBulkPricingPreview(products, settings, materials, {
       mode: pricingMode,
@@ -150,7 +161,7 @@ export default function PricingManager({ products, settings, materials }: Props)
     } else {
       const modeLabel =
         markupMode === 'formula'
-          ? 'Τύπος Ilios'
+          ? methodName
           : markupMode === 'adjust'
             ? `Αναπροσαρμογή ${formatNumber(markupPercent)}%`
             : `Στόχος ${formatNumber(markupPercent)}%`;
@@ -190,7 +201,7 @@ export default function PricingManager({ products, settings, materials }: Props)
   };
 
   const handleSingleUpdate = async (item: BulkPricingItem, options?: { forceManual?: boolean; applyFormula?: boolean }) => {
-    if (mode === 'history') return;
+    if (!isPriceList) return;
 
     const product = products.find((p) => p.sku === item.masterSku);
     if (!product) return;
@@ -211,7 +222,7 @@ export default function PricingManager({ products, settings, materials }: Props)
       let clearManualFlag = false;
 
       if (options?.applyFormula) {
-        newVal = getIliosSuggestedPriceForProduct(
+        newVal = getSuggestedWholesalePriceForProduct(
           product,
           item.variantSuffix,
           settings,
@@ -281,7 +292,7 @@ export default function PricingManager({ products, settings, materials }: Props)
   });
 
   const commitPrices = async () => {
-    if (mode === 'history') return;
+    if (!isPriceList) return;
 
     const updatesToApply = isCalculated
       ? getCommitCandidates(calculatedData, {
@@ -495,7 +506,7 @@ export default function PricingManager({ products, settings, materials }: Props)
         icon={Euro}
         title="Διαχείριση Τιμών"
         padding="compact"
-        tail={mode !== 'history' ? (
+        tail={isPriceList ? (
           <Button
             onClick={handleCreateSnapshot}
             disabled={isSnapshotting}
@@ -513,13 +524,20 @@ export default function PricingManager({ products, settings, materials }: Props)
             options={[
               { value: 'cost', label: 'Κόστος (ασήμι)', icon: RefreshCw },
               { value: 'selling', label: 'Χονδρική', icon: TrendingUp },
+              { value: 'catalogue', label: 'Όλος ο κατάλογος', icon: BookOpen },
               { value: 'history', label: 'Ιστορικό', icon: History },
             ]}
           />
         )}
       />
 
-      {mode !== 'history' && (
+      {mode === 'catalogue' && (
+        <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto pb-4">
+          <CatalogueRepricingPanel settings={settings} />
+        </div>
+      )}
+
+      {isPriceList && (
         <>
           {/* The sequence: what applies today → what changes → what it does, with the button that does it. */}
           <section
@@ -566,7 +584,7 @@ export default function PricingManager({ products, settings, materials }: Props)
                     options={[
                       { value: 'adjust', label: 'Αναπροσαρμογή' },
                       { value: 'target', label: 'Στόχος' },
-                      { value: 'formula', label: 'Τύπος Ilios' },
+                      { value: 'formula', label: methodName },
                     ]}
                   />
                   {markupMode !== 'formula' ? (
@@ -586,7 +604,8 @@ export default function PricingManager({ products, settings, materials }: Props)
                     </label>
                   ) : (
                     <p className="text-xs text-slate-600">
-                      (Μη-Μέταλλο ×{formatNumber(getPricingRules(settings).ilios_labor_material_multiplier)}) + Ασήμι + (Βάρος ×{formatNumber(getPricingRules(settings).ilios_weight_surcharge)})
+                      {getWholesaleMethod(settings) === 'cost_multiplier' ? 'Συνολικό κόστος × 2,2' : <>(Μη-Μέταλλο ×{formatNumber(getPricingRules(settings).ilios_labor_material_multiplier)}) + Ασήμι + (Βάρος ×{formatNumber(getPricingRules(settings).ilios_weight_surcharge)})</>}
+                      {' · '}Ασήμι {formatDecimal(settings.silver_price_gram, 3)} €/g
                     </p>
                   )}
                 </div>
@@ -707,7 +726,7 @@ export default function PricingManager({ products, settings, materials }: Props)
                           size="sm"
                           onClick={() => handleSingleUpdate(item, { applyFormula: true })}
                           disabled={processingSingleId === item.id}
-                          title="Αντικατάσταση με την τιμή του τύπου Ilios"
+                          title={`Αντικατάσταση με την προτεινόμενη τιμή · ${methodName}`}
                         >
                           {processingSingleId === item.id ? <Spinner size={14} /> : <Wand2 size={14} />}
                           Τύπος
@@ -722,6 +741,7 @@ export default function PricingManager({ products, settings, materials }: Props)
             <div className="custom-scrollbar min-h-0 flex-1 overflow-auto" ref={parentRef}>
               <div className={`${PRICE_GRID} sticky top-0 z-10 h-9 border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500`}>
                 <div>Κωδικός</div>
+                <div className="text-right">{mode === 'selling' ? 'Κόστος' : ''}</div>
                 <div className="text-right">{isCalculated ? `${priceName} σήμερα` : priceName}</div>
                 <div className="text-right">Νέα τιμή</div>
                 <div className="text-right">Διαφορά</div>
@@ -761,6 +781,7 @@ export default function PricingManager({ products, settings, materials }: Props)
                             {item.isVariant ? 'Παραλλαγή · ' : ''}{item.name !== item.category ? `${item.name} · ` : ''}{item.category}
                           </div>
                         </div>
+                        <div className="text-right text-sm tabular-nums text-slate-500">{mode === 'selling' ? formatCurrency(item.costBasis) : ''}</div>
                         <div className="text-right text-sm tabular-nums text-slate-600">{formatCurrency(item.currentPrice)}</div>
                         <div className={`text-right text-sm tabular-nums ${item.hasChange ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>
                           {isCalculated ? formatCurrency(item.newPrice) : '—'}
@@ -770,6 +791,7 @@ export default function PricingManager({ products, settings, materials }: Props)
                             <div className={`flex items-center justify-end gap-1 text-sm font-semibold ${(diff > 0) === (mode === 'cost') ? 'text-red-700' : 'text-emerald-700'}`}>
                               {diff > 0 ? <ArrowUpRight size={14} aria-hidden /> : <ArrowDownRight size={14} aria-hidden />}
                               {diff > 0 ? '+' : '−'}{formatDecimal(Math.abs(diff), 2)}€
+                              <span className="text-xs font-medium">({formatPriceChangePercent(item.currentPrice, item.newPrice)})</span>
                             </div>
                           )}
                           {isProtected && item.suggestedPrice != null && Math.abs(item.suggestedPrice - item.currentPrice) > 0.01 && (

@@ -216,6 +216,9 @@ export interface PricingRules {
   price_rounding_step: number;
 }
 
+/** How the suggested wholesale price is derived from the shared cost. */
+export type WholesalePricingMethod = 'ilios_formula' | 'cost_multiplier';
+
 export interface GlobalSettings {
   silver_price_gram: number;
   loss_percentage: number;
@@ -225,6 +228,8 @@ export interface GlobalSettings {
   retail_barcode_height_mm: number; // New
   last_calc_silver_price: number; // Historical anchor for last mass update
   pricing_rules?: Partial<PricingRules>;
+  /** Missing in legacy or offline records, which use the Ilios Formula. */
+  wholesale_pricing_method?: WholesalePricingMethod;
 }
 
 export interface PriceSnapshot {

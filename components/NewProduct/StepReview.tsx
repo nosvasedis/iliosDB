@@ -1,3 +1,4 @@
+import { getActiveMethodName, getWholesaleMethod } from '../../utils/pricingRules';
 import { formatDecimal, formatNumber } from '../../utils/numberFormat';
 import React from 'react';
 import { AlertTriangle, ImageIcon, Wand2, Info, Globe, Puzzle, Hand } from 'lucide-react';
@@ -209,7 +210,7 @@ export const StepReview: React.FC<Props> = ({ formState, settings, materials, pr
                                     value={state.useIliosFormula ? 'formula' : 'manual'}
                                     onChange={actions.changePricingMode}
                                     options={[
-                                        { value: 'formula', label: 'Τύπος Ilios', icon: Wand2 },
+                                        { value: 'formula', label: getActiveMethodName(settings), icon: Wand2 },
                                         { value: 'manual', label: 'Δική σας', icon: Hand },
                                     ]}
                                 />
@@ -288,7 +289,7 @@ export const StepReview: React.FC<Props> = ({ formState, settings, materials, pr
                                         <th className="px-3 py-2.5">Παραλλαγή</th>
                                         <th className="px-3 py-2.5 text-right">Κόστος</th>
                                         <th className="px-3 py-2.5 text-right">Χονδρική</th>
-                                        <th className="px-3 py-2.5 text-right">Κέρδος</th>
+                                        <th className="px-3 py-2.5 text-right">{getWholesaleMethod(settings) === 'cost_multiplier' ? 'Χονδρική μείον κόστος' : 'Κέρδος'}</th>
                                         <th className="w-1/4 px-3 py-2.5">Στα 100 €</th>
                                     </tr>
                                 </thead>

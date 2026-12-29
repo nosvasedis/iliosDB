@@ -1,3 +1,5 @@
+import { useSettings } from '../../hooks/api/useSettings';
+import { getWholesaleMethod, getWholesaleMethodLabel } from '../../utils/pricingRules';
 import { formatDecimal } from '../../utils/numberFormat';
 
 import React, { useState, useMemo } from 'react';
@@ -15,6 +17,7 @@ const LIST_LIMIT = 50;
 
 export default function MobilePricing() {
     const { data: products } = useQuery({ queryKey: ['products'], queryFn: api.getProducts });
+    const { data: settings } = useSettings();
     const [search, setSearch] = useState('');
 
     const pricingList = useMemo(() => {
@@ -78,6 +81,7 @@ export default function MobilePricing() {
 
             <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-3">
                 <SearchField size="lg" label="Αναζήτηση κωδικού" placeholder="Κωδικός, κατηγορία, περιγραφή…" value={search} onChange={setSearch} />
+                {settings && <p className="mt-2 text-xs text-slate-500">Σενάριο για νέες τιμές: <span className="font-semibold text-slate-700">{getWholesaleMethodLabel(getWholesaleMethod(settings))}</span></p>}
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto pb-4">

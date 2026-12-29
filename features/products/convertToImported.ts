@@ -3,7 +3,7 @@ import { GlobalSettings, Material, Product, ProductionType, Supplier } from '../
 import {
   calculateProductCost,
   estimateVariantCost,
-  getIliosSuggestedPriceForProduct,
+  getSuggestedWholesalePriceForProduct,
 } from '../../utils/pricingEngine';
 
 export interface ImportedConversionInput {
@@ -33,8 +33,8 @@ export function computeImportedConversion(
   newProduct: Product;
   oldCost: ReturnType<typeof calculateProductCost>;
   newCost: ReturnType<typeof calculateProductCost>;
-  oldIlios: number;
-  newIlios: number;
+  oldSuggested: number;
+  newSuggested: number;
 } {
   if (product.production_type !== ProductionType.InHouse) {
     throw new Error('computeImportedConversion called on a non-InHouse product');
@@ -85,8 +85,8 @@ export function computeImportedConversion(
     newProduct,
     oldCost: calculateProductCost(product, settings, allMaterials, allProducts),
     newCost: calculateProductCost(newProduct, settings, allMaterials, allProducts),
-    oldIlios: getIliosSuggestedPriceForProduct(product, null, settings, allMaterials, allProducts),
-    newIlios: getIliosSuggestedPriceForProduct(newProduct, null, settings, allMaterials, allProducts),
+    oldSuggested: getSuggestedWholesalePriceForProduct(product, null, settings, allMaterials, allProducts),
+    newSuggested: getSuggestedWholesalePriceForProduct(newProduct, null, settings, allMaterials, allProducts),
   };
 }
 

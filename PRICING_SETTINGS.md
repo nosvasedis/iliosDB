@@ -1,8 +1,25 @@
 The default casting rate is €0.20/g. With the default Ilios labor/material multiplier of 2, its wholesale-price contribution is €0.40/g. Casting uses basic plus secondary casting weight; component and skip-casting exclusions and per-product manual labor overrides remain in place.
 
-In desktop and mobile **Ρυθμίσεις**, **Κόστη παραγωγής & Ilios Formula** controls casting, plating, STX technician cost, all technician tier boundaries and rates, the Ilios labor/material multiplier, the weight surcharge, the retail-label multiplier, and the price-rounding step. Existing silver-price and label-dimension controls remain available. Policy edits require an approved administrator; zero cost rates are valid, tier boundaries must increase, and multipliers must be positive.
+In desktop and mobile **Ρυθμίσεις**, **Κόστη παραγωγής & χονδρική** controls casting, plating, STX technician cost, all technician tier boundaries and rates, the Ilios labor/material multiplier, the weight surcharge, the retail-label multiplier, and the price-rounding step. Existing silver-price and label-dimension controls remain available. Policy edits require an approved administrator; zero cost rates are valid, tier boundaries must increase, and multipliers must be positive.
 
-Save the settings first. The separate **Ενημέρωση τιμών σε όλο τον κατάλογο** preview reads a consistent, current cloud snapshot and includes masters even when they have variants, including empty-suffix variants. It recalculates active costs, master draft costs, and automatic Ilios selling prices. Manual selling prices are protected by default; an explicit checkbox replaces them with formula prices and resets their manual flags. Labor overrides remain protected in either mode. STX selling prices remain unchanged, and reserved service codes `000`, `001`, and `SP` are excluded. Imported labor retains its existing stored rate/total semantics. Plating totals are recomputed from a global policy only when plating has been explicitly configured, so editing casting alone leaves legacy plating totals intact.
+## Wholesale scenarios
+
+One method is active at a time (`global_settings.wholesale_pricing_method`), chosen by an administrator in **Ρυθμίσεις**:
+
+| Method | Wholesale price | Meant for |
+|---|---|---|
+| `ilios_formula` (default) | silver + (labor + materials) × multiplier + weight × surcharge | silver above 2 €/g |
+| `cost_multiplier` | unrounded total cost × 2.2, fixed | silver below 2 €/g |
+
+Both read the same cost; only the final price is rounded, and retail follows from it. `getSuggestedWholesalePriceForProduct` in `utils/pricingEngine.ts` applies the active method for every screen; `getIliosSuggestedPriceForProduct` always gives the Ilios Formula. Offers keep their own silver price. Saving a method never rewrites catalogue prices, orders, offers or documents, and any existing preview must be recalculated.
+
+The app never switches by itself. While an administrator has it open, `utils/silverScenario.ts` compares the market price with 2 €/g and shows a notice when the other method fits and the price stayed on that side for the whole last recorded day. «Όχι τώρα» hides that advice for 7 days on the device.
+
+Migration `20261229120000_wholesale_pricing_method.sql` adds the column, its validation and the administrator guard. Apply it before anyone selects the second method; until then the app keeps using the Ilios Formula and other settings still save.
+
+## Catalogue repricing
+
+The full-catalogue preview is in **Τιμολόγηση → Όλος ο κατάλογος** on desktop. Save the settings first. The separate **Ενημέρωση τιμών σε όλο τον κατάλογο** preview reads a consistent, current cloud snapshot and includes masters even when they have variants, including empty-suffix variants. It recalculates active costs, master draft costs, and automatic selling prices with the active method. Manual selling prices are protected by default; an explicit checkbox replaces them with formula prices and resets their manual flags. Labor overrides remain protected in either mode. STX selling prices remain unchanged, and reserved service codes `000`, `001`, and `SP` are excluded. Imported labor retains its existing stored rate/total semantics. Plating totals are recomputed from a global policy only when plating has been explicitly configured, so editing casting alone leaves legacy plating totals intact.
 
 Applying a preview requires an online connection. The database rejects stale previews and applies every row in one transaction using the caller's permissions. Exact before/after values are recorded in `pricing_recalculation_runs`; a failed transaction leaves no partial catalogue changes. Orders, offers and legal-document prices are not rewritten. The application reads back all changed fields before reporting verification and refreshes the catalogue cache. General settings edits and offline queue replays omit unchanged pricing policies, protecting policies saved by another device.
 

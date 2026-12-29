@@ -6,7 +6,7 @@ import { Product, GlobalSettings, Material, ProductionType, PlatingType } from '
 import {
     calculateProductCost,
     estimateVariantCost,
-    getIliosSuggestedPriceForProduct,
+    getSuggestedWholesalePriceForProduct,
     getVariantComponents,
     formatCurrency,
     formatDecimal,
@@ -34,7 +34,7 @@ export function computeInhouseConversion(
     settings: GlobalSettings,
     allMaterials: Material[],
     allProducts: Product[]
-): { newProduct: Product; oldCost: ReturnType<typeof calculateProductCost>; newCost: ReturnType<typeof calculateProductCost>; oldIlios: number; newIlios: number } {
+): { newProduct: Product; oldCost: ReturnType<typeof calculateProductCost>; newCost: ReturnType<typeof calculateProductCost>; oldSuggested: number; newSuggested: number } {
     if (product.production_type !== ProductionType.Imported) {
         throw new Error('computeInhouseConversion called on a non-Imported product');
     }
@@ -96,11 +96,11 @@ export function computeInhouseConversion(
     const oldCost = calculateProductCost(product, settings, allMaterials, allProducts);
     const newCost = calculateProductCost(newProduct, settings, allMaterials, allProducts);
 
-    // Ilios prices — for the master (no variant suffix)
-    const oldIlios = getIliosSuggestedPriceForProduct(product, null, settings, allMaterials, allProducts);
-    const newIlios = getIliosSuggestedPriceForProduct(newProduct, null, settings, allMaterials, allProducts);
+    // Suggested wholesale — for the master (no variant suffix)
+    const oldSuggested = getSuggestedWholesalePriceForProduct(product, null, settings, allMaterials, allProducts);
+    const newSuggested = getSuggestedWholesalePriceForProduct(newProduct, null, settings, allMaterials, allProducts);
 
-    return { newProduct, oldCost, newCost, oldIlios, newIlios };
+    return { newProduct, oldCost, newCost, oldSuggested, newSuggested };
 }
 
 /** New amount with its difference underneath the same column. */
@@ -151,7 +151,7 @@ const ColumnHeads = ({ first, before, after }: { first: string; before: string; 
 );
 
 export default function ConvertToInhouseModal({ product, settings, allMaterials, allProducts, onConfirm, onClose }: Props) {
-    const { newProduct, oldCost, newCost, oldIlios, newIlios } = useMemo(
+    const { newProduct, oldCost, newCost, oldSuggested, newSuggested } = useMemo(
         () => computeInhouseConversion(product, settings, allMaterials, allProducts),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [product.sku, settings.silver_price_gram]
@@ -305,7 +305,7 @@ export default function ConvertToInhouseModal({ product, settings, allMaterials,
                         )}
                         <div className="border-t border-slate-300">
                             <CostRow label="Σύνολο Κόστους" oldVal={oldCost.total} newVal={newCost.total} strong />
-                            <CostRow label="Τιμή Ilios (Προτεινόμενη)" oldVal={oldIlios} newVal={newIlios} />
+                            <CostRow label="Προτεινόμενη χονδρική" oldVal={oldSuggested} newVal={newSuggested} />
                         </div>
                     </section>
 

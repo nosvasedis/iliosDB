@@ -2,7 +2,7 @@ import type { GlobalSettings, Material, Product } from '../types';
 import { ProductionType } from '../types';
 import { mapProductsWithRelations } from '../features/products/mappers';
 import { INITIAL_SETTINGS } from '../constants';
-import { calculateProductCost, estimateVariantCost, getIliosSuggestedPriceForProduct, shouldUseSplitTechnicianCost } from './pricingEngine';
+import { calculateProductCost, estimateVariantCost, getWholesalePriceFromProductCost, shouldUseSplitTechnicianCost } from './pricingEngine';
 import { computeAutoLaborCosts } from './laborFormula';
 import { isLegalReservedItemCode } from './legalItemCodes';
 import { isSpecialCreationSku } from './specialCreationSku';
@@ -22,6 +22,10 @@ export interface CataloguePriceChange {
   values: Record<string, number>;
   before: Record<string, number | null>;
   manualSelling: boolean;
+  /** Shared cost, the wholesale price stored now and the one the active method gives (null where the method does not price the code). */
+  cost: number;
+  storedSelling: number | null;
+  suggestedSelling: number | null;
 }
 
 export function mapPricingSnapshot(snapshot: PricingCatalogSnapshot): { settings: GlobalSettings; products: Product[]; materials: Material[] } {
@@ -83,7 +87,8 @@ export function buildCatalogueRepricing(snapshot: PricingCatalogSnapshot, option
         }
       }
       // STX is priced as a component cost by the existing new-product flow.
-      if ((!manual || options.replaceManualSelling) && !product.is_component) values.selling_price = getIliosSuggestedPriceForProduct(product, suffix, settings, materials, products, productsMap, materialsMap);
+      const suggestedSelling = product.is_component ? null : getWholesalePriceFromProductCost(product, cost, settings);
+      if ((!manual || options.replaceManualSelling) && suggestedSelling !== null) values.selling_price = suggestedSelling;
       const before: Record<string, number | null> = {};
       for (const [key, value] of Object.entries(values)) {
         if (!Number.isFinite(value) || value < 0 || value > 100000000) throw new Error(`Μη έγκυρη τιμή: ${product.sku}${suffix ?? ''}`);
@@ -92,7 +97,7 @@ export function buildCatalogueRepricing(snapshot: PricingCatalogSnapshot, option
         // the transaction also resets its flag to automatic formula pricing.
         if (before[key] !== null && Math.abs(before[key]! - value) < 0.000001 && !(key === 'selling_price' && manual && options.replaceManualSelling)) { delete values[key]; delete before[key]; }
       }
-      if (Object.keys(values).length) rows.push({ sku: product.sku, suffix, values, before, manualSelling: manual });
+      if (Object.keys(values).length) rows.push({ sku: product.sku, suffix, values, before, manualSelling: manual, cost: cost.total, storedSelling: raw.selling_price == null ? null : Number(raw.selling_price), suggestedSelling });
     };
     process(null, rawMaster, !!product.selling_price_manual_override);
     for (const variant of product.variants || []) {

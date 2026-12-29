@@ -1,5 +1,5 @@
 import { Gender, LaborCost, Material, MaterialType, Mold, PlatingType, Product, ProductVariant, ProductionType } from '../../types';
-import { analyzeSuffix, calculateProductCost, estimateVariantCost, getIliosSuggestedPriceForProduct, getVariantComponents } from '../../utils/pricingEngine';
+import { analyzeSuffix, calculateProductCost, estimateVariantCost, getVariantComponents } from '../../utils/pricingEngine';
 import { isLstxMold, shouldShowLstxInPicker } from '../../utils/moldCategories';
 import { FINISH_CODES } from '../../constants';
 import { createDefaultLaborCost, getSecondaryWeightLabel as getSharedSecondaryWeightLabel } from './newProductHelpers';

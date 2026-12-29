@@ -23,7 +23,7 @@ export async function applyCatalogueRepricing(snapshot: PricingCatalogSnapshot, 
   for (const row of rows) {
     const stored = row.suffix === null ? updated.products.find(p => p.sku === row.sku) : updated.variants.find(v => v.product_sku === row.sku && v.suffix === row.suffix);
     if (!stored || Object.entries(row.values).some(([key, value]) => stored[key] == null || Math.abs(Number(stored[key]) - value) > 0.000001)) throw new Error('Οι τιμές αποθηκεύτηκαν, αλλά εντοπίστηκε μεταγενέστερη αλλαγή. Φορτώστε νέα προεπισκόπηση.');
-    if (replaceManualSelling && row.values.selling_price !== undefined && stored.selling_price_manual_override) throw new Error('Οι τιμές αποθηκεύτηκαν, αλλά δεν επαληθεύτηκε η επαναφορά στον τύπο Ilios. Φορτώστε νέα προεπισκόπηση.');
+    if (replaceManualSelling && row.values.selling_price !== undefined && stored.selling_price_manual_override) throw new Error('Οι τιμές αποθηκεύτηκαν, αλλά δεν επαληθεύτηκε η επαναφορά σε αυτόματο υπολογισμό. Φορτώστε νέα προεπισκόπηση.');
   }
   await Promise.all([
     offlineDb.saveTable('products', updated.products),

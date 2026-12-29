@@ -1,8 +1,9 @@
 import { GlobalSettings, Material, Product } from '../types';
+import { formatDecimal } from './numberFormat';
 import {
   calculateProductCost,
   estimateVariantCost,
-  getIliosSuggestedPriceForProduct,
+  getWholesalePriceFromProductCost,
   roundPrice,
 } from './pricingEngine';
 
@@ -83,7 +84,7 @@ export function buildBulkPricingPreview(
       const freshCost = costCalc.total;
       const suggestedPrice =
         options.mode === 'selling'
-          ? getIliosSuggestedPriceForProduct(product, variantSuffix, settings, materials, products)
+          ? getWholesalePriceFromProductCost(product, costCalc, settings)
           : undefined;
 
       const isManualPrice =
@@ -245,6 +246,13 @@ export function filterPricingList(
     if (filter === 'unchanged') return item.status === 'unchanged';
     return true;
   });
+}
+
+/** Signed change against the stored price. Without a stored price there is nothing to compare with. */
+export function formatPriceChangePercent(stored: number | null | undefined, next: number): string {
+  if (!stored) return '—';
+  const percent = (next / stored - 1) * 100;
+  return `${percent > 0 ? '+' : percent < 0 ? '−' : ''}${formatDecimal(Math.abs(percent), 1)}%`;
 }
 
 export function getPricingItemMargin(item: BulkPricingItem): number {
