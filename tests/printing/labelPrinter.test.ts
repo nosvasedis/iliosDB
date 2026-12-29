@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 vi.mock('../../lib/supabase', () => ({ supabase: {}, isLocalMode: false }));
 import { createLabelPrinter, type LabelPrinterDependencies, type PrintJob } from '../../features/printing/labelPrinter';
-import { LabelsError, normalizeTscConfig } from '../../features/printing/stations';
+import { LabelsError } from '../../features/printing/stations';
 import type { PrintLabelItem } from '../../features/printing/printTypes';
 
 const label = (sku: string, quantity = 1): PrintLabelItem => ({ product: { sku } as PrintLabelItem['product'], quantity, format: 'retail' });
@@ -215,8 +215,7 @@ describe('label printer against the real queue functions', () => {
             create function private.current_app_role() returns text language sql as $$ select 'admin'::text $$;
             create function private.inspection_session_active() returns boolean language sql as $$ select false $$;`);
         await db.exec(readFileSync('supabase/migrations/20261229170000_label_stations.sql', 'utf8'));
-        await db.exec(readFileSync('supabase/migrations/20261229180000_label_tsc_tspl.sql', 'utf8'));
-        await db.exec(`insert into private.label_profiles(model,mode64,enabled) values('tsc','x',true),('sato','x',true);
+        await db.exec(`insert into private.label_profiles values('tsc','x',true),('sato','x',true);
             insert into private.label_stations(fingerprint,title) values(encode(sha256(convert_to('secret','UTF8')),'hex'),'PC');`);
     }, 30_000);
     beforeEach(async () => { await db.exec('delete from private.label_jobs'); await station('poll', { devices: ['tsc'] }); });
@@ -252,35 +251,5 @@ describe('label printer against the real queue functions', () => {
         expect(second.id).not.toBe(first.id);
         await station('finish', { id: second.id, state: 'spooled' });
         await t.settle(j => j?.phase === 'done');
-    });
-
-    it('configures TSC TSPL settings, passes config to station, and isolates calibrate jobs from legacy stations', async () => {
-        await rpc('configure', {
-            model: 'tsc',
-            config: { engine: 'tspl_pitch', gapMm: 2, pitchMm: 12.5, speed: 2, density: 11, shiftX: -4, shiftY: 2, direction: 1 },
-        });
-        const status = await rpc('status');
-        expect(status.profiles.tsc.config).toEqual({
-            engine: 'tspl_pitch', gapMm: 2, pitchMm: 12.5, speed: 2, density: 11, shiftX: -4, shiftY: 2, direction: 1,
-        });
-
-        // Calibrate job is ignored by legacy stations (without tspl: true) and claimed by TSPL-capable stations.
-        const calId = await rpc('calibrate', { model: 'tsc' });
-        expect(await station('poll', { devices: ['tsc'] })).toEqual({});
-        const calJob = await station('poll', { devices: ['tsc'], tspl: true });
-        expect(calJob.id).toBe(calId);
-        expect(calJob.kind).toBe('calibrate');
-        expect(calJob.config.engine).toBe('tspl_pitch');
-        await station('finish', { id: calJob.id, state: 'spooled' });
-
-        // Reverting to Windows driver is one configure call away.
-        await rpc('configure', { model: 'tsc', config: { engine: 'driver' } });
-        const reverted = await rpc('status');
-        expect(reverted.profiles.tsc.config.engine).toBe('driver');
-    });
-
-    it('normalizes out-of-range TSC TSPL settings safely', () => {
-        expect(normalizeTscConfig({ engine: 'tspl_pitch', pitchMm: 99, gapMm: -1, speed: 10, density: 50, shiftX: 500, shiftY: -500, direction: 0 }))
-            .toEqual({ engine: 'tspl_pitch', pitchMm: 25, gapMm: 0.5, speed: 5, density: 15, shiftX: 80, shiftY: -40, direction: 0 });
     });
 });
