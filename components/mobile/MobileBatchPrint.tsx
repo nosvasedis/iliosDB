@@ -15,21 +15,18 @@ import LabelPrintSettingsPanel from '../printing/LabelPrintSettingsPanel';
 import BarcodeScanner from '../BarcodeScanner';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/supabase';
-import { findProductByScannedCode, getVariantComponents, expandSkuRange, splitSkuComponents } from '../../utils/pricingEngine';
+import { findProductByScannedCode, getVariantComponents, splitSkuComponents } from '../../utils/pricingEngine';
 import BarcodeView from '../BarcodeView';
 import { Product, ProductVariant } from '../../types';
+import {
+    addToBatchQueue, batchItemCode, buildBatchCodeIndex, findBatchMaster, getBatchFinishGroups, resolveBatchEntry,
+    BatchCodeMatch, BatchQueueEntry, BatchQueueItem,
+} from '../../features/printing';
+import BatchQueueList, { BatchQueueFinishSummary, FinishGroupButtons } from '../printing/BatchQueueList';
 
 interface Props {
     onPrintLabels?: (items: { product: Product; variant?: ProductVariant; quantity: number, size?: string, format?: 'standard' | 'simple' | 'retail' }[]) => void;
     onPrintPhotoCatalog?: (products: Product[]) => void;
-}
-
-interface QueueItem {
-    skuString: string;
-    product: Product;
-    variant?: ProductVariant;
-    qty: number;
-    size?: string;
 }
 
 // Visual Helpers for Variants
@@ -59,7 +56,7 @@ export default function MobileBatchPrint({ onPrintPhotoCatalog }: Props) {
     
     const { showToast } = useUI();
     
-    const [queue, setQueue] = useState<QueueItem[]>([]);
+    const [queue, setQueue] = useState<BatchQueueItem[]>([]);
     const [showScanner, setShowScanner] = useState(false);
     const [showLabelSettings, setShowLabelSettings] = useState(false);
     const [viewMode, setViewMode] = useState<'list' | 'preview'>('list');
@@ -105,6 +102,19 @@ export default function MobileBatchPrint({ onPrintPhotoCatalog }: Props) {
             .sort((a, b) => a.sku.localeCompare(b.sku));
     }, [products, catalogOnlyWithImage, catalogSearch]);
 
+    const codeIndex = useMemo(() => buildBatchCodeIndex(products || []), [products]);
+    const typedEntries = useMemo(() => input.trim().length < 2 ? [] : resolveBatchEntry(input, codeIndex), [input, codeIndex]);
+    const typedMatches = typedEntries.flatMap(entry => entry.matches);
+    // Something after the product code (a finish, a variant or a size) means the entry is complete.
+    const typedSku = splitSkuSizeInput(input);
+    const isCompleteEntry = typedMatches.length > 0
+        && (Boolean(typedSku.sizeToken) || Boolean(findBatchMaster(typedSku.sku, codeIndex)?.tail));
+    const activeGroups = useMemo(() => activeMaster ? getBatchFinishGroups(activeMaster, codeIndex) : [], [activeMaster, codeIndex]);
+    const queueLines = useMemo<BatchQueueEntry[]>(
+        () => queue.map(item => ({ ...item, kind: 'item', key: batchItemCode(item) })),
+        [queue],
+    );
+
     // --- SMART SEARCH LOGIC ---
     useEffect(() => {
         if (!products) return;
@@ -130,6 +140,9 @@ export default function MobileBatchPrint({ onPrintPhotoCatalog }: Props) {
             if (numberTerm && numberTerm.length >= 3 && p.sku.includes(numberTerm)) return true;
             return false;
         }).sort((a, b) => {
+            // What was actually typed comes before codes that only share its number.
+            const typedFirst = Number(b.sku.startsWith(term)) - Number(a.sku.startsWith(term));
+            if (typedFirst) return typedFirst;
             if (a.sku.length !== b.sku.length) return a.sku.length - b.sku.length;
             return a.sku.localeCompare(b.sku);
         }).slice(0, 10);
@@ -144,151 +157,52 @@ export default function MobileBatchPrint({ onPrintPhotoCatalog }: Props) {
         setQty(1);
     };
 
-    const handleAddItem = (variant: ProductVariant | null) => {
-        if (!activeMaster) return;
-        const skuString = activeMaster.sku + (variant?.suffix || '');
-        
-        setQueue(prev => {
-            const existingIdx = prev.findIndex(i => i.skuString === skuString);
-            if (existingIdx >= 0) {
-                const updated = [...prev];
-                updated[existingIdx].qty += qty;
-                return updated;
-            }
-            return [{
-                skuString,
-                product: activeMaster,
-                variant: variant || undefined,
-                qty
-            }, ...prev];
-        });
+    const addItems = (items: BatchQueueItem[]) => {
+        setQueue(prev => addToBatchQueue(prev, items, true));
+        showToast(items.length === 1
+            ? `Προστέθηκε: ${batchItemCode(items[0])} (x${formatNumber(items[0].quantity)})`
+            : `Προστέθηκαν ${formatNumber(items.length)} παραλλαγές.`, 'success');
+    };
 
-        showToast(`Προστέθηκε: ${skuString} (x${formatNumber(qty)})`, 'success');
-        
+    const handleAddMatches = (matches: BatchCodeMatch[]) => {
+        addItems(matches.map(match => ({ ...match, quantity: qty })));
         setActiveMaster(null);
         setQty(1);
-        if (inputRef.current) inputRef.current.focus();
+        inputRef.current?.focus();
+    };
+
+    const handleAddItem = (variant: ProductVariant | null) => {
+        if (activeMaster) handleAddMatches([{ product: activeMaster, variant: variant || undefined }]);
     };
 
     const executeSmartAdd = () => {
-        const term = input.trim().toUpperCase();
-        if (!activeMaster && !term) return;
-        
-        if (activeMaster) {
-            handleAddItem(null);
+        if (!input.trim()) return;
+        const items = typedEntries.flatMap(entry => entry.matches.map(match => ({ ...match, size: entry.size, quantity: qty })));
+        if (items.length === 0) {
+            showToast("Δεν βρέθηκαν έγκυροι κωδικοί.", "error");
             return;
         }
-
-        const expandedSkus = expandSkuRange(term);
-        let addedCount = 0;
-        let notFoundCount = 0;
-
-        const newItems: QueueItem[] = [];
-
-        expandedSkus.forEach(rawSku => {
-            let matchFound = false;
-            const sized = resolveSkuSizeInput(rawSku, products || []);
-            const match = sized.invalidSize ? null : sized.match;
-            const sizeSuffix = sized.size ? `-${sized.size}` : '';
-            
-            if (match) {
-                // CASE A: Exact Match for a variant or a simple product with no variants
-                if (match.variant || (!match.product.variants || match.product.variants.length === 0)) {
-                    newItems.push({
-                        skuString: match.product.sku + (match.variant?.suffix || '') + sizeSuffix,
-                        size: sized.size,
-                        product: match.product,
-                        variant: match.variant,
-                        qty: qty
-                    });
-                    matchFound = true;
-                } 
-                // CASE B: Master SKU entered exactly (no variant suffix matched) -> Expansion logic
-                else {
-                    const variants = match.product.variants || [];
-                    const baseVariant = variants.find(v => v.suffix === "");
-
-                    if (baseVariant) {
-                        // If the product has a "Master/Lustre" variant (empty suffix),
-                        // assume typing the SKU alone refers specifically to that variant.
-                        newItems.push({
-                            skuString: match.product.sku + sizeSuffix,
-                            size: sized.size,
-                            product: match.product,
-                            variant: baseVariant,
-                            qty: qty
-                        });
-                        matchFound = true;
-                    } 
-                    else if (variants.length > 0) {
-                        // Otherwise, intelligently add ALL available variants
-                        variants.forEach(v => {
-                            newItems.push({
-                                skuString: match.product.sku + v.suffix + sizeSuffix,
-                                size: sized.size,
-                                product: match.product,
-                                variant: v,
-                                qty: qty
-                            });
-                        });
-                        matchFound = true;
-                    }
-                }
-            }
-
-            if (matchFound) {
-                addedCount++;
-            } else {
-                notFoundCount++;
-            }
-        });
-
-        if (addedCount > 0) {
-            setQueue(prev => {
-                const updated = [...prev];
-                newItems.forEach(item => {
-                    const existingIdx = updated.findIndex(i => i.skuString === item.skuString);
-                    if (existingIdx >= 0) {
-                        updated[existingIdx].qty += item.qty;
-                    } else {
-                        updated.unshift(item);
-                    }
-                });
-                return updated;
-            });
-            showToast(`Προστέθηκαν ${formatNumber(addedCount)} κωδικοί.`, 'success');
-            setInput('');
-            setQty(1);
-        } else {
-            showToast("Δεν βρέθηκαν έγκυροι κωδικοί.", "error");
-        }
+        addItems(items);
+        setInput('');
+        setQty(1);
+        const missing = typedEntries.filter(entry => entry.matches.length === 0).length;
+        if (missing > 0) showToast(`${formatCount(missing, 'κωδικός δεν βρέθηκε', 'κωδικοί δεν βρέθηκαν')}.`, 'warning');
     };
 
     const handleScan = (code: string) => {
         if (!products) return;
         const match = findProductByScannedCode(code, products);
-        
-        if (match) {
-            const skuString = match.product.sku + (match.variant?.suffix || '');
-            setQueue(prev => {
-                const existingIdx = prev.findIndex(i => i.skuString === skuString);
-                if (existingIdx >= 0) {
-                    const updated = [...prev];
-                    updated[existingIdx].qty += 1;
-                    return updated;
-                }
-                return [{
-                    skuString,
-                    product: match.product,
-                    variant: match.variant,
-                    qty: 1
-                }, ...prev];
-            });
-            showToast(`Προστέθηκε: ${skuString}`, 'success');
-        } else {
-            showToast(`Άγνωστος κωδικός: ${code}`, 'error');
-        }
+        if (match) addItems([{ ...match, quantity: 1 }]);
+        else showToast(`Άγνωστος κωδικός: ${code}`, 'error');
     };
+
+    const removeFromQueue = (keys: string[]) => {
+        const removed = new Set(keys);
+        setQueue(prev => prev.filter(item => !removed.has(batchItemCode(item))));
+    };
+
+    const setQueueQuantity = (key: string, quantity: number) =>
+        setQueue(prev => prev.map(item => batchItemCode(item) === key ? { ...item, quantity } : item));
 
     const clearQueue = () => {
         setQueue([]);
@@ -406,7 +320,7 @@ export default function MobileBatchPrint({ onPrintPhotoCatalog }: Props) {
 
                 <div className="pt-[calc(5rem+env(safe-area-inset-top,0px))] pb-10 px-4 print:p-0 print:m-0">
                     <div className="print-area flex flex-wrap content-start">
-                        {queue.flatMap(item => Array(item.qty).fill(item)).map((item, idx) => (
+                        {queue.flatMap(item => Array<BatchQueueItem>(item.quantity).fill(item)).map((item, idx) => (
                             <div key={idx} className="mb-4 print:mb-0">
                                 <BarcodeView
                                 settings={settings}
@@ -442,7 +356,7 @@ export default function MobileBatchPrint({ onPrintPhotoCatalog }: Props) {
         showPrice ? `με τιμή ${priceTier === 'retail' ? 'λιανικής ×3' : 'χονδρικής'}` : 'χωρίς τιμή',
         ...(showPrice && codifiedPrice ? ['κωδικοποιημένη'] : []),
     ].join(' · ');
-    const queuePieces = queue.reduce((sum, item) => sum + item.qty, 0);
+    const queuePieces = queue.reduce((sum, item) => sum + item.quantity, 0);
     const allCatalogSelected = selectedSkus.size === catalogProducts.length && catalogProducts.length > 0;
 
     return (
@@ -470,7 +384,7 @@ export default function MobileBatchPrint({ onPrintPhotoCatalog }: Props) {
                 <>
                     <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-3">
                         <label className="block">
-                            <span className="mb-1.5 block text-xs font-semibold text-slate-600">Κωδικός ή εύρος, π.χ. DA050-DA063</span>
+                            <span className="mb-1.5 block text-xs font-semibold text-slate-600">Κωδικός, φινίρισμα ή εύρος, π.χ. RN036P</span>
                             <span className="relative block">
                                 <SkuVisualizer />
                                 <input
@@ -494,7 +408,7 @@ export default function MobileBatchPrint({ onPrintPhotoCatalog }: Props) {
                             </span>
                         </label>
 
-                        {input.length >= 3 && suggestions.length === 0 && (
+                        {input.length >= 3 && (suggestions.length === 0 || isCompleteEntry) && (
                             <div className="mt-3 flex items-end gap-3">
                                 <label className="block w-24 shrink-0">
                                     <span className="mb-1.5 block text-xs font-semibold text-slate-600">Ποσότητα</span>
@@ -509,14 +423,14 @@ export default function MobileBatchPrint({ onPrintPhotoCatalog }: Props) {
                                     />
                                 </label>
                                 <Button size="lg" className="flex-1" onClick={executeSmartAdd}>
-                                    <Plus size={18} aria-hidden />{' Προσθήκη'}
+                                    <Plus size={18} aria-hidden />{typedMatches.length > 1 ? ` Προσθήκη ${formatNumber(typedMatches.length)}` : ' Προσθήκη'}
                                 </Button>
                             </div>
                         )}
                     </div>
 
                     <div className="min-h-0 flex-1 overflow-y-auto">
-                        {suggestions.length > 0 && !input.includes('-') ? (
+                        {suggestions.length > 0 && !isCompleteEntry && !input.includes('-') ? (
                             <ul aria-label="Προτάσεις" className="divide-y divide-slate-100 border-b border-slate-200 bg-white">
                                 {suggestions.map(p => (
                                     <li key={p.sku}>
@@ -552,17 +466,10 @@ export default function MobileBatchPrint({ onPrintPhotoCatalog }: Props) {
                                             </h2>
                                             <Button variant="danger-quiet" className="-mr-3 h-11 px-3" onClick={clearQueue}>Καθαρισμός</Button>
                                         </div>
-                                        <ul className="divide-y divide-slate-100 border-y border-slate-200 bg-white">
-                                            {queue.map((item, idx) => (
-                                                <li key={idx} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2">
-                                                    <div className="min-w-0">
-                                                        <p className="truncate font-mono text-base font-semibold leading-tight text-slate-900">{item.skuString}</p>
-                                                        <p className="truncate text-xs text-slate-500">{item.variant?.description || item.product.category}</p>
-                                                    </div>
-                                                    <span className="shrink-0 text-base font-semibold tabular-nums text-slate-900">x{formatNumber(item.qty)}</span>
-                                                </li>
-                                            ))}
-                                        </ul>
+                                        <div className="space-y-2.5 px-3 pb-4">
+                                            <BatchQueueFinishSummary lines={queueLines} />
+                                            <BatchQueueList lines={queueLines} onRemove={removeFromQueue} onQuantity={setQueueQuantity} />
+                                        </div>
                                     </>
                                 ) : (
                                     <EmptyState icon={Tag} title="Η λίστα είναι κενή." hint="Προσθέστε κωδικούς με πληκτρολόγηση ή σάρωση." variant="plain" size="compact" />
@@ -641,6 +548,7 @@ export default function MobileBatchPrint({ onPrintPhotoCatalog }: Props) {
                         <span className="text-sm font-medium text-slate-900">Ποσότητα</span>
                         <QtyStepper value={qty} onChange={setQty} min={1} />
                     </div>
+                    <FinishGroupButtons groups={activeGroups} onAdd={handleAddMatches} className="px-5 pb-3" />
                     <p className="px-5 pb-2 text-xs text-slate-500">{hasVariants ? 'Πατήστε την παραλλαγή που θα προστεθεί στην ουρά.' : 'Πατήστε τον κωδικό για να προστεθεί στην ουρά.'}</p>
                     <ul className="divide-y divide-slate-100 border-y border-slate-200">
                         {!hasVariants && (

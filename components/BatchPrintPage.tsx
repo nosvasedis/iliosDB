@@ -6,28 +6,31 @@ import { getProductCollectionOptions, matchesProductCollection } from '../utils/
 import { resolveSkuSizeInput, splitSkuSizeInput } from '../utils/skuSizeInput';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { getSkuStoneLetterStyle } from '../utils/skuColoring';
-import StoneCodeText from './StoneCodeText';
 import { formatCount, formatNumber } from '../utils/numberFormat';
 import React, { useState, useRef, useMemo, useEffect } from 'react';
-import { Product, ProductVariant, Collection } from '../types';
-import { Printer, Check, AlertCircle, Camera, FileUp, Plus, History, Trash2, Tag, ImageIcon, RotateCcw, BookImage, Eye } from 'lucide-react';
+import { Product, Collection } from '../types';
+import { Printer, Check, AlertCircle, Camera, FileUp, Plus, History, Trash2, Tag, ImageIcon, RotateCcw, BookImage, List, TextCursorInput, Undo2 } from 'lucide-react';
 import { useUI } from './UIProvider';
 import BarcodeScanner from './BarcodeScanner';
 import BarcodeView from './BarcodeView';
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { extractSkusFromImage } from '../lib/gemini';
-import { getVariantComponents, findProductByScannedCode, expandSkuRange, splitSkuComponents } from '../utils/pricingEngine';
+import { getVariantComponents, findProductByScannedCode, splitSkuComponents } from '../utils/pricingEngine';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/supabase';
 import DesktopPageHeader from './DesktopPageHeader';
-import { parseBatchLabelInputLine } from '../features/printing/batchLabelInput';
-import { buildBatchLabelOverrideKey, buildLabelText, LABEL_PRINT_STORAGE_KEYS, LabelTextOverrides, PrintLabelItem, readLabelPrintSettings } from '../features/printing';
+import {
+    addToBatchQueue, batchItemCode, buildBatchCodeIndex, findBatchMaster, getBatchFinishGroups, parseBatchQueue, resolveBatchEntry, serializeBatchQueue,
+    BatchCodeMatch, BatchQueueEntry, BatchQueueItem, LABEL_PRINT_STORAGE_KEYS, LabelTextOverrides, PrintLabelItem, readLabelPrintSettings,
+} from '../features/printing';
+import BatchQueueList, { BatchQueueFinishSummary, FinishGroupButtons, VariantAddChips } from './printing/BatchQueueList';
 import LabelPrintSettingsPanel from './printing/LabelPrintSettingsPanel';
 import LabelPreviewEditModal from './printing/LabelPreviewEditModal';
+import { matchSkuSize } from '../utils/skuSizeInput';
 import { getSizingInfo } from '../utils/sizing';
 import EmptyState from './ui/EmptyState';
-import { Button, DIALOG, DialogFooter, DialogHeader, Field, IconButton, INPUT, OVERLAY, PageTabs, SearchField } from './ui/kit';
+import { Button, DIALOG, DialogFooter, DialogHeader, Field, IconButton, INPUT, OVERLAY, PageTabs, SearchField, SegmentedControl } from './ui/kit';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 
 // Bundle the worker from the installed pdfjs-dist so its version always matches the API.
@@ -70,17 +73,6 @@ interface ActionLog {
     timestamp: string;
     summary: string;
     details: { sku: string; variant?: string; qty: number; size?: string }[];
-}
-
-interface ParsedBatchLabelQueueItem {
-    key: string;
-    lineIndex: number;
-    lineText: string;
-    rawSku: string;
-    product: Product;
-    variant?: ProductVariant;
-    quantity: number;
-    size?: string;
 }
 
 function loadPrintHistory(): ActionLog[] {
@@ -201,83 +193,45 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
     const [scanInput, setScanInput] = useState('');
     const [scanQty, setScanQty] = useState(1);
 
-    // Revamped State for Visuals
-    const [candidateProducts, setCandidateProducts] = useState<Product[]>([]);
-    const [activeMasterProduct, setActiveMasterProduct] = useState<Product | null>(null);
-    const [filteredVariants, setFilteredVariants] = useState<{ variant: ProductVariant, suffix: string, desc: string }[]>([]);
     useRestartDraft('Επεξεργασία ετικέτας', labelOverrideDrafts, { busy: isProcessing });
 
 
     const inputRef = useRef<HTMLInputElement>(null);
 
-    const parsedLabelQueue = useMemo(() => {
-        const entries: ParsedBatchLabelQueueItem[] = [];
-        const notFound: string[] = [];
+    const codeIndex = useMemo(() => buildBatchCodeIndex(allProducts), [allProducts]);
+    const queueLines = useMemo(() => parseBatchQueue(skusText, codeIndex), [skusText, codeIndex]);
+    const queueItems = useMemo(() => queueLines.filter((line): line is BatchQueueEntry => line.kind === 'item'), [queueLines]);
+    const missingCount = queueLines.length - queueItems.length;
+    const [queueView, setQueueView] = useState<'list' | 'text'>('list');
+    /** The queue before the last removal. Offered only while nothing else has changed since. */
+    const [undo, setUndo] = useState<{ text: string; drafts: Record<string, LabelTextOverrides>; after: string } | null>(null);
 
-        skusText.split(/\r?\n/).forEach((line, lineIndex) => {
-            if (!line.trim()) return;
-            const parsedWithoutSizing = parseBatchLabelInputLine(line);
-            if (!parsedWithoutSizing) return;
+    const replaceQueue = (text: string, drafts: Record<string, LabelTextOverrides> = {}) => {
+        setUndo({ text: skusText, drafts: labelOverrideDrafts, after: text });
+        setSkusText(text);
+        setLabelOverrideDrafts(drafts);
+    };
 
-            const expandedSkus = expandSkuRange(parsedWithoutSizing.rawToken);
+    const addToQueue = (items: BatchQueueItem[]) => setSkusText(serializeBatchQueue(addToBatchQueue(queueLines, items)));
 
-            for (const rawSku of expandedSkus) {
-                let matchFound = false;
-                const resolved = resolveSkuSizeInput(rawSku, allProducts);
-                const match = resolved.invalidSize ? null : resolved.match;
-
-                if (match) {
-                    const parsed = parseBatchLabelInputLine(line, getSizingInfo(match.product));
-                    if (!parsed) continue;
-
-                    const pushEntry = (product: Product, variant?: ProductVariant, entryRawSku = rawSku) => {
-                        entries.push({
-                            key: buildBatchLabelOverrideKey({
-                                lineIndex,
-                                rawSku: entryRawSku,
-                                quantity: parsed.quantity,
-                                size: parsed.size,
-                            }),
-                            lineIndex,
-                            lineText: line,
-                            rawSku: entryRawSku,
-                            product,
-                            variant,
-                            quantity: parsed.quantity,
-                            size: parsed.size,
-                        });
-                    };
-
-                    if (match.variant || (!match.product.variants || match.product.variants.length === 0)) {
-                        pushEntry(match.product, match.variant);
-                        matchFound = true;
-                    } else {
-                        const variants = match.product.variants || [];
-                        const baseVariant = variants.find(v => v.suffix === "");
-
-                        if (baseVariant) {
-                            pushEntry(match.product, baseVariant, match.product.sku);
-                            matchFound = true;
-                        } else if (variants.length > 0) {
-                            variants.forEach(v => {
-                                pushEntry(match.product, v, match.product.sku + v.suffix);
-                            });
-                            matchFound = true;
-                        }
-                    }
-                }
-
-                if (!matchFound) {
-                    notFound.push(rawSku);
-                }
-            }
+    const removeFromQueue = (keys: string[]) => {
+        const removed = new Set(keys);
+        const kept = queueLines.filter(line => !removed.has(line.key));
+        const text = serializeBatchQueue(kept);
+        // A repeated code can move up one place, so carry each label edit over to its line's new key.
+        const drafts: Record<string, LabelTextOverrides> = {};
+        parseBatchQueue(text, codeIndex).forEach((line, index) => {
+            const draft = labelOverrideDrafts[kept[index]?.key];
+            if (draft) drafts[line.key] = draft;
         });
+        replaceQueue(text, drafts);
+    };
 
-        return { entries, notFound };
-    }, [allProducts, skusText]);
+    const setQueueQuantity = (key: string, quantity: number) =>
+        setSkusText(serializeBatchQueue(queueLines.map(line => line.kind === 'item' && line.key === key ? { ...line, quantity } : line)));
 
     useEffect(() => {
-        const activeKeys = new Set(parsedLabelQueue.entries.map(item => item.key));
+        const activeKeys = new Set(queueItems.map(item => item.key));
         setLabelOverrideDrafts(prev => {
             const next = Object.fromEntries(Object.entries(prev).filter(([key]) => activeKeys.has(key)));
             return Object.keys(next).length === Object.keys(prev).length ? prev : next;
@@ -285,21 +239,16 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
         if (editingLabelKey && !activeKeys.has(editingLabelKey)) {
             setEditingLabelKey(null);
         }
-    }, [editingLabelKey, parsedLabelQueue.entries]);
-
-    const parseItemsFromText = () => {
-        return { items: parsedLabelQueue.entries, notFound: parsedLabelQueue.notFound };
-    };
+    }, [editingLabelKey, queueItems]);
 
     const handlePrint = () => {
-        const { items, notFound } = parseItemsFromText();
-        if (items.length === 0) {
+        if (queueItems.length === 0) {
             showToast('Δεν βρέθηκαν έγκυροι κωδικοί.', 'error');
             return;
         }
 
         setIsProcessing(true);
-        const printPayload = items.map(i => ({
+        const printPayload = queueItems.map(i => ({
             product: i.product,
             variant: i.variant,
             quantity: i.quantity,
@@ -321,129 +270,65 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
                 summary: `${formatNumber(totalPieces)} Ετικέτες`,
                 details: printPayload.map(i => ({ sku: i.product.sku, variant: i.variant?.suffix, qty: i.quantity, size: i.size })),
             }, ...prev].slice(0, 50));
-            if (notFound.length > 0) {
-                showToast(`${formatNumber(notFound.length)} κωδικοί δεν βρέθηκαν και παραλείφθηκαν.`, 'warning');
+            if (missingCount > 0) {
+                showToast(`${formatCount(missingCount, 'κωδικός δεν βρέθηκε και παραλείφθηκε', 'κωδικοί δεν βρέθηκαν και παραλείφθηκαν')}.`, 'warning');
             }
             setIsProcessing(false);
         }, 250);
     };
 
-    // --- REVAMPED SMART INPUT LOGIC ---
-    const handleSmartInput = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const rawVal = e.target.value.toUpperCase();
-        const val = splitSkuSizeInput(rawVal).sku;
-        setScanInput(rawVal);
-
-        if (val.length < 2) {
-            setCandidateProducts([]);
-            setActiveMasterProduct(null);
-            setFilteredVariants([]);
-            return;
-        }
-
-        // Logic split: Range vs Single
-        if (val.includes('-')) {
-            setCandidateProducts([]);
-            setActiveMasterProduct(null);
-            setFilteredVariants([]);
-            return;
-        }
-
-        let bestMaster: Product | null = null;
-        let suffixPart = '';
-
-        const exactMaster = allProducts.find(p => p.sku === val);
-        const potentialMasters = allProducts.filter(p => val.startsWith(p.sku));
-        const longestPrefixMaster = potentialMasters.sort((a, b) => b.sku.length - a.sku.length)[0];
-
-        if (exactMaster) {
-            bestMaster = exactMaster;
-            suffixPart = '';
-        } else if (longestPrefixMaster) {
-            bestMaster = longestPrefixMaster;
-            suffixPart = val.replace(longestPrefixMaster.sku, '');
-        }
-
-        let candidates: Product[] = [];
-        if (bestMaster) {
-            candidates = [bestMaster];
-        } else {
-            candidates = allProducts.filter(p => p.sku.startsWith(val)).slice(0, 6);
-        }
-        setCandidateProducts(candidates);
-
-        if (bestMaster) {
-            setActiveMasterProduct(bestMaster);
-            if (bestMaster.variants) {
-                const validVariants = bestMaster.variants
-                    .filter(v => v.suffix.startsWith(suffixPart))
-                    .map(v => ({ variant: v, suffix: v.suffix, desc: v.description }));
-                setFilteredVariants(validVariants);
-            } else {
-                setFilteredVariants([]);
-            }
-        } else {
-            setActiveMasterProduct(null);
-            setFilteredVariants([]);
-        }
-    };
+    // --- SMART ENTRY ---
+    const typedCode = splitSkuSizeInput(scanInput);
+    const isRange = typedCode.sku.includes('-');
+    const typedMaster = typedCode.sku.length < 2 || isRange ? null : findBatchMaster(typedCode.sku, codeIndex);
+    const activeMasterProduct = typedMaster?.product || null;
+    const typedEntries = useMemo(() => scanInput.trim().length < 2 ? [] : resolveBatchEntry(scanInput, codeIndex), [scanInput, codeIndex]);
+    const typedItems: BatchQueueItem[] = typedEntries.flatMap(entry => entry.matches.map(match => ({ ...match, size: entry.size, quantity: scanQty })));
+    const typedMissing = typedEntries.filter(entry => entry.matches.length === 0).length;
+    const finishGroups = useMemo(() => activeMasterProduct ? getBatchFinishGroups(activeMasterProduct, codeIndex) : [], [activeMasterProduct, codeIndex]);
+    const variantChoices: BatchCodeMatch[] = !typedMaster ? []
+        : !typedMaster.tail ? finishGroups.flatMap(group => group.matches)
+            : typedItems.length > 0 ? typedItems
+                : (typedMaster.product.variants || [])
+                    .filter(variant => variant.suffix.startsWith(typedMaster.tail))
+                    .map(variant => ({ product: typedMaster.product, variant }));
+    const candidateProducts = useMemo(() => {
+        if (activeMasterProduct) return [activeMasterProduct];
+        if (typedCode.sku.length < 2 || isRange) return [];
+        return allProducts.filter(p => p.sku.startsWith(typedCode.sku)).slice(0, 6);
+    }, [activeMasterProduct, allProducts, isRange, typedCode.sku]);
 
     const selectProductCandidate = (product: Product) => {
         setScanInput(product.sku);
-        setActiveMasterProduct(product);
-        setCandidateProducts([product]);
-        if (product.variants) {
-            setFilteredVariants(product.variants.map(v => ({ variant: v, suffix: v.suffix, desc: v.description })));
-        } else {
-            setFilteredVariants([]);
-        }
         inputRef.current?.focus();
     };
 
-    const selectSuffix = (suffix: string) => {
-        if (activeMasterProduct) {
-            const fullCode = activeMasterProduct.sku + suffix + splitSkuSizeInput(scanInput).sizeText;
-            setScanInput(fullCode);
-            setFilteredVariants([]);
-            inputRef.current?.focus();
-        }
+    /** From the buttons under the field: the typed code stays, so more variants can follow. */
+    const addMatches = (matches: BatchCodeMatch[]) => {
+        const items = matches.map(match => ({
+            product: match.product,
+            variant: match.variant,
+            size: matchSkuSize(typedCode.sizeToken, getSizingInfo(match.product)),
+            quantity: scanQty,
+        }));
+        addToQueue(items);
+        showToast(items.length === 1 ? `Προστέθηκε: ${batchItemCode(items[0])}` : `Προστέθηκαν ${formatNumber(items.length)} παραλλαγές.`, 'success');
+        inputRef.current?.focus();
     };
 
     const executeSmartAdd = () => {
-        if (!scanInput) return;
-        const expandedSkus = expandSkuRange(scanInput);
-        let addedCount = 0;
-        let notFoundCount = 0;
-        const validEntries: string[] = [];
-
-        for (const rawSku of expandedSkus) {
-            const resolved = resolveSkuSizeInput(rawSku, allProducts);
-            const match = resolved.invalidSize ? null : resolved.match;
-            if (match) {
-                validEntries.push(rawSku);
-                addedCount++;
-            } else {
-                notFoundCount++;
-            }
-        }
-
-        if (addedCount > 0) {
-            const currentLines = skusText.split('\n').filter(l => l.trim());
-            const newLines = validEntries.map(sku => `${sku} ${scanQty}`);
-            setSkusText([...currentLines, ...newLines].join('\n'));
-
+        if (!scanInput.trim()) return;
+        if (typedItems.length > 0) {
+            addToQueue(typedItems);
             setScanInput('');
             setScanQty(1);
-            setCandidateProducts([]);
-            setActiveMasterProduct(null);
-            setFilteredVariants([]);
             inputRef.current?.focus();
-            showToast(`Προστέθηκαν ${formatNumber(addedCount)} κωδικοί!`, 'success');
+            showToast(typedItems.length === 1 ? `Προστέθηκε: ${batchItemCode(typedItems[0])}` : `Προστέθηκαν ${formatNumber(typedItems.length)} παραλλαγές.`, 'success');
         } else {
             showToast("Δεν βρέθηκαν έγκυροι κωδικοί.", "error");
         }
-        if (notFoundCount > 0) {
-            showToast(`${formatNumber(notFoundCount)} κωδικοί δεν βρέθηκαν.`, 'warning');
+        if (typedMissing > 0) {
+            showToast(`${formatCount(typedMissing, 'κωδικός δεν βρέθηκε', 'κωδικοί δεν βρέθηκαν')}.`, 'warning');
         }
     };
 
@@ -460,7 +345,7 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
     // --- HISTORY ACTIONS ---
     const handleReloadLog = (log: ActionLog) => {
         const text = log.details.map(d => `${d.sku}${d.variant || ''}${d.size ? `-${d.size}` : ''} ${d.qty}`).join('\n');
-        setSkusText(text);
+        replaceQueue(text);
         setShowHistoryModal(false);
         showToast("Η ουρά φορτώθηκε από το ιστορικό.", "success");
     };
@@ -578,17 +463,15 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
     const handleBarcodeScan = (code: string) => {
         const match = findProductByScannedCode(code, allProducts);
         if (match) {
-            const targetCode = match.product.sku + (match.variant?.suffix || '');
-            const currentLines = skusText.split('\n').filter(l => l.trim());
-            setSkusText([...currentLines, `${targetCode} 1`].join('\n'));
-            showToast(`Προστέθηκε: ${targetCode}`, 'success');
+            addToQueue([{ ...match, quantity: 1 }]);
+            showToast(`Προστέθηκε: ${batchItemCode(match)}`, 'success');
         } else {
             showToast(`Ο κωδικός ${code} δεν βρέθηκε.`, 'error');
         }
     };
 
     const editingLabelItem = editingLabelKey
-        ? parsedLabelQueue.entries.find(item => item.key === editingLabelKey) || null
+        ? queueItems.find(item => item.key === editingLabelKey) || null
         : null;
     const editingLabelOverrides = editingLabelKey ? labelOverrideDrafts[editingLabelKey] || {} : {};
     const labelPreviewWidth = labelFormat === 'retail'
@@ -617,9 +500,8 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
         });
     };
 
-    const readyLineCount = parsedLabelQueue.entries.length;
-    const readyPieceCount = parsedLabelQueue.entries.reduce((sum, item) => sum + item.quantity, 0);
-    const missingCount = parsedLabelQueue.notFound.length;
+    const readyLineCount = queueItems.length;
+    const readyPieceCount = queueItems.reduce((sum, item) => sum + item.quantity, 0);
     const canPrint = readyLineCount > 0 && !isProcessing;
     const lastPrint = actionLogs[0];
     const formatLabel = labelFormat === 'retail' ? 'Λιανικής' : 'Χονδρικής';
@@ -628,8 +510,7 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
         handlePrint();
     };
 
-    const queueLineCount = skusText.split('\n').filter(l => l.trim()).length;
-    const sampleLabel = parsedLabelQueue.entries[0];
+    const sampleLabel = queueItems[0];
     const allCatalogSelected = selectedSkus.size > 0 && selectedSkus.size === catalogProducts.length;
 
     return (
@@ -673,17 +554,17 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
 
                             <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-end gap-3 sm:grid-cols-[minmax(0,1fr)_6rem_auto]">
                                 <label className="col-span-2 block sm:col-span-1">
-                                    <span className="mb-1.5 block text-xs font-semibold text-slate-600">Κωδικός ή εύρος, π.χ. DA050-DA063</span>
+                                    <span className="mb-1.5 block text-xs font-semibold text-slate-600">Κωδικός, φινίρισμα ή εύρος, π.χ. RN036P για όλες τις πατίνες</span>
                                     <span className="relative block">
                                         <SkuVisualizer />
                                         <input
                                             ref={inputRef}
                                             type="text"
                                             value={scanInput}
-                                            onChange={handleSmartInput}
+                                            onChange={e => setScanInput(e.target.value.toUpperCase())}
                                             onKeyDown={handleSmartEntryKeyDown}
                                             placeholder="Πληκτρολογήστε..."
-                                            title="Μέγεθος μετά τον πλήρη κωδικό: RN001P-62 · Εύρος: DA050-DA063"
+                                            title="Όλες οι πατίνες: RN036P · Μία παραλλαγή: RN036PKR · Μέγεθος: RN001P-62 · Εύρος: DA050-DA063"
                                             className="relative z-10 h-12 w-full rounded-xl border border-slate-200 bg-white px-3.5 font-mono text-xl font-bold uppercase tracking-wider text-transparent caret-slate-900 outline-hidden transition-colors placeholder:text-base placeholder:font-medium placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15"
                                         />
                                     </span>
@@ -702,11 +583,17 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
                                 </label>
 
                                 <Button size="lg" onClick={executeSmartAdd} disabled={!scanInput}>
-                                    <Plus size={18} aria-hidden />{' Προσθήκη'}
+                                    <Plus size={18} aria-hidden />{typedItems.length > 1 ? ` Προσθήκη ${formatNumber(typedItems.length)}` : ' Προσθήκη'}
                                 </Button>
                             </div>
 
-                            {candidateProducts.length > 0 && !scanInput.includes('-') && (
+                            {isRange && typedItems.length > 0 && (
+                                <p className="mt-3 text-sm text-slate-600">
+                                    Το εύρος έχει {formatCount(typedItems.length, 'παραλλαγή', 'παραλλαγές')}{typedMissing > 0 && ` · ${formatCount(typedMissing, 'κωδικός δεν υπάρχει', 'κωδικοί δεν υπάρχουν')}`}.
+                                </p>
+                            )}
+
+                            {candidateProducts.length > 0 && (
                                 <div className="mt-4">
                                     <p className="mb-1.5 text-xs font-semibold text-slate-600">{activeMasterProduct ? 'Επιλεγμένο προϊόν' : 'Προτάσεις'}</p>
                                     <div className="ilios-no-scrollbar flex gap-2 overflow-x-auto pb-1">
@@ -736,74 +623,74 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
                                 </div>
                             )}
 
-                            {filteredVariants.length > 0 && !scanInput.includes('-') && (
-                                <div className="mt-4">
-                                    <p className="mb-1.5 text-xs font-semibold text-slate-600">Διαθέσιμες παραλλαγές</p>
-                                    <div className="custom-scrollbar flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
-                                        {filteredVariants.map(s => {
-                                            const { finish, stone } = getVariantComponents(s.suffix, activeMasterProduct?.gender);
-                                            const fColor = FINISH_COLORS[finish.code] || 'text-slate-400';
-                                            const sColor = STONE_TEXT_COLORS[stone.code] || 'text-emerald-400';
-
-                                            return (
-                                                <button
-                                                    key={s.suffix}
-                                                    type="button"
-                                                    onClick={() => selectSuffix(s.suffix)}
-                                                    className="flex h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-sm font-bold transition-colors hover:border-slate-300 hover:bg-slate-50"
-                                                    title={s.desc}
-                                                >
-                                                    <span className={fColor}>{finish.code || 'Λουστρέ'}</span>
-                                                    {stone.code && <span className={sColor}><StoneCodeText code={stone.code} /></span>}
-                                                    <span className="ml-1 text-xs font-normal text-slate-500">{s.desc}</span>
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
+                            {variantChoices.length > 0 && (
+                                <div className="mt-4 space-y-2.5">
+                                    {!typedMaster?.tail && <FinishGroupButtons groups={finishGroups} onAdd={addMatches} />}
+                                    <p className="text-xs font-semibold text-slate-600">
+                                        {typedMaster?.tail && typedItems.length > 1
+                                            ? `Enter: μπαίνουν και οι ${formatNumber(typedItems.length)}. Για μία μόνο, πατήστε την.`
+                                            : 'Πατήστε μια παραλλαγή για να μπει στην ουρά'}
+                                    </p>
+                                    <VariantAddChips matches={variantChoices} onAdd={addMatches} />
                                 </div>
                             )}
                         </section>
 
                         <section aria-labelledby="queue-title" className="rounded-2xl border border-slate-200 bg-white p-5">
-                            <div className="mb-3 flex items-center justify-between gap-3">
-                                <div>
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                                <div className="space-y-1">
                                     <h2 id="queue-title" className="text-base font-semibold text-slate-900">
-                                        Ουρά εκτύπωσης <span className="text-sm font-medium tabular-nums text-slate-500">{formatCount(queueLineCount, 'γραμμή', 'γραμμές')}</span>
+                                        Ουρά εκτύπωσης <span className="text-sm font-medium tabular-nums text-slate-500">{formatCount(readyPieceCount, 'ετικέτα', 'ετικέτες')}</span>
                                     </h2>
-                                    <p className="text-xs text-slate-500">Ένας κωδικός ανά γραμμή, με την ποσότητα δίπλα. Ctrl+Enter για εκτύπωση.</p>
+                                    <BatchQueueFinishSummary lines={queueLines} />
                                 </div>
-                                <IconButton icon={Trash2} label="Καθαρισμός ουράς" danger onClick={() => setSkusText('')} disabled={!skusText.trim()} />
+                                <div className="flex items-center gap-1.5">
+                                    {undo && undo.after === skusText && (
+                                        <Button size="sm" icon={Undo2} onClick={() => { setSkusText(undo.text); setLabelOverrideDrafts(undo.drafts); setUndo(null); }}>Αναίρεση</Button>
+                                    )}
+                                    <SegmentedControl<'list' | 'text'>
+                                        label="Προβολή ουράς"
+                                        size="sm"
+                                        value={queueView}
+                                        onChange={setQueueView}
+                                        options={[
+                                            { value: 'list', label: 'Λίστα', icon: List },
+                                            { value: 'text', label: 'Κείμενο', icon: TextCursorInput },
+                                        ]}
+                                    />
+                                    <IconButton icon={Trash2} label="Καθαρισμός ουράς" danger onClick={() => replaceQueue('')} disabled={!skusText.trim()} />
+                                </div>
                             </div>
-                            <textarea
-                                value={skusText}
-                                onChange={(e) => setSkusText(e.target.value)}
-                                onKeyDown={(e) => {
-                                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                                        e.preventDefault();
-                                        triggerPrint();
-                                    }
-                                }}
-                                rows={10}
-                                aria-labelledby="queue-title"
-                                spellCheck={false}
-                                className={`${INPUT} custom-scrollbar block min-h-52 p-3.5 font-mono leading-relaxed`}
-                                placeholder={`Προσθέστε κωδικούς παραπάνω ή πληκτρολογήστε εδώ...\nRN001P-62 2\nDA050-DA063 2\nXR2020 5`}
-                            />
-                        </section>
-
-                        <section aria-labelledby="label-settings-title" className="rounded-2xl border border-slate-200 bg-white p-5">
-                            <h2 id="label-settings-title" className="mb-3 text-base font-semibold text-slate-900">Ρυθμίσεις ετικέτας</h2>
-                            <LabelPrintSettingsPanel
-                                layout="inline"
-                                format={labelFormat}
-                                showPrice={showPrice}
-                                priceTier={priceTier}
-                                onFormatChange={setLabelFormat}
-                                onShowPriceChange={setShowPrice}
-                                onPriceTierChange={setPriceTier}
-                                codifiedPrice={codifiedPrice}
-                                onCodifiedPriceChange={setCodifiedPrice}
-                            />
+                            {queueView === 'text' ? (
+                                <>
+                                    <textarea
+                                        value={skusText}
+                                        onChange={(e) => setSkusText(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                                                e.preventDefault();
+                                                triggerPrint();
+                                            }
+                                        }}
+                                        rows={10}
+                                        aria-labelledby="queue-title"
+                                        spellCheck={false}
+                                        className={`${INPUT} custom-scrollbar block min-h-52 p-3.5 font-mono leading-relaxed`}
+                                        placeholder={`Ένας κωδικός ανά γραμμή, με την ποσότητα δίπλα\nRN001P-62 2\nDA050-DA063 2\nXR2020 5`}
+                                    />
+                                    <p className="mt-2 text-xs text-slate-500">Εδώ ένας πλήρης κωδικός, π.χ. DA755D, σημαίνει μόνο τον εαυτό του. Ctrl+Enter για εκτύπωση.</p>
+                                </>
+                            ) : queueLines.length > 0 ? (
+                                <BatchQueueList
+                                    lines={queueLines}
+                                    onRemove={removeFromQueue}
+                                    onQuantity={setQueueQuantity}
+                                    onEditLabel={setEditingLabelKey}
+                                    isEdited={hasLabelOverrides}
+                                />
+                            ) : (
+                                <EmptyState icon={Tag} title="Η ουρά είναι άδεια" hint="Γράψτε έναν κωδικό παραπάνω, σαρώστε ή ανεβάστε PDF." variant="plain" size="compact" />
+                            )}
                         </section>
                     </div>
 
@@ -813,7 +700,7 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
                             <h2 id="label-result-title" className="text-base font-semibold text-slate-900">Προεπισκόπηση</h2>
                             {readyLineCount > 0 && (
                                 <p className="text-sm tabular-nums text-slate-500">
-                                    {formatCount(readyLineCount, 'κωδικός', 'κωδικοί')} · {formatLabel}
+                                    {formatCount(readyLineCount, 'παραλλαγή', 'παραλλαγές')} · {formatLabel}
                                 </p>
                             )}
                         </div>
@@ -838,50 +725,20 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
                             </div>
                         )}
 
-                        {(readyLineCount > 0 || missingCount > 0) ? (
-                            <div className="custom-scrollbar max-h-96 min-h-24 divide-y divide-slate-100 overflow-y-auto lg:max-h-none lg:flex-1">
-                                {parsedLabelQueue.notFound.map((rawSku, index) => (
-                                    <div key={`missing-${rawSku}-${index}`} className="flex items-center gap-3 bg-red-50 px-4 py-2.5">
-                                        <AlertCircle size={16} className="shrink-0 text-red-700" aria-hidden />
-                                        <div className="min-w-0 flex-1">
-                                            <p className="truncate font-mono text-sm font-semibold text-red-700">{rawSku}</p>
-                                            <p className="text-xs text-red-700">Δεν βρέθηκε προϊόν για προεπισκόπηση ή εκτύπωση.</p>
-                                        </div>
-                                    </div>
-                                ))}
-                                {parsedLabelQueue.entries.map(item => {
-                                    const text = buildLabelText({
-                                        settings,
-                                        product: item.product,
-                                        variant: item.variant,
-                                        format: labelFormat,
-                                        size: item.size,
-                                        showPrice,
-                                        priceTier,
-                                        codifiedPrice,
-                                        overrides: labelOverrideDrafts[item.key],
-                                    });
-                                    const edited = hasLabelOverrides(item.key);
-
-                                    return (
-                                        <div key={item.key} className="flex items-center gap-3 py-1.5 pl-4 pr-2 transition-colors hover:bg-slate-50">
-                                            <div className="min-w-0 flex-1">
-                                                <p className="flex items-center gap-2">
-                                                    <span className="truncate font-mono text-sm font-semibold text-slate-900">{text.displaySku}</span>
-                                                    {item.size && <span className="shrink-0 text-xs font-medium text-slate-600">Μέγ. {item.size}</span>}
-                                                    {edited && <span className="shrink-0 text-xs font-semibold text-laurel-700">Επεξεργασμένη</span>}
-                                                </p>
-                                                <p className="truncate text-xs text-slate-500">{text.stone || item.variant?.description || item.product.category}</p>
-                                            </div>
-                                            <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">x{formatNumber(item.quantity)}</span>
-                                            <IconButton icon={Eye} label="Προεπισκόπηση / επεξεργασία ετικέτας" size="sm" onClick={() => setEditingLabelKey(item.key)} />
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        ) : (
-                            <EmptyState icon={Tag} title="Η ουρά είναι άδεια" hint="Προσθέστε κωδικούς με πληκτρολόγηση, σάρωση ή από PDF." variant="plain" size="compact" />
-                        )}
+                        <div className="custom-scrollbar min-h-0 overflow-y-auto p-4">
+                            <h3 className="mb-3 text-sm font-semibold text-slate-900">Ρυθμίσεις ετικέτας</h3>
+                            <LabelPrintSettingsPanel
+                                layout="stack"
+                                format={labelFormat}
+                                showPrice={showPrice}
+                                priceTier={priceTier}
+                                onFormatChange={setLabelFormat}
+                                onShowPriceChange={setShowPrice}
+                                onPriceTierChange={setPriceTier}
+                                codifiedPrice={codifiedPrice}
+                                onCodifiedPriceChange={setCodifiedPrice}
+                            />
+                        </div>
 
                         <div className="shrink-0 space-y-2.5 border-t border-slate-200 bg-slate-50 p-4">
                             {missingCount > 0 && (

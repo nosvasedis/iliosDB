@@ -32,6 +32,11 @@ const products = ['DA10', 'DA11'].map(sku => ({
   weight_g: 1, recipe: [], labor: {}, selling_price: 10,
   variants: [{ suffix: 'X', description: 'Επίχρυσο', stock_qty: 0 }],
 })) as Product[];
+products.push({
+  ...products[0], sku: 'RN36', prefix: 'RN', gender: Gender.Men,
+  variants: [['PKR', 'Πατίνα - Κορνεόλη'], ['PLA', 'Πατίνα - Λάπις'], ['PQN', 'Πατίνα - Όνυχας'], ['XLA', 'Επίχρυσο - Λάπις']]
+    .map(([suffix, description]) => ({ suffix, description, stock_qty: 0 })),
+} as Product);
 
 let view: ReturnType<typeof render>;
 beforeEach(() => {
@@ -59,7 +64,7 @@ function mount(surface: Surface, skusText = '') {
 }
 const buttons = () => Array.from(view.container.querySelectorAll('button'));
 const inputs = () => Array.from(view.container.querySelectorAll('input'));
-const spans = () => Array.from(view.container.querySelectorAll('span'));
+const queuedQuantities = () => inputs().filter(input => input.getAttribute('aria-label')?.startsWith('Ποσότητα ')).map(input => input.value);
 const skuInput = () => inputs().find(input => input.placeholder?.startsWith('Πληκτρολογήστε') || input.placeholder === 'π.χ. DA100 ή 1005...')!;
 const qtyInput = () => inputs().find(input => input.type === 'number' && input.className.includes('font-black text-xl'))!;
 const type = (input: HTMLInputElement, value: string) => fireEvent.change(input, { target: { value } });
@@ -87,7 +92,7 @@ describe.each<Surface>(['desktop', 'mobile', 'offers'])('%s smart entry keyboard
       expect(inputs().some(input => input.type === 'number' && input.value === '7')).toBe(true);
       expect(qtyInput().value).toBe('1');
     } else {
-      expect(spans().some(span => span.textContent === 'x7')).toBe(true);
+      expect(queuedQuantities()).toEqual(['7']);
     }
   });
 
@@ -98,7 +103,7 @@ describe.each<Surface>(['desktop', 'mobile', 'offers'])('%s smart entry keyboard
     expect(press(qtyInput())).toBe(true);
     if (surface === 'desktop') expect(setSkusText).toHaveBeenCalledExactlyOnceWith('DA10X 3\nDA11X 3');
     else if (surface === 'offers') expect(inputs().filter(input => input.type === 'number' && input.value === '3')).toHaveLength(2);
-    else expect(spans().filter(span => span.textContent === 'x3')).toHaveLength(2);
+    else expect(queuedQuantities()).toEqual(['3', '3']);
   });
 
   it('leaves other keys alone and preserves invalid SKU feedback', () => {
@@ -154,4 +159,49 @@ describe.each<Surface>(['desktop', 'mobile'])('%s sized smart entry', surface =>
       expect(labels.filter(label => label.getAttribute('data-barcode-size') === '54')).toHaveLength(1);
     }
   });
+});
+
+describe('desktop queue', () => {
+  function Host({ initial = '', setPrintItems = vi.fn() }: { initial?: string; setPrintItems?: (items: any[]) => void }) {
+    const [text, setText] = React.useState(initial);
+    return <BatchPrintPage allProducts={products} allCollections={[]} skusText={text} setSkusText={setText} setPrintItems={setPrintItems} onPrintPhotoCatalog={vi.fn()} />;
+  }
+  const labels = (prefix: string) => buttons().map(b => b.getAttribute('aria-label') || '').filter(label => label.startsWith(prefix));
+
+  it('adds every variant of a finish, removes one with ×, undoes it and prints what is left', () => {
+    const setPrintItems = vi.fn();
+    view = render(<Host setPrintItems={setPrintItems} />);
+    type(skuInput(), 'RN36P');
+    type(qtyInput(), '2');
+    press(skuInput());
+    const all = ['Αφαίρεση RN36PKR', 'Αφαίρεση RN36PLA', 'Αφαίρεση RN36PQN'];
+    expect(labels('Αφαίρεση RN36')).toEqual(all);
+
+    fireEvent.click(view.getByRole('button', { name: 'Αφαίρεση RN36PLA' }));
+    expect(labels('Αφαίρεση RN36')).toEqual([all[0], all[2]]);
+    fireEvent.click(view.getByRole('button', { name: 'Αναίρεση' }));
+    expect(labels('Αφαίρεση RN36')).toEqual(all);
+    fireEvent.click(view.getByRole('button', { name: 'Αφαίρεση RN36PLA' }));
+
+    press(skuInput(), 'Enter', { ctrlKey: true });
+    act(() => vi.runAllTimers());
+    expect(setPrintItems.mock.calls[0][0].map((item: any) => [item.variant.suffix, item.quantity])).toEqual([['PKR', 2], ['PQN', 2]]);
+  });
+
+  it('adds only the variant that is pressed under the field', () => {
+    view = render(<Host />);
+    type(skuInput(), 'RN36P');
+    fireEvent.click(view.getByTitle(/^Πατίνα - Λάπις/));
+    expect(labels('Αφαίρεση RN36')).toEqual(['Αφαίρεση RN36PLA']);
+    expect(skuInput().value).toBe('RN36P');
+  });
+});
+
+it('mobile adds every variant of a finish and removes one with ×', () => {
+  mount('mobile');
+  type(skuInput(), 'RN36P');
+  fireEvent.click(buttons().find(button => button.textContent === ' Προσθήκη 3')!);
+  expect(queuedQuantities()).toEqual(['1', '1', '1']);
+  fireEvent.click(view.getByRole('button', { name: 'Αφαίρεση RN36PLA' }));
+  expect(queuedQuantities()).toEqual(['1', '1']);
 });
