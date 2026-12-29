@@ -15,6 +15,7 @@ import {
   shouldRetryRealtimeChannelOnStatus,
 } from '../realtimeChannelLifecycle';
 import { createRealtimeInvalidationScheduler } from './realtimeInvalidationScheduler';
+import { expandCatalogueChange, liveTablesFor } from './catalogueChangeFeed';
 import { createHiddenTabQueue, type LiveChange } from './hiddenTabQueue';
 import {
   createSellerCatalogRealtimeScheduler,
@@ -352,7 +353,8 @@ export function useRealtimeInvalidation(scope: RealtimeScope = 'erp'): void {
       apply: refreshAfterChange,
     });
 
-    const handleChange = (payload: LiveChange) => {
+    const handleChange = (received: LiveChange) => expandCatalogueChange(received).forEach(handleOne);
+    const handleOne = (payload: LiveChange) => {
       if (isInspectionModeActive()) {
         void queryClient.invalidateQueries({ queryKey: ['inspection'] });
       }
@@ -407,7 +409,7 @@ export function useRealtimeInvalidation(scope: RealtimeScope = 'erp'): void {
       if (disposed) return;
       let channel = supabase.channel(group.channelName);
 
-      group.tables.forEach((table) => {
+      liveTablesFor(group.tables).forEach((table) => {
         channel = channel.on(
           'postgres_changes',
           { event: '*', schema: 'public', table },

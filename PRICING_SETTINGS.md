@@ -28,12 +28,15 @@ Both need an online connection and write every row in one transaction with the c
 
 The API stops a request after 8 seconds. Both functions therefore work in sets, never row by row, and carry their own 30-second limit. Measure any change to them against about 10.000 rows.
 
+Other devices learn about catalogue changes from `catalogue_changes`: one row per statement with up to 50 codes, or none when everything should be read again. Do not add `products`, `product_variants` or `price_snapshot_items` back to the `supabase_realtime` publication: Realtime checks every changed row separately, and a bulk change then keeps the database busy long after it has finished.
+
 Database migrations:
 
 - `20260930193005_configurable_pricing_rules.sql` adds the validated JSON policy, the recovery table, and the snapshot/apply functions.
 - `20260930201149_protect_pricing_policy_edits.sql` protects policy edits despite the existing general-settings access policy.
 - `20260930202430_explicit_manual_price_replacement.sql` adds explicit administrator-controlled replacement of manual selling prices, with price and flag recovery values.
 - `20261229130000_wholesale_changes_in_bulk.sql` and `20261229140000_pricing_recalculation_in_bulk.sql` make both writes set-based.
+- `20261229150000_catalogue_change_feed.sql` adds that feed; `20261229160000_stop_row_by_row_catalogue_messages.sql` stops the messages per row and follows the release of the app that reads the feed.
 
 The first two migrations were applied to project `mtwkkzwveuskdcjkaiag` on 30 September 2026. The live catalogue contained 2,229 masters and 7,244 variants. Repricing run #1 updated 2,132 masters and 6,758 variants, including 4,842 automatic selling prices. Full read-back found zero mismatches; all 4,220 manual selling prices, recipes, materials and unrelated product/variant fields were unchanged. The casting policy is explicitly stored as `0.20`.
 
