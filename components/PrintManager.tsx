@@ -1,6 +1,8 @@
 import { getOrderCustomerName } from '../utils/orderCustomer';
 import { labelPrinter } from '../features/printing/labelPrinter';
 import LabelPrintCenter from './printing/LabelPrintCenter';
+import { useUI } from './UIProvider';
+import { useRestartBlocker } from '../hooks/useRestartBlocker';
 import { printRequest, usePrintRuns } from '../hooks/usePrintRuns';
 import React, { useEffect, useRef } from 'react';
 import { Product, ProductVariant, Order, ProductionBatch, AggregatedData, Offer, SupplierOrder, GlobalSettings, AssemblyPrintData, StageBatchPrintData, AssemblyPrintRow, OrderShipment, OrderShipmentItem, LegalDocument, LegalDocumentLine, ProformaDocument, ProformaDocumentLine } from '../types';
@@ -30,6 +32,8 @@ import {
     isLabelPrintJob,
     PRINT_IFRAME_PAGE_MARGIN_CSS,
 } from '../utils/printPageStyles';
+
+const NO_LABELS: PrintLabelItem[] = [];
 
 interface PrintManagerProps {
     settings: GlobalSettings | undefined;
@@ -94,11 +98,19 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
     const printRuns = usePrintRuns();
     const sent = useRef(new WeakSet<PrintLabelItem[]>());
     /** Labels that no USB station takes. Only these are drawn here and reach the browser's print window. */
-    const forBrowser = useRef(new WeakSet<PrintLabelItem[]>());
     const [browserQueue, setBrowserQueue] = React.useState<PrintLabelItem[][]>([]);
-    const browserLabels = forBrowser.current.has(printItems) ? printItems : [];
+    const head = browserQueue[0];
+    const inFrame = useRef<{ abandon: () => void; dispose: () => void } | null>(null);
+    const frameSerial = useRef(0);
+    const { showToast } = useUI();
+    useRestartBlocker({ label: 'Εκτύπωση σε εξέλιξη', busy: !!head });
+    const frameMounted = !!(settings && products && materials && molds);
     useEffect(() => {
-        if (!printItems.length || !settings || !products || !materials || forBrowser.current.has(printItems)) return;
+        if (!frameMounted) inFrame.current?.abandon();
+    }, [frameMounted]);
+    useEffect(() => () => inFrame.current?.dispose(), []);
+    useEffect(() => {
+        if (!printItems.length || !settings || !products || !materials) return;
         if (!sent.current.has(printItems)) {
             sent.current.add(printItems);
             labelPrinter.start(printItems, settings, items => setBrowserQueue(queue => [...queue, [...items]]));
@@ -106,13 +118,6 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
         // Free at once, so the next print neither waits for this one nor is cleared by it.
         setPrintItems(current => current === printItems ? [] : current);
     }, [printItems, settings, products, materials, setPrintItems]);
-    useEffect(() => {
-        const next = browserQueue[0];
-        if (!next || printItems.length) return;
-        forBrowser.current.add(next);
-        setPrintItems(next);
-        setBrowserQueue(queue => queue.filter(items => items !== next));
-    }, [browserQueue, printItems, setPrintItems]);
     const sanitizeFilename = (value: string) => value
         .replace(/[\s\W]+/g, '_')
         .replace(/_+/g, '_')
@@ -139,30 +144,36 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
         return { orderId, customerName };
     };
 
+    const documents = [
+        ...printRequest(orderToPrint, setOrderToPrint),
+        ...printRequest(ordersToPrint, setOrdersToPrint),
+        ...printRequest(remainingOrderToPrint, setRemainingOrderToPrint),
+        ...printRequest(shipmentToPrint, setShipmentToPrint),
+        ...printRequest(shipmentsToPrint, setShipmentsToPrint),
+        ...printRequest(offerToPrint, setOfferToPrint),
+        ...printRequest(supplierOrderToPrint, setSupplierOrderToPrint),
+        ...printRequest(aggregatedPrintData, setAggregatedPrintData),
+        ...printRequest(preparationPrintData, setPreparationPrintData),
+        ...printRequest(technicianPrintData, setTechnicianPrintData),
+        ...printRequest(assemblyPrintData, setAssemblyPrintData),
+        ...printRequest(priceListPrintData, setPriceListPrintData),
+        ...printRequest(analyticsPrintData, setAnalyticsPrintData),
+        ...printRequest(skuSalesPrintData, setSkuSalesPrintData),
+        ...printRequest(orderAnalyticsData, setOrderAnalyticsData),
+        ...printRequest(photoCatalogPrintData, setPhotoCatalogPrintData),
+        ...printRequest(stageBatchPrintData, setStageBatchPrintData),
+        ...printRequest(legalDocumentToPrint, setLegalDocumentToPrint),
+        ...printRequest(proformaToPrint, setProformaToPrint),
+    ];
+    // A4 documents and labels require different page sizes. Keep any waiting labels in the FIFO.
+    const browserLabels = documents.length ? NO_LABELS : head ?? NO_LABELS;
     useEffect(() => {
-        const requests = [
-            ...printRequest(browserLabels, setPrintItems, []),
-            ...printRequest(orderToPrint, setOrderToPrint),
-            ...printRequest(ordersToPrint, setOrdersToPrint),
-            ...printRequest(remainingOrderToPrint, setRemainingOrderToPrint),
-            ...printRequest(shipmentToPrint, setShipmentToPrint),
-            ...printRequest(shipmentsToPrint, setShipmentsToPrint),
-            ...printRequest(offerToPrint, setOfferToPrint),
-            ...printRequest(supplierOrderToPrint, setSupplierOrderToPrint),
-            ...printRequest(aggregatedPrintData, setAggregatedPrintData),
-            ...printRequest(preparationPrintData, setPreparationPrintData),
-            ...printRequest(technicianPrintData, setTechnicianPrintData),
-            ...printRequest(assemblyPrintData, setAssemblyPrintData),
-            ...printRequest(priceListPrintData, setPriceListPrintData),
-            ...printRequest(analyticsPrintData, setAnalyticsPrintData),
-            ...printRequest(skuSalesPrintData, setSkuSalesPrintData),
-            ...printRequest(orderAnalyticsData, setOrderAnalyticsData),
-            ...printRequest(photoCatalogPrintData, setPhotoCatalogPrintData),
-            ...printRequest(stageBatchPrintData, setStageBatchPrintData),
-            ...printRequest(legalDocumentToPrint, setLegalDocumentToPrint),
-            ...printRequest(proformaToPrint, setProformaToPrint),
-        ];
-        if (settings && products && materials && printRuns.ready(requests)) {
+        // The iframe waits for resources and then for window.print(). Never overwrite it mid-handoff.
+        if (inFrame.current) return;
+        const requests = browserLabels.length
+            ? [{ value: browserLabels, release: () => {} }] // dequeued by the frame, never by a stale focus/timeout
+            : documents;
+        if (frameMounted && printRuns.ready(requests)) {
             let paginationAttempts = 0;
             let timer: ReturnType<typeof setTimeout>;
             const preparePrint = () => {
@@ -259,17 +270,17 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
                     } else {
                         docTitle = `Synarmologisi_Fyllo_${dateStr}`;
                     }
-                } else if (printItems.length > 0) {
-                    const format = printItems[0].format || 'standard';
-                    const totalQty = printItems.reduce((acc, item) => acc + item.quantity, 0);
+                } else if (browserLabels.length > 0) {
+                    const format = browserLabels[0].format || 'standard';
+                    const totalQty = browserLabels.reduce((acc, item) => acc + item.quantity, 0);
 
-                    if (printItems.length === 1) {
-                        const item = printItems[0];
+                    if (browserLabels.length === 1) {
+                        const item = browserLabels[0];
                         const sku = item.variant ? item.product.sku + item.variant.suffix : item.product.sku;
                         docTitle = `Label_${sku}_${format}`;
                     } else {
-                        const firstSku = printItems[0].product.sku;
-                        const allSameProduct = printItems.every(i => i.product.sku === firstSku);
+                        const firstSku = browserLabels[0].product.sku;
+                        const allSameProduct = browserLabels.every(i => i.product.sku === firstSku);
                         if (allSameProduct) {
                             docTitle = `Labels_${firstSku}_Variants_${format}_${totalQty}qty`;
                         } else {
@@ -286,9 +297,36 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
                 docTitle = exactPdfTitles.has(docTitle) ? docTitle : (sanitizeFilename(docTitle) || 'Ilios_Print_Job');
                 document.title = docTitle;
 
-                iframeDoc.open();
-
                 const printingLabels = isLabelPrintJob(browserLabels);
+                // One event per handoff: a late load from an abandoned frame cannot print or release another job.
+                const readyEvent = printingLabels ? `ilios-label-ready-${++frameSerial.current}` : undefined;
+                if (readyEvent) {
+                    const dispose = () => {
+                        clearTimeout(loadDeadline);
+                        iframe.removeEventListener(readyEvent, print);
+                        inFrame.current = null;
+                    };
+                    const finish = (uncertain: boolean) => {
+                        dispose();
+                        if (uncertain) showToast(`Δεν επιβεβαιώθηκε η εκτύπωση για ${browserLabels[0].product.sku}. Έλεγξε τον εκτυπωτή πριν ξαναστείλεις τις ετικέτες.`, 'warning');
+                        setBrowserQueue(queue => queue[0] === browserLabels ? queue.slice(1) : queue);
+                    };
+                    const print = () => {
+                        clearTimeout(loadDeadline); // time spent in the user's print dialog is not a load failure
+                        try {
+                            const win = iframe.contentWindow;
+                            if (!win) { finish(true); return; }
+                            win.focus();
+                            win.print();
+                        } catch { finish(true); return; }
+                        finish(false);
+                    };
+                    const loadDeadline = setTimeout(() => finish(true), 60_000);
+                    inFrame.current = { abandon: () => finish(true), dispose };
+                    iframe.addEventListener(readyEvent, print, { once: true });
+                }
+
+                iframeDoc.open();
 
                 let styles = '';
                 document.querySelectorAll('style, link[rel="stylesheet"]').forEach(el => {
@@ -334,9 +372,15 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
                         ${printContent.innerHTML}
                       </div>
                       <script>
-                        ${buildPrintIframeOnloadScript(
-                            printingLabels || legalDocumentToPrint ? undefined : PRINT_IFRAME_PAGE_MARGIN_CSS,
-                        )}
+                        ${readyEvent
+                            ? `window.onload = function() {
+                                setTimeout(function() {
+                                    window.frameElement?.dispatchEvent(new Event(${JSON.stringify(readyEvent)}));
+                                }, 500);
+                            };`
+                            : buildPrintIframeOnloadScript(
+                                legalDocumentToPrint ? undefined : PRINT_IFRAME_PAGE_MARGIN_CSS,
+                            )}
                       </script>
                     </body>
                   </html>
@@ -349,7 +393,7 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
 
             return () => clearTimeout(timer);
         }
-}, [printItems, orderToPrint, ordersToPrint, remainingOrderToPrint, shipmentToPrint, shipmentsToPrint, aggregatedPrintData, preparationPrintData, technicianPrintData, assemblyPrintData, priceListPrintData, analyticsPrintData, skuSalesPrintData, offerToPrint, orderAnalyticsData, supplierOrderToPrint, photoCatalogPrintData, stageBatchPrintData, legalDocumentToPrint, proformaToPrint, settings, products, materials]);
+    }, [head, frameMounted, orderToPrint, ordersToPrint, remainingOrderToPrint, shipmentToPrint, shipmentsToPrint, aggregatedPrintData, preparationPrintData, technicianPrintData, assemblyPrintData, priceListPrintData, analyticsPrintData, skuSalesPrintData, offerToPrint, orderAnalyticsData, supplierOrderToPrint, photoCatalogPrintData, stageBatchPrintData, legalDocumentToPrint, proformaToPrint, settings, products, materials]);
 
     if (!settings || !products || !materials || !molds) return null;
 

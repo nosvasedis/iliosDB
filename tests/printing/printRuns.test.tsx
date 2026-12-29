@@ -3,9 +3,9 @@ import React, { useState } from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const { context } = vi.hoisted(() => ({ context: { current: {} as any } }));
+const { context, warn } = vi.hoisted(() => ({ context: { current: {} as any }, warn: vi.fn() }));
 vi.mock('../../lib/supabase', () => ({ supabase: {}, isLocalMode: true, api: {}, CLOUDFLARE_WORKER_URL: '', AUTH_KEY_SECRET: '', RETAIL_CUSTOMER_ID: 'r', RETAIL_CUSTOMER_NAME: 'Λιανική' }));
-vi.mock('../../components/UIProvider', () => ({ useUI: () => ({ showToast: vi.fn(), confirm: vi.fn(), notify: vi.fn(), dismiss: vi.fn() }) }));
+vi.mock('../../components/UIProvider', () => ({ useUI: () => ({ showToast: warn, confirm: vi.fn(), notify: vi.fn(), dismiss: vi.fn() }) }));
 vi.mock('../../components/PrintContext', () => ({ usePrint: () => context.current }));
 vi.mock('../../components/OrderInvoiceView', () => ({ default: ({ order }: any) => <p>order {order.id}</p> }));
 vi.mock('../../components/OfferPrintView', () => ({ default: ({ offer }: any) => <p>offer {offer.id}</p> }));
@@ -33,18 +33,40 @@ function Host({ legalOnly }: { legalOnly?: boolean }) {
 
 let printed: string[];
 beforeEach(() => {
+  warn.mockClear();
   vi.useFakeTimers();
   document.title = 'iliosDB';
   printed = [];
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
-/** What reaches the hidden print frame is what the browser prints. */
-function mount(node: React.ReactElement) {
+// Execute the actual iframe script with a stub print dialog; jsdom does not implement window.print.
+function mount(node: React.ReactElement, { slowFrame = false, failFirst = false } = {}) {
   const view = render(node);
-  const frame = view.container.querySelector('iframe')!.contentWindow!.document;
-  frame.write = (...text: string[]) => {
-    printed.push([...text.join('').matchAll(/<p[^>]*>([^<]*)<\/p>/g)].map(match => match[1]).join(' + '));
+  const dialogs: string[] = [];
+  let loaded = () => {};
+  const watchFrame = () => {
+    const element = view.container.querySelector('iframe')!;
+    const target = element.contentWindow!;
+    const frame = target.document;
+    frame.write = (...text: string[]) => {
+      const html = text.join('');
+      const content = [...html.matchAll(/<p[^>]*>([^<]*)<\/p>/g)].map(match => match[1]).join(' + ');
+      printed.push(content);
+      const record = () => {
+        if (failFirst) { failFirst = false; throw new Error('dialog unavailable'); }
+        dialogs.push(content);
+      };
+      target.focus = () => {};
+      target.print = record;
+      const win = { onload: () => {}, focus: () => {}, print: record, frameElement: element };
+      const script = html.match(/<script>([\s\S]*?)<\/script>/)![1];
+      new Function('window', 'document', 'setTimeout', script)(win, document.implementation.createHTMLDocument(), setTimeout);
+      loaded = () => win.onload();
+      if (!slowFrame) loaded();
+    };
   };
+  watchFrame();
+  return { dialogs, load: () => loaded(), currentLoad: () => loaded, watchFrame };
 }
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const focus = () => act(async () => { window.dispatchEvent(new Event('focus')); });
@@ -98,14 +120,114 @@ it('browser labels follow one another and survive a document print', async () =>
   mount(<Host />);
   const item = (sku: string) => [{ product: { sku }, quantity: 1, format: 'simple' }];
   await change(() => set.setPrintItems(item('A')));
-  await wait(1000);
+  await wait(1500); // 800ms preparation and 500ms before window.print()
   await change(() => set.setPrintItems(item('B')));
-  await wait(1000);
+  await wait(1500); // 800ms preparation and 500ms before window.print()
   await change(() => set.setOrderToPrint({ id: 'C', customer_name: 'C' }));
-  await wait(1000);
+  await wait(1500); // 800ms preparation and 500ms before window.print()
   await wait(60_000);
   expect(printed).toEqual(['label A', 'label B', 'order C']);
   expect(state.printItems).toEqual([]);
+});
+
+const label = (sku: string) => [{ product: { sku }, quantity: 1, format: 'simple' }];
+
+it('hands off every fallback batch once, in order, even during preparation', async () => {
+  const { dialogs } = mount(<React.StrictMode><Host /></React.StrictMode>);
+  await change(() => set.setPrintItems(label('A')));
+  await wait(210);
+  await change(() => set.setPrintItems(label('B')));
+  await wait(210);
+  // A distinct request for the same SKU must not be deduplicated.
+  await change(() => set.setPrintItems(label('A')));
+  expect(printed).toEqual([]);
+  for (let i = 0; i < 6; i++) await wait(1000);
+  await focus();
+  await wait(31_000);
+  expect(printed).toEqual(['label A', 'label B', 'label A']);
+  expect(dialogs).toEqual(printed);
+  expect(state.printItems).toEqual([]);
+  expect(document.title).toBe('iliosDB');
+});
+
+it('keeps waiting labels separate from a document that interrupts their preparation', async () => {
+  mount(<Host />);
+  await change(() => set.setPrintItems(label('A')));
+  await wait(300);
+  await change(() => set.setOrderToPrint({ id: 'C', customer_name: 'C' }));
+  await wait(100);
+  await change(() => set.setPrintItems(label('B')));
+  await wait(1000);
+  expect(printed).toEqual(['order C']);
+  await wait(500);
+  await focus(); // returning from the document must not clear either waiting label
+  for (let i = 0; i < 4; i++) await wait(1000);
+  await focus();
+  await wait(31_000);
+  expect(printed).toEqual(['order C', 'label A', 'label B']);
+  expect(state.orderToPrint).toBeNull();
+  expect(document.title).toBe('iliosDB');
+});
+
+it('does not replace a slow-loading label frame before the print dialog is invoked', async () => {
+  const { dialogs, load } = mount(<Host />, { slowFrame: true });
+  await change(() => set.setPrintItems(label('A')));
+  await wait(1000);
+  await change(() => set.setPrintItems(label('B')));
+  await focus();
+  await wait(35_000); // even the older run cleanup cannot advance the frame
+  expect(printed).toEqual(['label A']);
+  expect(dialogs).toEqual([]);
+  await change(load);
+  await wait(500);
+  await wait(1000);
+  expect(printed).toEqual(['label A', 'label B']);
+  await change(load);
+  await wait(500);
+  expect(dialogs).toEqual(printed);
+});
+
+it('abandons an unresponsive frame with a warning and ignores its late callback', async () => {
+  const { dialogs, load, currentLoad } = mount(<Host />, { slowFrame: true });
+  await change(() => set.setPrintItems(label('A')));
+  await wait(1000);
+  const oldLoad = currentLoad();
+  await change(() => set.setPrintItems(label('B')));
+  await wait(61_000);
+  expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('A'), 'warning');
+  await wait(1000);
+  await change(oldLoad);
+  await wait(500);
+  expect(dialogs).toEqual([]);
+  await change(load);
+  await wait(500);
+  expect(dialogs).toEqual(['label B']);
+});
+
+it('preserves the next batch without retrying when the system print dialog throws', async () => {
+  const { dialogs } = mount(<Host />, { failFirst: true });
+  await change(() => set.setPrintItems(label('A')));
+  await change(() => set.setPrintItems(label('B')));
+  for (let i = 0; i < 4; i++) await wait(1000);
+  expect(dialogs).toEqual(['label B']);
+  expect(printed).toEqual(['label A', 'label B']);
+  expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('A'), 'warning');
+});
+
+it('never replays an interrupted frame when data and the iframe are remounted', async () => {
+  const { dialogs, load, watchFrame } = mount(<Host />, { slowFrame: true });
+  await change(() => set.setPrintItems(label('A')));
+  await wait(1000);
+  await change(() => set.setPrintItems(label('B')));
+  await change(() => set.setSettings(null));
+  expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('A'), 'warning');
+  await change(() => set.setSettings({}));
+  watchFrame();
+  await wait(1000);
+  await change(load);
+  await wait(500);
+  expect(dialogs).toEqual(['label B']);
+  expect(printed).toEqual(['label A', 'label B']);
 });
 
 it('protects legal documents in inspection mode as well', async () => {
