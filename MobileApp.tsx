@@ -297,7 +297,7 @@ export default function MobileApp({ isOnline = true, isSyncing = false, pendingI
         stageBatchPrintData={stageBatchPrintData}
         legalDocumentToPrint={legalDocumentToPrint}
         proformaToPrint={proformaToPrint}
-        setPrintItems={setPrintItems as (items: []) => void}
+        setPrintItems={setPrintItems}
         setOrderToPrint={setOrderToPrint}
         setOrdersToPrint={setOrdersToPrint}
         setRemainingOrderToPrint={setRemainingOrderToPrint}

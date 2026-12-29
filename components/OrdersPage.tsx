@@ -511,8 +511,6 @@ const PrintOptionsModal = ({ order, onClose, onPrintOrder, onPrintRemainingOrder
         const itemsToPrint = buildOrderLabelPrintItems(order, products);
         if (itemsToPrint.length > 0) {
             onPrintLabels?.(itemsToPrint);
-            const totalQuantity = itemsToPrint.reduce((sum, item) => sum + item.quantity, 0);
-            showToast(`Στάλθηκαν ${formatNumber(totalQuantity)} τεμάχια για εκτύπωση ετικετών.`, "success");
         }
         onClose();
     };

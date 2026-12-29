@@ -263,7 +263,6 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
 
         setTimeout(() => {
             setPrintItems(printPayload);
-            showToast(`Στάλθηκαν ${formatNumber(totalPieces)} τεμάχια για εκτύπωση ετικετών (${labelFormat === 'retail' ? 'Λιανικής' : 'Χονδρικής'}).`, 'success');
             setActionLogs(prev => [{
                 id: Date.now().toString(),
                 timestamp: new Date().toISOString(),

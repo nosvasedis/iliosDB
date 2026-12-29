@@ -2740,9 +2740,6 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
             const printQueue = buildLabelPrintQueue(selected as EnhancedProductionBatch[], labelPrintSortMode, productsMap, ordersMap);
             if (printQueue.length > 0 && onPrintLabels) {
                 onPrintLabels(printQueue);
-                const modeLabel = labelPrintSortMode === 'as_sent' ? 'Σειρά Αποστολής' : 'Ταξινόμηση ανά Πελάτη';
-                const totalQuantity = printQueue.reduce((sum, item) => sum + item.quantity, 0);
-                showToast(`Στάλθηκαν ${formatNumber(totalQuantity)} τεμάχια για εκτύπωση ετικετών (${modeLabel}).`, "success");
             } else {
                 showToast("Δεν βρέθηκαν προϊόντα για τις παρτίδες.", "error");
             }

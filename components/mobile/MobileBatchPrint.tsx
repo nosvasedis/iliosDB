@@ -20,12 +20,12 @@ import BarcodeView from '../BarcodeView';
 import { Product, ProductVariant } from '../../types';
 import {
     addToBatchQueue, batchItemCode, buildBatchCodeIndex, findBatchMaster, getBatchFinishGroups, resolveBatchEntry,
-    BatchCodeMatch, BatchQueueEntry, BatchQueueItem,
+    BatchCodeMatch, BatchQueueEntry, BatchQueueItem, PrintLabelItem,
 } from '../../features/printing';
 import BatchQueueList, { BatchQueueFinishSummary, FinishGroupButtons } from '../printing/BatchQueueList';
 
 interface Props {
-    onPrintLabels?: (items: { product: Product; variant?: ProductVariant; quantity: number, size?: string, format?: 'standard' | 'simple' | 'retail' }[]) => void;
+    onPrintLabels?: (items: PrintLabelItem[]) => void;
     onPrintPhotoCatalog?: (products: Product[]) => void;
 }
 
@@ -50,7 +50,7 @@ const STONE_TEXT_COLORS: Record<string, string> = {
     'MV': 'text-purple-400', 'RZ': 'text-pink-500', 'AK': 'text-cyan-400', 'XAL': 'text-stone-500'
 };
 
-export default function MobileBatchPrint({ onPrintPhotoCatalog }: Props) {
+export default function MobileBatchPrint({ onPrintLabels, onPrintPhotoCatalog }: Props) {
     const { data: products } = useQuery({ queryKey: ['products'], queryFn: api.getProducts });
     const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: api.getSettings });
     
@@ -210,7 +210,9 @@ export default function MobileBatchPrint({ onPrintPhotoCatalog }: Props) {
     };
 
     const handlePrint = () => {
-        window.print();
+        if (!onPrintLabels) { window.print(); return; }
+        // The same road as every other label: the USB station first, the browser when there is none.
+        onPrintLabels(queue.map(item => ({ ...item, format: printFormat, showPrice, priceTier, codifiedPrice })));
     };
 
     const handleToggleCatalogSku = (sku: string) => {

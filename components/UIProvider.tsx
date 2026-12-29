@@ -1,14 +1,28 @@
 import { useRestartBlocker } from '../hooks/useRestartBlocker';
 import React, { createContext, useContext, useEffect, useId, useRef, useState, useCallback, ReactNode } from 'react';
 import { X, CheckCircle, AlertTriangle, Info, AlertOctagon } from 'lucide-react';
+import Spinner from './ui/Spinner';
+import { ProgressBar } from './ui/kit';
 
 type ToastType = 'success' | 'error' | 'info' | 'warning';
 
-interface Toast {
+export interface NoticeOptions {
+  /** The same id updates the notice in place. */
   id: string;
+  /** `progress` has a moving mark and stays until it is replaced or dismissed. */
+  type: ToastType | 'progress';
   message: string;
-  type: ToastType;
+  detail?: string;
+  /** 0–100 */
+  progress?: number;
+  action?: { label: string; onClick: () => void };
+  /** Stays until the user answers it. */
+  persistent?: boolean;
+  /** Closed by the user, or its time ran out. Not called by `dismiss`. */
+  onClose?: () => void;
 }
+
+type Toast = Omit<NoticeOptions, 'id'> & { id: string };
 
 export interface ConfirmOptions {
   title?: string;
@@ -23,17 +37,66 @@ export interface ConfirmOptions {
 interface UIContextType {
   showToast: (message: string, type?: ToastType) => void;
   confirm: (options: ConfirmOptions) => Promise<boolean | null>;
+  notify: (notice: NoticeOptions) => void;
+  dismiss: (id: string) => void;
 }
 
 /** Problems stay long enough to be read; confirmations get out of the way. */
 const TOAST_DURATION_MS: Record<ToastType, number> = { success: 4000, info: 5000, warning: 8000, error: 10000 };
 
-const TOAST_STYLE: Record<ToastType, { icon: typeof Info; accent: string; tile: string }> = {
+const TOAST_STYLE: Record<NoticeOptions['type'], { icon: typeof Info; accent: string; tile: string }> = {
   success: { icon: CheckCircle, accent: 'bg-emerald-500', tile: 'bg-emerald-50 text-emerald-700' },
   error: { icon: AlertOctagon, accent: 'bg-red-500', tile: 'bg-red-50 text-red-700' },
   warning: { icon: AlertTriangle, accent: 'bg-amber-500', tile: 'bg-amber-50 text-amber-700' },
   info: { icon: Info, accent: 'bg-slate-700', tile: 'bg-slate-100 text-slate-700' },
+  progress: { icon: Spinner, accent: 'bg-sky-500', tile: 'bg-sky-50 text-sky-700' },
 };
+
+function ToastCard({ toast, onClose }: { toast: Toast; onClose: () => void }) {
+  const { icon: ToastIcon, accent, tile } = TOAST_STYLE[toast.type];
+  // Nothing disappears while it is being read or its button is about to be pressed.
+  const [held, setHeld] = useState(false);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const duration = toast.type === 'progress' || toast.persistent ? null : TOAST_DURATION_MS[toast.type] + (toast.action ? 6000 : 0);
+  useEffect(() => {
+    if (duration === null || held) return undefined;
+    const timer = setTimeout(() => closeRef.current(), duration);
+    return () => clearTimeout(timer);
+  }, [duration, held, toast.type, toast.message]);
+
+  return (
+    <div
+      role={toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'}
+      onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHeld(true); }}
+      onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
+      className="pointer-events-auto relative flex w-full items-start gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white py-3 pl-4 pr-3 shadow-xl shadow-slate-900/10 animate-in slide-in-from-bottom-5 fade-in duration-300 md:w-96"
+    >
+      <span className={`absolute inset-y-0 left-0 w-1 ${accent}`} aria-hidden />
+      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${tile}`}><ToastIcon size={18} /></span>
+      <div className="min-w-0 flex-1 self-center">
+        <p className="break-words text-sm font-semibold leading-snug text-slate-800">{toast.message}</p>
+        {toast.detail ? <p className="mt-0.5 break-words text-xs leading-snug tabular-nums text-slate-500">{toast.detail}</p> : null}
+        {toast.progress !== undefined ? <ProgressBar className="mt-2" tone="info" value={toast.progress} label={toast.message} /> : null}
+        {toast.action ? (
+          <button type="button" onClick={toast.action.onClick} className="-ml-2 mt-1 inline-flex min-h-8 items-center rounded-lg px-2 text-sm font-semibold text-laurel-700 transition-colors hover:bg-laurel-50 max-md:min-h-11">
+            {toast.action.label}
+          </button>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        aria-label="Κλείσιμο ειδοποίησης"
+        onClick={onClose}
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+      >
+        <X size={16} />
+      </button>
+    </div>
+  );
+}
 
 const UIContext = createContext<UIContextType | undefined>(undefined);
 
@@ -64,9 +127,13 @@ export const UIProvider = ({ children }: { children?: ReactNode }) => {
     const id = Math.random().toString(36).substring(2, 9);
     // The same message twice in a row replaces itself instead of piling up.
     setToasts((prev) => [...prev.filter((t) => t.message !== message || t.type !== type), { id, message, type }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, TOAST_DURATION_MS[type]);
+  }, []);
+
+  const notify = useCallback((notice: NoticeOptions) => {
+    setToasts((prev) => prev.some((t) => t.id === notice.id) ? prev.map((t) => t.id === notice.id ? notice : t) : [...prev, notice]);
+  }, []);
+  const dismiss = useCallback((id: string) => {
+    setToasts((prev) => prev.some((t) => t.id === id) ? prev.filter((t) => t.id !== id) : prev);
   }, []);
 
   const confirm = useCallback((options: ConfirmOptions) => {
@@ -126,33 +193,12 @@ export const UIProvider = ({ children }: { children?: ReactNode }) => {
   }, [confirmState.isOpen, confirmState.options]);
 
   return (
-    <UIContext.Provider value={{ showToast, confirm }}>
+    <UIContext.Provider value={{ showToast, confirm, notify, dismiss }}>
       {children}
 
       {/* Centred: totals and save buttons sit bottom right, live notifications bottom left. Above every dialog, and clear of the bottom navigation on phones. */}
       <div className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] z-10001 flex flex-col items-center gap-2.5 pointer-events-none md:inset-x-0 md:bottom-6 print:hidden">
-        {toasts.map((toast) => {
-          const { icon: ToastIcon, accent, tile } = TOAST_STYLE[toast.type];
-          return (
-            <div
-              key={toast.id}
-              role={toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'}
-              className="pointer-events-auto relative flex w-full items-start gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white py-3 pl-4 pr-3 shadow-xl shadow-slate-900/10 animate-in slide-in-from-bottom-5 fade-in duration-300 md:w-96"
-            >
-              <span className={`absolute inset-y-0 left-0 w-1 ${accent}`} aria-hidden />
-              <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${tile}`}><ToastIcon size={18} /></span>
-              <span className="min-w-0 flex-1 self-center break-words text-sm font-semibold leading-snug text-slate-800">{toast.message}</span>
-              <button
-                type="button"
-                aria-label="Κλείσιμο ειδοποίησης"
-                onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X size={16} />
-              </button>
-            </div>
-          );
-        })}
+        {toasts.map((toast) => <ToastCard key={toast.id} toast={toast} onClose={() => { dismiss(toast.id); toast.onClose?.(); }} />)}
       </div>
 
       {/* Custom Confirm Modal - Added print:hidden */}

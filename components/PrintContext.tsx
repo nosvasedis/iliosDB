@@ -7,7 +7,7 @@ import type { SkuSalesPrintData } from '../features/dashboard/skuSalesPrint';
 
 interface PrintContextType {
     printItems: PrintLabelItem[];
-    setPrintItems: (items: PrintLabelItem[]) => void;
+    setPrintItems: React.Dispatch<React.SetStateAction<PrintLabelItem[]>>;
     orderToPrint: Order | null;
     setOrderToPrint: (order: Order | null) => void;
     ordersToPrint: Order[] | null;

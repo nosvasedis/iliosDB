@@ -73,6 +73,13 @@ and the gold of the Ilios sun. The jewellery photographs and the numbers are the
 - The restart carries the sun to the opening screen (`RestartVeil`, same markup as index.html), so the reload shows no cut.
 - `ilios-press` (a button that gives under the finger) belongs to moments like this one, not to every button.
 
+## Notices and label printing
+
+- `showToast` for a finished act; `notify` when the same notice moves on (progress, then the result) or offers one button. Time stops while the pointer is on it.
+- Never `window.alert` or `window.confirm`. A question goes to `confirm`; a failed label print to `LabelPrintCenter`.
+- A print window says first whether anything came out, then what to check, then «Προσπάθεια ξανά». Closing it folds it into a notice; the labels are not lost.
+- Screens do not announce that labels were sent. Only `labelPrinter` knows, so only it speaks.
+
 ## Issuing documents
 
 - The page never waits for the catalogue. `useLegalCatalog().ensure` waits at the moment a line takes its price, on the button that was pressed.

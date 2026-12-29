@@ -256,7 +256,6 @@ const OrderPrintSheet: React.FC<{
             return;
         }
         onPrintLabels?.(itemsToPrint);
-        showToast(`Στάλθηκαν ${formatNumber(itemsToPrint.reduce((sum, item) => sum + item.quantity, 0))} τεμάχια για εκτύπωση ετικετών.`, 'success');
         onClose();
     };
 

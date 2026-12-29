@@ -1230,9 +1230,6 @@ export default function MobileProduction({ allProducts, onPrintAggregated, onPri
             const printQueue = buildLabelPrintQueue(selected as any, labelPrintSortMode, productsMap, ordersMap);
             if (printQueue.length > 0 && onPrintLabels) {
                 onPrintLabels(printQueue as any);
-                const modeLabel = labelPrintSortMode === 'as_sent' ? 'Σειρά Αποστολής' : 'Ταξινόμηση ανά Πελάτη';
-                const totalQuantity = printQueue.reduce((sum, item) => sum + item.quantity, 0);
-                showToast(`Στάλθηκαν ${formatNumber(totalQuantity)} τεμάχια για εκτύπωση ετικετών (${modeLabel}).`, "success");
             } else {
                 showToast("Δεν βρέθηκαν προϊόντα για τις παρτίδες.", "error");
             }

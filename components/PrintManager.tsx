@@ -1,5 +1,6 @@
 import { getOrderCustomerName } from '../utils/orderCustomer';
-import { dispatchLabels } from '../features/printing/stations';
+import { labelPrinter } from '../features/printing/labelPrinter';
+import LabelPrintCenter from './printing/LabelPrintCenter';
 import React, { useEffect, useRef } from 'react';
 import { Product, ProductVariant, Order, ProductionBatch, AggregatedData, Offer, SupplierOrder, GlobalSettings, AssemblyPrintData, StageBatchPrintData, AssemblyPrintRow, OrderShipment, OrderShipmentItem, LegalDocument, LegalDocumentLine, ProformaDocument, ProformaDocumentLine } from '../types';
 import OrderInvoiceView from './OrderInvoiceView';
@@ -54,7 +55,7 @@ interface PrintManagerProps {
     stageBatchPrintData: StageBatchPrintData | null;
     legalDocumentToPrint: { document: LegalDocument; lines: LegalDocumentLine[] } | null;
     proformaToPrint: { document: ProformaDocument; lines: ProformaDocumentLine[] } | null;
-    setPrintItems: (items: []) => void;
+    setPrintItems: React.Dispatch<React.SetStateAction<PrintLabelItem[]>>;
     setOrderToPrint: (order: Order | null) => void;
     setOrdersToPrint: (orders: Order[] | null) => void;
     setRemainingOrderToPrint: (order: Order | null) => void;
@@ -90,12 +91,26 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
     const printContainerRef = useRef<HTMLDivElement>(null);
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const sent = useRef(new WeakSet<PrintLabelItem[]>());
-    const [feedback, setFeedback] = React.useState('');
+    /** Labels that no USB station takes. Only these are drawn here and reach the browser's print window. */
+    const forBrowser = useRef(new WeakSet<PrintLabelItem[]>());
+    const [browserQueue, setBrowserQueue] = React.useState<PrintLabelItem[][]>([]);
+    const browserLabels = forBrowser.current.has(printItems) ? printItems : [];
     useEffect(() => {
-        if (!feedback) return;
-        const timer = setTimeout(() => setFeedback(''), 6000);
-        return () => clearTimeout(timer);
-    }, [feedback]);
+        if (!printItems.length || !settings || !products || !materials || forBrowser.current.has(printItems)) return;
+        if (!sent.current.has(printItems)) {
+            sent.current.add(printItems);
+            labelPrinter.start(printItems, settings, items => setBrowserQueue(queue => [...queue, [...items]]));
+        }
+        // Free at once, so the next print neither waits for this one nor is cleared by it.
+        setPrintItems(current => current === printItems ? [] : current);
+    }, [printItems, settings, products, materials, setPrintItems]);
+    useEffect(() => {
+        const next = browserQueue[0];
+        if (!next || printItems.length) return;
+        forBrowser.current.add(next);
+        setPrintItems(next);
+        setBrowserQueue(queue => queue.filter(items => items !== next));
+    }, [browserQueue, printItems, setPrintItems]);
     const sanitizeFilename = (value: string) => value
         .replace(/[\s\W]+/g, '_')
         .replace(/_+/g, '_')
@@ -123,30 +138,14 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
     };
 
     useEffect(() => {
-        const shouldPrint = printItems.length > 0 || orderToPrint || (ordersToPrint && ordersToPrint.length > 0) || remainingOrderToPrint || shipmentToPrint || (shipmentsToPrint && shipmentsToPrint.length > 0) || offerToPrint || aggregatedPrintData || preparationPrintData || technicianPrintData || assemblyPrintData || priceListPrintData || analyticsPrintData || skuSalesPrintData || orderAnalyticsData || supplierOrderToPrint || (photoCatalogPrintData && photoCatalogPrintData.length > 0) || stageBatchPrintData || legalDocumentToPrint || proformaToPrint;
+        const shouldPrint = browserLabels.length > 0 || orderToPrint || (ordersToPrint && ordersToPrint.length > 0) || remainingOrderToPrint || shipmentToPrint || (shipmentsToPrint && shipmentsToPrint.length > 0) || offerToPrint || aggregatedPrintData || preparationPrintData || technicianPrintData || assemblyPrintData || priceListPrintData || analyticsPrintData || skuSalesPrintData || orderAnalyticsData || supplierOrderToPrint || (photoCatalogPrintData && photoCatalogPrintData.length > 0) || stageBatchPrintData || legalDocumentToPrint || proformaToPrint;
         if (shouldPrint && settings && products && materials) {
             let paginationAttempts = 0;
             let timer: ReturnType<typeof setTimeout>;
-            const preparePrint = async () => {
+            const preparePrint = () => {
                 const printContent = printContainerRef.current;
                 const iframe = iframeRef.current;
                 if (!printContent || !iframe) return;
-                if (printItems.length) {
-                    if (sent.current.has(printItems)) return;
-                    sent.current.add(printItems);
-                    try {
-                        if (await dispatchLabels(printItems, settings, setFeedback)) {
-                            setPrintItems([]);
-                            return;
-                        }
-                    } catch (error) {
-                        setFeedback('');
-                        window.alert(error instanceof Error ? error.message : 'Αποτυχία εκτύπωσης');
-                        setPrintItems([]);
-                        return;
-                    }
-                }
-
                 const legalPagination = legalDocumentToPrint
                     ? printContent.querySelector<HTMLElement>('[data-legal-print-pagination-ready]')
                     : null;
@@ -271,7 +270,11 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
                 docTitle = exactPdfTitles.has(docTitle) ? docTitle : (sanitizeFilename(docTitle) || 'Ilios_Print_Job');
                 document.title = docTitle;
 
+                let cleaned = false;
                 const cleanup = () => {
+                    // The 30 second fallback must not clear a later print.
+                    if (cleaned) return;
+                    cleaned = true;
                     setPrintItems([]); setOrderToPrint(null); setOrdersToPrint(null); setRemainingOrderToPrint(null); setShipmentToPrint(null); setOfferToPrint(null);
                     setAggregatedPrintData(null); setPreparationPrintData(null);
                     setTechnicianPrintData(null); setAssemblyPrintData(null); setPriceListPrintData(null);
@@ -410,9 +413,9 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
                         silverPrice={orderAnalyticsData.order.custom_silver_rate || settings.silver_price_gram}
                     />
                 )}
-                {printItems.length > 0 && (
+                {browserLabels.length > 0 && (
                     <div className="print-area">
-                        {printItems.flatMap(item => Array.from({ length: item.quantity }, () => ({ product: item.product, variant: item.variant, size: item.size, format: item.format || 'standard', showPrice: item.showPrice, priceTier: item.priceTier, codifiedPrice: item.codifiedPrice, labelOverrides: item.labelOverrides }))).map((item, idx) => (
+                        {browserLabels.flatMap(item => Array.from({ length: item.quantity }, () => ({ product: item.product, variant: item.variant, size: item.size, format: item.format || 'standard', showPrice: item.showPrice, priceTier: item.priceTier, codifiedPrice: item.codifiedPrice, labelOverrides: item.labelOverrides }))).map((item, idx) => (
                             <BarcodeView
                                 settings={settings}
                                 key={`${idx}`}
@@ -453,7 +456,7 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
                   />
                 )}
             </div>
-            {feedback && <div role="status" className="fixed bottom-6 left-1/2 z-[99999] -translate-x-1/2 rounded-xl bg-slate-900 px-5 py-3 text-white shadow-xl print:hidden">{feedback}</div>}
+            <LabelPrintCenter />
             <iframe
                 ref={iframeRef}
                 id="print-iframe"

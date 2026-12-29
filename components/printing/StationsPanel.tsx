@@ -1,74 +1,104 @@
 import React, { useEffect, useState } from 'react';
+import { Plus, Printer } from 'lucide-react';
 import { labelsRpc, type StationStatus } from '../../features/printing/stations';
-import { printerNames, thermalLabel, type ThermalModel } from '../../features/printing/thermal';
+import { labelPrinter } from '../../features/printing/labelPrinter';
+import { printerNames, type ThermalModel } from '../../features/printing/thermal';
 import type { Product } from '../../types';
+import { formatCount } from '../../utils/numberFormat';
+import { useUI } from '../UIProvider';
+import { Button, INPUT, Panel, StatusPill, type Tone } from '../ui/kit';
 
-const states: Record<string,string> = {
-    waiting: 'Αναμονή', claimed: 'Παραλήφθηκε από PC', spooled: 'Στην ουρά Windows',
-    error: 'Σφάλμα · έλεγξε τον εκτυπωτή', expired: 'Έληξε',
+const states: Record<string, { label: string; tone: Tone }> = {
+    waiting: { label: 'Αναμονή', tone: 'info' },
+    claimed: { label: 'Παραλήφθηκε από PC', tone: 'info' },
+    spooled: { label: 'Στην ουρά Windows', tone: 'success' },
+    error: { label: 'Σφάλμα εκτυπωτή', tone: 'danger' },
+    expired: { label: 'Έληξε χωρίς εκτύπωση', tone: 'warning' },
 };
-const button = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100';
+const time = (value: string) => new Date(value).toLocaleString('el-GR', { dateStyle: 'short', timeStyle: 'short' });
+const SUMMARY = 'cursor-pointer text-sm font-semibold text-slate-800';
 
 export default function StationsPanel() {
+    const { confirm, showToast } = useUI();
     const [status, setStatus] = useState<StationStatus>();
-    const [error, setError] = useState('');
+    const [stale, setStale] = useState(false);
     const [name, setName] = useState('');
     const [key, setKey] = useState('');
     const [busy, setBusy] = useState(false);
     const refresh = async () => {
-        try { setStatus(await labelsRpc('status')); }
-        catch { setStatus(undefined); }
+        // One missed answer keeps the last known picture instead of hiding the whole panel.
+        try { setStatus(await labelsRpc('status')); setStale(false); }
+        catch { setStale(true); }
     };
     useEffect(() => {
         void refresh();
         const timer = setInterval(refresh, 10000);
         return () => clearInterval(timer);
     }, []);
-    async function change(action: string, args: object) {
+    async function change(action: string, args: object, done: string) {
         setBusy(true);
-        setError('');
         try {
             await labelsRpc(action, args);
             if (action === 'pair') { setName(''); setKey(''); }
+            showToast(done, 'success');
             await refresh();
-        } catch { setError('Η ενέργεια δεν επιβεβαιώθηκε. Έλεγξε τη σύνδεση και το ιστορικό.'); }
+        } catch { showToast('Η αλλαγή δεν επιβεβαιώθηκε. Έλεγξε τη σύνδεση και δοκίμασε ξανά.', 'error'); }
         finally { setBusy(false); }
+    }
+    async function forget(station: { title: string; fingerprint: string }) {
+        const agreed = await confirm({
+            title: 'Αποσύνδεση PC', isDestructive: true, confirmText: 'Αποσύνδεση',
+            message: `Το «${station.title}» δεν θα τυπώνει πια καρτελάκια. Για να συνδεθεί ξανά θα χρειαστεί ο κωδικός του.`,
+        });
+        if (agreed) await change('forget', { key: station.fingerprint }, 'Το PC αποσυνδέθηκε.');
     }
     if (!status?.profiles) return <p className="text-sm text-slate-500">Η κεντρική εκτύπωση USB δεν είναι διαθέσιμη. Παραμένει διαθέσιμη η εκτύπωση του browser.</p>;
     const admin = Array.isArray(status.stations);
-    return <section className="space-y-4 rounded-2xl border bg-white p-5 text-slate-800">
-        <h3 className="font-bold">Κεντρική εκτύπωση USB</h3>
-        <p className="text-sm">Η αυτόματη εκτύπωση ισχύει για όλους τους σταθμούς. Χρησιμοποιεί τα σταθερά μεγέθη των οδηγών. Οι διαστάσεις παρακάτω αφορούν την εκτύπωση του browser.</p>
-        {(['sato','tsc'] as ThermalModel[]).map(model => {
-            const p = status.profiles[model];
-            const retail = model === 'tsc';
-            const sample = thermalLabel({ format: retail ? 'retail' : 'standard', quantity: 1, product: {sku:'TEST01'} as Product });
-            return <div key={model} className="flex flex-wrap items-center gap-3 border-t pt-3">
-                <div className="mr-auto">
-                    <strong>{printerNames[model]}</strong> · {p.online ? 'Σε σύνδεση' : 'Εκτός σύνδεσης'}
-                    <p className="text-sm">{retail ? 'Λιανική · 78 × 10 mm · εκτύπωση έως 72 mm' : 'Χονδρική · 30 × 15 mm'} · {p.enabled ? 'Αυτόματα' : 'Browser'}</p>
+    return <Panel
+        title="Εκτυπωτές ετικετών"
+        description="Τυπώνουν απευθείας από κάθε συσκευή, στα σταθερά μεγέθη των οδηγών. Οι διαστάσεις παρακάτω αφορούν την εκτύπωση του browser."
+        actions={stale ? <StatusPill tone="warning">Χωρίς σύνδεση</StatusPill> : undefined}
+    >
+        <div className="divide-y divide-slate-100">
+            {(['sato', 'tsc'] as ThermalModel[]).map(model => {
+                const p = status.profiles[model];
+                const retail = model === 'tsc';
+                return <div key={model} className="flex flex-wrap items-center gap-3 pb-4 pt-4 first:pt-0">
+                    <div className="mr-auto min-w-0">
+                        <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">{printerNames[model]}
+                            <StatusPill tone={p.online ? 'success' : 'neutral'}>{p.online ? 'Σε σύνδεση' : 'Εκτός σύνδεσης'}</StatusPill>
+                        </p>
+                        <p className="mt-0.5 text-sm text-slate-500">{retail ? 'Λιανική · 78 × 10 mm · εκτύπωση έως 72 mm' : 'Χονδρική · 30 × 15 mm'} · {p.enabled ? 'Αυτόματη εκτύπωση' : 'Από τον browser'}</p>
+                    </div>
+                    {admin && <div className="flex flex-wrap gap-2">
+                        <Button variant="quiet" disabled={busy} onClick={() => change('toggle', { model, enabled: !p.enabled }, p.enabled ? 'Οι ετικέτες θα τυπώνονται από τον browser.' : 'Η αυτόματη εκτύπωση ενεργοποιήθηκε.')}>{p.enabled ? 'Χρήση browser' : 'Αυτόματη εκτύπωση'}</Button>
+                        <Button icon={Printer} disabled={busy || !p.online || !p.enabled} onClick={() => labelPrinter.start([{ format: retail ? 'retail' : 'standard', quantity: 1, product: { sku: 'TEST01' } as Product }])}>Δοκιμή</Button>
+                    </div>}
+                </div>;
+            })}
+            {admin && <details className="py-4">
+                <summary className={SUMMARY}>Υπολογιστές με εκτυπωτή</summary>
+                <div className="mt-2 divide-y divide-slate-100">
+                    {status.stations?.map(s => <div key={s.fingerprint} className="flex items-center justify-between gap-3 py-2">
+                        <span className="min-w-0"><span className="block truncate text-sm font-medium text-slate-900">{s.title}</span><span className="text-xs text-slate-500">{s.seen ? `Τελευταία επαφή ${time(s.seen)}` : 'Δεν έχει συνδεθεί'}</span></span>
+                        <Button size="sm" variant="danger-quiet" disabled={busy} onClick={() => forget(s)}>Αποσύνδεση</Button>
+                    </div>)}
                 </div>
-                {admin && <>
-                    <button type="button" className={button} disabled={busy} onClick={() => change('toggle', { model, enabled: !p.enabled })}>{p.enabled ? 'Χρήση browser' : 'Αυτόματη εκτύπωση'}</button>
-                    <button type="button" className={button} disabled={busy || !p.online || !p.enabled} onClick={() => change('submit', {model,id:crypto.randomUUID(),pages:[{bits:sample.bits,count:1}]})}>Εκτύπωση 1 δοκιμής</button>
-                </>}
-            </div>;
-        })}
-        {admin && <details>
-            <summary className="cursor-pointer font-semibold">Σταθμοί εκτύπωσης</summary>
-            {status.stations?.map(s => <div key={s.fingerprint} className="my-2 flex items-center justify-between">
-                {s.title} · {s.seen ? new Date(s.seen).toLocaleString('el-GR') : 'Δεν έχει συνδεθεί'}
-                <button type="button" className={button} disabled={busy} onClick={() => window.confirm('Ανάκληση του σταθμού ' + s.title + ';') && change('forget',{key:s.fingerprint})}>Ανάκληση</button>
-            </div>)}
-            <div className="flex flex-wrap gap-2">
-                <input className="rounded border p-2" placeholder="Όνομα PC" maxLength={60} value={name} onChange={e=>setName(e.target.value)}/>
-                <input className="min-w-0 flex-1 rounded border p-2" placeholder="Κωδικός από το pair.txt" value={key} onChange={e=>setKey(e.target.value.trim())}/>
-                <button type="button" className={button} disabled={busy || !name.trim() || !/^[a-f0-9]{64}$/.test(key)} onClick={()=>change('pair',{key,name})}>Προσθήκη PC</button>
-            </div>
-        </details>}
-        {error && <p role="alert" className="text-red-700">{error}</p>}
-        <details><summary className="cursor-pointer font-semibold">Πρόσφατες εκτυπώσεις</summary>
-            {status.jobs?.map(j=><p key={j.id} className="mt-2 text-sm">{new Date(j.created).toLocaleString('el-GR')} · {printerNames[j.model]} × {j.copies} · {states[j.state]}</p>) ?? 'Καμία εκτύπωση'}
-        </details>
-    </section>;
+                <div className="mt-3 flex flex-wrap gap-2">
+                    <input className={`${INPUT} sm:w-48`} aria-label="Όνομα PC" placeholder="Όνομα PC" maxLength={60} value={name} onChange={e => setName(e.target.value)} />
+                    <input className={`${INPUT} min-w-0 sm:w-auto sm:flex-1`} aria-label="Κωδικός από το pair.txt" placeholder="Κωδικός από το pair.txt" value={key} onChange={e => setKey(e.target.value.trim())} />
+                    <Button icon={Plus} disabled={busy || !name.trim() || !/^[a-f0-9]{64}$/.test(key)} onClick={() => change('pair', { key, name }, 'Το PC προστέθηκε.')}>Προσθήκη PC</Button>
+                </div>
+            </details>}
+            <details className="pt-4">
+                <summary className={SUMMARY}>Πρόσφατες εκτυπώσεις</summary>
+                {status.jobs?.length ? <ul className="mt-2 divide-y divide-slate-100">
+                    {status.jobs.map(j => <li key={j.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                        <span className="tabular-nums text-slate-700">{time(j.created)} · {printerNames[j.model]} · {formatCount(j.copies, 'καρτελάκι', 'καρτελάκια')}</span>
+                        <StatusPill tone={states[j.state]?.tone}>{states[j.state]?.label ?? j.state}</StatusPill>
+                    </li>)}
+                </ul> : <p className="mt-2 text-sm text-slate-500">Καμία εκτύπωση τις τελευταίες 7 ημέρες.</p>}
+            </details>
+        </div>
+    </Panel>;
 }
