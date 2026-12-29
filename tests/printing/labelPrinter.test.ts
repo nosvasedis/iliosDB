@@ -86,6 +86,32 @@ describe('label printer', () => {
         expect(new Set(t.submits().map(s => s.id)).size).toBe(1);
     });
 
+    it.each([
+        ['the receipt check is refused', 'JWT expired', 'receipt'],
+        ['the resubmission is refused', 'Offline', 'submit'],
+    ])('keeps the first receipt when an answer is lost and then %s', async (_name, message, refusing) => {
+        let arrived: string | undefined, hidden = true;
+        const t = setup((action, args) => {
+            if (action === 'status') return online;
+            if (action === 'submit') {
+                if (arrived && hidden) throw new LabelsError(message, true, 'P0001');
+                arrived ??= args.id;
+                if (hidden) throw dropped();
+                return null;
+            }
+            if (hidden) { if (refusing === 'receipt') throw new LabelsError(message, true, 'PGRST301'); return null; }
+            return args.id === arrived ? 'spooled' : null;
+        });
+        t.printer.start([label('A')]);
+        const job = await t.problem('lost');
+        t.printer.proceed(job.id);
+        await t.problem('lost');
+        hidden = false;
+        t.printer.proceed(job.id);
+        await t.settle(j => j?.phase === 'done');
+        expect(new Set(t.submits().map(s => s.id))).toEqual(new Set([arrived]));
+    });
+
     it('waits the full minute before calling a job expired, and longer while the PC is working', async () => {
         const waiting = setup(action => action === 'status' ? online : action === 'receipt' ? 'waiting' : null);
         waiting.printer.start([label('A')]);

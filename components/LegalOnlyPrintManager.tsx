@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { printRequest, usePrintRuns } from '../hooks/usePrintRuns';
 import { usePrint } from './PrintContext';
 import LegalDocumentPrintView from './LegalDocumentPrintView';
 import ProformaPrintView from './ProformaPrintView';
@@ -18,10 +19,14 @@ const LegalOnlyPrintManager: React.FC = () => {
   } = usePrint();
   const printContainerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const printRuns = usePrintRuns();
 
   useEffect(() => {
-    const shouldPrint = legalDocumentToPrint || proformaToPrint;
-    if (!shouldPrint) return;
+    const requests = [
+      ...printRequest(legalDocumentToPrint, setLegalDocumentToPrint),
+      ...printRequest(proformaToPrint, setProformaToPrint),
+    ];
+    if (!printRuns.ready(requests)) return;
 
     let paginationAttempts = 0;
     let timer: ReturnType<typeof setTimeout>;
@@ -40,7 +45,7 @@ const LegalOnlyPrintManager: React.FC = () => {
           return;
         }
         console.error('Η σελιδοποίηση του παραστατικού δεν ολοκληρώθηκε πριν από την εκτύπωση.');
-        setLegalDocumentToPrint(null);
+        requests.find(({ value }) => value === legalDocumentToPrint)?.release();
         return;
       }
 
@@ -62,21 +67,7 @@ const LegalOnlyPrintManager: React.FC = () => {
       }
 
       const previousWindowTitle = document.title;
-      let titleRestored = false;
-      const restoreWindowTitle = () => {
-        if (!titleRestored) {
-          document.title = previousWindowTitle;
-          titleRestored = true;
-        }
-      };
-
       document.title = sanitizeFilename(docTitle);
-
-      const cleanup = () => {
-        setLegalDocumentToPrint(null);
-        setProformaToPrint(null);
-        restoreWindowTitle();
-      };
 
       iframeDoc.open();
 
@@ -114,17 +105,12 @@ const LegalOnlyPrintManager: React.FC = () => {
       `);
       iframeDoc.close();
 
-      const handleAfterPrint = () => {
-        cleanup();
-        window.removeEventListener('focus', handleAfterPrint);
-      };
-      window.addEventListener('focus', handleAfterPrint, { once: true });
-      setTimeout(cleanup, 30000);
+      printRuns.begin(requests, () => { document.title = previousWindowTitle; });
     };
     timer = setTimeout(preparePrint, 800);
 
     return () => clearTimeout(timer);
-  }, [legalDocumentToPrint, proformaToPrint, setLegalDocumentToPrint, setProformaToPrint]);
+  }, [legalDocumentToPrint, proformaToPrint, setLegalDocumentToPrint, setProformaToPrint, printRuns]);
 
   return (
     <>

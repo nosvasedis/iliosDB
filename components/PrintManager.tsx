@@ -1,6 +1,7 @@
 import { getOrderCustomerName } from '../utils/orderCustomer';
 import { labelPrinter } from '../features/printing/labelPrinter';
 import LabelPrintCenter from './printing/LabelPrintCenter';
+import { printRequest, usePrintRuns } from '../hooks/usePrintRuns';
 import React, { useEffect, useRef } from 'react';
 import { Product, ProductVariant, Order, ProductionBatch, AggregatedData, Offer, SupplierOrder, GlobalSettings, AssemblyPrintData, StageBatchPrintData, AssemblyPrintRow, OrderShipment, OrderShipmentItem, LegalDocument, LegalDocumentLine, ProformaDocument, ProformaDocumentLine } from '../types';
 import OrderInvoiceView from './OrderInvoiceView';
@@ -90,6 +91,7 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
 }) => {
     const printContainerRef = useRef<HTMLDivElement>(null);
     const iframeRef = useRef<HTMLIFrameElement>(null);
+    const printRuns = usePrintRuns();
     const sent = useRef(new WeakSet<PrintLabelItem[]>());
     /** Labels that no USB station takes. Only these are drawn here and reach the browser's print window. */
     const forBrowser = useRef(new WeakSet<PrintLabelItem[]>());
@@ -138,8 +140,29 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
     };
 
     useEffect(() => {
-        const shouldPrint = browserLabels.length > 0 || orderToPrint || (ordersToPrint && ordersToPrint.length > 0) || remainingOrderToPrint || shipmentToPrint || (shipmentsToPrint && shipmentsToPrint.length > 0) || offerToPrint || aggregatedPrintData || preparationPrintData || technicianPrintData || assemblyPrintData || priceListPrintData || analyticsPrintData || skuSalesPrintData || orderAnalyticsData || supplierOrderToPrint || (photoCatalogPrintData && photoCatalogPrintData.length > 0) || stageBatchPrintData || legalDocumentToPrint || proformaToPrint;
-        if (shouldPrint && settings && products && materials) {
+        const requests = [
+            ...printRequest(browserLabels, setPrintItems, []),
+            ...printRequest(orderToPrint, setOrderToPrint),
+            ...printRequest(ordersToPrint, setOrdersToPrint),
+            ...printRequest(remainingOrderToPrint, setRemainingOrderToPrint),
+            ...printRequest(shipmentToPrint, setShipmentToPrint),
+            ...printRequest(shipmentsToPrint, setShipmentsToPrint),
+            ...printRequest(offerToPrint, setOfferToPrint),
+            ...printRequest(supplierOrderToPrint, setSupplierOrderToPrint),
+            ...printRequest(aggregatedPrintData, setAggregatedPrintData),
+            ...printRequest(preparationPrintData, setPreparationPrintData),
+            ...printRequest(technicianPrintData, setTechnicianPrintData),
+            ...printRequest(assemblyPrintData, setAssemblyPrintData),
+            ...printRequest(priceListPrintData, setPriceListPrintData),
+            ...printRequest(analyticsPrintData, setAnalyticsPrintData),
+            ...printRequest(skuSalesPrintData, setSkuSalesPrintData),
+            ...printRequest(orderAnalyticsData, setOrderAnalyticsData),
+            ...printRequest(photoCatalogPrintData, setPhotoCatalogPrintData),
+            ...printRequest(stageBatchPrintData, setStageBatchPrintData),
+            ...printRequest(legalDocumentToPrint, setLegalDocumentToPrint),
+            ...printRequest(proformaToPrint, setProformaToPrint),
+        ];
+        if (settings && products && materials && printRuns.ready(requests)) {
             let paginationAttempts = 0;
             let timer: ReturnType<typeof setTimeout>;
             const preparePrint = () => {
@@ -156,7 +179,7 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
                         return;
                     }
                     console.error('Η σελιδοποίηση του παραστατικού δεν ολοκληρώθηκε πριν από την εκτύπωση.');
-                    setLegalDocumentToPrint(null);
+                    requests.find(({ value }) => value === legalDocumentToPrint)?.release();
                     return;
                 }
 
@@ -166,13 +189,6 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
                 let docTitle = 'Ilios_Print_Job';
                 const dateStr = new Date().toISOString().split('T')[0];
                 const previousWindowTitle = document.title;
-                let titleRestored = false;
-                const restoreWindowTitle = () => {
-                    if (!titleRestored) {
-                        document.title = previousWindowTitle;
-                        titleRestored = true;
-                    }
-                };
 
                 if (legalDocumentToPrint) {
                     const legalNumber = legalDocumentToPrint.document.series && legalDocumentToPrint.document.aa
@@ -270,26 +286,9 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
                 docTitle = exactPdfTitles.has(docTitle) ? docTitle : (sanitizeFilename(docTitle) || 'Ilios_Print_Job');
                 document.title = docTitle;
 
-                let cleaned = false;
-                const cleanup = () => {
-                    // The 30 second fallback must not clear a later print.
-                    if (cleaned) return;
-                    cleaned = true;
-                    setPrintItems([]); setOrderToPrint(null); setOrdersToPrint(null); setRemainingOrderToPrint(null); setShipmentToPrint(null); setOfferToPrint(null);
-                    setAggregatedPrintData(null); setPreparationPrintData(null);
-                    setTechnicianPrintData(null); setAssemblyPrintData(null); setPriceListPrintData(null);
-                    setAnalyticsPrintData(null); setSkuSalesPrintData(null); setOrderAnalyticsData(null);
-                    setSupplierOrderToPrint(null); setPhotoCatalogPrintData(null);
-                    setStageBatchPrintData(null);
-                    setShipmentsToPrint(null);
-                    setLegalDocumentToPrint(null);
-                    setProformaToPrint(null);
-                    restoreWindowTitle();
-                };
-
                 iframeDoc.open();
 
-                const printingLabels = isLabelPrintJob(printItems);
+                const printingLabels = isLabelPrintJob(browserLabels);
 
                 let styles = '';
                 document.querySelectorAll('style, link[rel="stylesheet"]').forEach(el => {
@@ -344,13 +343,7 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
                 `);
                 iframeDoc.close();
 
-                const handleAfterPrint = () => {
-                    cleanup();
-                    window.removeEventListener('focus', handleAfterPrint);
-                };
-                window.addEventListener('focus', handleAfterPrint, { once: true });
-                setTimeout(cleanup, 30000);
-
+                printRuns.begin(requests, () => { document.title = previousWindowTitle; });
             };
             timer = setTimeout(preparePrint, 800);
 

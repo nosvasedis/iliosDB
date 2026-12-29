@@ -55,7 +55,7 @@ interface Running extends PrintJob {
     openBrowser?: (items: PrintLabelItem[]) => void;
     work?: Part[];
     receipt?: string;
-    /** The current receipt has been sent at least once, so the database may already know it. */
+    /** The current receipt was sent and never refused, so the database may already know it. */
     tried: boolean;
     largeAccepted: boolean;
     versionAccepted: boolean;
@@ -161,14 +161,20 @@ export function createLabelPrinter(deps: LabelPrinterDependencies) {
         update(job, { phase: 'sending' });
         job.receipt ??= deps.uuid();
         for (let attempt = 1; attempt <= 4; attempt++) {
+            let asking: 'receipt' | 'submit' = 'receipt';
+            const unanswered = job.tried;
             try {
                 if (job.tried && await deps.rpc<string | null>('receipt', { id: job.receipt })) return;
+                asking = 'submit';
                 job.tried = true;
                 await deps.rpc('submit', { model: job.model, id: job.receipt, pages: part.pages });
                 return;
             } catch (error) {
-                if (refused(error)) {
-                    job.receipt = undefined;
+                // The receipt is kept whatever the answer. A refusal settles only the first submission: a refused receipt
+                // check, or a refusal after an unanswered submission, says nothing about labels already on their way.
+                if (refused(error) && asking === 'submit') {
+                    if (unanswered) throw new Stop({ kind: 'lost' });
+                    // Nothing was stored under this receipt, so the next attempt starts clean with the same one.
                     job.tried = false;
                     if (error.message === 'Offline') throw new Stop({ kind: 'offline' });
                     if (error.message === 'Rate limit') throw new Stop({ kind: 'busy' });
@@ -228,6 +234,7 @@ export function createLabelPrinter(deps: LabelPrinterDependencies) {
             update(job, { phase: 'done' });
         } catch (error) {
             const problem: PrintProblem = error instanceof Stop ? error.problem
+                : job.tried ? { kind: 'lost' }
                 : { kind: 'refused', detail: error instanceof Error ? error.message : '' };
             if (problem.kind === 'labels') good.set(job, (error as Stop & { good: PrintLabelItem[] }).good);
             update(job, { phase: 'problem', problem });
@@ -300,6 +307,7 @@ export const labelPrinter = createLabelPrinter({
     newVersion: async () => { await appUpdates.check(true); return !!appUpdates.getSnapshot().availableBuildId; },
     hold: (id, busy) => appUpdates.setBlocker(id, busy ? { label: 'Εκτύπωση ετικετών', busy } : undefined),
     sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
-    now: () => Date.now(),
+    // Not the wall clock: a corrected computer time must not declare a waiting job expired.
+    now: () => performance.now(),
     uuid: () => crypto.randomUUID(),
 });
