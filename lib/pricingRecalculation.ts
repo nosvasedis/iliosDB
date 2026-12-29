@@ -20,8 +20,12 @@ export async function applyCatalogueRepricing(snapshot: PricingCatalogSnapshot, 
   if (error) throw new Error(`Η ενημέρωση δεν εφαρμόστηκε: ${error.message}`);
   // A read-back failure must never be reported as a successful verification.
   const updated = await getPricingCatalogSnapshot().catch(() => { throw new Error('Οι τιμές αποθηκεύτηκαν, αλλά ο επανέλεγχος απέτυχε. Φορτώστε νέα προεπισκόπηση.'); });
+  const storedRows = new Map([
+    ...updated.products.map(p => [JSON.stringify([p.sku, null]), p] as const),
+    ...updated.variants.map(v => [JSON.stringify([v.product_sku, v.suffix]), v] as const),
+  ]);
   for (const row of rows) {
-    const stored = row.suffix === null ? updated.products.find(p => p.sku === row.sku) : updated.variants.find(v => v.product_sku === row.sku && v.suffix === row.suffix);
+    const stored = storedRows.get(JSON.stringify([row.sku, row.suffix]));
     if (!stored || Object.entries(row.values).some(([key, value]) => stored[key] == null || Math.abs(Number(stored[key]) - value) > 0.000001)) throw new Error('Οι τιμές αποθηκεύτηκαν, αλλά εντοπίστηκε μεταγενέστερη αλλαγή. Φορτώστε νέα προεπισκόπηση.');
     if (replaceManualSelling && row.values.selling_price !== undefined && stored.selling_price_manual_override) throw new Error('Οι τιμές αποθηκεύτηκαν, αλλά δεν επαληθεύτηκε η επαναφορά σε αυτόματο υπολογισμό. Φορτώστε νέα προεπισκόπηση.');
   }

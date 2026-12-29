@@ -35,6 +35,8 @@ describe('pricing PostgreSQL transaction and policy validation', () => {
     await db.exec(readFileSync(new URL('../../supabase/migrations/20260930202430_explicit_manual_price_replacement.sql', import.meta.url), 'utf8'));
     await db.exec(readFileSync(new URL('../../supabase/migrations/20261229120000_wholesale_pricing_method.sql', import.meta.url), 'utf8'));
     await db.exec(readFileSync(new URL('../../supabase/migrations/20261229082547_wholesale_price_locks.sql', import.meta.url), 'utf8'));
+    await db.exec(readFileSync(new URL('../../supabase/migrations/20261229130000_wholesale_changes_in_bulk.sql', import.meta.url), 'utf8'));
+    await db.exec(readFileSync(new URL('../../supabase/migrations/20261229140000_pricing_recalculation_in_bulk.sql', import.meta.url), 'utf8'));
   }, 60000);
   beforeEach(async () => {
     await db.exec(`RESET ROLE; DELETE FROM pricing_recalculation_runs; DELETE FROM product_variants; DELETE FROM products; DELETE FROM global_settings; DELETE FROM recipes; DELETE FROM materials; DELETE FROM orders;
@@ -71,6 +73,24 @@ describe('pricing PostgreSQL transaction and policy validation', () => {
     expect(plan.lockedCodes).toHaveLength(3);
     expect(plan.rows.every(row => row.values.selling_price === undefined)).toBe(true);
   });
+  it('updates cost across a whole catalogue in one call, leaving wholesale prices alone', async () => {
+    await db.exec(`INSERT INTO products(sku,weight_g,active_price,draft_price,selling_price) SELECT 'BK'||i, 10, 1, 1, 10 FROM generate_series(1,1000) i;
+      INSERT INTO product_variants SELECT 'BK'||i, s, 1, 20, false FROM generate_series(1,1000) i, unnest(ARRAY['','P','X']) s;`);
+    const s = await snapshot(); const { rows } = buildCatalogueRepricing(s, { costOnly: true });
+    expect(rows.every(row => row.values.selling_price === undefined)).toBe(true);
+    const list = rows.map(({ sku, suffix, values }) => ({ sku, suffix, values }));
+    await expect(apply(s.fingerprint, [...list, { sku: 'GONE', suffix: null, values: { active_price: 1 } }])).rejects.toThrow('βασικός');
+    await expect(apply(s.fingerprint, [...list, { sku: 'RN1', suffix: 'NONE', values: { active_price: 1 } }])).rejects.toThrow('παραλλαγή');
+    expect((await snapshot()).fingerprint).toBe(s.fingerprint);
+    await db.exec('SET ROLE authenticated');
+    try { expect(((await apply(s.fingerprint, list)).rows[0] as any).data).toMatchObject({ masters: 1001, variants: 3002 }); } finally { await db.exec('RESET ROLE'); }
+    const after = await snapshot();
+    expect(buildCatalogueRepricing(after, { costOnly: true }).rows).toEqual([]);
+    expect(after.variants.map(v => [v.selling_price, v.selling_price_manual_override])).toEqual(s.variants.map(v => [v.selling_price, v.selling_price_manual_override]));
+    const run = (await db.query<any>('select before_values from pricing_recalculation_runs')).rows[0].before_values;
+    expect(run).toHaveLength(4003);
+    expect(run.find((r: any) => r.sku === 'BK7' && r.suffix === '').values).toEqual({ active_price: 1 });
+  });
   it('checks original values and manual state before returning a changed price to automatic', async () => {
     const change = (manual: boolean) => db.query('select apply_wholesale_changes($1)', [
       [{ sku: 'RN1', suffix: 'X', previous: 70, manual, price: 54 }]]);
@@ -79,6 +99,23 @@ describe('pricing PostgreSQL transaction and policy validation', () => {
     const x = (await snapshot()).variants.find(v => v.suffix === 'X')!;
     expect(x.selling_price_manual_override).toBe(false);
     expect(Number(x.selling_price)).toBe(54);
+  });
+  it('changes a whole catalogue in one call, all or nothing, and refuses duplicates', async () => {
+    await db.exec(`INSERT INTO products(sku,selling_price) SELECT 'BK'||i, 10 FROM generate_series(1,2000) i;
+      INSERT INTO product_variants SELECT 'BK'||i, s, 5, 20, false FROM generate_series(1,2000) i, unnest(ARRAY['','P','X']) s;`);
+    const rows = Array.from({ length: 2000 }, (_, i) => ['', 'P', 'X'].map(suffix => ({ sku: `BK${i + 1}`, suffix, previous: 20, manual: false, price: 25 }))).flat();
+    const write = (list: unknown[]) => db.query<{ n: number }>('select apply_wholesale_changes($1) n', [list]);
+    const at25 = async () => Number((await db.query<any>('select count(*) n from product_variants where selling_price=25')).rows[0].n);
+    await expect(write([...rows, { sku: 'RN1', suffix: 'X', previous: 1, manual: true, price: 9 }])).rejects.toThrow(/RN1X άλλαξε/);
+    await expect(write([...rows, { sku: 'RN1', suffix: 'NONE', previous: 0, manual: false, price: 9 }])).rejects.toThrow(/άλλαξε/);
+    await expect(write([...rows, { sku: 'GONE', suffix: null, previous: 0, manual: false, price: 9 }])).rejects.toThrow(/μη διαθέσιμος/);
+    await expect(write([...rows, rows[0]])).rejects.toThrow(/Διπλότυπες/);
+    await expect(write([...rows, { ...rows[0], sku: 'RN1', price: -1 }])).rejects.toThrow(/Μη έγκυρη τιμή/);
+    expect(await at25()).toBe(0);
+    await db.exec('SET ROLE authenticated');
+    try { expect((await write(rows)).rows[0].n).toBe(6000); } finally { await db.exec('RESET ROLE'); }
+    expect(await at25()).toBe(6000);
+    expect(Number((await db.query<any>("select count(*) n from products where sku like 'BK%' and selling_price=10")).rows[0].n)).toBe(2000);
   });
   afterAll(async () => { await db?.close(); });
   it('updates the master and every variant atomically, stores exact recovery values and leaves orders alone', async () => {

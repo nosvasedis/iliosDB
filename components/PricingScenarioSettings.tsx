@@ -42,7 +42,7 @@ export default function PricingScenarioSettings({ settings, onChange }: { settin
           <span>Με την αγορά στα {formatDecimal(suggestion.marketPrice, 2)} €/g ταιριάζει περισσότερο το «{getWholesaleMethodLabel(suggestion.method)}».</span>
         </p>
       )}
-      <p className="mt-3 text-xs leading-relaxed text-slate-500">Η αποθήκευση δεν αλλάζει τις τιμές του καταλόγου. Για αυτές, ανοίξτε «Τιμολόγηση → Όλος ο κατάλογος» από υπολογιστή.</p>
+      <p className="mt-3 text-xs leading-relaxed text-slate-500">Η αποθήκευση δεν αλλάζει τις τιμές του καταλόγου. Για αυτές, ανοίξτε την «Τιμολόγηση» από υπολογιστή: πρώτα «Κόστος», μετά «Χονδρική».</p>
     </fieldset>
   );
 }

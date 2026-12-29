@@ -5,6 +5,7 @@ import {
   buildBulkPricingPreview,
   countManualSellingPrices,
   filterPricingList,
+  flattenInventoryForPricing,
   getCommitCandidates,
   resolveManualPreview,
   isSellingPriceManual,
@@ -74,19 +75,18 @@ function makeProduct(overrides: Partial<Product> = {}): Product {
 
 describe('bulkPricingPreview', () => {
   it.each(['formula', 'target', 'adjust'] as const)('protects locks with %s even when manual prices are included', markupMode => {
-    const options = { mode: 'selling' as const, markupMode, markupPercent: 20 };
+    const options = { markupMode, markupPercent: 20 };
     const locked = makeProduct({ wholesale_locked_suffixes: ['X'] });
     const rows = resolveManualPreview(buildBulkPricingPreview([locked], settings, materials, options), true);
     expect(filterPricingList(rows, 'locked', 'pn1x')).toHaveLength(1);
-    expect(getCommitCandidates(rows).map(row => row.sku)).toEqual(['PN1P']);
-    expect(summarizePricingPreview(rows)).toMatchObject({ locked: 1, willUpdate: 1, manual: 0 });
+    expect(getCommitCandidates(rows).map(row => row.sku)).toEqual(markupMode === 'formula' ? ['PN1', 'PN1P'] : ['PN1P']);
+    expect(summarizePricingPreview(rows)).toMatchObject({ locked: 1, manual: 0 });
     const all = makeProduct({ wholesale_locked: true });
     expect(getCommitCandidates(resolveManualPreview(buildBulkPricingPreview([all], settings, materials, options), true))).toEqual([]);
-    expect(buildBulkPricingPreview([all], settings, materials, { ...options, mode: 'cost' }).every(row => !row.lock)).toBe(true);
   });
 
   it('only writes actual differences and previews manual replacement at its computed value', () => {
-    const options = { mode: 'selling' as const, markupMode: 'adjust' as const, markupPercent: 10 };
+    const options = { markupMode: 'adjust' as const, markupPercent: 10 };
     const items = [makeProduct(), makeProduct({ sku: 'STX304', is_component: true })];
     const rows = buildBulkPricingPreview(items, settings, materials, options);
     expect(rows).toHaveLength(2);
@@ -115,7 +115,6 @@ describe('bulkPricingPreview', () => {
 
   it('protects manual prices in selling formula mode', () => {
     const preview = buildBulkPricingPreview([makeProduct()], settings, materials, {
-      mode: 'selling',
       markupMode: 'formula',
       markupPercent: 0,
     });
@@ -129,20 +128,17 @@ describe('bulkPricingPreview', () => {
     expect(automatic?.status).not.toBe('manual_protected');
   });
 
-  it('does not protect manual prices in cost mode', () => {
-    const preview = buildBulkPricingPreview([makeProduct()], settings, materials, {
-      mode: 'cost',
-      markupMode: 'formula',
-      markupPercent: 0,
-    });
-
-    expect(preview.every((item) => !item.isManualPrice)).toBe(true);
-    expect(preview.every((item) => item.status !== 'manual_protected')).toBe(true);
+  it('lists the code itself next to its variants for costs, and in wholesale only with the active method', () => {
+    const items = [makeProduct(), makeProduct({ sku: 'STX304', is_component: true, variants: [] }), makeProduct({ sku: '000', variants: [] })];
+    const codes = (rows: { sku: string; isBase?: boolean }[]) => rows.map(row => row.sku + (row.isBase ? ' base' : '')).sort();
+    expect(codes(flattenInventoryForPricing(items, 'cost'))).toEqual(['PN1 base', 'PN1P', 'PN1X', 'STX304']);
+    expect(codes(flattenInventoryForPricing(items, 'selling'))).toEqual(['PN1P', 'PN1X']);
+    expect(codes(buildBulkPricingPreview(items, settings, materials, { markupMode: 'formula', markupPercent: 0 }))).toEqual(['PN1 base', 'PN1P', 'PN1X']);
+    expect(codes(buildBulkPricingPreview(items, settings, materials, { markupMode: 'adjust', markupPercent: 5 }))).toEqual(['PN1P', 'PN1X']);
   });
 
   it('excludes manual items from default commit candidates', () => {
     const preview = buildBulkPricingPreview([makeProduct()], settings, materials, {
-      mode: 'selling',
       markupMode: 'formula',
       markupPercent: 0,
     });
@@ -158,7 +154,6 @@ describe('bulkPricingPreview', () => {
 
   it('filters and summarizes preview lists', () => {
     const preview = buildBulkPricingPreview([makeProduct()], settings, materials, {
-      mode: 'selling',
       markupMode: 'formula',
       markupPercent: 0,
     });
@@ -169,7 +164,7 @@ describe('bulkPricingPreview', () => {
 
     const summary = summarizePricingPreview(preview);
     expect(summary.manualProtected).toBe(1);
-    expect(summary.total).toBe(2);
+    expect(summary.total).toBe(3);
   });
 
   it('keeps stale formula prices automatic without inferring a manual override', () => {
@@ -186,12 +181,10 @@ describe('bulkPricingPreview', () => {
     });
 
     const preview = buildBulkPricingPreview([product], settings, materials, {
-      mode: 'selling', markupMode: 'formula', markupPercent: 0,
+      markupMode: 'formula', markupPercent: 0,
     });
-    expect(preview).toHaveLength(1);
-    expect(preview[0].currentPrice).toBe(99);
-    expect(preview[0].isManualPrice).toBe(false);
-    expect(preview[0].status).toBe('will_update');
+    const variant = preview.find((item) => item.variantSuffix === 'P');
+    expect(variant).toMatchObject({ currentPrice: 99, isManualPrice: false, status: 'will_update' });
     expect(product.variants![0].selling_price_manual_override).toBe(false);
   });
 

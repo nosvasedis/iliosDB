@@ -120,7 +120,7 @@ describe('wholesale scenarios', () => {
       expect(getSmartAddVariantSellingPrice(p, 'XAI', settings, materials, products)).toBe(expected);
       expect(getOfferItemPrice(p, 'XAI', 1.5, { ...settings, silver_price_gram: 9 }, materials, products)).toBe(expected);
       expect(buildRegistryTableVariants([{ variantSku: 'ST019XAI', product: p, variant: p.variants![0], label: '', image: null }], settings, materials, products)[0].suggestedPrice).toBe(expected);
-      expect(buildBulkPricingPreview([p], settings, materials, { mode: 'selling', markupMode: 'formula', markupPercent: 0 })[0]).toMatchObject({ currentPrice: 116.9, newPrice: expected });
+      expect(buildBulkPricingPreview([p], settings, materials, { markupMode: 'formula', markupPercent: 0 }).find(row => row.isVariant)).toMatchObject({ currentPrice: 116.9, newPrice: expected });
       expect(buildAutoMasterPrice(p, settings, materials, products, p.weight_g, 0, null)).toBe(getSuggestedWholesalePriceForProduct(p, null, settings, materials, products));
     }
   });

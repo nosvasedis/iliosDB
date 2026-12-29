@@ -3608,11 +3608,8 @@ const apiMethods = {
         const items: any[] = [];
         products.forEach(p => {
             if (p.is_component) return;
-            if (p.variants?.length) {
-                p.variants.forEach(v => { items.push({ product_sku: p.sku, variant_suffix: v.suffix, price: v.selling_price || 0 }); });
-            } else {
-                items.push({ product_sku: p.sku, variant_suffix: null, price: p.selling_price || 0 });
-            }
+            items.push({ product_sku: p.sku, variant_suffix: null, price: p.selling_price || 0 });
+            p.variants?.forEach(v => { items.push({ product_sku: p.sku, variant_suffix: v.suffix, price: v.selling_price || 0 }); });
         });
 
         // A snapshot without its item rows cannot be restored, so it is never queued offline.

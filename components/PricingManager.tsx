@@ -2,13 +2,14 @@ import Spinner from './ui/Spinner';
 import { protectOperation } from '../lib/appUpdates';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { formatCount, formatNumber } from '../utils/numberFormat';
-import { getActiveMethodName, getPricingRules, getWholesaleMethod } from '../utils/pricingRules';
-import CatalogueRepricingPanel from './CatalogueRepricingPanel';
+import { getActiveMethodName, getPricingRules, getWholesaleMethod, pricingRulesMatch } from '../utils/pricingRules';
+import { buildCatalogueRepricing, costPreviewItems, type CataloguePriceChange, type PricingCatalogSnapshot } from '../utils/catalogRepricing';
+import { applyCatalogueRepricing, getPricingCatalogSnapshot } from '../lib/pricingRecalculation';
 import { WholesaleLockMark } from './ProductDetails/WholesaleLocks';
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { Product, GlobalSettings, Material, PriceSnapshot, PriceSnapshotItem } from '../types';
-import { BookOpen, RefreshCw, CheckCircle, Euro, TrendingUp, Percent, History, Save, X, RotateCcw, Eye, Trash2, ArrowUpRight, ArrowDownRight, Search, Lock } from 'lucide-react';
+import { RefreshCw, CheckCircle, Euro, TrendingUp, Percent, History, Save, X, RotateCcw, Eye, Trash2, ArrowUpRight, ArrowDownRight, Search, Lock } from 'lucide-react';
 import { formatCurrency, formatDecimal } from '../utils/pricingEngine';
 import {
   buildBulkPricingPreview,
@@ -33,7 +34,7 @@ import { useUI } from './UIProvider';
 import DesktopPageHeader from './DesktopPageHeader';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import EmptyState from './ui/EmptyState';
-import { Button, FilterChip, IconButton, PageTabs, ProgressBar, SearchField, SegmentedControl, TABLE_HEAD, TABLE_NUMBER, TABLE_ROW } from './ui/kit';
+import { Button, FilterChip, IconButton, PageTabs, SearchField, SegmentedControl, TABLE_HEAD, TABLE_NUMBER, TABLE_ROW } from './ui/kit';
 
 interface Props {
   products: Product[];
@@ -41,7 +42,7 @@ interface Props {
   materials: Material[];
 }
 
-type Mode = 'cost' | 'selling' | 'catalogue' | 'history';
+type Mode = PricingMode | 'history';
 type MarkupMode = 'adjust' | 'target' | 'formula';
 
 interface SnapshotComparisonItem extends PriceSnapshotItem {
@@ -81,9 +82,11 @@ export default function PricingManager({ products, settings, materials }: Props)
   const [isCalculated, setIsCalculated] = useState(false);
   const [previewRows, setCalculatedData] = useState<BulkPricingItem[]>([]);
   
-  // Update state for batching
+  /** What the cost preview was worked out from, and the exact rows it sends. */
+  const [costPlan, setCostPlan] = useState<{ snapshot: PricingCatalogSnapshot; rows: CataloguePriceChange[] } | null>(null);
+  const costRequest = React.useRef(0);
+  const [isCalculating, setIsCalculating] = useState(false);
   const [isCommitting, setIsCommitting] = useState(false);
-  const [progress, setProgress] = useState<{ current: number, total: number, failed: number } | null>(null);
   const [processingSingleId, setProcessingSingleId] = useState<string | null>(null);
   
   const [searchTerm, setSearchTerm] = useState('');
@@ -103,13 +106,16 @@ export default function PricingManager({ products, settings, materials }: Props)
   const queryClient = useQueryClient();
   const { showToast, confirm } = useUI();
   const parentRef = React.useRef<HTMLDivElement>(null);
-  const isPriceList = mode === 'cost' || mode === 'selling';
+  const isPriceList = mode !== 'history';
   const pricingMode: PricingMode = mode === 'selling' ? 'selling' : 'cost';
   const methodName = getActiveMethodName(settings);
 
   // A preview belongs to the settings it was calculated with. Any change asks for a new one.
   const pricingBasis = JSON.stringify([settings.silver_price_gram, getWholesaleMethod(settings), getPricingRules(settings)]);
   useEffect(() => {
+    costRequest.current++;
+    setIsCalculating(false);
+    setCostPlan(null);
     setIsCalculated(false);
     setCalculatedData([]);
     setIncludeManualPrices(false);
@@ -122,6 +128,9 @@ export default function PricingManager({ products, settings, materials }: Props)
   });
 
   const switchMode = (newMode: Mode) => {
+    costRequest.current++;
+    setIsCalculating(false);
+    setCostPlan(null);
     setMode(newMode);
     setIsCalculated(false);
     setCalculatedData([]);
@@ -129,10 +138,12 @@ export default function PricingManager({ products, settings, materials }: Props)
     setMarkupMode('adjust');
     setIncludeManualPrices(false);
     setListFilter('all');
+    setSortBy('sku');
     setSearchTerm('');
     setSelectedSnapshot(null);
   };
 
+  const variantCodes = useMemo(() => new Set(products.filter(p => p.variants?.length).map(p => p.sku)), [products]);
   const manualPriceCount = useMemo(() => countManualSellingPrices(products), [products]);
 
   const flattenedInventory = useMemo(
@@ -140,27 +151,38 @@ export default function PricingManager({ products, settings, materials }: Props)
     [products, pricingMode],
   );
 
-  const handleRecalculate = () => {
-    if (!isPriceList) return;
-
-    const items = buildBulkPricingPreview(products, settings, materials, {
-      mode: pricingMode,
-      markupMode,
-      markupPercent,
-    });
-
+  const showPreview = (items: BulkPricingItem[]) => {
     setIncludeManualPrices(false);
     setSearchTerm('');
     setCalculatedData(items);
     setIsCalculated(true);
     setListFilter('all');
+  };
 
-    const summary = summarizePricingPreview(items);
-    if (mode === 'cost') {
-      showToast(
-        `Υπολογίστηκε νέο κόστος για ${formatNumber(summary.total)} κωδικούς (Βάση: ${formatDecimal(settings.last_calc_silver_price, 2)}€/g).`,
-        'info',
-      );
+  const handleRecalculate = async () => {
+    if (mode === 'selling') {
+      showPreview(buildBulkPricingPreview(products, settings, materials, { markupMode, markupPercent }));
+      return;
+    }
+    // Costs are written over the whole catalogue, so they are worked out from what the database holds right now.
+    const request = ++costRequest.current;
+    setIsCalculating(true);
+    try {
+      const snapshot = await getPricingCatalogSnapshot();
+      if (request !== costRequest.current) return;
+      if (Number(snapshot.settings.silver_price_gram) !== settings.silver_price_gram
+        || getWholesaleMethod(snapshot.settings) !== getWholesaleMethod(settings)
+        || !pricingRulesMatch(snapshot.settings.pricing_rules, settings.pricing_rules)) {
+        void queryClient.invalidateQueries({ queryKey: ['settings'] });
+        throw new Error('Οι ρυθμίσεις τιμολόγησης άλλαξαν. Υπολογίστε ξανά.');
+      }
+      const plan = buildCatalogueRepricing(snapshot, { costOnly: true });
+      setCostPlan({ snapshot, rows: plan.rows });
+      showPreview(costPreviewItems(plan));
+    } catch (error) {
+      if (request === costRequest.current) showToast(error instanceof Error ? error.message : 'Δεν υπολογίστηκε το κόστος.', 'error');
+    } finally {
+      if (request === costRequest.current) setIsCalculating(false);
     }
   };
 
@@ -175,22 +197,12 @@ export default function PricingManager({ products, settings, materials }: Props)
     if (data !== items.length) throw new Error('Δεν επαληθεύτηκε το πλήθος των τιμών.');
   };
 
-  const commitItemUpdate = async (item: BulkPricingItem, newVal: number) => {
-    if (mode === 'selling') return writeWholesale([{ ...item, newPrice: newVal }]);
-    const updates = item.isVariant ? { active_price: newVal } : { active_price: newVal, draft_price: newVal };
-    if (item.isVariant) {
-      const { error } = await supabase
-        .from('product_variants')
-        .update(updates)
-        .match({
-          product_sku: item.masterSku,
-          suffix: item.variantSuffix || '',
-        });
-      if (error) throw error;
-    } else {
-      const { error } = await protectOperation(async () => await supabase.from('products').update(updates).eq('sku', item.masterSku));
-      if (error) throw error;
-    }
+  /** All or nothing. The database refuses it if anything in the catalogue changed since the preview, and keeps the previous values. */
+  const writeCosts = async (items: BulkPricingItem[]) => {
+    if (!costPlan) return;
+    const ids = new Set(items.map(item => JSON.stringify([item.masterSku, item.variantSuffix])));
+    const rows = costPlan.rows.filter(row => ids.has(JSON.stringify([row.sku, row.suffix])));
+    await protectOperation(() => applyCatalogueRepricing(costPlan.snapshot, rows));
   };
 
   const handleSingleUpdate = async (item: BulkPricingItem) => {
@@ -203,12 +215,10 @@ export default function PricingManager({ products, settings, materials }: Props)
     setProcessingSingleId(item.id);
 
     try {
-      const newVal = item.newPrice;
-      await commitItemUpdate(item, newVal);
+      await (mode === 'selling' ? writeWholesale([item]) : writeCosts([item]));
       await invalidateProductsAndCatalog(queryClient);
-      showToast(`${item.sku}: Ενημερώθηκε σε ${formatCurrency(newVal)}`, 'success');
-      setIsCalculated(false);
-      setCalculatedData([]);
+      showToast(`${item.sku}: Ενημερώθηκε${item.newPrice === item.currentPrice ? '' : ` σε ${formatCurrency(item.newPrice)}`}.`, 'success');
+      cancelPreview();
     } catch (error) {
       console.error(error);
       showToast(error instanceof Error ? error.message : 'Σφάλμα ενημέρωσης.', 'error');
@@ -250,75 +260,38 @@ export default function PricingManager({ products, settings, materials }: Props)
 
     const manualIncluded = updatesToApply.filter((item) => item.isManualPrice).length;
     const yes = await confirm({
-      title: mode === 'cost' ? 'Ενημέρωση Κόστους' : 'Ενημέρωση Τιμών Χονδρικής',
+      title: mode === 'cost' ? 'Ενημέρωση κόστους' : 'Ενημέρωση Τιμών Χονδρικής',
       message:
         mode === 'cost'
-          ? `Θα ενημερωθεί η Τιμή Κόστους για ${formatNumber(count)} κωδικούς.`
-          : `Θα αλλάξουν ${formatNumber(count)} τιμές σε ολόκληρη την προεπισκόπηση, ανεξάρτητα από τα φίλτρα. ${manualIncluded ? formatNumber(manualIncluded) + ' χειροκίνητες θα γίνουν αυτόματες.' : 'Οι χειροκίνητες διατηρούνται.'} Οι κλειδωμένες εξαιρούνται πάντα.`,
+          ? `Θα ενημερωθούν κόστος και εργατικά σε ${formatCount(count, 'κωδικό', 'κωδικούς')}, με ασήμι ${formatDecimal(settings.silver_price_gram, 3)} €/g. Οι τιμές χονδρικής και τα χειροκίνητα εργατικά δεν αλλάζουν.`
+          : `Θα αλλάξουν ${formatNumber(count)} τιμές σε ολόκληρη την προεπισκόπηση, ανεξάρτητα από τα φίλτρα. ${manualIncluded ? formatNumber(manualIncluded) + ' χειροκίνητες θα γίνουν αυτόματες.' : 'Οι χειροκίνητες διατηρούνται.'} Οι κλειδωμένες εξαιρούνται πάντα. Πριν από την αλλαγή κρατιέται αντίγραφο στο Ιστορικό.`,
       confirmText: 'Ενημέρωση',
     });
 
     if (!yes) return;
 
     setIsCommitting(true);
-    let successCount = 0;
-    let failCount = 0;
-
     try {
-      setProgress({ current: 0, total: count, failed: 0 });
       if (mode === 'selling') {
+        // Without a copy to return to, nothing changes.
+        await protectOperation(() => api.createPriceSnapshot(`Αυτόματο, πριν από αλλαγή σε ${formatCount(count, 'τιμή', 'τιμές')}`, products));
+        void queryClient.invalidateQueries({ queryKey: ['price_snapshots'] });
         await writeWholesale(updatesToApply);
-        successCount = count;
-        setProgress({ current: count, total: count, failed: 0 });
       } else {
-        const BATCH_SIZE = 10;
-
-        for (let i = 0; i < updatesToApply.length; i += BATCH_SIZE) {
-          const batch = updatesToApply.slice(i, i + BATCH_SIZE);
-
-          const promises = batch.map((item) =>
-            commitItemUpdate(item, item.newPrice),
-          );
-
-          const results = await Promise.allSettled(promises);
-
-          results.forEach((res) => {
-            if (res.status === 'fulfilled') successCount++;
-            else {
-              failCount++;
-              console.error('Batch item failed:', res);
-            }
-          });
-
-          setProgress({
-            current: Math.min(i + BATCH_SIZE, count),
-            total: count,
-            failed: failCount,
-          });
-
-          await new Promise((resolve) => setTimeout(resolve, 100));
-        }
-
-        await supabase
+        await writeCosts(updatesToApply);
+        const { error } = await supabase
           .from('global_settings')
           .update({ last_calc_silver_price: settings.silver_price_gram })
           .eq('id', 1);
+        if (error) throw new Error('Το κόστος ενημερώθηκε, αλλά δεν αποθηκεύτηκε η νέα βάση ασημιού.');
         await queryClient.invalidateQueries({ queryKey: ['settings'] });
       }
 
-      await new Promise((resolve) => setTimeout(resolve, 500));
       await invalidateProductsAndCatalog(queryClient);
-
-      setIsCalculated(false);
-      setCalculatedData([]);
-      setIncludeManualPrices(false);
-      setProgress(null);
-
-      if (failCount > 0) {
-        showToast(`Ενημερώθηκαν ${formatNumber(successCount)}, απέτυχαν ${formatNumber(failCount)}.`, 'warning');
-      } else {
-        showToast(`Επιτυχής ενημέρωση ${formatNumber(successCount)} κωδικών!`, 'success');
-      }
+      cancelPreview();
+      showToast(mode === 'cost'
+        ? `Ενημερώθηκε το κόστος σε ${formatCount(count, 'κωδικό', 'κωδικούς')}. Για νέες τιμές πώλησης, συνεχίστε στη «Χονδρική».`
+        : `Ενημερώθηκαν ${formatCount(count, 'τιμή', 'τιμές')} χονδρικής.`, 'success');
     } catch (err) {
       console.error(err);
       showToast(err instanceof Error ? err.message : 'Σφάλμα κατά την ενημέρωση.', 'error');
@@ -326,7 +299,6 @@ export default function PricingManager({ products, settings, materials }: Props)
       await invalidateProductsAndCatalog(queryClient);
     } finally {
       setIsCommitting(false);
-      setProgress(null);
     }
   };
 
@@ -352,21 +324,12 @@ export default function PricingManager({ products, settings, materials }: Props)
     try {
         const items = await api.getPriceSnapshotItems(snap.id);
         
-        // Smart Filter: Identify SKUs that have variants in this snapshot
-        const skuHasVariantsInSnapshot = new Set<string>();
-        items.forEach(i => {
-            if (i.variant_suffix) skuHasVariantsInSnapshot.add(i.product_sku);
-        });
-
-        // Filter out "Ghost" masters (null suffix) if variants exist for that SKU
-        const filteredItems = items.filter(i => {
-            return i.variant_suffix !== null || !skuHasVariantsInSnapshot.has(i.product_sku);
-        });
-
-        const comparison: SnapshotComparisonItem[] = filteredItems.map(item => {
+        const bySku = new Map(products.map(p => [p.sku, p]));
+        const comparison: SnapshotComparisonItem[] = items.map(item => {
             let currentPrice = 0;
-            const p = products.find(prod => prod.sku === item.product_sku);
-            if (item.variant_suffix) {
+            const p = bySku.get(item.product_sku);
+            // The empty suffix is the plain finish; null is the code's own price.
+            if (item.variant_suffix !== null) {
                 const v = p?.variants?.find(varnt => varnt.suffix === item.variant_suffix);
                 currentPrice = v?.selling_price || 0;
             } else {
@@ -424,6 +387,7 @@ export default function PricingManager({ products, settings, materials }: Props)
   };
 
   const cancelPreview = () => {
+    setCostPlan(null);
     setIsCalculated(false);
     setCalculatedData([]);
     setIncludeManualPrices(false);
@@ -461,20 +425,13 @@ export default function PricingManager({ products, settings, materials }: Props)
             value={mode}
             onChange={switchMode}
             options={[
-              { value: 'cost', label: 'Κόστος (ασήμι)', icon: RefreshCw },
+              { value: 'cost', label: 'Κόστος', icon: RefreshCw },
               { value: 'selling', label: 'Χονδρική', icon: TrendingUp },
-              { value: 'catalogue', label: 'Όλος ο κατάλογος', icon: BookOpen },
               { value: 'history', label: 'Ιστορικό', icon: History },
             ]}
           />
         )}
       />
-
-      {mode === 'catalogue' && (
-        <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto pb-4">
-          <CatalogueRepricingPanel settings={settings} />
-        </div>
-      )}
 
       {isPriceList && (
         <>
@@ -492,7 +449,7 @@ export default function PricingManager({ products, settings, materials }: Props)
               ) : (
                 <>
                   <p className="text-xl font-semibold leading-tight tabular-nums text-slate-900">
-                    {formatNumber(flattenedInventory.length)} <span className="text-sm font-medium text-slate-500">τιμές χονδρικής</span>
+                    {formatNumber(activeList.length)} <span className="text-sm font-medium text-slate-500">τιμές χονδρικής</span>
                   </p>
                   <p className="mt-1 text-xs text-slate-500">Κάθε παραλλαγή μετρά ξεχωριστά. Εξαιρούνται στοιχεία και υπηρεσίες.</p>
                   {!isCalculated && manualPriceCount > 0 && (
@@ -555,9 +512,10 @@ export default function PricingManager({ products, settings, materials }: Props)
             <Step number={3} title={isCalculated ? 'Εφαρμογή' : 'Προεπισκόπηση'}>
               {!isCalculated ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="min-w-0 flex-1 basis-40 text-xs text-slate-500">Δείτε πρώτα τις νέες τιμές. Τίποτα δεν αλλάζει πριν από την εφαρμογή.</p>
-                  <Button variant="primary" icon={mode === 'cost' ? RefreshCw : TrendingUp} onClick={handleRecalculate}>
-                    {mode === 'cost' ? 'Υπολογισμός κόστους' : 'Υπολογισμός τιμών'}
+                  <p className="min-w-0 flex-1 basis-40 text-xs text-slate-500">{mode === 'cost' ? 'Κόστος και εργατικά σε όλο τον κατάλογο. Η χονδρική δεν αλλάζει.' : 'Δείτε πρώτα τις νέες τιμές. Τίποτα δεν αλλάζει πριν από την εφαρμογή.'}</p>
+                  <Button variant="primary" disabled={isCalculating} onClick={handleRecalculate}>
+                    {isCalculating ? <Spinner size={16} /> : mode === 'cost' ? <RefreshCw size={16} /> : <TrendingUp size={16} />}
+                    {isCalculating ? 'Υπολογισμός…' : mode === 'cost' ? 'Υπολογισμός κόστους' : 'Υπολογισμός τιμών'}
                   </Button>
                 </div>
               ) : (
@@ -569,28 +527,16 @@ export default function PricingManager({ products, settings, materials }: Props)
                     </label>
                   )}
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                    {isCommitting && progress ? (
-                      <div className="min-w-32 flex-1">
-                        <ProgressBar value={(progress.current / progress.total) * 100} label="Πρόοδος ενημέρωσης" />
-                        <p className="mt-1 text-xs tabular-nums text-slate-500">
-                          {formatNumber(progress.current)} από {formatNumber(progress.total)}
-                          {progress.failed > 0 && <span className="font-semibold text-red-700"> · {formatNumber(progress.failed)} απέτυχαν</span>}
-                        </p>
-                      </div>
-                    ) : (
-                      <p className="min-w-0 flex-1 basis-32 text-xs text-slate-600">
-                        {pendingCommitCount > 0
-                          ? <>Αλλαγή σε <strong className="font-semibold text-slate-900">{formatCount(pendingCommitCount, 'τιμή', 'τιμές')}</strong>.</>
-                          : 'Καμία τιμή δεν χρειάζεται αλλαγή.'}
-                      </p>
-                    )}
+                    <p role="status" className="min-w-0 flex-1 basis-32 text-xs text-slate-600">
+                      {isCommitting ? 'Αποθήκευση όλων μαζί…'
+                        : pendingCommitCount === 0 ? (mode === 'cost' ? 'Κόστος και εργατικά είναι ήδη ενημερωμένα.' : 'Καμία τιμή δεν χρειάζεται αλλαγή.')
+                          : <>Αλλαγή σε <strong className="font-semibold text-slate-900">{mode === 'cost' ? formatCount(pendingCommitCount, 'κωδικό', 'κωδικούς') : formatCount(pendingCommitCount, 'τιμή', 'τιμές')}</strong>.</>}
+                    </p>
                     <div className="flex items-center gap-1">
                       <Button variant="quiet" onClick={cancelPreview} disabled={isCommitting}>Ακύρωση</Button>
                       <Button variant="primary" onClick={commitPrices} disabled={isCommitting || !!processingSingleId || pendingCommitCount === 0}>
                         {isCommitting ? <Spinner size={16} /> : <CheckCircle size={16} />}
-                        {isCommitting
-                          ? `${progress ? Math.round((progress.current / progress.total) * 100) : 0}%`
-                          : `Εφαρμογή (${formatNumber(pendingCommitCount)})`}
+                        Εφαρμογή ({formatNumber(pendingCommitCount)})
                       </Button>
                     </div>
                   </div>
@@ -626,7 +572,7 @@ export default function PricingManager({ products, settings, materials }: Props)
                 >
                   <option value="sku">Κωδικός (Α-Ω)</option>
                   <option value="diff_desc">Μεγαλύτερη διαφορά</option>
-                  <option value="margin_asc">Μικρότερο περιθώριο</option>
+                  {mode === 'selling' && <option value="margin_asc">Μικρότερο περιθώριο</option>}
                 </select>
                 <SearchField value={searchTerm} onChange={setSearchTerm} label="Αναζήτηση κωδικού" placeholder="Αναζήτηση…" className="w-52" />
               </div>
@@ -638,7 +584,7 @@ export default function PricingManager({ products, settings, materials }: Props)
                 <div>Κωδικός</div>
                 <div className="text-right">{mode === 'selling' ? 'Κόστος' : ''}</div>
                 <div className="text-right">{isCalculated ? `${priceName} σήμερα` : priceName}</div>
-                <div className="text-right">Νέα τιμή</div>
+                <div className="text-right">{mode === 'cost' ? 'Νέο κόστος' : 'Νέα τιμή'}</div>
                 <div className="text-right">Διαφορά</div>
                 <div className="text-right">{mode === 'selling' ? 'Περιθώριο' : ''}</div>
                 <div className="text-right">Ενέργειες</div>
@@ -675,7 +621,7 @@ export default function PricingManager({ products, settings, materials }: Props)
                             )}
                           </div>
                           <div className="truncate text-xs text-slate-500">
-                            {item.isVariant ? 'Παραλλαγή · ' : ''}{item.name !== item.category ? `${item.name} · ` : ''}{item.category}
+                            {item.isVariant ? 'Παραλλαγή · ' : item.isBase ? 'Βασικός κωδικός · ' : ''}{item.name !== item.category ? `${item.name} · ` : ''}{item.category}
                           </div>
                         </div>
                         <div className="text-right text-sm tabular-nums text-slate-500">{mode === 'selling' ? formatCurrency(item.costBasis) : ''}</div>
@@ -684,7 +630,8 @@ export default function PricingManager({ products, settings, materials }: Props)
                           {isCalculated ? formatCurrency(item.newPrice) : '—'}
                         </div>
                         <div className="text-right text-xs tabular-nums">
-                          {item.hasChange && (
+                          {item.hasChange && diff === 0 && <span className="text-slate-600">Μόνο εργατικά</span>}
+                          {item.hasChange && diff !== 0 && (
                             <div className={`flex items-center justify-end gap-1 text-sm font-semibold ${(diff > 0) === (mode === 'cost') ? 'text-red-700' : 'text-emerald-700'}`}>
                               {diff > 0 ? <ArrowUpRight size={14} aria-hidden /> : <ArrowDownRight size={14} aria-hidden />}
                               {diff > 0 ? '+' : '−'}{formatDecimal(Math.abs(diff), 2)}€
@@ -773,7 +720,7 @@ export default function PricingManager({ products, settings, materials }: Props)
                           const hasDiff = Math.abs(item.diff) > 0.01;
                           return (
                             <tr key={item.id} className={TABLE_ROW}>
-                              <td className="px-4 py-2.5 font-mono font-semibold text-slate-900">{item.product_sku}{item.variant_suffix || ''}</td>
+                              <td className="px-4 py-2.5 font-mono font-semibold text-slate-900">{item.product_sku}{item.variant_suffix || ''}{item.variant_suffix === null && variantCodes.has(item.product_sku) && <span className="ml-2 font-sans text-xs font-normal text-slate-500">Βασικός κωδικός</span>}</td>
                               <td className={`px-4 py-2.5 text-slate-600 ${TABLE_NUMBER}`}>{formatDecimal(item.price, 2)}€</td>
                               <td className={`px-4 py-2.5 font-semibold text-slate-900 ${TABLE_NUMBER}`}>{formatDecimal(item.currentPrice, 2)}€</td>
                               <td className={`px-4 py-2.5 ${TABLE_NUMBER} ${hasDiff ? (item.diff > 0 ? 'font-semibold text-emerald-700' : 'font-semibold text-red-700') : 'text-slate-400'}`}>

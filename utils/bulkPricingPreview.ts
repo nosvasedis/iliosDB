@@ -30,13 +30,16 @@ export interface BulkPricingItem {
   suggestedPrice?: number;
   costBasis: number;
   isVariant: boolean;
+  /** The code's own price, next to those of its variants. */
+  isBase?: boolean;
+  laborChange?: boolean;
   hasChange: boolean;
   isManualPrice: boolean;
   status: PricingItemStatus;
 }
 
 function eligible(product: Product, mode: PricingMode) {
-  return mode === 'cost' || (!product.is_component && !isLegalReservedItemCode(product.sku) && !isSpecialCreationSku(product.sku));
+  return (mode === 'cost' || !product.is_component) && !isLegalReservedItemCode(product.sku) && !isSpecialCreationSku(product.sku);
 }
 
 export function pricesMatch(a: number, b: number): boolean {
@@ -64,18 +67,18 @@ export function resolveSellingPriceManualOverride(
   return !pricesMatch(newPrice, suggestedPrice);
 }
 
+/** Wholesale prices. Costs are previewed by `buildCatalogueRepricing`. */
 export function buildBulkPricingPreview(
   products: Product[],
   settings: GlobalSettings,
   materials: Material[],
   options: {
-    mode: PricingMode;
     markupMode: MarkupMode;
     markupPercent: number;
   },
 ): BulkPricingItem[] {
   const items = products.flatMap((product) => {
-    if (!eligible(product, options.mode)) return [];
+    if (!eligible(product, 'selling')) return [];
     const productItems: BulkPricingItem[] = [];
 
     const processItem = (
@@ -90,31 +93,22 @@ export function buildBulkPricingPreview(
           : calculateProductCost(product, settings, materials, products);
 
       const freshCost = costCalc.total;
-      const suggestedPrice =
-        options.mode === 'selling'
-          ? getWholesalePriceFromProductCost(product, costCalc, settings)
-          : undefined;
+      const suggestedPrice = getWholesalePriceFromProductCost(product, costCalc, settings);
 
-      const isManualPrice =
-        options.mode === 'selling' &&
-        isSellingPriceManual(product, variantSuffix, isVariantRow);
+      const isManualPrice = isSellingPriceManual(product, variantSuffix, isVariantRow);
 
       let newVal = 0;
 
-      if (options.mode === 'cost') {
-        newVal = freshCost;
-      } else {
-        if (options.markupMode === 'adjust') {
-          newVal = roundPrice(currentVal * (1 + options.markupPercent / 100), settings);
-        } else if (options.markupMode === 'target') {
-          const margin = options.markupPercent / 100;
-          newVal = margin >= 1 ? 0 : roundPrice(freshCost / (1 - margin), settings);
-        } else if (options.markupMode === 'formula') {
-          newVal = suggestedPrice ?? currentVal;
-        }
+      if (options.markupMode === 'adjust') {
+        newVal = roundPrice(currentVal * (1 + options.markupPercent / 100), settings);
+      } else if (options.markupMode === 'target') {
+        const margin = options.markupPercent / 100;
+        newVal = margin >= 1 ? 0 : roundPrice(freshCost / (1 - margin), settings);
+      } else if (options.markupMode === 'formula') {
+        newVal = suggestedPrice ?? currentVal;
       }
 
-      const lock = options.mode === 'selling' ? wholesaleLock(product, variantSuffix) : null;
+      const lock = wholesaleLock(product, variantSuffix);
       const candidatePrice = newVal;
       if (lock || isManualPrice) newVal = currentVal;
       const hasChange = !lock && !isManualPrice && !pricesMatch(newVal, currentVal);
@@ -145,11 +139,15 @@ export function buildBulkPricingPreview(
     };
 
     if (product.variants && product.variants.length > 0) {
+      // The active method also refreshes the code's own price, which screens show when no variant is chosen.
+      if (options.markupMode === 'formula') {
+        productItems.push({ ...processItem(null, product.selling_price || 0, product.category, false), isBase: true });
+      }
       product.variants.forEach((v) => {
         productItems.push(
           processItem(
             v.suffix,
-            options.mode === 'cost' ? (v.active_price || 0) : (v.selling_price || 0),
+            v.selling_price || 0,
             v.description || product.category,
             true,
           ),
@@ -159,7 +157,7 @@ export function buildBulkPricingPreview(
       productItems.push(
         processItem(
           null,
-          options.mode === 'cost' ? (product.active_price || 0) : (product.selling_price || 0),
+          product.selling_price || 0,
           product.category,
           false,
         ),
@@ -182,25 +180,26 @@ export function flattenInventoryForPricing(
   return products
     .filter(p => eligible(p, mode))
     .flatMap<BulkPricingItem>((p) => {
-      if (p.variants && p.variants.length > 0) {
-        return p.variants.map((v) => ({
-          id: `${p.sku}-${v.suffix}`,
-          sku: `${p.sku}${v.suffix}`,
-          masterSku: p.sku,
-          variantSuffix: v.suffix,
-          name: v.description || p.category,
-          category: p.category,
-          currentPrice: mode === 'cost' ? (v.active_price || 0) : (v.selling_price || 0),
-          newPrice: mode === 'cost' ? (v.active_price || 0) : (v.selling_price || 0),
-          suggestedPrice: undefined,
-          costBasis: v.active_price || 0,
-          lock: mode === 'selling' ? wholesaleLock(p, v.suffix) : null,
-          isVariant: true,
-          hasChange: false,
-          isManualPrice: mode === 'selling' && !!v.selling_price_manual_override,
-          status: 'unchanged' as PricingItemStatus,
-        }));
-      }
+      const hasVariants = !!p.variants?.length;
+      const variantItems = (p.variants || []).map<BulkPricingItem>((v) => ({
+        id: `${p.sku}-${v.suffix}`,
+        sku: `${p.sku}${v.suffix}`,
+        masterSku: p.sku,
+        variantSuffix: v.suffix,
+        name: v.description || p.category,
+        category: p.category,
+        currentPrice: mode === 'cost' ? (v.active_price || 0) : (v.selling_price || 0),
+        newPrice: mode === 'cost' ? (v.active_price || 0) : (v.selling_price || 0),
+        suggestedPrice: undefined,
+        costBasis: v.active_price || 0,
+        lock: mode === 'selling' ? wholesaleLock(p, v.suffix) : null,
+        isVariant: true,
+        hasChange: false,
+        isManualPrice: mode === 'selling' && !!v.selling_price_manual_override,
+        status: 'unchanged' as PricingItemStatus,
+      }));
+      // Every variant has its own wholesale price; costs and labour are also kept on the code itself.
+      if (hasVariants && mode === 'selling') return variantItems;
 
       return [
         {
@@ -216,10 +215,12 @@ export function flattenInventoryForPricing(
           costBasis: p.active_price || 0,
           lock: mode === 'selling' ? wholesaleLock(p, null) : null,
           isVariant: false,
+          isBase: hasVariants,
           hasChange: false,
           isManualPrice: mode === 'selling' && !!p.selling_price_manual_override,
           status: 'unchanged' as PricingItemStatus,
         },
+        ...variantItems,
       ];
     })
     .sort((a, b) => a.sku.localeCompare(b.sku, undefined, { numeric: true }));

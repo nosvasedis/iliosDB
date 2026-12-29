@@ -4,7 +4,7 @@ import { INITIAL_SETTINGS } from '../../constants';
 import { DEFAULT_PRICING_RULES, getPricingRules, validatePricingRules } from '../../utils/pricingRules';
 import { calculateProductCost, estimateVariantCost, getIliosSuggestedPriceForProduct, getLabelDisplayPrice, roundPrice } from '../../utils/pricingEngine';
 import { computeAutoLaborCosts, getCastingFormulaLine, getTechnicianFormulaLine, resolveTechnicianCostMaster, resolveTechnicianCostVariant } from '../../utils/laborFormula';
-import { buildCatalogueRepricing, type PricingCatalogSnapshot } from '../../utils/catalogRepricing';
+import { buildCatalogueRepricing, costPreviewItems, type PricingCatalogSnapshot } from '../../utils/catalogRepricing';
 
 const product = (patch: Partial<Product> = {}): Product => ({
   sku: 'RN1', prefix: 'RN', category: 'Δαχτυλίδι', gender: Gender.Women, image_url: null,
@@ -95,6 +95,21 @@ describe('catalogue repricing completeness and safety', () => {
     expect(plan.rows.find(r => r.suffix === null)?.values).toMatchObject({ active_price: 17, draft_price: 17, labor_casting: 2, selling_price: 44 });
     expect(plan.rows.find(r => r.suffix === '')?.values.selling_price).toBe(44);
     expect(plan.rows.find(r => r.suffix === 'X')?.values.selling_price).toBeUndefined();
+  });
+  it('previews costs and labour without wholesale prices, ignoring differences under a cent', () => {
+    const s = pricingSnapshotFixture();
+    const plan = buildCatalogueRepricing(s, { costOnly: true, replaceManualSelling: true });
+    expect(plan.rows.every(r => r.values.selling_price === undefined)).toBe(true);
+    const items = costPreviewItems(plan);
+    expect(items.find(i => i.variantSuffix === null)).toMatchObject({ isBase: true, newPrice: 17, hasChange: true, laborChange: true });
+    expect(items.find(i => i.variantSuffix === 'X')).toMatchObject({ newPrice: 17, status: 'will_update', laborChange: false });
+    for (const r of plan.rows) Object.assign(r.suffix === null ? s.products[0] : s.variants.find(v => v.suffix === r.suffix)!, r.values);
+    s.products[0].active_price += 0.004; s.products[0].draft_price = 1;
+    const settled = buildCatalogueRepricing(s, { costOnly: true });
+    expect(settled.rows).toEqual([]);
+    expect(costPreviewItems(settled).every(i => !i.hasChange)).toBe(true);
+    s.products[0].labor_casting = 1;
+    expect(costPreviewItems(buildCatalogueRepricing(s, { costOnly: true })).filter(i => i.hasChange)).toMatchObject([{ variantSuffix: null, laborChange: true }]);
   });
   it('preserves manual labor, imported inputs and reserved service fees', () => {
     const s = pricingSnapshotFixture();

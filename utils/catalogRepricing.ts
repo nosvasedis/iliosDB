@@ -1,4 +1,5 @@
 import { wholesaleLock } from './wholesaleLocks';
+import { flattenInventoryForPricing, pricesMatch, type BulkPricingItem } from './bulkPricingPreview';
 import type { GlobalSettings, Material, Product } from '../types';
 import { ProductionType } from '../types';
 import { mapProductsWithRelations } from '../features/products/mappers';
@@ -39,11 +40,13 @@ export function mapPricingSnapshot(snapshot: PricingCatalogSnapshot): { settings
   return { settings: { ...INITIAL_SETTINGS, ...snapshot.settings, silver_price_gram: Number(snapshot.settings.silver_price_gram) }, products, materials };
 }
 
-export function buildCatalogueRepricing(snapshot: PricingCatalogSnapshot, options: { replaceManualSelling?: boolean } = {}): { rows: CataloguePriceChange[]; masterCount: number; variantCount: number; lockedCodes: string[]; manualCodes: string[]; manualCount: number; serviceCount: number } {
+export function buildCatalogueRepricing(snapshot: PricingCatalogSnapshot, options: { replaceManualSelling?: boolean; /** Costs and labour only, ignoring differences under a cent. */ costOnly?: boolean } = {}): { rows: CataloguePriceChange[]; products: Product[]; masterCount: number; variantCount: number; lockedCodes: string[]; manualCodes: string[]; manualCount: number; serviceCount: number } {
   const { settings, products, materials } = mapPricingSnapshot(snapshot);
   if (!Number.isFinite(settings.silver_price_gram) || settings.silver_price_gram < 0) throw new Error('Μη έγκυρη τιμή ασημιού.');
   const productsMap = new Map(products.map(p => [p.sku, p]));
   const materialsMap = new Map(materials.map(m => [m.id, m]));
+  const rawProducts = new Map(snapshot.products.map(p => [p.sku, p]));
+  const rawVariants = new Map(snapshot.variants.map(v => [JSON.stringify([v.product_sku, v.suffix]), v]));
   // The engine's normal display behavior tolerates missing recipe references.
   // A persistent mass write must instead stop, including on circular graphs.
   const checkRecipe = (product: Product, path: Set<string>, depth: number) => {
@@ -70,7 +73,7 @@ export function buildCatalogueRepricing(snapshot: PricingCatalogSnapshot, option
   for (const product of products) {
     if (isLegalReservedItemCode(product.sku) || isSpecialCreationSku(product.sku)) { serviceCount++; continue; }
     checkRecipe(product, new Set(), 0);
-    const rawMaster = snapshot.products.find(p => p.sku === product.sku)!;
+    const rawMaster = rawProducts.get(product.sku)!;
     const process = (suffix: string | null, raw: Record<string, any>, manual: boolean) => {
       const locked = !!wholesaleLock(product, suffix);
       if (locked) lockedCodes.push(product.sku + (suffix ?? ' (βασικός)'));
@@ -94,22 +97,35 @@ export function buildCatalogueRepricing(snapshot: PricingCatalogSnapshot, option
       }
       // STX is priced as a component cost by the existing new-product flow.
       const suggestedSelling = product.is_component ? null : getWholesalePriceFromProductCost(product, cost, settings);
-      if (!locked && (!manual || options.replaceManualSelling) && suggestedSelling !== null) values.selling_price = suggestedSelling;
+      if (!options.costOnly && !locked && (!manual || options.replaceManualSelling) && suggestedSelling !== null) values.selling_price = suggestedSelling;
       const before: Record<string, number | null> = {};
       for (const [key, value] of Object.entries(values)) {
         if (!Number.isFinite(value) || value < 0 || value > 100000000) throw new Error(`Μη έγκυρη τιμή: ${product.sku}${suffix ?? ''}`);
         before[key] = raw[key] == null ? null : Number(raw[key]);
         // Include an unchanged manual price when explicitly replacing it, so
         // the transaction also resets its flag to automatic formula pricing.
-        if (before[key] !== null && Math.abs(before[key]! - value) < 0.000001 && !(key === 'selling_price' && manual && options.replaceManualSelling)) { delete values[key]; delete before[key]; }
+        if (before[key] !== null && (options.costOnly ? pricesMatch(before[key]!, value) : Math.abs(before[key]! - value) < 0.000001) && !(key === 'selling_price' && manual && options.replaceManualSelling)) { delete values[key]; delete before[key]; }
       }
+      // The draft cost only follows the cost; on its own it is not a change anyone can see.
+      if (options.costOnly && Object.keys(values).join() === 'draft_price') return;
       if (Object.keys(values).length) rows.push({ sku: product.sku, suffix, values, before, locked, manualSelling: manual, cost: cost.total, storedSelling: raw.selling_price == null ? null : Number(raw.selling_price), suggestedSelling });
     };
     process(null, rawMaster, !!product.selling_price_manual_override);
     for (const variant of product.variants || []) {
-      const rawVariant = snapshot.variants.find(v => v.product_sku === product.sku && v.suffix === variant.suffix)!;
+      const rawVariant = rawVariants.get(JSON.stringify([product.sku, variant.suffix]))!;
       process(variant.suffix, rawVariant, !!variant.selling_price_manual_override);
     }
   }
-  return { rows, lockedCodes, masterCount: rows.filter(r => r.suffix === null).length, variantCount: rows.filter(r => r.suffix !== null).length, manualCodes, manualCount: manualCodes.length, serviceCount };
+  return { rows, products, lockedCodes, masterCount: rows.filter(r => r.suffix === null).length, variantCount: rows.filter(r => r.suffix !== null).length, manualCodes, manualCount: manualCodes.length, serviceCount };
+}
+
+/** Every code with its stored cost, and what the plan changes on it. */
+export function costPreviewItems({ rows, products }: Pick<ReturnType<typeof buildCatalogueRepricing>, 'rows' | 'products'>): BulkPricingItem[] {
+  const changes = new Map(rows.map(row => [JSON.stringify([row.sku, row.suffix]), row]));
+  return flattenInventoryForPricing(products, 'cost').map(item => {
+    const change = changes.get(JSON.stringify([item.masterSku, item.variantSuffix]));
+    if (!change) return item;
+    const newPrice = change.values.active_price ?? item.currentPrice;
+    return { ...item, newPrice, costBasis: newPrice, hasChange: true, status: 'will_update' as const, laborChange: Object.keys(change.values).some(key => key.startsWith('labor_')) };
+  });
 }
