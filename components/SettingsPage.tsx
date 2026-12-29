@@ -1,5 +1,6 @@
 import Spinner from './ui/Spinner';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
+import StationsPanel from './printing/StationsPanel';
 import { APP_BUILD_ID, requestAppRestart } from '../lib/appUpdates';
 import { formatNumber } from '../utils/numberFormat';
 import { SETTINGS_TAB_KEY } from '../constants';
@@ -923,6 +924,7 @@ export default function SettingsPage() {
 
     const renderLabelsTab = () => (
         <div className="space-y-5">
+            <StationsPanel />
             <SettingsSection title="Διαστάσεις ετικετών">
                 <SettingRow
                     title="Ετικέτα χονδρικής"

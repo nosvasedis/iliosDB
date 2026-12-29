@@ -1,4 +1,5 @@
 import { getOrderCustomerName } from '../utils/orderCustomer';
+import { dispatchLabels } from '../features/printing/stations';
 import React, { useEffect, useRef } from 'react';
 import { Product, ProductVariant, Order, ProductionBatch, AggregatedData, Offer, SupplierOrder, GlobalSettings, AssemblyPrintData, StageBatchPrintData, AssemblyPrintRow, OrderShipment, OrderShipmentItem, LegalDocument, LegalDocumentLine, ProformaDocument, ProformaDocumentLine } from '../types';
 import OrderInvoiceView from './OrderInvoiceView';
@@ -88,6 +89,13 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
 }) => {
     const printContainerRef = useRef<HTMLDivElement>(null);
     const iframeRef = useRef<HTMLIFrameElement>(null);
+    const sent = useRef(new WeakSet<PrintLabelItem[]>());
+    const [feedback, setFeedback] = React.useState('');
+    useEffect(() => {
+        if (!feedback) return;
+        const timer = setTimeout(() => setFeedback(''), 6000);
+        return () => clearTimeout(timer);
+    }, [feedback]);
     const sanitizeFilename = (value: string) => value
         .replace(/[\s\W]+/g, '_')
         .replace(/_+/g, '_')
@@ -119,10 +127,25 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
         if (shouldPrint && settings && products && materials) {
             let paginationAttempts = 0;
             let timer: ReturnType<typeof setTimeout>;
-            const preparePrint = () => {
+            const preparePrint = async () => {
                 const printContent = printContainerRef.current;
                 const iframe = iframeRef.current;
                 if (!printContent || !iframe) return;
+                if (printItems.length) {
+                    if (sent.current.has(printItems)) return;
+                    sent.current.add(printItems);
+                    try {
+                        if (await dispatchLabels(printItems, settings, setFeedback)) {
+                            setPrintItems([]);
+                            return;
+                        }
+                    } catch (error) {
+                        setFeedback('');
+                        window.alert(error instanceof Error ? error.message : 'Αποτυχία εκτύπωσης');
+                        setPrintItems([]);
+                        return;
+                    }
+                }
 
                 const legalPagination = legalDocumentToPrint
                     ? printContent.querySelector<HTMLElement>('[data-legal-print-pagination-ready]')
@@ -430,6 +453,7 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
                   />
                 )}
             </div>
+            {feedback && <div role="status" className="fixed bottom-6 left-1/2 z-[99999] -translate-x-1/2 rounded-xl bg-slate-900 px-5 py-3 text-white shadow-xl print:hidden">{feedback}</div>}
             <iframe
                 ref={iframeRef}
                 id="print-iframe"
