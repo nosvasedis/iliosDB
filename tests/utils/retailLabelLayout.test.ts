@@ -18,9 +18,9 @@ describe('getRetailLabelMetrics', () => {
 
         expect(metrics.leftPaneStartMm).toBe(RETAIL_LEFT_PANE_START_MM);
         expect(metrics.rightPaneStartMm).toBe(RETAIL_RIGHT_PANE_START_MM);
-        expect(metrics.leftPaneStartMm).toBe(36.5);
+        expect(metrics.leftPaneStartMm).toBe(35.5);
         expect(metrics.rightPaneStartMm).toBe(57);
-        expect(metrics.leftPaneWidthMm).toBe(20.5);
+        expect(metrics.leftPaneWidthMm).toBe(21.5);
         expect(metrics.rightPaneWidthMm).toBe(20);
         expect(metrics.rightColumnMaxWidthMm).toBeGreaterThan(0);
     });

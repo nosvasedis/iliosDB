@@ -1,8 +1,8 @@
 /**
  * Fixed physical layout for λιανική labels (positions from the label's left edge).
- * Left pane (QR + SKU) starts at 36.5 mm; right pane starts at 57 mm.
+ * The left pane clears the 35.3 mm tail. The right pane stays at the fold.
  */
-export const RETAIL_LEFT_PANE_START_MM = 36.5;
+export const RETAIL_LEFT_PANE_START_MM = 35.5;
 export const RETAIL_RIGHT_PANE_START_MM = 57;
 /** Screen preview only — non-printable tail region on physical stock. */
 export const RETAIL_TAIL_GUIDE_WIDTH_MM = 35;

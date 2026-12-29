@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { routeLabels, thermalLabel } from '../../features/printing/thermal';
+import { buildLabelText, retailSkuRows } from '../../features/printing/labelText';
 import type { PrintLabelItem } from '../../features/printing/printTypes';
 import type { Product } from '../../types';
 
@@ -7,6 +8,21 @@ const item: PrintLabelItem = { product: {sku:'SK245X'} as Product, quantity: 3 }
 const retail = {...item,format:'retail' as const};
 
 describe('USB labels', () => {
+    it.each([
+        ['SK245X', ['SK245', 'X']],
+        ['DA752SDLE', ['DA752S', 'DLE']],
+        ['BR001MSHMG', ['BR001MS', 'HMG']],
+        ['RN045TG', ['RN045', 'TG']],
+        ['SK245XAL', ['SK245', 'XAL']],
+        ['SK245PAX', ['SK245', 'PAX']],
+        ['SK245XCOMG', ['SK245', 'XCOMG']],
+        ['BR001MS', ['BR001MS']],
+        ['Custom name', ['Custom name']],
+    ] as const)('wraps %s without splitting the stone or changing the QR source', (displaySku, rows) => {
+        const label = buildLabelText({...retail, overrides:{displaySku}});
+        expect(retailSkuRows(label)).toEqual(rows);
+        expect(label.sourceSku).toBe('SK245X');
+    });
     it('never sends mixed formats, simple labels or empty jobs to a thermal printer', () => {
         expect(routeLabels([retail])).toBe('tsc');
         expect(routeLabels([item, {...item, format:'standard'}])).toBe('sato');
@@ -32,8 +48,9 @@ describe('USB labels', () => {
             expect(result.count).toBe(3);
             expect(atob(result.bits)).toHaveLength(5760);
             expect(rects.length).toBeGreaterThan(10);
+            expect(lines.map(([x]) => x)).toEqual([396, 396, 516, 516, 516]);
             for (const [x,,w] of rects.slice(1)) {
-                expect(x).toBeGreaterThanOrEqual(36.5*8);
+                expect(x).toBeGreaterThanOrEqual(35.5*8);
                 expect(x+w).toBeLessThan(57*8);
             }
             for (const [x,,w] of lines) {

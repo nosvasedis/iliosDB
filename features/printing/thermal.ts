@@ -1,5 +1,6 @@
 import QRCode from 'qrcode';
-import { buildLabelText, composeStandardLabelPriceLine } from './labelText';
+import { RETAIL_LEFT_PANE_START_MM } from '../../utils/retailLabelLayout';
+import { buildLabelText, composeStandardLabelPriceLine, retailSkuRows } from './labelText';
 import type { PricingSettings } from '../../utils/pricingRules';
 import { transliterateForBarcode } from '../../utils/pricingEngine';
 import { getSizingInfo } from '../../utils/sizing';
@@ -30,9 +31,9 @@ export function thermalLabel(item: PrintLabelItem, settings?: PricingSettings) {
     c.translate(0, retail ? 3 : 4);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    function line(value: string, x: number, y: number, width: number, size: number) {
+    function line(value: string, x: number, y: number, width: number, size: number, heavy = false) {
         if (!value) return;
-        c.font = 'bold ' + size + 'px Arial, sans-serif';
+        c.font = heavy ? '900 ' + size + 'px "Arial Black", Arial, sans-serif' : 'bold ' + size + 'px Arial, sans-serif';
         if (c.measureText(value).width > width * size / 9) throw Error('Πολύ μεγάλο κείμενο για την ετικέτα · ' + value);
         c.fillText(value, x, y, width);
     }
@@ -46,10 +47,12 @@ export function thermalLabel(item: PrintLabelItem, settings?: PricingSettings) {
         });
     }
     if (retail) {
-        qr(292, 8, 64);
-        const split = t.suffix && t.displaySku === t.sourceSku;
-        line(split ? t.skuMaster : t.displaySku, 404, split ? 30 : 40, 82, 18);
-        if (split) line(t.suffix, 404, 51, 82, 16);
+        const left = RETAIL_LEFT_PANE_START_MM * 8;
+        qr(left, 8, 64);
+        const rows = retailSkuRows(t);
+        rows.forEach((value, i) => {
+            line(value, left + 112, rows.length === 1 ? 40 : i ? 54 : 26, 84, i ? 23 : 26, true);
+        });
         const lines = [t.stone, t.brand, t.price, t.size].filter(Boolean);
         const pitch = Math.min(22, 72 / lines.length);
         lines.forEach((s, i) => line(s, 516, 40 + (i - (lines.length - 1) / 2) * pitch, 112, Math.min(18, pitch - 2)));

@@ -2,7 +2,7 @@ import type { PricingSettings } from '../../utils/pricingRules';
 import { Product, ProductVariant } from '../../types';
 import { isMulticolorSuffix } from '../products/multicolorStones';
 import { FINISH_CODES, STONE_CODES_MEN, STONE_CODES_WOMEN } from '../../constants';
-import { codifyPrice, formatCurrency, getLabelDisplayPrice } from '../../utils/pricingEngine';
+import { codifyPrice, formatCurrency, getLabelDisplayPrice, splitSkuComponents } from '../../utils/pricingEngine';
 import { SIZE_TYPE_LENGTH, type ProductSizingInfo } from '../../utils/sizing';
 
 export type LabelFormat = 'standard' | 'simple' | 'retail';
@@ -27,6 +27,24 @@ export interface BuiltLabelText {
   price: string;
   metal: string;
   size: string;
+}
+
+/** Keep the finish and the complete stone identifier together below the master.
+ * Prefer the saved variant boundary, including masters ending in S or MS. */
+export function retailSkuRows(t: BuiltLabelText): string[] {
+  const code = t.displaySku;
+  if (!code) return [];
+  if (code === t.sourceSku && t.suffix && code === t.skuMaster + t.suffix) {
+    return [t.skuMaster, t.suffix];
+  }
+  const { master, suffix } = splitSkuComponents(code);
+  if (!suffix || !/^[A-ZΑ-Ω]+$/i.test(suffix)) return [code];
+  const tail = suffix.toUpperCase();
+  const stone = (value: string) => !!(STONE_CODES_MEN[value] || STONE_CODES_WOMEN[value]);
+  if (stone(tail) || (FINISH_CODES[tail[0]] && (tail.length === 1 || stone(tail.slice(1))))) {
+    return [master, suffix];
+  }
+  return [code];
 }
 
 export function formatStandardLabelSize(

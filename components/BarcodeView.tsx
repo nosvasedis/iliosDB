@@ -14,6 +14,7 @@ import {
 } from '../utils/standardLabelLayout';
 import {
     buildLabelText,
+    retailSkuRows,
     composeStandardLabelPriceLine,
     formatStandardLabelSize,
     LabelTextOverrides,
@@ -161,9 +162,7 @@ const BarcodeView: React.FC<Props> = ({
             ? fitRetailStoneLabelText(labelText.stone, retailMetrics.rightColumnMaxWidthMm, retailMetrics.stoneMaxHeightMm)
             : null;
 
-        const isCustomDisplaySku = Boolean(labelOverrides?.displaySku && labelOverrides.displaySku !== labelText.sourceSku);
-        const skuMaster = isCustomDisplaySku ? labelText.displaySku : labelText.skuMaster;
-        const suffixStr = isCustomDisplaySku ? '' : labelText.suffix;
+        const skuRows = retailSkuRows(labelText);
         
         return (
             <div className="label-container" style={{ ...containerStyle, position: 'relative', padding: 0 }}>
@@ -175,7 +174,7 @@ const BarcodeView: React.FC<Props> = ({
                     <span className="text-[8px] text-slate-400 font-bold uppercase -rotate-90">Κατάληξη</span>
                 </div>
 
-                {/* Left pane: QR + SKU — always starts at 36.5 mm */}
+                {/* Left pane: QR + SKU */}
                 <div style={{
                     position: 'absolute',
                     left: `${retailMetrics.leftPaneStartMm}mm`,
@@ -204,15 +203,12 @@ const BarcodeView: React.FC<Props> = ({
                             />
                         )}
                     </div>
-                    <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-start' }}>
-                        <span className="font-black block uppercase leading-none" style={{ fontSize: `${retailMetrics.skuFontMm}mm` }}>
-                            {skuMaster}
-                        </span>
-                        {suffixStr && (
-                            <span className="font-black block uppercase leading-none mt-[0.5mm]" style={{ fontSize: `${retailMetrics.suffixFontMm}mm` }}>
-                                {suffixStr}
+                    <div style={{ width: '10.5mm', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5mm', fontFamily: '"Arial Black", Arial, sans-serif' }}>
+                        {skuRows.map((row, i) => (
+                            <span key={i} className="font-black block leading-none whitespace-nowrap" style={{ fontSize: `${Math.min(i ? 2.875 : 3.25, 13 / row.length)}mm` }}>
+                                {row}
                             </span>
-                        )}
+                        ))}
                     </div>
                 </div>
 
