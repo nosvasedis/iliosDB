@@ -1,3 +1,4 @@
+import { changedWholesaleLocks, wholesaleLock } from '../../utils/wholesaleLocks';
 import { describe, expect, it } from 'vitest';
 import { Gender, GlobalSettings, Material, Product, ProductionType } from '../../types';
 import {
@@ -5,6 +6,7 @@ import {
   countManualSellingPrices,
   filterPricingList,
   getCommitCandidates,
+  resolveManualPreview,
   isSellingPriceManual,
   pricesMatch,
   resolveSellingPriceManualOverride,
@@ -71,6 +73,39 @@ function makeProduct(overrides: Partial<Product> = {}): Product {
 }
 
 describe('bulkPricingPreview', () => {
+  it.each(['formula', 'target', 'adjust'] as const)('protects locks with %s even when manual prices are included', markupMode => {
+    const options = { mode: 'selling' as const, markupMode, markupPercent: 20 };
+    const locked = makeProduct({ wholesale_locked_suffixes: ['X'] });
+    const rows = resolveManualPreview(buildBulkPricingPreview([locked], settings, materials, options), true);
+    expect(filterPricingList(rows, 'locked', 'pn1x')).toHaveLength(1);
+    expect(getCommitCandidates(rows).map(row => row.sku)).toEqual(['PN1P']);
+    expect(summarizePricingPreview(rows)).toMatchObject({ locked: 1, willUpdate: 1, manual: 0 });
+    const all = makeProduct({ wholesale_locked: true });
+    expect(getCommitCandidates(resolveManualPreview(buildBulkPricingPreview([all], settings, materials, options), true))).toEqual([]);
+    expect(buildBulkPricingPreview([all], settings, materials, { ...options, mode: 'cost' }).every(row => !row.lock)).toBe(true);
+  });
+
+  it('only writes actual differences and previews manual replacement at its computed value', () => {
+    const options = { mode: 'selling' as const, markupMode: 'adjust' as const, markupPercent: 10 };
+    const items = [makeProduct(), makeProduct({ sku: 'STX304', is_component: true })];
+    const rows = buildBulkPricingPreview(items, settings, materials, options);
+    expect(rows).toHaveLength(2);
+    expect(resolveManualPreview(rows, true).find(row => row.isManualPrice)?.newPrice).toBe(55);
+    const same = resolveManualPreview(buildBulkPricingPreview(items, settings, materials, { ...options, markupPercent: 0 }), true);
+    expect(getCommitCandidates(same)).toHaveLength(0);
+    expect(filterPricingList(same, 'unchanged', '')).toHaveLength(2);
+  });
+  it('keeps individual selections when a SKU is unlocked and removes obsolete suffixes', () => {
+    const p = makeProduct({ wholesale_locked: true, wholesale_locked_suffixes: ['X', 'deleted'] });
+    const unlocked = { ...p, wholesale_locked: false };
+    expect(wholesaleLock(p, 'new')).toBe('sku');
+    expect(wholesaleLock(unlocked, 'X')).toBe('variant');
+    expect(wholesaleLock(unlocked, 'P')).toBeNull();
+    expect(changedWholesaleLocks(p, unlocked)).toEqual({ wholesale_locked: false, wholesale_locked_suffixes: ['X'] });
+    const clean = makeProduct({ wholesale_locked_suffixes: ['X'] });
+    expect(changedWholesaleLocks(clean, { ...clean, weight_g: 4 })).toEqual({});
+  });
+
   it('detects manual selling prices on variants', () => {
     const product = makeProduct();
     expect(isSellingPriceManual(product, 'X', true)).toBe(true);
@@ -112,21 +147,11 @@ describe('bulkPricingPreview', () => {
       markupPercent: 0,
     });
 
-    const defaultCommit = getCommitCandidates(preview, {
-      mode: 'selling',
-      markupMode: 'formula',
-      forceApplyFormula: false,
-      includeManualPrices: false,
-    });
+    const defaultCommit = getCommitCandidates(preview);
 
     expect(defaultCommit.some((item) => item.variantSuffix === 'X')).toBe(false);
 
-    const includeManual = getCommitCandidates(preview, {
-      mode: 'selling',
-      markupMode: 'formula',
-      forceApplyFormula: true,
-      includeManualPrices: true,
-    });
+    const includeManual = getCommitCandidates(resolveManualPreview(preview, true));
 
     expect(includeManual.some((item) => item.variantSuffix === 'X')).toBe(true);
   });

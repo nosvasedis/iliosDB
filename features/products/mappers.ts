@@ -92,6 +92,8 @@ type RawProductRow = {
   labor_technician_manual_override?: boolean | null;
   labor_plating_x_manual_override?: boolean | null;
   labor_plating_d_manual_override?: boolean | null;
+  wholesale_locked?: boolean;
+  wholesale_locked_suffixes?: string[];
   labor_casting_manual_override?: boolean | null;
   selling_price_manual_override?: boolean | null;
 };
@@ -297,6 +299,8 @@ function mapProductRow(
     active_price: Number(row.active_price || 0),
     draft_price: Number(row.draft_price || 0),
     selling_price: Number(row.selling_price || 0),
+    wholesale_locked: !!row.wholesale_locked,
+    wholesale_locked_suffixes: row.wholesale_locked_suffixes ?? [],
     selling_price_manual_override: !!row.selling_price_manual_override,
     stock_qty: customStock[context.centralWarehouseId] || 0,
     sample_qty: customStock[context.showroomWarehouseId] || 0,

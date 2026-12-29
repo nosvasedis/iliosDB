@@ -1,6 +1,7 @@
+import { wholesaleLock } from '../../utils/wholesaleLocks';
 import { formatNumber } from '../../utils/numberFormat';
 import React from 'react';
-import { Calculator, Eye, Layers, Trash2, Wand2 } from 'lucide-react';
+import { Calculator, Eye, Layers, Lock, LockOpen, Trash2, Wand2 } from 'lucide-react';
 import { GlobalSettings, Material, Product, ProductVariant } from '../../types';
 import { formatCurrency, formatDecimal, getVariantComponents } from '../../utils/pricingEngine';
 import SkuColorizedText from '../SkuColorizedText';
@@ -10,6 +11,7 @@ import SmartVariantAddPanel from './SmartVariantAddPanel';
 import { FINISH_DOTS } from './DetailsHeader';
 import { DetailsButton, DetailsIconButton, DetailsSection, getMarginTone } from './detailsUi';
 import type { SkuPricing } from './useSkuPricing';
+import { toggleVariantLock, WholesaleLockNote, WholesaleLockSwitch } from './WholesaleLocks';
 
 export default function VariantsPanel({
     product,
@@ -69,9 +71,12 @@ export default function VariantsPanel({
                     ? `Μ.Ο. περιθωρίου ${formatDecimal(averageMargin, 1)}%${unpricedCount > 0 ? ` · ${formatNumber(unpricedCount)} χωρίς τιμή` : ''}`
                     : undefined}
                 actions={!isComponent && sortedVariants.length > 0 ? (
-                    <DetailsButton icon={Calculator} onClick={() => pricing.handleApplyAllSuggestions('formula')}>
-                        Αυτόματη τιμολόγηση
-                    </DetailsButton>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <WholesaleLockSwitch product={product} setProduct={setProduct} />
+                        <DetailsButton icon={Calculator} disabled={!!product.wholesale_locked} onClick={() => pricing.handleApplyAllSuggestions('formula')}>
+                            Αυτόματη τιμολόγηση
+                        </DetailsButton>
+                    </div>
                 ) : undefined}
             >
                 {sortedVariants.length === 0 ? (
@@ -87,7 +92,7 @@ export default function VariantsPanel({
                                     {!isComponent && <th className="px-3 py-2 text-right">Χονδρική</th>}
                                     {!isComponent && <th className="px-3 py-2 text-right">Λιανική</th>}
                                     {!isComponent && <th className="px-3 py-2 text-right">Περιθώριο</th>}
-                                    <th className="w-28 px-2 py-2" />
+                                    <th className="w-36 px-2 py-2" />
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
@@ -98,6 +103,7 @@ export default function VariantsPanel({
                                     const cost = v.active_price || 0;
                                     const margin = price > 0 ? ((price - cost) / price) * 100 : 0;
                                     const tone = getMarginTone(margin);
+                                    const lock = isComponent ? null : wholesaleLock(product, v.suffix);
                                     return (
                                         <tr key={v.suffix} className={`group transition-colors ${isActive ? 'bg-laurel-50/60' : 'hover:bg-slate-50'}`}>
                                             <td className="whitespace-nowrap px-3 py-2">
@@ -121,11 +127,13 @@ export default function VariantsPanel({
                                                     <div className="relative ml-auto w-24">
                                                         <input
                                                             type="number" step="0.1"
+                                                            disabled={!!lock}
+                                                            title={lock ? 'Κλειδωμένη χονδρική' : undefined}
                                                             value={v.selling_price || ''}
                                                             placeholder="—"
                                                             onChange={e => updateVariant(v.suffix, { selling_price: parseFloat(e.target.value) })}
                                                             aria-label={`Χονδρική ${product.sku}${v.suffix}`}
-                                                            className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-1.5 pr-6 text-right text-sm font-semibold tabular-nums text-slate-900 outline-hidden transition-colors hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15"
+                                                            className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-1.5 pr-6 text-right text-sm font-semibold tabular-nums text-slate-900 outline-hidden transition-colors hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15 disabled:bg-slate-50 disabled:text-slate-500 disabled:hover:border-slate-200"
                                                         />
                                                         <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-500">€</span>
                                                     </div>
@@ -147,7 +155,17 @@ export default function VariantsPanel({
                                                 <div className="flex items-center justify-end gap-0.5">
                                                     <DetailsIconButton icon={Eye} label={isActive ? 'Σε προβολή στην καρτέλα' : 'Προβολή στην καρτέλα'} active={isActive} onClick={() => onViewVariant(index)} />
                                                     {!isComponent && (
-                                                        <DetailsIconButton icon={Wand2} label="Υπολογισμός τιμής με τον τύπο" onClick={() => pricing.applyFormulaToVariant(v.suffix)} />
+                                                        <DetailsIconButton
+                                                            icon={lock ? Lock : LockOpen}
+                                                            label={lock === 'sku' ? 'Κλειδωμένη μαζί με όλο τον κωδικό' : lock ? 'Ξεκλείδωμα χονδρικής' : 'Κλείδωμα χονδρικής'}
+                                                            aria-pressed={!!lock}
+                                                            active={!!lock}
+                                                            disabled={lock === 'sku'}
+                                                            onClick={() => setProduct(prev => toggleVariantLock(prev, v.suffix))}
+                                                        />
+                                                    )}
+                                                    {!isComponent && (
+                                                        <DetailsIconButton icon={Wand2} label="Υπολογισμός τιμής με τον τύπο" disabled={!!lock} onClick={() => pricing.applyFormulaToVariant(v.suffix)} />
                                                     )}
                                                     <DetailsIconButton icon={Trash2} label="Διαγραφή παραλλαγής" variant="danger" onClick={() => deleteVariant(v.suffix)} />
                                                 </div>
@@ -159,6 +177,7 @@ export default function VariantsPanel({
                         </table>
                     </div>
                 )}
+                {!isComponent && <WholesaleLockNote product={product} />}
             </DetailsSection>
 
             <SmartVariantAddPanel

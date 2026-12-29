@@ -168,6 +168,8 @@ export interface Product {
   active_price: number;
   draft_price: number;
   selling_price: number;
+  wholesale_locked?: boolean;
+  wholesale_locked_suffixes?: string[];
   selling_price_manual_override?: boolean;
 
   // Inventory

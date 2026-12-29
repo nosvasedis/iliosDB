@@ -1,3 +1,4 @@
+import { wholesaleLock } from '../../utils/wholesaleLocks';
 import React, { useState } from 'react';
 import { GlobalSettings, Material, Product, ProductVariant } from '../../types';
 import { estimateVariantCost, getSuggestedWholesalePriceForProduct, roundPrice } from '../../utils/pricingEngine';
@@ -64,18 +65,21 @@ export function useSkuPricing({
         return roundPrice(total / (1 - marginDecimal), settings);
     };
 
-    /** Finish-group hint uses the group's first variant as representative. */
+    /** Finish-group hint uses the group's first editable variant as representative. */
     const getSuggestedPriceForFinishGroup = (finishCode: string, mode: 'formula' | 'margin' = 'formula', margin: number = 0) => {
-        const representative = (finishGroups[finishCode] || [])[0];
+        const group = finishGroups[finishCode] || [];
+        const representative = group.find(v => !wholesaleLock(editedProduct, v.suffix)) ?? group[0];
         return getSuggestedPriceForVariant(representative ? representative.suffix : '', mode, margin);
     };
 
     const handleApplyAllSuggestions = (mode: 'formula' | 'margin') => {
+        if (editedProduct.wholesale_locked) return showToast('Η χονδρική του κωδικού είναι κλειδωμένη.', 'info');
         const updates = [...(editedProduct.variants || [])];
         let masterPriceUpdate = editedProduct.selling_price;
         let updateCount = 0;
 
         updates.forEach((variant, idx) => {
+            if (wholesaleLock(editedProduct, variant.suffix)) return;
             const suggested = getSuggestedPriceForVariant(variant.suffix, mode, targetMargin);
             if (Math.abs((variant.selling_price || 0) - suggested) > 0.01) {
                 updates[idx] = { ...variant, selling_price: suggested, selling_price_manual_override: false };

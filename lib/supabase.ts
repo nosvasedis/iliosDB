@@ -217,7 +217,7 @@ const sanitizeProductData = (data: any) => {
         'labor_plating_d', 'labor_subcontract', 'labor_stone_setting',
         'labor_casting_manual_override', 'labor_technician_manual_override',
         'labor_plating_x_manual_override', 'labor_plating_d_manual_override',
-        'selling_price_manual_override'
+        'selling_price_manual_override', 'wholesale_locked', 'wholesale_locked_suffixes'
     ];
 
     const sanitized: any = {};
@@ -3627,15 +3627,16 @@ const apiMethods = {
         await commitMutation('price_snapshots', 'DELETE', null, { match: { id } });
     },
 
-    revertToPriceSnapshot: async (id: string): Promise<void> => {
+    revertToPriceSnapshot: async (id: string): Promise<number> => {
         // Reads every page: a plain select stops at 1.000 rows and would restore only part of the catalogue.
         const items = await api.getPriceSnapshotItems(id);
         if (items.length === 0) throw new Error('Το αντίγραφο δεν περιέχει τιμές.');
-        for (let offset = 0; offset < items.length; offset += 20) {
-            await Promise.all(items.slice(offset, offset + 20).map((item) => (item.variant_suffix
-                ? commitMutation('product_variants', 'UPDATE', { selling_price: item.price }, { match: { product_sku: item.product_sku, suffix: item.variant_suffix }, noSelect: true })
-                : commitMutation('products', 'UPDATE', { selling_price: item.price }, { match: { sku: item.product_sku }, noSelect: true }))));
-        }
+        const { data, error } = await supabase.rpc('apply_wholesale_changes', {
+            restoring: true,
+            changes: items.map(item => ({ sku: item.product_sku, suffix: item.variant_suffix, price: item.price })),
+        });
+        if (error) throw error;
+        return Number(data);
     },
 
     // NEW: Bulletproof Reconciliation Function

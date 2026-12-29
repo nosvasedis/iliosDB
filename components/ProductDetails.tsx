@@ -1,3 +1,4 @@
+import { changedWholesaleLocks } from '../utils/wholesaleLocks';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { productDraftSnapshot } from '../lib/editorSnapshots';
@@ -345,6 +346,7 @@ export default function ProductDetails({ product, allProducts, allMaterials, onC
             const { anyPartQueued } = await saveProductGraph({
                 finalMasterSku: finalEditedProduct.sku,
                 productData: {
+                    ...changedWholesaleLocks(product, finalEditedProduct),
                     sku: finalEditedProduct.sku,
                     prefix: finalEditedProduct.sku.substring(0, 2),
                     category: finalEditedProduct.category,

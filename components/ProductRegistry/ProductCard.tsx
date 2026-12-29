@@ -1,6 +1,7 @@
+import { wholesaleLock } from '../../utils/wholesaleLocks';
 import { formatDecimal, formatNumber } from '../../utils/numberFormat';
 import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Factory, Globe, ImageIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Factory, Globe, ImageIcon, Lock } from 'lucide-react';
 import { GlobalSettings, Material, Product, ProductVariant, ProductionType } from '../../types';
 import { calculateProductCost, estimateVariantCost, formatCurrency } from '../../utils/pricingEngine';
 import { resolveInvoiceTotalWeight } from '../../utils/invoiceTotalWeight';
@@ -123,6 +124,7 @@ const ProductCard: React.FC<Props> = React.memo(({
         displayCost = variantEst.total;
     }
 
+    const lock = wholesaleLock(product, currentVariant?.suffix ?? null);
     const profit = displayPrice - displayCost;
     const margin = displayPrice > 0 ? (profit / displayPrice) * 100 : 0;
 
@@ -235,7 +237,9 @@ const ProductCard: React.FC<Props> = React.memo(({
                 <div className="mt-auto pt-3">
                     <div className="flex items-end justify-between gap-3 border-t border-slate-100 pt-3">
                         <div className="min-w-0">
-                            <div className="text-[11px] text-slate-500">Χονδρική</div>
+                            <div className="flex items-center gap-1 text-[11px] text-slate-500">Χονδρική
+                                {lock && <span role="img" aria-label="Κλειδωμένη χονδρική" title="Κλειδωμένη χονδρική"><Lock size={12} className="text-slate-400" aria-hidden /></span>}
+                            </div>
                             <div className={`text-lg font-semibold leading-tight tabular-nums ${displayPrice > 0 ? 'text-slate-900' : 'text-amber-700'}`}>
                                 {displayPrice > 0 ? formatCurrency(displayPrice) : <span className="text-sm">Χωρίς τιμή</span>}
                             </div>

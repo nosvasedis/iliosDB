@@ -1,3 +1,6 @@
+import { wholesaleLock } from './wholesaleLocks';
+import { isLegalReservedItemCode } from './legalItemCodes';
+import { isSpecialCreationSku } from './specialCreationSku';
 import { GlobalSettings, Material, Product } from '../types';
 import { formatDecimal } from './numberFormat';
 import {
@@ -9,8 +12,8 @@ import {
 
 export type PricingMode = 'cost' | 'selling';
 export type MarkupMode = 'adjust' | 'target' | 'formula';
-export type PricingListFilter = 'all' | 'changes' | 'manual' | 'unchanged';
-export type PricingItemStatus = 'will_update' | 'manual_protected' | 'unchanged';
+export type PricingListFilter = 'locked' | 'all' | 'changes' | 'manual' | 'unchanged';
+export type PricingItemStatus = 'locked' | 'will_update' | 'manual_protected' | 'unchanged';
 export type PricingSortBy = 'sku' | 'diff_desc' | 'margin_asc';
 
 export interface BulkPricingItem {
@@ -22,6 +25,8 @@ export interface BulkPricingItem {
   category: string;
   currentPrice: number;
   newPrice: number;
+  lock?: ReturnType<typeof wholesaleLock>;
+  candidatePrice?: number;
   suggestedPrice?: number;
   costBasis: number;
   isVariant: boolean;
@@ -30,10 +35,12 @@ export interface BulkPricingItem {
   status: PricingItemStatus;
 }
 
-const PRICE_TOLERANCE = 0.01;
+function eligible(product: Product, mode: PricingMode) {
+  return mode === 'cost' || (!product.is_component && !isLegalReservedItemCode(product.sku) && !isSpecialCreationSku(product.sku));
+}
 
 export function pricesMatch(a: number, b: number): boolean {
-  return Math.abs(a - b) <= PRICE_TOLERANCE;
+  return Math.abs(a - b) < 0.01 - 1e-9;
 }
 
 export function isSellingPriceManual(
@@ -68,6 +75,7 @@ export function buildBulkPricingPreview(
   },
 ): BulkPricingItem[] {
   const items = products.flatMap((product) => {
+    if (!eligible(product, options.mode)) return [];
     const productItems: BulkPricingItem[] = [];
 
     const processItem = (
@@ -95,8 +103,6 @@ export function buildBulkPricingPreview(
 
       if (options.mode === 'cost') {
         newVal = freshCost;
-      } else if (isManualPrice) {
-        newVal = currentVal;
       } else {
         if (options.markupMode === 'adjust') {
           newVal = roundPrice(currentVal * (1 + options.markupPercent / 100), settings);
@@ -108,8 +114,11 @@ export function buildBulkPricingPreview(
         }
       }
 
-      const hasChange = !isManualPrice && !pricesMatch(newVal, currentVal);
-      const status: PricingItemStatus = isManualPrice
+      const lock = options.mode === 'selling' ? wholesaleLock(product, variantSuffix) : null;
+      const candidatePrice = newVal;
+      if (lock || isManualPrice) newVal = currentVal;
+      const hasChange = !lock && !isManualPrice && !pricesMatch(newVal, currentVal);
+      const status: PricingItemStatus = lock ? 'locked' : isManualPrice
         ? 'manual_protected'
         : hasChange
           ? 'will_update'
@@ -125,6 +134,8 @@ export function buildBulkPricingPreview(
         currentPrice: currentVal,
         newPrice: newVal,
         suggestedPrice,
+        candidatePrice,
+        lock,
         costBasis: freshCost,
         isVariant: isVariantRow,
         hasChange,
@@ -169,7 +180,8 @@ export function flattenInventoryForPricing(
   mode: PricingMode,
 ): BulkPricingItem[] {
   return products
-    .flatMap((p) => {
+    .filter(p => eligible(p, mode))
+    .flatMap<BulkPricingItem>((p) => {
       if (p.variants && p.variants.length > 0) {
         return p.variants.map((v) => ({
           id: `${p.sku}-${v.suffix}`,
@@ -182,6 +194,7 @@ export function flattenInventoryForPricing(
           newPrice: mode === 'cost' ? (v.active_price || 0) : (v.selling_price || 0),
           suggestedPrice: undefined,
           costBasis: v.active_price || 0,
+          lock: mode === 'selling' ? wholesaleLock(p, v.suffix) : null,
           isVariant: true,
           hasChange: false,
           isManualPrice: mode === 'selling' && !!v.selling_price_manual_override,
@@ -201,6 +214,7 @@ export function flattenInventoryForPricing(
           newPrice: mode === 'cost' ? (p.active_price || 0) : (p.selling_price || 0),
           suggestedPrice: undefined,
           costBasis: p.active_price || 0,
+          lock: mode === 'selling' ? wholesaleLock(p, null) : null,
           isVariant: false,
           hasChange: false,
           isManualPrice: mode === 'selling' && !!p.selling_price_manual_override,
@@ -214,9 +228,10 @@ export function flattenInventoryForPricing(
 export function countManualSellingPrices(products: Product[]): number {
   let count = 0;
   products.forEach((product) => {
+    if (!eligible(product, 'selling') || product.wholesale_locked) return;
     if (product.variants && product.variants.length > 0) {
       product.variants.forEach((variant) => {
-        if (variant.selling_price_manual_override) count += 1;
+        if (!wholesaleLock(product, variant.suffix) && variant.selling_price_manual_override) count += 1;
       });
     } else if (product.selling_price_manual_override) {
       count += 1;
@@ -242,7 +257,8 @@ export function filterPricingList(
     if (!pricingItemMatchesSearch(item, normalizedTerm)) return false;
     if (filter === 'all') return true;
     if (filter === 'changes') return item.status === 'will_update';
-    if (filter === 'manual') return item.status === 'manual_protected';
+    if (filter === 'locked') return !!item.lock;
+    if (filter === 'manual') return item.isManualPrice && !item.lock;
     if (filter === 'unchanged') return item.status === 'unchanged';
     return true;
   });
@@ -281,32 +297,24 @@ export function sortPricingList(
   return sorted;
 }
 
-export function getCommitCandidates(
-  items: BulkPricingItem[],
-  options: {
-    mode: PricingMode;
-    markupMode: MarkupMode;
-    forceApplyFormula: boolean;
-    includeManualPrices: boolean;
-  },
-): BulkPricingItem[] {
-  if (options.mode === 'cost') {
-    return items.filter((item) => item.hasChange);
-  }
-
-  const forceApply =
-    options.markupMode === 'formula' && options.forceApplyFormula;
-
-  return items.filter((item) => {
-    if (item.isManualPrice && !options.includeManualPrices) return false;
-    if (forceApply) return true;
-    return item.hasChange;
+export function resolveManualPreview(items: BulkPricingItem[], includeManual: boolean): BulkPricingItem[] {
+  if (!includeManual) return items;
+  return items.map(item => {
+    if (item.lock || !item.isManualPrice || item.candidatePrice == null) return item;
+    const hasChange = !pricesMatch(item.candidatePrice, item.currentPrice);
+    return { ...item, newPrice: item.candidatePrice, hasChange, status: hasChange ? 'will_update' : 'unchanged' };
   });
+}
+
+export function getCommitCandidates(items: BulkPricingItem[]): BulkPricingItem[] {
+  return items.filter(item => !item.lock && item.status === 'will_update' && item.hasChange);
 }
 
 export function summarizePricingPreview(items: BulkPricingItem[]) {
   return {
     total: items.length,
+    locked: items.filter(item => item.lock).length,
+    manual: items.filter(item => item.isManualPrice && !item.lock).length,
     willUpdate: items.filter((item) => item.status === 'will_update').length,
     manualProtected: items.filter((item) => item.status === 'manual_protected').length,
     unchanged: items.filter((item) => item.status === 'unchanged').length,

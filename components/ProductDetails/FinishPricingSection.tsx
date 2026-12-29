@@ -1,6 +1,7 @@
-import { formatNumber } from '../../utils/numberFormat';
+import { wholesaleLock } from '../../utils/wholesaleLocks';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 import React from 'react';
-import { ArrowUpRight, Calculator, Coins } from 'lucide-react';
+import { ArrowUpRight, Calculator, Coins, Lock } from 'lucide-react';
 import { Product, ProductVariant } from '../../types';
 import { FINISH_CODES } from '../../constants';
 import { formatCurrency, formatDecimal } from '../../utils/pricingEngine';
@@ -8,6 +9,7 @@ import { TABLE_HEAD, TABLE_NUMBER, TABLE_ROW } from '../ui/kit';
 import { FINISH_DOTS } from './DetailsHeader';
 import { DetailsButton, DetailsSection, detailsMonoInputClass, getMarginTone } from './detailsUi';
 import type { SkuPricing } from './useSkuPricing';
+import { WholesaleLockNote, WholesaleLockSwitch } from './WholesaleLocks';
 
 const HEAD_CELL = 'px-3 py-2 font-semibold';
 
@@ -48,6 +50,8 @@ export function PriceRow({
     suggested = 0,
     retailMultiplier,
     showSuggestion = false,
+    lockedCount = 0,
+    locked = false,
     onChange,
 }: {
     label: string;
@@ -58,6 +62,10 @@ export function PriceRow({
     suggested?: number;
     retailMultiplier: number;
     showSuggestion?: boolean;
+    /** Every price of the line is locked: shown, not edited. */
+    locked?: boolean;
+    /** Locked variants inside a line that can still be edited. */
+    lockedCount?: number;
     /** `manual` is false when the user accepts the formula suggestion. */
     onChange: (value: number, manual: boolean) => void;
 }) {
@@ -72,7 +80,7 @@ export function PriceRow({
                     {dotClass && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`} aria-hidden />}
                     {label}
                     {typeof variantCount === 'number' && (
-                        <span className="whitespace-nowrap text-xs font-normal text-slate-500">{formatNumber(variantCount)} κωδ.</span>
+                        <span className="whitespace-nowrap text-xs font-normal text-slate-500">{formatNumber(variantCount)} κωδ.{!locked && lockedCount > 0 && ` · ${formatCount(lockedCount, 'κλειδωμένη', 'κλειδωμένες')}`}</span>
                     )}
                 </span>
             </td>
@@ -80,8 +88,11 @@ export function PriceRow({
             <td className={`px-3 py-2 ${TABLE_NUMBER} ${price > 0 && price < cost ? 'font-semibold text-red-700' : 'text-slate-700'}`}>{price > 0 ? formatCurrency(price - cost) : '—'}</td>
             <td className="px-3 py-2">
                 <div className="relative ml-auto w-28">
+                    {locked && <Lock size={13} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />}
                     <input
                         type="number" step="0.01"
+                        disabled={locked}
+                        title={locked ? 'Κλειδωμένη χονδρική' : undefined}
                         aria-label={`Χονδρική ${label}`}
                         className={`${detailsMonoInputClass} pr-7 text-right`}
                         value={price}
@@ -94,7 +105,7 @@ export function PriceRow({
             <td className={`px-3 py-2 font-semibold ${TABLE_NUMBER} ${price > 0 ? tone.text : 'text-slate-400'}`}>{price > 0 ? `${formatDecimal(margin, 1)}%` : '—'}</td>
             {showSuggestion && (
                 <td className="px-3 py-2 text-right">
-                    <DetailsButton icon={ArrowUpRight} onClick={() => onChange(suggested, false)} disabled={matchesSuggestion} title="Εφαρμογή προτεινόμενης τιμής">
+                    <DetailsButton icon={ArrowUpRight} onClick={() => onChange(suggested, false)} disabled={locked || matchesSuggestion} title="Εφαρμογή προτεινόμενης τιμής">
                         {matchesSuggestion ? 'Ίδια με πρόταση' : `Εφαρμογή ${formatDecimal(suggested, 2)}€`}
                     </DetailsButton>
                 </td>
@@ -124,12 +135,14 @@ export default function FinishPricingSection({
     retailMultiplier: number;
 }) {
     const { showRepriceTool, toggleRepriceTool, targetMargin, setTargetMargin, getSuggestedPriceForFinishGroup, handleApplyAllSuggestions } = pricing;
+    const allLocked = !!product.wholesale_locked;
+    const showTool = showRepriceTool && !allLocked;
 
     const setGroupPrice = (group: ProductVariant[], value: number, manual: boolean) => {
         const suffixes = new Set(group.map(v => v.suffix));
         setProduct(prev => ({
             ...prev,
-            variants: (prev.variants || []).map(v => suffixes.has(v.suffix)
+            variants: (prev.variants || []).map(v => !wholesaleLock(prev, v.suffix) && suffixes.has(v.suffix)
                 ? { ...v, selling_price: value, selling_price_manual_override: manual }
                 : v),
         }));
@@ -141,12 +154,15 @@ export default function FinishPricingSection({
             title="Τιμές χονδρικής"
             subtitle={hasVariants ? 'Ανά φινίρισμα — εφαρμόζεται σε όλες τις παραλλαγές της ομάδας' : 'Βασική τιμή πώλησης'}
             actions={(
-                <DetailsButton icon={Calculator} pressed={showRepriceTool} onClick={toggleRepriceTool} title="Εργαλείο ανατιμολόγησης">
-                    Ανατιμολόγηση
-                </DetailsButton>
+                <div className="flex flex-wrap items-center gap-2">
+                    <WholesaleLockSwitch product={product} setProduct={setProduct} />
+                    <DetailsButton icon={Calculator} pressed={showRepriceTool} disabled={allLocked} onClick={toggleRepriceTool} title="Εργαλείο ανατιμολόγησης">
+                        Ανατιμολόγηση
+                    </DetailsButton>
+                </div>
             )}
         >
-            <PriceTable firstColumn="Φινίρισμα" showSuggestion={showRepriceTool} retailMultiplier={retailMultiplier} profitLabel={pricing.profitLabel}>
+            <PriceTable firstColumn="Φινίρισμα" showSuggestion={showTool} retailMultiplier={retailMultiplier} profitLabel={pricing.profitLabel}>
                 {!hasVariants && (
                     <PriceRow
                         label={FINISH_CODES['']}
@@ -155,30 +171,37 @@ export default function FinishPricingSection({
                         cost={masterCost}
                         suggested={getSuggestedPriceForFinishGroup('', 'formula', targetMargin)}
                         retailMultiplier={retailMultiplier}
-                        showSuggestion={showRepriceTool}
+                        showSuggestion={showTool}
+                        locked={allLocked}
                         onChange={(value, manual) => setProduct(prev => ({ ...prev, selling_price: value, selling_price_manual_override: manual }))}
                     />
                 )}
                 {hasVariants && sortedFinishCodes.map(code => {
                     const group = finishGroups[code];
+                    // The line shows a price that follows the typing, so a locked variant cannot stand for the group.
+                    const shown = group.find(v => !wholesaleLock(product, v.suffix)) ?? group[0];
+                    const lockedCount = group.filter(v => wholesaleLock(product, v.suffix)).length;
                     return (
                         <PriceRow
                             key={code}
                             label={FINISH_CODES[code] || (code === '' ? 'Λουστρέ' : code)}
                             dotClass={FINISH_DOTS[code] || FINISH_DOTS['']}
-                            price={group[0]?.selling_price || 0}
-                            cost={group[0]?.active_price || 0}
+                            price={shown?.selling_price || 0}
+                            cost={shown?.active_price || 0}
                             variantCount={group.length}
                             suggested={getSuggestedPriceForFinishGroup(code, 'formula', targetMargin)}
                             retailMultiplier={retailMultiplier}
-                            showSuggestion={showRepriceTool}
+                            showSuggestion={showTool}
+                            locked={lockedCount === group.length}
+                            lockedCount={lockedCount}
                             onChange={(value, manual) => setGroupPrice(group, value, manual)}
                         />
                     );
                 })}
             </PriceTable>
+            <WholesaleLockNote product={product} />
 
-            {showRepriceTool && (
+            {showTool && (
                 <div className="mt-4 rounded-xl bg-slate-50 p-4 animate-in fade-in">
                     <div className="flex flex-wrap items-end gap-4">
                         <label className="min-w-56 flex-1">

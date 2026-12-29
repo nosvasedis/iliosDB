@@ -11,6 +11,7 @@ import { CalcFigure, DetailsButton, DetailsField, DetailsSection, detailsInputCl
 import { PriceRow, PriceTable } from './FinishPricingSection';
 import { SkipCastingToggle } from './OverviewInHousePanel';
 import type { SkuPricing } from './useSkuPricing';
+import { WholesaleLockNote, WholesaleLockSwitch } from './WholesaleLocks';
 
 export interface ImportedCostAnalysis {
     silver: number;
@@ -124,9 +125,12 @@ export default function OverviewImportedPanel({
                                 icon={Euro}
                 title="Εμπορική πολιτική"
                 actions={(
-                    <DetailsButton icon={Calculator} pressed={showRepriceTool} onClick={toggleRepriceTool} title="Εργαλείο ανατιμολόγησης">
-                        Ανατιμολόγηση
-                    </DetailsButton>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <WholesaleLockSwitch product={product} setProduct={setProduct} />
+                        <DetailsButton icon={Calculator} pressed={showRepriceTool} disabled={!!product.wholesale_locked} onClick={toggleRepriceTool} title="Εργαλείο ανατιμολόγησης">
+                            Ανατιμολόγηση
+                        </DetailsButton>
+                    </div>
                 )}
             >
                 <PriceTable firstColumn="Τιμή" retailMultiplier={retailMultiplier} profitLabel={pricing.profitLabel}>
@@ -135,10 +139,12 @@ export default function OverviewImportedPanel({
                         price={product.selling_price}
                         cost={masterCost}
                         retailMultiplier={retailMultiplier}
+                        locked={!!product.wholesale_locked}
                         onChange={(value) => setProduct(prev => ({ ...prev, selling_price: value, selling_price_manual_override: true }))}
                     />
                 </PriceTable>
-                {showRepriceTool && (
+                <WholesaleLockNote product={product} />
+                {showRepriceTool && !product.wholesale_locked && (
                     <div className="mt-4 flex flex-wrap items-end gap-4 rounded-xl bg-slate-50 p-4 animate-in fade-in">
                         <label>
                             <span className="mb-1.5 block text-xs font-semibold text-slate-600">Στόχος περιθωρίου (%)</span>

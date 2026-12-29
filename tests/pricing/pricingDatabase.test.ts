@@ -34,6 +34,7 @@ describe('pricing PostgreSQL transaction and policy validation', () => {
     await db.exec(readFileSync(new URL('../../supabase/migrations/20260930201149_protect_pricing_policy_edits.sql', import.meta.url), 'utf8'));
     await db.exec(readFileSync(new URL('../../supabase/migrations/20260930202430_explicit_manual_price_replacement.sql', import.meta.url), 'utf8'));
     await db.exec(readFileSync(new URL('../../supabase/migrations/20261229120000_wholesale_pricing_method.sql', import.meta.url), 'utf8'));
+    await db.exec(readFileSync(new URL('../../supabase/migrations/20261229082547_wholesale_price_locks.sql', import.meta.url), 'utf8'));
   }, 60000);
   beforeEach(async () => {
     await db.exec(`RESET ROLE; DELETE FROM pricing_recalculation_runs; DELETE FROM product_variants; DELETE FROM products; DELETE FROM global_settings; DELETE FROM recipes; DELETE FROM materials; DELETE FROM orders;
@@ -42,6 +43,42 @@ describe('pricing PostgreSQL transaction and policy validation', () => {
       INSERT INTO products(sku,weight_g,active_price,draft_price,selling_price,labor_casting,labor_technician) VALUES('RN1',10,16.5,16.5,43,1.5,5);
       INSERT INTO product_variants VALUES('RN1','',16.5,43,false), ('RN1','X',16.5,70,true);
       INSERT INTO orders VALUES(1,43);`);
+  });
+  it('keeps individual locks during manual replacement and still updates cost', async () => {
+    await db.exec("update products set wholesale_locked_suffixes = array['X']");
+    const s = await snapshot();
+    const plan = buildCatalogueRepricing(s, { replaceManualSelling: true });
+    expect(plan.lockedCodes).toEqual(['RN1X']);
+    expect(plan.rows.find(row => row.suffix === 'X')?.values).not.toHaveProperty('selling_price');
+    await apply(s.fingerprint, plan.rows.map(({ sku, suffix, values }) => ({ sku, suffix, values })), true);
+    const after = await snapshot();
+    expect(after.variants.find(v => v.suffix === 'X')).toMatchObject({ selling_price_manual_override: true });
+    expect(Number(after.variants.find(v => v.suffix === 'X')?.selling_price)).toBe(70);
+    expect(Number(after.variants.find(v => v.suffix === 'X')?.active_price)).not.toBe(16.5);
+  });
+  it('rolls back stale bulk edits, distinguishes empty suffix from master and protects restores', async () => {
+    const write = (restoring = false) => db.query('select apply_wholesale_changes($1,$2) n', [
+      [{ sku: 'RN1', suffix: null, previous: 43, manual: false, price: 99 },
+       { sku: 'RN1', suffix: '', previous: 43, manual: false, price: 95 }], restoring]);
+    await db.exec("update products set wholesale_locked_suffixes = array['']");
+    await expect(write()).rejects.toThrow(/Κλειδωμένος/);
+    expect(Number((await snapshot()).products[0].selling_price)).toBe(43);
+    expect((await write(true)).rows[0]).toMatchObject({ n: 1 });
+    expect(Number((await snapshot()).variants.find(v => v.suffix === '')?.selling_price)).toBe(43);
+    await db.exec("update products set wholesale_locked = true");
+    expect((await write(true)).rows[0]).toMatchObject({ n: 0 });
+    const plan = buildCatalogueRepricing(await snapshot(), { replaceManualSelling: true });
+    expect(plan.lockedCodes).toHaveLength(3);
+    expect(plan.rows.every(row => row.values.selling_price === undefined)).toBe(true);
+  });
+  it('checks original values and manual state before returning a changed price to automatic', async () => {
+    const change = (manual: boolean) => db.query('select apply_wholesale_changes($1)', [
+      [{ sku: 'RN1', suffix: 'X', previous: 70, manual, price: 54 }]]);
+    await expect(change(false)).rejects.toThrow(/άλλαξε/);
+    await change(true);
+    const x = (await snapshot()).variants.find(v => v.suffix === 'X')!;
+    expect(x.selling_price_manual_override).toBe(false);
+    expect(Number(x.selling_price)).toBe(54);
   });
   afterAll(async () => { await db?.close(); });
   it('updates the master and every variant atomically, stores exact recovery values and leaves orders alone', async () => {

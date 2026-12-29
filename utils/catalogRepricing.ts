@@ -1,3 +1,4 @@
+import { wholesaleLock } from './wholesaleLocks';
 import type { GlobalSettings, Material, Product } from '../types';
 import { ProductionType } from '../types';
 import { mapProductsWithRelations } from '../features/products/mappers';
@@ -22,6 +23,7 @@ export interface CataloguePriceChange {
   values: Record<string, number>;
   before: Record<string, number | null>;
   manualSelling: boolean;
+  locked: boolean;
   /** Shared cost, the wholesale price stored now and the one the active method gives (null where the method does not price the code). */
   cost: number;
   storedSelling: number | null;
@@ -37,7 +39,7 @@ export function mapPricingSnapshot(snapshot: PricingCatalogSnapshot): { settings
   return { settings: { ...INITIAL_SETTINGS, ...snapshot.settings, silver_price_gram: Number(snapshot.settings.silver_price_gram) }, products, materials };
 }
 
-export function buildCatalogueRepricing(snapshot: PricingCatalogSnapshot, options: { replaceManualSelling?: boolean } = {}): { rows: CataloguePriceChange[]; masterCount: number; variantCount: number; manualCount: number; serviceCount: number } {
+export function buildCatalogueRepricing(snapshot: PricingCatalogSnapshot, options: { replaceManualSelling?: boolean } = {}): { rows: CataloguePriceChange[]; masterCount: number; variantCount: number; lockedCodes: string[]; manualCodes: string[]; manualCount: number; serviceCount: number } {
   const { settings, products, materials } = mapPricingSnapshot(snapshot);
   if (!Number.isFinite(settings.silver_price_gram) || settings.silver_price_gram < 0) throw new Error('Μη έγκυρη τιμή ασημιού.');
   const productsMap = new Map(products.map(p => [p.sku, p]));
@@ -62,13 +64,17 @@ export function buildCatalogueRepricing(snapshot: PricingCatalogSnapshot, option
     }
   };
   const rows: CataloguePriceChange[] = [];
-  let manualCount = 0; let serviceCount = 0;
+  const lockedCodes: string[] = [];
+  const manualCodes: string[] = [];
+  let serviceCount = 0;
   for (const product of products) {
     if (isLegalReservedItemCode(product.sku) || isSpecialCreationSku(product.sku)) { serviceCount++; continue; }
     checkRecipe(product, new Set(), 0);
     const rawMaster = snapshot.products.find(p => p.sku === product.sku)!;
     const process = (suffix: string | null, raw: Record<string, any>, manual: boolean) => {
-      if (manual) manualCount++;
+      const locked = !!wholesaleLock(product, suffix);
+      if (locked) lockedCodes.push(product.sku + (suffix ?? ' (βασικός)'));
+      else if (manual && !product.is_component) manualCodes.push(product.sku + (suffix ?? ' (βασικός)'));
       const cost = suffix === null
         ? calculateProductCost(product, settings, materials, products, 0, new Set(), undefined, productsMap, materialsMap)
         : estimateVariantCost(product, suffix, settings, materials, products, undefined, productsMap, materialsMap);
@@ -88,7 +94,7 @@ export function buildCatalogueRepricing(snapshot: PricingCatalogSnapshot, option
       }
       // STX is priced as a component cost by the existing new-product flow.
       const suggestedSelling = product.is_component ? null : getWholesalePriceFromProductCost(product, cost, settings);
-      if ((!manual || options.replaceManualSelling) && suggestedSelling !== null) values.selling_price = suggestedSelling;
+      if (!locked && (!manual || options.replaceManualSelling) && suggestedSelling !== null) values.selling_price = suggestedSelling;
       const before: Record<string, number | null> = {};
       for (const [key, value] of Object.entries(values)) {
         if (!Number.isFinite(value) || value < 0 || value > 100000000) throw new Error(`Μη έγκυρη τιμή: ${product.sku}${suffix ?? ''}`);
@@ -97,7 +103,7 @@ export function buildCatalogueRepricing(snapshot: PricingCatalogSnapshot, option
         // the transaction also resets its flag to automatic formula pricing.
         if (before[key] !== null && Math.abs(before[key]! - value) < 0.000001 && !(key === 'selling_price' && manual && options.replaceManualSelling)) { delete values[key]; delete before[key]; }
       }
-      if (Object.keys(values).length) rows.push({ sku: product.sku, suffix, values, before, manualSelling: manual, cost: cost.total, storedSelling: raw.selling_price == null ? null : Number(raw.selling_price), suggestedSelling });
+      if (Object.keys(values).length) rows.push({ sku: product.sku, suffix, values, before, locked, manualSelling: manual, cost: cost.total, storedSelling: raw.selling_price == null ? null : Number(raw.selling_price), suggestedSelling });
     };
     process(null, rawMaster, !!product.selling_price_manual_override);
     for (const variant of product.variants || []) {
@@ -105,5 +111,5 @@ export function buildCatalogueRepricing(snapshot: PricingCatalogSnapshot, option
       process(variant.suffix, rawVariant, !!variant.selling_price_manual_override);
     }
   }
-  return { rows, masterCount: rows.filter(r => r.suffix === null).length, variantCount: rows.filter(r => r.suffix !== null).length, manualCount, serviceCount };
+  return { rows, lockedCodes, masterCount: rows.filter(r => r.suffix === null).length, variantCount: rows.filter(r => r.suffix !== null).length, manualCodes, manualCount: manualCodes.length, serviceCount };
 }

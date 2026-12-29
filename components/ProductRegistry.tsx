@@ -1,3 +1,5 @@
+import { wholesaleLock } from '../utils/wholesaleLocks';
+import { WholesaleLockMark } from './ProductDetails/WholesaleLocks';
 import { useOpenRequest } from '../features/navigation/openRequest';
 import { ThemeFilter, ComponentFamilyFilter, ComponentFamilyBadge } from './catalog/ProductClassificationFilters';
 import { isStoneResource } from '../features/resources/stoneFamilies';
@@ -12,7 +14,7 @@ import { formatCount, formatDecimal, formatNumber } from '../utils/numberFormat'
 import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { Product, ProductVariant, GlobalSettings, Collection, Material, Mold, Gender, PlatingType, ProductionType } from '../types';
 import { splitRegistryStones } from '../features/products/stoneGroups';
-import { Check, Database, ImageIcon, Edit3, Tag, Puzzle, X, LayoutGrid, List, Printer, Factory, ShoppingBag, Lock, ChevronLeft, ChevronRight, Plus, ScanLine, SlidersHorizontal, Wand2 } from 'lucide-react';
+import { Check, Database, ImageIcon, Edit3, Tag, Puzzle, X, LayoutGrid, List, Printer, Factory, ShoppingBag, ChevronLeft, ChevronRight, Plus, ScanLine, SlidersHorizontal, Wand2 } from 'lucide-react';
 import ProductDetails from './ProductDetails';
 import NewProduct from './NewProduct';
 import BarcodeScanner from './BarcodeScanner';
@@ -818,6 +820,7 @@ export default function ProductRegistry({ setPrintItems }: Props) {
                                 const profit = item.price - item.cost;
                                 const margin = item.price > 0 ? (profit / item.price) * 100 : 0;
                                 const invoiceTotalWeight = item.invoiceWeight;
+                                const lock = wholesaleLock(item.product, item.variant?.suffix ?? null);
                                 const isManualPrice = item.variant ? item.variant.selling_price_manual_override : item.product.selling_price_manual_override;
 
                                 const prevItem = virtualRow.index > 0 ? tableVariants[virtualRow.index - 1] : null;
@@ -915,6 +918,8 @@ export default function ProductRegistry({ setPrintItems }: Props) {
                                                             onBlur={() => handleSavePrice(item.variantSku)}
                                                         />
                                                     </div>
+                                                ) : lock ? (
+                                                    <div className="py-1 text-base font-semibold tabular-nums text-slate-900">{formatCurrency(item.price)}</div>
                                                 ) : (
                                                     <button
                                                         type="button"
@@ -926,8 +931,10 @@ export default function ProductRegistry({ setPrintItems }: Props) {
                                                         {formatCurrency(item.price)}
                                                     </button>
                                                 )}
-                                                {isManualPrice && (
-                                                    <div className="flex items-center justify-end gap-1 text-[11px] font-medium text-amber-700"><Lock size={11} aria-hidden /> Χειροκίνητη</div>
+                                                {lock ? (
+                                                    <div className="flex justify-end"><WholesaleLockMark lock={lock} className="text-[11px]" /></div>
+                                                ) : isManualPrice && (
+                                                    <div className="text-[11px] font-medium text-amber-700">Χειροκίνητη</div>
                                                 )}
                                             </div>
                                         </div>
