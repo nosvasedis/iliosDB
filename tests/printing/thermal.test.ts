@@ -44,18 +44,20 @@ describe('USB labels', () => {
         vi.stubGlobal('document',{createElement:()=>({getContext:()=>ctx})});
         try {
             const result = thermalLabel({...retail,labelOverrides:{price:'39 €',stone:'Ζιργκόν'}});
-            expect(ctx.translate).toHaveBeenCalledWith(0, 3);
+            expect(ctx.translate).not.toHaveBeenCalled();
             expect(result.count).toBe(3);
             expect(atob(result.bits)).toHaveLength(5760);
             expect(rects.length).toBeGreaterThan(10);
-            expect(lines.map(([x]) => x)).toEqual([396, 396, 516, 516, 516]);
-            for (const [x,,w] of rects.slice(1)) {
-                expect(x).toBeGreaterThanOrEqual(35.5*8);
-                expect(x+w).toBeLessThan(57*8);
+            expect(lines.map(([x,y]) => [x,y])).toEqual([[381,35],[381,62],[504,29],[504,49],[504,69]]);
+            for (const [x,y,w,h] of rects.slice(1)) {
+                expect(x).toBeGreaterThanOrEqual(273);
+                expect(x+w).toBeLessThanOrEqual(337);
+                expect(y).toBeGreaterThanOrEqual(16);
+                expect(y+h).toBeLessThanOrEqual(79);
             }
             for (const [x,,w] of lines) {
-                expect(x-w/2).toBeGreaterThan(35.3*8);
-                expect(x+w/2 < 57*8 || x-w/2 > 57*8).toBe(true);
+                expect(x-w/2).toBeGreaterThanOrEqual(344);
+                expect(x+w/2 <= 418 || x-w/2 >= 448).toBe(true);
                 expect(x+w/2).toBeLessThanOrEqual(72*8);
             }
             expect(atob(thermalLabel(item).bits)).toHaveLength(3600);

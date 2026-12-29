@@ -1,5 +1,4 @@
 import QRCode from 'qrcode';
-import { RETAIL_LEFT_PANE_START_MM } from '../../utils/retailLabelLayout';
 import { buildLabelText, composeStandardLabelPriceLine, retailSkuRows } from './labelText';
 import type { PricingSettings } from '../../utils/pricingRules';
 import { transliterateForBarcode } from '../../utils/pricingEngine';
@@ -15,8 +14,10 @@ export function routeLabels(items: PrintLabelItem[]): ThermalModel | undefined {
     if (items.every(i => i.format !== 'retail')) return 'sato';
 }
 
-// 8 dots/mm. On the 78 mm stock the final 6 mm lie outside the 72 mm driver page.
-// The 35.3 mm tail and the crease at 57 mm must stay white.
+// The TSC's 72 mm page is offset on the 78 mm stock. The printed samples put
+// the end of the tail near dot 264 and the fold near 430, not at page x=456.
+// These coordinates are driver dots (8/mm), not CSS or stock coordinates.
+const TSC = { qrLeft: 273, qrTop: 16, skuCenter: 381, skuWidth: 74, detailsCenter: 504 };
 export function thermalLabel(item: PrintLabelItem, settings?: PricingSettings) {
     const t = buildLabelText({ ...item, settings, overrides: item.labelOverrides });
     const retail = item.format === 'retail';
@@ -28,7 +29,7 @@ export function thermalLabel(item: PrintLabelItem, settings?: PricingSettings) {
     c.fillRect(0, 0, canvas.width, canvas.height);
     c.fillStyle = 'black';
     // Measured feed correction in printer dots (8 dots/mm).
-    c.translate(0, retail ? 3 : 4);
+    if (!retail) c.translate(0, 4);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     function line(value: string, x: number, y: number, width: number, size: number, heavy = false) {
@@ -47,15 +48,14 @@ export function thermalLabel(item: PrintLabelItem, settings?: PricingSettings) {
         });
     }
     if (retail) {
-        const left = RETAIL_LEFT_PANE_START_MM * 8;
-        qr(left, 8, 64);
+        qr(TSC.qrLeft, TSC.qrTop, 64);
         const rows = retailSkuRows(t);
         rows.forEach((value, i) => {
-            line(value, left + 112, rows.length === 1 ? 40 : i ? 54 : 26, 84, i ? 23 : 26, true);
+            line(value, TSC.skuCenter, rows.length === 1 ? 48 : i ? 62 : 35, TSC.skuWidth, i ? 22 : 24, true);
         });
         const lines = [t.stone, t.brand, t.price, t.size].filter(Boolean);
-        const pitch = Math.min(22, 72 / lines.length);
-        lines.forEach((s, i) => line(s, 516, 40 + (i - (lines.length - 1) / 2) * pitch, 112, Math.min(18, pitch - 2)));
+        const pitch = Math.min(20, 60 / lines.length);
+        lines.forEach((s, i) => line(s, TSC.detailsCenter, 49 + (i - (lines.length - 1) / 2) * pitch, 112, Math.min(18, pitch - 1)));
     } else {
         line(t.displaySku, 120, 12, 226, 20);
         qr(88, 23, 64);
