@@ -48,7 +48,7 @@ describe('USB labels', () => {
             expect(result.count).toBe(3);
             expect(atob(result.bits)).toHaveLength(5760);
             expect(rects.length).toBeGreaterThan(10);
-            expect(lines.map(([x,y]) => [x,y])).toEqual([[381,35],[381,62],[504,29],[504,49],[504,69]]);
+            expect(lines.map(([x,y]) => [x,y])).toEqual([[376,35],[376,62],[504,29],[504,49],[504,69]]);
             for (const [x,y,w,h] of rects.slice(1)) {
                 expect(x).toBeGreaterThanOrEqual(273);
                 expect(x+w).toBeLessThanOrEqual(337);
@@ -56,9 +56,22 @@ describe('USB labels', () => {
                 expect(y+h).toBeLessThanOrEqual(79);
             }
             for (const [x,,w] of lines) {
-                expect(x-w/2).toBeGreaterThanOrEqual(344);
-                expect(x+w/2 <= 418 || x-w/2 >= 448).toBe(true);
+                expect(x-w/2).toBeGreaterThanOrEqual(342);
+                expect(x+w/2 <= 410 || x-w/2 >= 448).toBe(true);
                 expect(x+w/2).toBeLessThanOrEqual(72*8);
+            }
+            for (const [sku, suffix, selling_price, price] of [
+                ['RN193', 'AX', 60.9, '160909'],
+                ['RN034', 'PTY', 47.7, '147709'],
+            ] as const) {
+                const draw = vi.spyOn(ctx, 'fillText');
+                draw.mockClear();
+                thermalLabel({...retail, product:{sku, selling_price} as Product,
+                    variant:{suffix} as NonNullable<PrintLabelItem['variant']>, showPrice:true, codifiedPrice:true});
+                expect(draw).toHaveBeenCalledWith(sku, 376, 35, 68);
+                expect(draw).toHaveBeenCalledWith(suffix, 376, 62, 68);
+                expect(draw).toHaveBeenCalledWith(price, 504, expect.any(Number), 112);
+                draw.mockRestore();
             }
             expect(atob(thermalLabel(item).bits)).toHaveLength(3600);
             expect(ctx.translate).toHaveBeenLastCalledWith(0, 4);

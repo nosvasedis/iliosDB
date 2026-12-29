@@ -1,4 +1,5 @@
 import { supabase, isLocalMode } from '../../lib/supabase';
+import { appUpdates } from '../../lib/appUpdates';
 import { routeLabels, thermalLabel, type ThermalModel } from './thermal';
 import type { PrintLabelItem } from './printTypes';
 import type { GlobalSettings } from '../../types';
@@ -26,6 +27,14 @@ export async function dispatchLabels(items: PrintLabelItem[], settings: GlobalSe
     }
     const total = items.reduce((sum, item) => sum + item.quantity, 0);
     if (total > 500) throw Error('Επιτρέπονται έως 500 καρτελάκια ανά αποστολή.');
+    // The browser generates the dots. An already open tab can still have an older layout.
+    if (model === 'tsc' && total > 1) {
+        await appUpdates.check(true);
+        if (appUpdates.getSnapshot().availableBuildId &&
+            !window.confirm('Υπάρχει νεότερη έκδοση του iliosDB. Για την πιο πρόσφατη διάταξη πάτησε Ακύρωση και ενημέρωσε την εφαρμογή. Να εκτυπωθούν ' + total + ' καρτελάκια με την τρέχουσα έκδοση;')) {
+            return true;
+        }
+    }
     const pages = items.map(item => {
         const { bits, count } = thermalLabel(item, settings);
         return { bits, count };

@@ -17,7 +17,8 @@ export function routeLabels(items: PrintLabelItem[]): ThermalModel | undefined {
 // The TSC's 72 mm page is offset on the 78 mm stock. The printed samples put
 // the end of the tail near dot 264 and the fold near 430, not at page x=456.
 // These coordinates are driver dots (8/mm), not CSS or stock coordinates.
-const TSC = { qrLeft: 273, qrTop: 16, skuCenter: 381, skuWidth: 74, detailsCenter: 504 };
+// Reserve 20 dots before the fold even for a full-width master or finish.
+const TSC = { qrLeft: 273, qrTop: 16, skuCenter: 376, skuWidth: 68, detailsCenter: 504 };
 export function thermalLabel(item: PrintLabelItem, settings?: PricingSettings) {
     const t = buildLabelText({ ...item, settings, overrides: item.labelOverrides });
     const retail = item.format === 'retail';
