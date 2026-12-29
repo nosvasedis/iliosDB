@@ -12,3 +12,13 @@
 Η ένδειξη «Στην ουρά Windows» επιβεβαιώνει παράδοση στα Windows. Σε διακοπή σύνδεσης έλεγξε τις εκτυπώσεις προτού επαναλάβεις την αποστολή. Η αναμονή παραλαβής λήγει σε 60 δευτερόλεπτα. Μετά την παραλαβή δεν γίνεται αυτόματη επανάληψη.
 
 Για αποσύνδεση πάτησε «Αποσύνδεση» στον σταθμό. Για κατάργηση κλείσε το IliosPrint.exe από τη Διαχείριση Εργασιών και αφαίρεσε τη συντόμευση IliosPrint από το shell:startup και τον φάκελο %LOCALAPPDATA%\IliosPrint. Οι οδηγοί παραμένουν στα Windows.
+
+## Ενημέρωση & Επαναφορά (TSPL για TSC TTP-244)
+
+Σε ήδη εγκατεστημένο PC με τους οδηγούς και το `station.bin`:
+
+- **Ενημέρωση:** Τρέξε `Update.cmd` (ή `powershell -NoProfile -ExecutionPolicy Bypass -File print-agent\Update.ps1`). Μεταγλωττίζει το νέο `IliosPrint.exe` με TSPL, κρατά αντίγραφο ασφαλείας (`IliosPrint.exe.orig.bak` & `IliosPrint.exe.bak`), τρέχει έλεγχο `/check` (με αυτόματη επαναφορά αν αποτύχει) και επανεκκινεί το πρόγραμμα χωρίς να πειράξει οδηγούς ή σύζευξη.
+- **Επαναφορά (2 τρόποι):**
+  1. **Άμεσα από το iliosDB:** Ρυθμίσεις → Ετικέτες → Συγχρονισμός TSC TTP-244 → **Επαναφορά σε Windows Driver**.
+  2. **Επαναφορά παλιού `.exe` στο PC:** Τρέξε `Rollback.cmd` (ή `powershell -NoProfile -ExecutionPolicy Bypass -File print-agent\Rollback.ps1`).
+

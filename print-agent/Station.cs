@@ -78,9 +78,14 @@ class Station {
                 if(!SetPrinter(h,9,ref ptr,0)) throw new Exception("SetPrinter "+name+" "+Marshal.GetLastWin32Error());
             } finally { Marshal.FreeHGlobal(ptr);ClosePrinter(h); }
         }
-        public void Send(object[] pages) {
-            Validate();
+        public void Send(object[] pages, Map config) {
             if(!Connected(Usb())) throw new Exception("Disconnected");
+            var tspl=id=="tsc" ? TsplConfig.From(config) : null;
+            if(tspl!=null && tspl.IsTspl) {
+                TsplPrinter.Print(name,pages,width,height,tspl);
+                return;
+            }
+            Validate();
             using(var printer=new DotPrinter(name,mode,width,height)) {
                 printer.Begin(name);
                 foreach(Map page in pages) {
@@ -89,6 +94,11 @@ class Station {
                 }
                 printer.Finish();
             }
+        }
+        public void Calibrate(Map config) {
+            if(id!="tsc") throw new Exception("Calibration only supported on TSC");
+            if(!Connected(Usb())) throw new Exception("Disconnected");
+            TsplPrinter.Calibrate(name,TsplConfig.From(config));
         }
     }
     static Device[] devices={
@@ -134,12 +144,19 @@ class Station {
                 active=new HashSet<string>(ready);
                 Log(String.Join(", ",status));
                 if(check) return;
-                var job=Rpc("poll",new {devices=ready});
+                var job=Rpc("poll",new {devices=ready,tspl=true});
                 if(job.ContainsKey("id")) {
                     string state="error";
                     try {
-                        var pages=((System.Collections.IEnumerable)job["pages"]).Cast<object>().ToArray();
-                        devices.Single(d=>d.id==(string)job["model"]).Send(pages);
+                        var device=devices.Single(d=>d.id==(string)job["model"]);
+                        var kind=job.ContainsKey("kind") && job["kind"]!=null ? (string)job["kind"] : "print";
+                        var cfg=job.ContainsKey("config") ? job["config"] as Map : null;
+                        if(kind=="calibrate") {
+                            device.Calibrate(cfg);
+                        } else {
+                            var pages=((System.Collections.IEnumerable)job["pages"]).Cast<object>().ToArray();
+                            device.Send(pages,cfg);
+                        }
                         state="spooled";
                     } finally { Rpc("finish",new {id=job["id"],state}); }
                 }
