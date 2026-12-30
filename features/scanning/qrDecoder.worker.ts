@@ -43,6 +43,7 @@ workerScope.onmessage = async (event: MessageEvent<DecoderWorkerRequest>) => {
       height: message.height,
       durationMs: performance.now() - startedAt,
       ...diagnostics,
+      enhanced: message.enhanced,
       source: message.source,
     } satisfies DecoderWorkerResponse);
   } catch (error) {

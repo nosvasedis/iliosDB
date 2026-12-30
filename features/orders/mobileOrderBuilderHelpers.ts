@@ -27,6 +27,14 @@ export interface MobileOrderBuilderItemEditState {
   editEnamelColor?: OrderItem['enamel_color'];
 }
 
+/** Adds a line on top, or raises the quantity of the same line when it is already in the order. */
+export function addMobileOrderBuilderItem(items: OrderItem[], added: OrderItem): OrderItem[] {
+  const key = getOrderItemMatchKey(added);
+  const index = items.findIndex((item) => getOrderItemMatchKey(item) === key);
+  if (index < 0) return [added, ...items];
+  return items.map((item, position) => position === index ? { ...item, quantity: item.quantity + added.quantity } : item);
+}
+
 export function buildMobileOrderBuilderItems(
   items: OrderItem[],
   products: Product[],

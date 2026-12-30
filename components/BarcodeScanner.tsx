@@ -3,35 +3,40 @@ import { Button } from './ui/kit';
 import { formatDecimal, formatNumber } from '../utils/numberFormat';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Product } from '../types';
-import { CameraOff, Check, Flashlight, ImagePlus, RefreshCw, SwitchCamera, X } from 'lucide-react';
+import { AlertTriangle, CameraOff, Check, Flashlight, ImagePlus, RefreshCw, SwitchCamera, X } from 'lucide-react';
 import {
     EMPTY_SCAN_LOCK,
     computeObjectCoverCrop,
     describeCameraError,
+    dropScanLock,
     expireScanLock,
     getAdaptiveDecodeInterval,
     getScanLockProgress,
     isCurrentScannerSession,
-    isDuplicateScan,
     mapVideoPointToViewport,
     observeScanLock,
-    pickAimedCandidate,
+    pickLockedCandidate,
+    takeCompletedScan,
     type AimCandidate,
     type ScanLockState,
 } from '../features/scanning/scannerEngine';
 import {
     DecoderWorkerResponse,
     QrCandidate,
+    ScanFeedback,
     ScannerCapabilities,
     ScannerStatus,
 } from '../features/scanning/scannerTypes';
 import { SCANNER_COPY, SCANNER_STATUS_COPY } from '../features/scanning/scannerCopy';
 import { findProductByScannedCode } from '../utils/pricingEngine';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import SkuColorizedText from './SkuColorizedText';
 
 interface Props {
-    onScan: (result: string) => void;
+    /** May answer with what happened to the code; the scanner then shows it instead of a plain «read». */
+    onScan: (result: string) => ScanFeedback | void | Promise<void>;
     onClose: () => void;
+    /** Stays open and reads code after code until the user closes it. */
     continuous?: boolean;
     products?: Product[];
 }
@@ -74,6 +79,12 @@ const EMPTY_CAPABILITIES: ScannerCapabilities = {
 const AIM_RADIUS_RATIO = 0.34;
 const ROUND_BUTTON = 'grid h-12 w-12 shrink-0 place-items-center rounded-full bg-black/55 text-white transition-colors outline-hidden focus-visible:ring-2 focus-visible:ring-white';
 const ZOOM_PRESETS = [1, 1.5, 2, 3];
+/** How long the tick stays up after a code is read. The next code can be read meanwhile. */
+const SUCCESS_VISIBLE_MS = 700;
+/** A single-shot scanner stays this long after handing the code over, so the result can be seen. */
+const CLOSE_DELAY_MS = 280;
+const MAX_CAMERA_RETRIES = 2;
+const MAX_WORKER_RESTARTS = 2;
 
 function nativeResultToCandidate(result: BarcodeDetectorResult): QrCandidate | null {
     const text = result.rawValue?.trim() ?? '';
@@ -124,7 +135,23 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
     const attemptRef = useRef(0);
     const startedAtRef = useRef(0);
     const pauseUntilRef = useRef(0);
-    const lastAcceptedRef = useRef<{ text: string; at: number } | null>(null);
+    /** A single-shot scanner has handed its code over; nothing more may be read. */
+    const finishedRef = useRef(false);
+    /** The worker mode that last read the current code; repeated while the code is held. */
+    const enhancedHitRef = useRef(false);
+    const workerSentAtRef = useRef(0);
+    const workerRestartsRef = useRef(0);
+    /** Set to the reason once the decoder is given up and the phone has none of its own. */
+    const workerFailureRef = useRef<string | null>(null);
+    const workerRestartTimerRef = useRef<number | null>(null);
+    const cameraRetriesRef = useRef(0);
+    const cameraRetryTimerRef = useRef<number | null>(null);
+    const refocusTimerRef = useRef<number | null>(null);
+    /** The frame loop should be running; the watchdog revives it when frames stop. */
+    const loopActiveRef = useRef(false);
+    const lastFrameAtRef = useRef(0);
+    const photoBusyRef = useRef(false);
+    const startCameraRef = useRef<(deviceId?: string) => Promise<void>>(async () => undefined);
     const lockRef = useRef<ScanLockState>(EMPTY_SCAN_LOCK);
     const lockingTextRef = useRef<string | null>(null);
     const offTargetUntilRef = useRef(0);
@@ -134,13 +161,15 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
     const onCloseRef = useRef(onClose);
     const continuousRef = useRef(continuous);
     const activeCameraIdRef = useRef('');
-    const wasCameraActiveBeforeHideRef = useRef(false);
+    const wantsCameraRef = useRef(false);
     const scheduleFrameRef = useRef<(sessionId: number) => void>(() => undefined);
 
     const [status, setStatus] = useState<ScannerStatus>('opening');
     const [errorDetail, setErrorDetail] = useState('');
     const [lastScan, setLastScan] = useState('');
     const [scanCount, setScanCount] = useState(0);
+    const [scanSequence, setScanSequence] = useState(0);
+    const [feedback, setFeedback] = useState<ScanFeedback | null>(null);
     const [lockingText, setLockingText] = useState<string | null>(null);
     const [guidance, setGuidance] = useState<string>(SCANNER_COPY.initialGuidance);
     const [capabilities, setCapabilities] = useState<ScannerCapabilities>(EMPTY_CAPABILITIES);
@@ -168,6 +197,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
         if (fallbackTimerRef.current !== null) window.clearTimeout(fallbackTimerRef.current);
         frameCallbackRef.current = null;
         fallbackTimerRef.current = null;
+        loopActiveRef.current = false;
     }, []);
 
     /** Writes lock progress straight to the DOM so the ring animates at frame rate without re-rendering. */
@@ -196,6 +226,10 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
 
     const stopCamera = useCallback(() => {
         stopFrameLoop();
+        if (cameraRetryTimerRef.current !== null) window.clearTimeout(cameraRetryTimerRef.current);
+        if (refocusTimerRef.current !== null) window.clearTimeout(refocusTimerRef.current);
+        cameraRetryTimerRef.current = null;
+        refocusTimerRef.current = null;
         streamRef.current?.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
         trackRef.current = null;
@@ -206,78 +240,95 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
 
     const closeScanner = useCallback(() => {
         sessionRef.current += 1;
+        wantsCameraRef.current = false;
         stopCamera();
         onCloseRef.current();
     }, [stopCamera]);
 
-    const playSuccessFeedback = useCallback(async () => {
-        if ('vibrate' in navigator) navigator.vibrate([30, 45, 30]);
+    useEscapeToClose(closeScanner);
+
+    /** Phones only allow sound after a touch, so this runs when the scanner opens and on every touch. */
+    const prepareAudio = useCallback(() => {
         try {
             const AudioContextConstructor = window.AudioContext || (window as typeof window & {
                 webkitAudioContext?: typeof AudioContext;
             }).webkitAudioContext;
-            if (!AudioContextConstructor) return;
-            const context = audioContextRef.current ?? new AudioContextConstructor();
+            if (!AudioContextConstructor) return null;
+            const context = audioContextRef.current && audioContextRef.current.state !== 'closed'
+                ? audioContextRef.current
+                : new AudioContextConstructor();
             audioContextRef.current = context;
-            if (context.state === 'suspended') await context.resume();
+            if (context.state !== 'running') void context.resume().catch(() => undefined);
+            return context;
+        } catch {
+            return null;
+        }
+    }, []);
+
+    const playFeedback = useCallback((ok: boolean) => {
+        // Feedback is deliberately best-effort; decoding must never depend on audio or vibration.
+        try {
+            if ('vibrate' in navigator) navigator.vibrate(ok ? 60 : [80, 60, 80]);
+            const context = prepareAudio();
+            if (!context || context.state !== 'running') return;
             const oscillator = context.createOscillator();
             const gain = context.createGain();
             oscillator.connect(gain);
             gain.connect(context.destination);
-            oscillator.type = 'sine';
-            oscillator.frequency.setValueAtTime(1050, context.currentTime);
-            oscillator.frequency.exponentialRampToValueAtTime(1650, context.currentTime + 0.09);
-            gain.gain.setValueAtTime(0.07, context.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.16);
+            oscillator.type = ok ? 'sine' : 'square';
+            oscillator.frequency.setValueAtTime(ok ? 1050 : 240, context.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(ok ? 1650 : 180, context.currentTime + (ok ? 0.09 : 0.2));
+            gain.gain.setValueAtTime(ok ? 0.07 : 0.04, context.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + (ok ? 0.16 : 0.28));
             oscillator.start();
-            oscillator.stop(context.currentTime + 0.18);
-        } catch {
-            // Feedback is deliberately best-effort; decoding must never depend on audio.
-        }
-    }, []);
+            oscillator.stop(context.currentTime + (ok ? 0.18 : 0.3));
+        } catch { /* see above */ }
+    }, [prepareAudio]);
 
+    /** Hands the code over at once; everything after that is only what the user sees and hears. */
     const acceptResult = useCallback((rawValue: string) => {
         const text = rawValue.trim();
-        if (!text) return;
-        const now = Date.now();
-        if (isDuplicateScan(text, lastAcceptedRef.current, now)) return;
+        if (!text || finishedRef.current) return;
+        const single = !continuousRef.current;
+        if (single) {
+            finishedRef.current = true;
+            wantsCameraRef.current = false;
+        }
 
-        lastAcceptedRef.current = { text, at: now };
-        pauseUntilRef.current = performance.now() + (continuousRef.current ? 650 : 1000);
+        const answer = onScanRef.current(text);
+        const result = answer && 'ok' in answer ? answer : null;
+        const ok = result?.ok ?? true;
+        playFeedback(ok);
         setLockTarget(null);
         setLastScan(text);
-        setScanCount((count) => count + 1);
-        setStatus('success');
-        setGuidance(SCANNER_COPY.capturedGuidance);
-        void playSuccessFeedback();
+        setFeedback(result);
+        setScanSequence((sequence) => sequence + 1);
+        if (ok) setScanCount((count) => count + 1);
+        setStatus(ok ? 'success' : 'ready');
+        setGuidance(ok ? SCANNER_COPY.capturedGuidance : SCANNER_COPY.nextGuidance);
 
         if (successTimerRef.current !== null) window.clearTimeout(successTimerRef.current);
-        if (continuousRef.current) {
-            onScanRef.current(text);
-            successTimerRef.current = window.setTimeout(() => {
-                setStatus('ready');
-                setGuidance(SCANNER_COPY.nextGuidance);
-            }, 650);
-        } else {
-            // Long enough to see which code was read.
-            successTimerRef.current = window.setTimeout(() => {
-                onScanRef.current(text);
+        successTimerRef.current = window.setTimeout(() => {
+            if (single) {
                 closeScanner();
-            }, 520);
-        }
-    }, [closeScanner, playSuccessFeedback, setLockTarget]);
+                return;
+            }
+            setStatus((current) => current === 'success' ? 'ready' : current);
+            setGuidance(SCANNER_COPY.nextGuidance);
+        }, single ? CLOSE_DELAY_MS : SUCCESS_VISIBLE_MS);
+    }, [closeScanner, playFeedback, setLockTarget]);
 
     /**
-     * Single gate for every live decode. Only the code centred in the aim circle can build a
-     * lock, and it must hold there for a short dwell before it is accepted — so sweeping the
-     * phone across a tray of neighbouring labels never fires on the wrong piece.
+     * Single gate for every live decode. Only the code centred in the frame is considered, and its
+     * one pass starts when the camera rests on it — sweeping the phone across a tray of
+     * neighbouring labels never fires on the wrong piece.
      */
     const handleLiveCandidates = useCallback((videoCandidates: QrCandidate[], now: number) => {
         const video = videoRef.current;
         const viewport = viewportRef.current;
         const reticle = reticleRef.current;
         if (!video || !viewport || !reticle || !videoCandidates.length) return;
-        if (now < pauseUntilRef.current) return;
+        if (now < pauseUntilRef.current || finishedRef.current) return;
 
         const viewportBounds = viewport.getBoundingClientRect();
         const reticleBounds = reticle.getBoundingClientRect();
@@ -297,8 +348,15 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
             y: reticleBounds.top - viewportBounds.top + reticleBounds.height / 2,
             radius: reticleBounds.width * AIM_RADIUS_RATIO,
         };
-        const aimed = pickAimedCandidate(candidates, aim);
+        const aimed = pickLockedCandidate(candidates, aim, lockRef.current);
         if (!aimed) {
+            // The held code is still in view but no longer aimed at: the user moved on.
+            const held = lockRef.current.text;
+            if (held && candidates.some((candidate) => candidate.text === held)) {
+                lockRef.current = dropScanLock(lockRef.current);
+                setLockTarget(null);
+                setGuidance(SCANNER_COPY.readyGuidance);
+            }
             if (!lockRef.current.text && now > offTargetUntilRef.current) {
                 offTargetUntilRef.current = now + 1600;
                 setGuidance(SCANNER_COPY.offTargetGuidance);
@@ -306,13 +364,8 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
             return;
         }
 
-        const observation = observeScanLock(lockRef.current, aimed.text, now, undefined, aimed);
-        lockRef.current = observation.state;
-        if (observation.confirmed) {
-            acceptResult(aimed.text);
-            return;
-        }
-        if (!observation.state.text) return;
+        lockRef.current = observeScanLock(lockRef.current, aimed.text, now, undefined, aimed);
+        if (!lockRef.current.text) return;
 
         const box = targetBoxRef.current;
         if (box) {
@@ -322,10 +375,13 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
             box.style.transform = `translate3d(${aimed.x - side / 2}px, ${aimed.y - side / 2}px, 0)`;
             box.style.opacity = '1';
         }
-        if (lockingTextRef.current !== aimed.text) setGuidance(SCANNER_COPY.lockingGuidance);
+        if (lockingTextRef.current !== aimed.text) {
+            setGuidance(SCANNER_COPY.lockingGuidance);
+            // A new code is already on its way in; the tick of the previous one makes room.
+            setStatus((current) => current === 'success' ? 'ready' : current);
+        }
         setLockTarget(aimed.text);
-        paintLock(observation.progress);
-    }, [acceptResult, paintLock, setLockTarget]);
+    }, [setLockTarget]);
 
     const captureCameraFrame = useCallback((fullFrame: boolean): { image: ImageData; transform: CaptureTransform } | null => {
         const video = videoRef.current;
@@ -386,16 +442,20 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
         if (now < pauseUntilRef.current) return;
 
         attemptRef.current += 1;
-        const fullFrame = attemptRef.current % 5 === 0;
+        // While a code is held, repeat exactly what read it instead of trying the other modes.
+        const holding = lockRef.current.text !== null;
+        const fullFrame = !holding && attemptRef.current % 5 === 0;
         const capture = captureCameraFrame(fullFrame);
         if (!capture || !workerRef.current) return;
         const { image, transform } = capture;
 
-        const enhanced = now - startedAtRef.current >= 600 && attemptRef.current % 2 === 0;
-        if (enhanced) setStatus((current) => current === 'success' ? current : 'difficult-print');
+        const enhanced = holding
+            ? enhancedHitRef.current
+            : now - startedAtRef.current >= 600 && attemptRef.current % 2 === 0;
         const requestId = ++requestRef.current;
         captureTransformsRef.current.set(requestId, transform);
         workerInFlightRef.current = true;
+        workerSentAtRef.current = now;
         workerRef.current.postMessage({
             type: 'decode',
             sessionId: sessionRef.current,
@@ -412,10 +472,17 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
     const processVideoFrame = useCallback((now: number, sessionId: number) => {
         if (sessionId !== sessionRef.current || !trackRef.current || trackRef.current.readyState !== 'live') return;
         scheduleFrameRef.current(sessionId);
+        lastFrameAtRef.current = performance.now();
+        cameraRetriesRef.current = 0;
+        if (finishedRef.current) return;
 
-        const lock = expireScanLock(lockRef.current, now);
+        const completed = takeCompletedScan(expireScanLock(lockRef.current, now), now);
+        const lock = completed.state;
         lockRef.current = lock;
-        if (lock.text) {
+        if (completed.text) {
+            acceptResult(completed.text);
+            if (finishedRef.current) return;
+        } else if (lock.text) {
             paintLock(getScanLockProgress(lock, now));
         } else if (lockingTextRef.current) {
             setLockTarget(null);
@@ -429,7 +496,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
             video &&
             !nativeInFlightRef.current &&
             now >= pauseUntilRef.current &&
-            now - nativeLastAttemptRef.current >= 100
+            now - nativeLastAttemptRef.current >= 60
         ) {
             nativeLastAttemptRef.current = now;
             nativeInFlightRef.current = true;
@@ -446,10 +513,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
         }
 
         dispatchFrameToWorker(now);
-        if (now - startedAtRef.current > 600 && status !== 'success') {
-            setStatus((current) => current === 'ready' ? 'difficult-print' : current);
-        }
-    }, [dispatchFrameToWorker, handleLiveCandidates, paintLock, setLockTarget, status]);
+    }, [acceptResult, dispatchFrameToWorker, handleLiveCandidates, paintLock, setLockTarget]);
 
     useEffect(() => {
         scheduleFrameRef.current = (sessionId: number) => {
@@ -466,7 +530,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
         };
     }, [processVideoFrame]);
 
-    const initializeCapabilities = useCallback(async (track: MediaStreamTrack) => {
+    const initializeCapabilities = useCallback(async (track: MediaStreamTrack, sessionId: number) => {
         const getCapabilities = (track as MediaStreamTrack & { getCapabilities?: () => Record<string, unknown> }).getCapabilities;
         const raw = getCapabilities ? getCapabilities.call(track) as Record<string, any> : {};
         const focusModes = Array.isArray(raw.focusMode) ? raw.focusMode as string[] : [];
@@ -483,7 +547,8 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
             continuousFocus: focusModes.includes('continuous'),
             tapToFocus: focusModes.includes('single-shot') || Boolean(raw.pointsOfInterest),
         };
-        setCapabilities(nextCapabilities);
+        // Until the lens really zooms, the preview keeps its digital zoom.
+        setCapabilities({ ...nextCapabilities, zoom: null });
 
         if (nextCapabilities.continuousFocus) {
             try {
@@ -495,27 +560,31 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
             const startZoom = Math.min(zoomCapability.max, Math.max(zoomCapability.min, 1.2));
             try {
                 await track.applyConstraints({ advanced: [{ zoom: startZoom } as MediaTrackConstraintSet] });
+                if (sessionId !== sessionRef.current) return;
+                setCapabilities(nextCapabilities);
                 setZoom(startZoom);
             } catch {
-                setCapabilities((current) => ({ ...current, zoom: null }));
-                setZoom(1.2);
+                // The preview keeps its own digital zoom.
             }
-        } else {
-            setZoom(1.2);
         }
     }, []);
 
     const startCamera = useCallback(async (deviceId?: string) => {
         const sessionId = ++sessionRef.current;
         stopCamera();
+        wantsCameraRef.current = true;
+        photoBusyRef.current = false;
+        pauseUntilRef.current = 0;
         attemptRef.current = 0;
         captureTransformsRef.current.clear();
         setCapabilities(EMPTY_CAPABILITIES);
+        setZoom(1.2);
         setErrorDetail('');
         setStatus('opening');
         setGuidance(SCANNER_COPY.startingGuidance);
 
         if (!navigator.mediaDevices?.getUserMedia) {
+            wantsCameraRef.current = false;
             setStatus('camera-unavailable');
             setErrorDetail(SCANNER_COPY.cameraUnsupported);
             return;
@@ -572,28 +641,93 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
                     video.addEventListener('loadedmetadata', handleMetadata, { once: true });
                 });
             }
+            if (sessionId !== sessionRef.current) return;
             await video.play();
-            if (!trackRef.current) throw new Error('Camera returned no video track.');
-            await initializeCapabilities(trackRef.current);
-            const settings = trackRef.current.getSettings();
-            const resolvedCameraId = settings.deviceId ?? deviceId ?? '';
-            activeCameraIdRef.current = resolvedCameraId;
-            setActiveCameraId(resolvedCameraId);
-            const devices = await navigator.mediaDevices.enumerateDevices();
-            setCameras(devices.filter((item) => item.kind === 'videoinput'));
+            if (sessionId !== sessionRef.current) return;
+            const track = trackRef.current;
+            if (!track) throw new Error('Camera returned no video track.');
+            // Another app, a call or the system can take the camera away; take it back.
+            track.addEventListener('ended', () => {
+                if (sessionId === sessionRef.current && wantsCameraRef.current && document.visibilityState === 'visible') {
+                    void startCameraRef.current(activeCameraIdRef.current || undefined);
+                }
+            });
+
+            // Read from the first frame; focus, zoom and torch are set up alongside.
             startedAtRef.current = performance.now();
+            lastFrameAtRef.current = startedAtRef.current;
             nextWorkerAttemptRef.current = startedAtRef.current;
-            setStatus(workerReadyRef.current ? 'ready' : 'warming');
+            loopActiveRef.current = true;
+            if (workerFailureRef.current && !nativeDetectorRef.current) {
+                setErrorDetail(workerFailureRef.current);
+                setStatus('error');
+            } else {
+                setStatus(workerReadyRef.current || nativeDetectorRef.current ? 'ready' : 'warming');
+            }
             setGuidance(SCANNER_COPY.readyGuidance);
             scheduleFrameRef.current(sessionId);
+
+            const resolvedCameraId = track.getSettings().deviceId ?? deviceId ?? '';
+            activeCameraIdRef.current = resolvedCameraId;
+            setActiveCameraId(resolvedCameraId);
+            void initializeCapabilities(track, sessionId).catch(() => undefined);
+            void navigator.mediaDevices.enumerateDevices()
+                .then((devices) => {
+                    if (sessionId === sessionRef.current) setCameras(devices.filter((item) => item.kind === 'videoinput'));
+                })
+                .catch(() => undefined);
         } catch (error) {
             if (sessionId !== sessionRef.current) return;
             stopCamera();
             const info = describeCameraError(error);
+            // A camera that was just released, or was slow to wake, usually opens on the next try.
+            if ((info.status === 'camera-busy' || info.status === 'error') && cameraRetriesRef.current < MAX_CAMERA_RETRIES) {
+                cameraRetriesRef.current += 1;
+                cameraRetryTimerRef.current = window.setTimeout(
+                    () => void startCameraRef.current(deviceId),
+                    400 * cameraRetriesRef.current,
+                );
+                return;
+            }
+            wantsCameraRef.current = false;
             setStatus(info.status);
             setErrorDetail(info.detail);
         }
     }, [initializeCapabilities, stopCamera]);
+
+    useEffect(() => {
+        startCameraRef.current = startCamera;
+    }, [startCamera]);
+
+    const failPhoto = useCallback((detail: string) => {
+        photoBusyRef.current = false;
+        pauseUntilRef.current = 0;
+        setStatus('error');
+        setErrorDetail(detail);
+    }, []);
+
+    /** The decoder stopped or never loaded: start a fresh one, and give up only when nothing else can read. */
+    const recoverWorker = useCallback((detail: string) => {
+        workerReadyRef.current = false;
+        workerInFlightRef.current = false;
+        if (photoBusyRef.current) failPhoto(SCANNER_COPY.photoReadFailure);
+        if (workerRestartTimerRef.current !== null) return;
+        if (workerRestartsRef.current < MAX_WORKER_RESTARTS) {
+            workerRestartsRef.current += 1;
+            workerRestartTimerRef.current = window.setTimeout(() => {
+                workerRestartTimerRef.current = null;
+                setWorkerGeneration((generation) => generation + 1);
+            }, 300 * workerRestartsRef.current);
+            return;
+        }
+        workerFailureRef.current = detail;
+        if (nativeDetectorRef.current) {
+            setStatus((current) => current === 'warming' ? 'ready' : current);
+            return;
+        }
+        setErrorDetail(detail);
+        setStatus('error');
+    }, [failPhoto]);
 
     useEffect(() => {
         const worker = new Worker(new URL('../features/scanning/qrDecoder.worker.ts', import.meta.url), { type: 'module' });
@@ -606,9 +740,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
                 return;
             }
             if (message.type === 'init-error') {
-                workerReadyRef.current = false;
-                setErrorDetail(SCANNER_COPY.engineLoadFailure);
-                setStatus((current) => current === 'opening' ? current : 'error');
+                recoverWorker(SCANNER_COPY.engineLoadFailure);
                 return;
             }
 
@@ -617,10 +749,15 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
             captureTransformsRef.current.delete(message.requestId);
             if (!isCurrentScannerSession(message.sessionId, sessionRef.current)) return;
             if (message.type === 'decode-error') {
+                if (message.source === 'photo') {
+                    failPhoto(SCANNER_COPY.photoReadFailure);
+                    return;
+                }
                 nextWorkerAttemptRef.current = performance.now() + 250;
                 return;
             }
 
+            workerRestartsRef.current = 0;
             workerIntervalRef.current = getAdaptiveDecodeInterval(message.durationMs);
             nextWorkerAttemptRef.current = performance.now() + workerIntervalRef.current;
             if (message.source === 'photo') {
@@ -632,13 +769,14 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
                 if (best) {
                     acceptResult(best.text);
                     if (continuousRef.current) {
-                        window.setTimeout(() => void startCamera(activeCameraIdRef.current || undefined), 720);
+                        photoRetryTimerRef.current = window.setTimeout(
+                            () => void startCameraRef.current(activeCameraIdRef.current || undefined),
+                            SUCCESS_VISIBLE_MS,
+                        );
                     }
                     return;
                 }
-                pauseUntilRef.current = 0;
-                setStatus('error');
-                setErrorDetail(SCANNER_COPY.photoNotFound);
+                failPhoto(SCANNER_COPY.photoNotFound);
                 return;
             }
             if (message.candidates.length && transform) {
@@ -648,6 +786,11 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
                     y: transform.y + candidate.y / transform.scale,
                     size: candidate.size / transform.scale,
                 })), performance.now());
+                if (lockRef.current.text) {
+                    // Read the held code again right away; the pass should not wait for the next turn.
+                    enhancedHitRef.current = message.enhanced;
+                    nextWorkerAttemptRef.current = performance.now() + 20;
+                }
                 return;
             }
             if (lockingTextRef.current) return;
@@ -659,12 +802,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
                 setGuidance(SCANNER_COPY.closerGuidance);
             }
         };
-        worker.onerror = () => {
-            workerReadyRef.current = false;
-            workerInFlightRef.current = false;
-            setErrorDetail(SCANNER_COPY.engineStopped);
-            setStatus('error');
-        };
+        worker.onerror = () => recoverWorker(SCANNER_COPY.engineStopped);
 
         return () => {
             worker.terminate();
@@ -672,7 +810,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
             workerReadyRef.current = false;
             workerInFlightRef.current = false;
         };
-    }, [acceptResult, handleLiveCandidates, startCamera, workerGeneration]);
+    }, [acceptResult, failPhoto, handleLiveCandidates, recoverWorker, workerGeneration]);
 
     useEffect(() => {
         let cancelled = false;
@@ -683,6 +821,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
                 const formats = await Detector.getSupportedFormats();
                 if (!cancelled && formats.includes('qr_code')) {
                     nativeDetectorRef.current = new Detector({ formats: ['qr_code'] });
+                    setStatus((current) => current === 'warming' ? 'ready' : current);
                 }
             } catch {
                 nativeDetectorRef.current = null;
@@ -706,11 +845,11 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
     useEffect(() => {
         const handleVisibilityChange = () => {
             if (document.visibilityState === 'hidden') {
-                wasCameraActiveBeforeHideRef.current = trackRef.current?.readyState === 'live';
+                if (photoBusyRef.current) return;
                 sessionRef.current += 1;
                 stopCamera();
-            } else if (wasCameraActiveBeforeHideRef.current) {
-                wasCameraActiveBeforeHideRef.current = false;
+            } else if (wantsCameraRef.current && !photoBusyRef.current && !loopActiveRef.current) {
+                cameraRetriesRef.current = 0;
                 void startCamera(activeCameraIdRef.current || undefined);
             }
         };
@@ -718,11 +857,58 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
         return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
     }, [startCamera, stopCamera]);
 
+    // Long scanning runs outlive interruptions: revive a frozen preview and a decoder that hangs.
+    useEffect(() => {
+        const watchdog = window.setInterval(() => {
+            if (document.visibilityState !== 'visible' || photoBusyRef.current || !loopActiveRef.current) return;
+            const now = performance.now();
+            const silence = now - lastFrameAtRef.current;
+            if (silence > 5000) {
+                void startCameraRef.current(activeCameraIdRef.current || undefined);
+            } else if (silence > 1800) {
+                void videoRef.current?.play().catch(() => undefined);
+            } else if (workerInFlightRef.current && now - workerSentAtRef.current > 5000) {
+                recoverWorker(SCANNER_COPY.engineStopped);
+            }
+        }, 1000);
+        return () => window.clearInterval(watchdog);
+    }, [recoverWorker]);
+
+    // The screen must not go dark between two codes.
+    useEffect(() => {
+        let released = false;
+        let sentinel: WakeLockSentinel | null = null;
+        const request = async () => {
+            if (document.visibilityState !== 'visible' || !navigator.wakeLock) return;
+            try {
+                const next = await navigator.wakeLock.request('screen');
+                if (released) void next.release().catch(() => undefined);
+                else sentinel = next;
+            } catch { /* Not allowed in low-power mode; scanning works without it. */ }
+        };
+        const handleVisibility = () => void request();
+        void request();
+        document.addEventListener('visibilitychange', handleVisibility);
+        return () => {
+            released = true;
+            document.removeEventListener('visibilitychange', handleVisibility);
+            void sentinel?.release().catch(() => undefined);
+        };
+    }, []);
+
+    useEffect(() => {
+        prepareAudio();
+    }, [prepareAudio]);
+
     useEffect(() => () => {
         if (successTimerRef.current !== null) window.clearTimeout(successTimerRef.current);
         if (photoRetryTimerRef.current !== null) window.clearTimeout(photoRetryTimerRef.current);
+        if (workerRestartTimerRef.current !== null) window.clearTimeout(workerRestartTimerRef.current);
+        workerRestartTimerRef.current = null;
         const context = audioContextRef.current;
-        if (context && context.state !== 'closed') void context.close();
+        audioContextRef.current = null;
+        // Let the tone of the last scan ring out; screens often close the scanner with it.
+        if (context && context.state !== 'closed') window.setTimeout(() => void context.close().catch(() => undefined), 400);
     }, []);
 
     const toggleTorch = async () => {
@@ -756,6 +942,9 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
     };
 
     const retryScanner = () => {
+        cameraRetriesRef.current = 0;
+        workerRestartsRef.current = 0;
+        workerFailureRef.current = null;
         if (!workerReadyRef.current) setWorkerGeneration((generation) => generation + 1);
         void startCamera(activeCameraIdRef.current || undefined);
     };
@@ -770,6 +959,15 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
                 advanced: [{ focusMode: 'single-shot', pointsOfInterest: [{ x, y }] } as MediaTrackConstraintSet],
             });
             setGuidance(SCANNER_COPY.focusingGuidance);
+            // A single focus would stay at this distance; go back to following for the codes after it.
+            if (capabilities.continuousFocus) {
+                const track = trackRef.current;
+                if (refocusTimerRef.current !== null) window.clearTimeout(refocusTimerRef.current);
+                refocusTimerRef.current = window.setTimeout(() => {
+                    void track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] })
+                        .catch(() => undefined);
+                }, 2500);
+            }
         } catch {
             // Some browsers expose focus capability but reject point coordinates.
         }
@@ -778,7 +976,8 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
     const handlePhoto = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
         event.target.value = '';
-        if (!file || !workerRef.current) return;
+        if (!file || !workerRef.current || finishedRef.current) return;
+        photoBusyRef.current = true;
         pauseUntilRef.current = Number.POSITIVE_INFINITY;
         resetLock();
         setStatus('difficult-print');
@@ -794,10 +993,11 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
             bitmap.close();
             const image = context.getImageData(0, 0, canvas.width, canvas.height);
             const photoSession = ++sessionRef.current;
+            stopFrameLoop();
 
             const sendWhenAvailable = () => {
                 if (!workerRef.current || photoSession !== sessionRef.current) return;
-                if (workerInFlightRef.current) {
+                if (!workerReadyRef.current || workerInFlightRef.current) {
                     photoRetryTimerRef.current = window.setTimeout(sendWhenAvailable, 40);
                     return;
                 }
@@ -816,9 +1016,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
             };
             sendWhenAvailable();
         } catch {
-            pauseUntilRef.current = 0;
-            setStatus('error');
-            setErrorDetail(SCANNER_COPY.photoReadFailure);
+            failPhoto(SCANNER_COPY.photoReadFailure);
         }
     };
 
@@ -831,6 +1029,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
     const zoomPresets = ZOOM_PRESETS.filter((preset) => preset >= zoomMinimum - 0.01 && preset <= zoomMaximum + 0.01);
     const currentPreset = zoomPresets.reduce((best, preset) => (Math.abs(preset - zoom) < Math.abs(best - zoom) ? preset : best), zoomPresets[0] ?? 1);
     const lastScanMatch = lastScan && products ? findProductByScannedCode(lastScan, products) : null;
+    const rejected = feedback?.ok === false;
     const showResult = Boolean(lastScan) && (isSuccess || continuous) && !isCameraError;
     const message = isLocking ? SCANNER_COPY.lockingGuidance : isStarting ? SCANNER_STATUS_COPY[status] : guidance;
 
@@ -840,6 +1039,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
             role="dialog"
             aria-modal="true"
             aria-labelledby="ilios-scanner-title"
+            onPointerDown={prepareAudio}
             className="ilios-scanner fixed inset-0 z-250 overflow-hidden bg-black font-sans text-white select-none"
         >
             <div
@@ -921,8 +1121,10 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
             ) : (
                 <footer className="absolute inset-x-0 bottom-0 mx-auto flex max-w-md flex-col gap-4 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
                     {showResult ? (
-                        <div key={scanCount} aria-live="polite" className="ilios-scanner-result flex items-center gap-3 rounded-2xl bg-white p-2.5 text-slate-900">
-                            {lastScanMatch?.product.image_url
+                        <div key={scanSequence} role={rejected ? 'alert' : 'status'} className="ilios-scanner-result flex items-center gap-3 rounded-2xl bg-white p-2.5 text-slate-900">
+                            {rejected
+                                ? <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-red-50 text-red-700"><AlertTriangle size={24} strokeWidth={2.25} aria-hidden /></span>
+                                : lastScanMatch?.product.image_url
                                 ? <img src={lastScanMatch.product.image_url} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
                                 : <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-laurel-100 text-laurel-700"><Check size={24} strokeWidth={2.5} aria-hidden /></span>}
                             <span className="min-w-0 flex-1">
@@ -933,7 +1135,9 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
                                     className="block truncate text-lg leading-tight"
                                     masterClassName="text-slate-900"
                                 />
-                                <span className="block truncate text-sm text-slate-500">{lastScanMatch?.product.category ?? SCANNER_COPY.capturedGuidance}</span>
+                                <span className={rejected ? 'block text-sm font-medium leading-snug text-red-700' : 'block truncate text-sm text-slate-500'}>
+                                    {feedback?.message ?? lastScanMatch?.product.category ?? SCANNER_COPY.capturedGuidance}
+                                </span>
                             </span>
                             {continuous ? (
                                 <span className="shrink-0 px-2 text-center">

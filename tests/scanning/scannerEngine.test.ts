@@ -7,11 +7,13 @@ import {
   expireScanLock,
   getAdaptiveDecodeInterval,
   getFrameDiagnostics,
+  getScanLockProgress,
   isCurrentScannerSession,
-  isDuplicateScan,
   mapVideoPointToViewport,
   observeScanLock,
   pickAimedCandidate,
+  pickLockedCandidate,
+  takeCompletedScan,
 } from '../../features/scanning/scannerEngine';
 
 describe('scanner crop geometry', () => {
@@ -65,13 +67,6 @@ describe('scanner scheduling and acceptance', () => {
     expect(getAdaptiveDecodeInterval(500)).toBe(350);
   });
 
-  it('suppresses the same value for 1.5 seconds without blocking a different SKU', () => {
-    const previous = { text: 'RN150P', at: 1_000 };
-    expect(isDuplicateScan('RN150P', previous, 2_499)).toBe(true);
-    expect(isDuplicateScan('RN150P', previous, 2_500)).toBe(false);
-    expect(isDuplicateScan('BR220', previous, 1_050)).toBe(false);
-  });
-
   it('rejects a decoder response from an obsolete camera session', () => {
     expect(isCurrentScannerSession(7, 8)).toBe(false);
     expect(isCurrentScannerSession(8, 8)).toBe(true);
@@ -119,67 +114,74 @@ describe('aim-and-hold scan gating', () => {
     expect(pickAimedCandidate([candidates[0]], aim)).toBeNull();
   });
 
-  const holdFor = (text: string, from: number, until: number, state = EMPTY_SCAN_LOCK) => {
-    let result = observeScanLock(state, text, from);
-    for (let now = from + 100; now <= until && !result.confirmed; now += 100) {
-      result = observeScanLock(result.state, text, now);
+  type Lock = typeof EMPTY_SCAN_LOCK;
+  /** Decodes every `step` ms while the frame loop runs every 20 ms, like the live scanner. */
+  const run = (from: number, until: number, see: (now: number) => { text: string; x: number } | null, state: Lock = EMPTY_SCAN_LOCK, step = 100) => {
+    const accepted: Array<{ text: string; at: number }> = [];
+    const progress: number[] = [];
+    for (let now = from; now <= until; now += 20) {
+      state = expireScanLock(state, now);
+      const seen = (now - from) % step === 0 ? see(now) : null;
+      if (seen) state = observeScanLock(state, seen.text, now, SCAN_LOCK_TIMING, { x: seen.x, y: 200, size: 100 });
+      progress.push(getScanLockProgress(state, now));
+      const taken = takeCompletedScan(state, now);
+      state = taken.state;
+      if (taken.text) accepted.push({ text: taken.text, at: now });
     }
-    return result;
+    return { state, accepted, progress };
   };
 
-  it('only confirms a code after it has been held for the dwell with repeated decodes', () => {
-    const almost = holdFor('RN150P', 1_000, 1_000 + SCAN_LOCK_TIMING.dwellMs - 60);
-    expect(almost.confirmed).toBe(false);
-    expect(almost.progress).toBeGreaterThan(0.5);
-    const held = holdFor('RN150P', 1_000, 1_000 + SCAN_LOCK_TIMING.dwellMs + 100);
-    expect(held.confirmed).toBe(true);
+  it('reads a resting code in one pass that never runs backwards, tremor included', () => {
+    const { accepted, progress } = run(1_000, 1_600, (now) => ({ text: 'RN150P', x: 200 + ((now / 100) % 2) * 6 }));
+    expect(accepted).toHaveLength(1);
+    expect(accepted[0].at).toBeLessThanOrEqual(1_400);
+    const pass = progress.slice(0, progress.indexOf(1) + 1);
+    expect(pass).toEqual([...pass].sort((a, b) => a - b));
   });
 
-  it('does not confirm when decodes stop for longer than the grace window', () => {
-    const first = observeScanLock(EMPTY_SCAN_LOCK, 'RN150P', 1_000);
-    const late = observeScanLock(first.state, 'RN150P', 1_000 + SCAN_LOCK_TIMING.dwellMs);
-    expect(late.confirmed).toBe(false);
-    expect(late.state.startedAt).toBe(1_000 + SCAN_LOCK_TIMING.dwellMs);
+  it('does not send a started pass back when the hand slips', () => {
+    const { accepted } = run(1_000, 1_500, (now) => ({ text: 'RN150P', x: now < 1_200 ? 200 : 235 }));
+    expect(accepted).toHaveLength(1);
+    expect(accepted[0].at).toBeLessThanOrEqual(1_400);
   });
 
-  it('restarts the dwell when the aim slides onto a different code', () => {
-    const first = observeScanLock(EMPTY_SCAN_LOCK, 'BR220', 1_000);
-    const switched = observeScanLock(first.state, 'RN150P', 1_000 + SCAN_LOCK_TIMING.dwellMs);
-    expect(switched.confirmed).toBe(false);
-    expect(switched.state.text).toBe('RN150P');
-    expect(switched.state.startedAt).toBe(1_000 + SCAN_LOCK_TIMING.dwellMs);
+  it('reads difficult prints whose decodes are far apart', () => {
+    const { accepted } = run(1_000, 2_500, () => ({ text: 'RN150P', x: 200 }), EMPTY_SCAN_LOCK, 600);
+    expect(accepted).toHaveLength(1);
   });
 
-  it('drops a lock after the grace window and blocks re-accepting until the code is released', () => {
-    const started = observeScanLock(EMPTY_SCAN_LOCK, 'RN150P', 1_000).state;
-    expect(expireScanLock(started, 1_000 + SCAN_LOCK_TIMING.graceMs + 1).text).toBeNull();
-
-    const held = holdFor('RN150P', 1_000, 3_000);
-    expect(held.confirmed).toBe(true);
-    const acceptedAt = held.state.releaseSeenAt;
-    const stillThere = observeScanLock(held.state, 'RN150P', acceptedAt + 200);
-    expect(stillThere.confirmed).toBe(false);
-    expect(stillThere.progress).toBe(0);
-    const released = expireScanLock(stillThere.state, acceptedAt + 200 + SCAN_LOCK_TIMING.releaseMs + 1);
-    expect(released.releaseText).toBeNull();
+  it('never reads a code that is only passing by, then reads it once the camera rests', () => {
+    const { accepted } = run(1_000, 4_000, (now) => ({ text: 'RN150P', x: now < 3_000 ? 100 + (now - 1_000) * 0.12 : 340 }));
+    expect(accepted).toHaveLength(1);
+    expect(accepted[0].at).toBeGreaterThanOrEqual(3_000);
+    expect(accepted[0].at).toBeLessThan(3_600);
   });
 
-  it('waits for the camera to rest: a code that keeps moving is never read', () => {
-    let state = EMPTY_SCAN_LOCK;
-    let confirmed = false;
-    let now = 1_000;
-    const see = (x: number) => {
-      const result = observeScanLock(state, 'RN150P', now, SCAN_LOCK_TIMING, { x, y: 200, size: 100 });
-      state = result.state;
-      confirmed ||= result.confirmed;
-      now += 100;
-    };
-    for (let i = 0; i < 30; i += 1) see(100 + i * 12);
-    expect(confirmed).toBe(false);
-    // Now it rests, with the small tremor of a hand.
-    const rested = now;
-    for (let i = 0; i < 12 && !confirmed; i += 1) see(460 + (i % 2) * 5);
-    expect(confirmed).toBe(true);
-    expect(now - rested).toBeLessThan(1_000);
+  it('adds a code once however long the camera stays on it, and again after it has left', () => {
+    const { accepted } = run(1_000, 12_000, (now) => (now > 8_000 && now < 9_500 ? null : { text: 'RN150P', x: 200 }));
+    expect(accepted).toHaveLength(2);
+    expect(accepted[1].at).toBeGreaterThan(9_500);
+  });
+
+  it('reads different codes one after the other without a pause', () => {
+    const codes = ['RN150P', 'BR220', 'DA050'];
+    const { accepted } = run(1_000, 2_980, (now) => ({ text: codes[Math.min(2, Math.floor((now - 1_000) / 700))], x: 200 }));
+    expect(accepted.map((item) => item.text)).toEqual(codes);
+  });
+
+  it('starts over when the aim slides onto a different code', () => {
+    const { accepted } = run(1_000, 2_000, (now) => ({ text: now < 1_200 ? 'BR220' : 'RN150P', x: 200 }));
+    expect(accepted.map((item) => item.text)).toEqual(['RN150P']);
+  });
+
+  it('does not flicker between labels that lie side by side', () => {
+    const aim = { x: 200, y: 200, radius: 80 };
+    const [left, right] = [{ text: 'LEFT', x: 175, y: 200, size: 40 }, { text: 'RIGHT', x: 220, y: 200, size: 40 }];
+    const running = { ...EMPTY_SCAN_LOCK, text: 'LEFT', startedAt: 1_000, lastSeenAt: 1_000, hits: 2 };
+    expect(pickLockedCandidate([left, right], aim, running)?.text).toBe('LEFT');
+    const accepted = { ...EMPTY_SCAN_LOCK, releaseText: 'LEFT', releaseSeenAt: 1_000 };
+    expect(pickLockedCandidate([left, right], aim, accepted)?.text).toBe('LEFT');
+    const movedAway = [{ ...left, x: 145 }, { ...right, x: 200 }];
+    expect(pickLockedCandidate(movedAway, aim, accepted)?.text).toBe('RIGHT');
   });
 });

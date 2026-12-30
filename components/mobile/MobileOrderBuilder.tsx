@@ -31,6 +31,7 @@ import { SKU_STONE_TEXT_COLORS } from '../../utils/skuColoring';
 import { useUI } from '../UIProvider';
 import { useAuth } from '../AuthContext';
 import BarcodeScanner from '../BarcodeScanner';
+import type { ScanFeedback } from '../../features/scanning/scannerTypes';
 import MobileCustomerForm from './MobileCustomerForm';
 import { SellerPicker } from '../OrderBuilder/SellerPicker';
 import { extractRetailClientFromNotes } from '../../utils/retailNotes';
@@ -56,6 +57,7 @@ import {
 import InventoryAvailabilityNote from '../inventory/InventoryAvailabilityNote';
 import OrderTerritoryAlert from '../customers/OrderTerritoryAlert';
 import {
+    addMobileOrderBuilderItem,
     buildMobileOrderBuilderCustomerSuggestions,
     buildMobileOrderBuilderEditFinishOptions,
     buildMobileOrderBuilderEditStoneOptions,
@@ -501,16 +503,7 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
             notes: itemNotes || undefined,
             fulfillment_mode: defaultFulfillmentMode,
         };
-        setItems(prev => {
-            const nextKey = getOrderItemMatchKey(newItem);
-            const existingIdx = prev.findIndex(i => getOrderItemMatchKey(i) === nextKey);
-            if (existingIdx >= 0) {
-                const updated = [...prev];
-                updated[existingIdx].quantity += qty;
-                return updated;
-            }
-            return [newItem, ...prev];
-        });
+        setItems(prev => addMobileOrderBuilderItem(prev, newItem));
         showToast(`${master.sku}${variant?.suffix || ''} προστέθηκε`, 'success');
         setResolvedVariant(null);
         setSelectedFinish(null);
@@ -527,27 +520,21 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
         handleSelectMaster(p);
     };
 
-    const handleScan = (code: string) => {
-        if (code.trim().toUpperCase() === 'SP') {
-            showToast('Για SP πληκτρολογήστε SP, τιμή μονάδας και «Προσθήκη SP».', 'error');
-            return;
+    /** The scanner stays open, covers the toasts, and shows this answer itself. */
+    const handleScan = (code: string): ScanFeedback => {
+        if (isSpecialCreationSku(code.trim().toUpperCase())) {
+            return { ok: false, message: 'Για SP πληκτρολογήστε SP, τιμή μονάδας και «Προσθήκη SP».' };
         }
         const match = findProductByScannedCode(code, products);
-        if (match) {
-            const { product, variant } = match;
-            if (product.is_component) { showToast(`Το ${product.sku} είναι εξάρτημα.`, 'error'); return; }
-            const unitPrice = getOrderCatalogPrice(product, variant?.suffix, priceMode);
-            const newItem: OrderItem = { sku: product.sku, variant_suffix: variant?.suffix, quantity: 1, price_at_order: unitPrice, price_mode: priceMode, product_details: product, fulfillment_mode: defaultFulfillmentMode };
-            setItems(prev => {
-                const existingIdx = prev.findIndex(i => getOrderItemMatchKey(i) === getOrderItemMatchKey(newItem));
-                if (existingIdx >= 0) { const updated = [...prev]; updated[existingIdx].quantity += 1; return updated; }
-                return [newItem, ...prev];
-            });
-            showToast(`Προστέθηκε: ${product.sku}${variant?.suffix || ''}`, 'success');
-            setShowScanner(false);
-        } else {
-            showToast(`Μη έγκυρος κωδικός.`, 'error');
-        }
+        if (!match) return { ok: false, message: 'Ο κωδικός δεν βρέθηκε. Δεν προστέθηκε.' };
+        const { product, variant } = match;
+        if (product.is_component) return { ok: false, message: 'Είναι εξάρτημα. Δεν προστέθηκε.' };
+
+        const unitPrice = getOrderCatalogPrice(product, variant?.suffix, priceMode);
+        const newItem: OrderItem = { sku: product.sku, variant_suffix: variant?.suffix, quantity: 1, price_at_order: unitPrice, price_mode: priceMode, product_details: product, fulfillment_mode: defaultFulfillmentMode };
+        setItems(prev => addMobileOrderBuilderItem(prev, newItem));
+        const line = addMobileOrderBuilderItem(items, newItem).find(item => getOrderItemMatchKey(item) === getOrderItemMatchKey(newItem));
+        return { ok: true, message: `Στην παραγγελία: ${formatNumber(line?.quantity ?? 1)} τεμ.` };
     };
 
     const updateItemVariantAndSize = (
@@ -1366,7 +1353,7 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
                 </div>
             )}
 
-            {showScanner && <BarcodeScanner products={products} onScan={handleScan} onClose={() => setShowScanner(false)} />}
+            {showScanner && <BarcodeScanner continuous products={products} onScan={handleScan} onClose={() => setShowScanner(false)} />}
         </div>
     );
 }

@@ -23,6 +23,12 @@ export interface ScannerCapabilities {
   tapToFocus: boolean;
 }
 
+/** What the screen that opened the scanner did with a code. */
+export interface ScanFeedback {
+  ok: boolean;
+  message: string;
+}
+
 /** A decoded QR code located in the pixel space of the image that was decoded. */
 export interface QrCandidate {
   text: string;
@@ -58,6 +64,7 @@ export type DecoderWorkerResponse =
       durationMs: number;
       brightness: number;
       sharpness: number;
+      enhanced: boolean;
       source: 'camera' | 'photo';
     }
   | {

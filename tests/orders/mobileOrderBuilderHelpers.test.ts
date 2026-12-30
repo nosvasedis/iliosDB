@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Customer, Gender, OrderItem, PlatingType, Product, ProductVariant, VatRegime } from '../../types';
 import {
+  addMobileOrderBuilderItem,
   buildMobileOrderBuilderCustomerSuggestions,
   buildMobileOrderBuilderEditFinishOptions,
   buildMobileOrderBuilderEditStoneOptions,
@@ -121,5 +122,21 @@ describe('mobile order builder helpers', () => {
 
     const editedState = buildMobileOrderBuilderItemEditState(updated[0], [product]);
     expect(editedState.editVariantSuffix).toBe('X');
+  });
+});
+
+describe('addMobileOrderBuilderItem', () => {
+  const line = (sku: string, quantity = 1) => ({ sku, quantity, price_at_order: 10 }) as OrderItem;
+
+  it('puts a new line on top and raises the quantity of one that is already there', () => {
+    const scanned = ['RN100', 'BR220', 'RN100', 'RN100'].reduce((items, sku) => addMobileOrderBuilderItem(items, line(sku)), [] as OrderItem[]);
+    expect(scanned.map((item) => [item.sku, item.quantity])).toEqual([['BR220', 1], ['RN100', 3]]);
+  });
+
+  it('never changes the previous lines, so a repeated update cannot count twice', () => {
+    const before = [line('RN100')];
+    addMobileOrderBuilderItem(before, line('RN100'));
+    expect(addMobileOrderBuilderItem(before, line('RN100'))[0].quantity).toBe(2);
+    expect(before[0].quantity).toBe(1);
   });
 });
