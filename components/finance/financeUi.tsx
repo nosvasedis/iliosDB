@@ -5,6 +5,7 @@ import { CATEGORY_ICON_MAP } from './categoryIcons';
 import { HardHat, Receipt, Store, UserRound, Wrench, Zap, type LucideIcon } from 'lucide-react';
 import { dateOnly, formatEuro, PAYMENT_METHOD_LABELS } from '../../features/finance/financeMath';
 import type { FinanceBilling, FinancePartyKind, FinancePaymentMethod } from '../../features/finance/types';
+import { useUI } from '../UIProvider';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { DialogFooter, DialogHeader, Field, FilterChip, INPUT, OVERLAY, SegmentedControl } from '../ui/kit';
 
@@ -156,7 +157,8 @@ export function ProgressBar({ ratio, tone }: { ratio: number; tone?: string }) {
   );
 }
 
-export const inputClass = INPUT;
+/** 16px on phones, so the screen does not zoom in when a field is tapped. */
+export const inputClass = `${INPUT} max-md:min-h-11 max-md:text-base!`;
 export const labelClass = 'mb-1.5 block text-xs font-semibold text-slate-600';
 export const primaryButton =
   'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-laurel-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-laurel-700 disabled:cursor-not-allowed disabled:opacity-50';
@@ -185,7 +187,21 @@ export function GroupField({ label, children, className = '' }: { label: string;
   );
 }
 
-export function FinanceModal({ title, eyebrow, icon, onClose, busy = false, children, footer, size = 'md', flush = false }: {
+/** Closing a window with something already written in it asks first. */
+export function useGuardedClose(dirty: boolean, onClose: () => void): () => void {
+  const { confirm } = useUI();
+  const asking = React.useRef(false);
+  return async () => {
+    if (!dirty) { onClose(); return; }
+    if (asking.current) return;
+    asking.current = true;
+    const leave = await confirm({ title: 'Να κλείσει χωρίς αποθήκευση;', message: 'Όσα γράψατε εδώ δεν έχουν αποθηκευτεί.', confirmText: 'Κλείσιμο', cancelText: 'Συνέχεια', isDestructive: true });
+    asking.current = false;
+    if (leave) onClose();
+  };
+}
+
+export function FinanceModal({ title, eyebrow, icon, onClose, busy = false, children, footer, size = 'md', flush = false, className = '' }: {
   title: React.ReactNode;
   /** What this window is, under the name it is about. */
   eyebrow?: string;
@@ -197,6 +213,7 @@ export function FinanceModal({ title, eyebrow, icon, onClose, busy = false, chil
   size?: 'sm' | 'md' | 'lg' | 'xl';
   /** The content brings its own scrolling body and footer. */
   flush?: boolean;
+  className?: string;
 }) {
   useEscapeToClose(onClose, busy);
   const titleId = React.useId();
@@ -211,7 +228,7 @@ export function FinanceModal({ title, eyebrow, icon, onClose, busy = false, chil
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-200 sm:rounded-3xl ${width}`}
+        className={`flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-200 sm:rounded-3xl ${width} ${className}`}
       >
         <DialogHeader title={title} description={eyebrow} icon={icon} onClose={onClose} closeDisabled={busy} titleId={titleId} />
         {flush ? children : <div className="flex-1 overflow-y-auto p-5 custom-scrollbar">{children}</div>}
@@ -238,13 +255,17 @@ export function parseAmount(value: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-export function AmountInput({ value, onChange, autoFocus, large = false, placeholder = '0,00' }: {
+export function AmountInput({ value, onChange, autoFocus, large = false, hero = false, placeholder = '0,00', label }: {
   value: string;
   onChange: (value: string) => void;
   autoFocus?: boolean;
   /** The amount the window is about. */
   large?: boolean;
+  /** The one question of a step: the biggest thing on it. */
+  hero?: boolean;
   placeholder?: string;
+  /** Accessible name when no Field is around it. */
+  label?: string;
 }) {
   return (
     <div className="relative">
@@ -254,9 +275,12 @@ export function AmountInput({ value, onChange, autoFocus, large = false, placeho
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value.replace(/[^\d,.\-]/g, ''))}
-        className={`${inputClass} pr-8 text-right font-semibold tabular-nums ${large ? 'text-xl!' : ''}`}
+        aria-label={label}
+        className={hero
+          ? 'h-20 w-full rounded-2xl border border-slate-200 bg-white pl-12 pr-12 text-center font-display text-4xl font-bold tabular-nums text-slate-900 outline-hidden transition-colors placeholder:text-slate-300 hover:border-slate-300 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15'
+          : `${inputClass} pr-8 text-right font-semibold tabular-nums ${large ? 'text-xl!' : ''}`}
       />
-      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">€</span>
+      <span className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-slate-500 ${hero ? 'right-5 text-2xl' : 'right-3 text-sm'}`}>€</span>
     </div>
   );
 }

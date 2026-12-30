@@ -1,17 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, HandCoins, Info, Lightbulb } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Info, Lightbulb } from 'lucide-react';
 import { buildCategoryTree, categoryColor, categoryIconKey } from '../../features/finance/categoryTree';
 import type { CashflowForecast } from '../../features/finance/cashflowForecast';
-import { type recordedCashMovement, summarizeExpenses, type ExpensePeriodSummary, type PartyBalance } from '../../features/finance/expenseLedger';
+import { type OpenExpense, type recordedCashMovement, summarizeExpenses, type ExpensePeriodSummary, type PartyBalance } from '../../features/finance/expenseLedger';
 import { formatCash, formatEuro, monthLabel, resolvePeriod } from '../../features/finance/financeMath';
 import { RECEIVABLES_NOTE, summarizeReceipts, type CustomerBalance, type IncomePipeline, type MoneyPair, type ReceiptSummary } from '../../features/finance/incomeLedger';
 import type { FinanceInsight, InsightTarget } from '../../features/finance/insights';
+import { insightsBesideSteps, type NextStep } from '../../features/finance/nextSteps';
 import type { FinanceBilling, FinanceWorkspace } from '../../features/finance/types';
 import { AXIS_TICK, CHART, ChartTooltipBox, ChartTooltipLine } from '../dashboard/DashboardKit';
 import { comparisonSentence } from '../../features/dashboard/periodStory';
 import { formatCount } from '../../utils/numberFormat';
 import { Button, StoryCard, Tip } from '../ui/kit';
+import type { OpenFinanceWindow } from './FinanceWindows';
+import NextStepsCard from './NextStepsCard';
+import { payableRows } from './payables';
 import { BillingPair, CategoryGlyph, EmptyNote, SectionCard, formatDay } from './financeUi';
 
 const INCOME_COLOR = CHART.revenue;
@@ -30,7 +34,7 @@ function ChartTooltip({ active, payload, label }: any) {
   );
 }
 
-const INSIGHT_TONES = {
+export const INSIGHT_TONES = {
   good: { icon: CheckCircle2, tone: 'text-emerald-700' },
   warn: { icon: AlertTriangle, tone: 'text-amber-700' },
   bad: { icon: AlertTriangle, tone: 'text-red-700' },
@@ -39,7 +43,7 @@ const INSIGHT_TONES = {
 
 export default function OverviewTab({
   workspace, receiptSummary, expenseSummary, previousReceiptSummary, delivered, pipeline,
-  customerBalances, partyBalances, cash, forecast, insights, billingFilter, periodOpening, today, onNavigate,
+  customerBalances, partyBalances, cash, forecast, insights, billingFilter, periodOpening, today, onNavigate, billsWithoutParty, nextSteps, onAct, onOpen,
 }: {
   workspace: FinanceWorkspace;
   receiptSummary: ReceiptSummary;
@@ -57,12 +61,18 @@ export default function OverviewTab({
   periodOpening: string;
   today: string;
   onNavigate: (target: InsightTarget) => void;
+  billsWithoutParty: OpenExpense[];
+  nextSteps: NextStep[];
+  onAct: (step: NextStep) => void;
+  onOpen: OpenFinanceWindow;
 }) {
   const [drillId, setDrillId] = useState<string | null>(null);
   const pick = (value: MoneyPair) => (billingFilter === 'all' ? value.T + value.X : value[billingFilter]);
 
   const receivables = customerBalances.reduce((sum, balance) => sum + Math.max(0, pick(balance.balance)), 0);
-  const payables = partyBalances.reduce((sum, balance) => sum + Math.max(0, balance.balance), 0);
+  const creditors = useMemo(() => payableRows(partyBalances, billsWithoutParty, billingFilter, today), [partyBalances, billsWithoutParty, billingFilter, today]);
+  const payables = creditors.reduce((sum, row) => sum + row.amount, 0);
+  const notices = insightsBesideSteps(insights, 4);
   const change = (now: number, before: number) => (before > 0 ? ((now - before) / before) * 100 : null);
   const receiptsChange = change(receiptSummary.total, previousReceiptSummary.total);
 
@@ -107,18 +117,14 @@ export default function OverviewTab({
   }));
   const upcoming = forecast.events.slice(0, 8);
   const debtors = customerBalances.map((balance) => ({ balance, amount: pick(balance.balance) })).filter((row) => row.amount > 0.01).sort((a, b) => b.amount - a.amount);
-  const creditors = partyBalances.filter((balance) => balance.balance > 0.01).sort((a, b) => b.balance - a.balance);
   const nothingYet = receiptSummary.count === 0 && cash.paymentCount === 0 && expenseSummary.count === 0;
 
   return (
     <div className="space-y-5">
       <StoryCard
-        title={nothingYet ? `${periodOpening} δεν καταχωρίστηκαν εισπράξεις, πληρωμές ή έξοδα.`
-          : cash.net === 0 ? `${periodOpening} η καταχωρισμένη ταμειακή μεταβολή ήταν μηδενική.`
-            : `${periodOpening} οι καταχωρισμένες ${cash.net > 0 ? 'εισπράξεις ξεπέρασαν τις πληρωμές' : 'πληρωμές ξεπέρασαν τις εισπράξεις'} κατά ${formatCash(Math.abs(cash.net))}.`}
-        detail={nothingYet ? 'Καταχωρίστε μια είσπραξη ή πληρωμή για να δείτε την κίνηση της περιόδου.'
-          : receiptsChange !== null ? comparisonSentence(receiptsChange, 'σε εισπράξεις από την προηγούμενη περίοδο') : undefined}
-        action={<Button icon={HandCoins} onClick={() => onNavigate('income')}>Γράψτε μια είσπραξη</Button>}
+        title={cashSentence(periodOpening, cash.net, nothingYet)}
+        detail={nothingYet ? 'Πατήστε «Είσπραξη», «Πληρωμή» ή «Νέο έξοδο» πάνω δεξιά για να ξεκινήσετε.'
+          : receiptsChange !== null ? comparisonSentence(receiptsChange, 'σε εισπράξεις από την προηγούμενη περίοδο') : 'Μετράμε μόνο όσες εισπράξεις και πληρωμές έχετε γράψει.'}
       >
         {nothingYet ? null : (
           <div className="flex flex-wrap items-stretch gap-3" role="group" aria-label="Καταχωρισμένη ταμειακή κίνηση">
@@ -130,6 +136,8 @@ export default function OverviewTab({
           </div>
         )}
       </StoryCard>
+
+      <NextStepsCard steps={nextSteps} onAct={onAct} />
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <SectionCard
@@ -149,6 +157,8 @@ export default function OverviewTab({
                 note: formatCount(balance.orders.length, 'παραγγελία', 'παραγγελίες'),
                 late: false,
                 amount,
+                actionLabel: 'Είσπραξη',
+                onAction: () => onOpen({ kind: 'receipt', balance }),
               }))}
               onOpenAll={() => onNavigate('income')}
             />
@@ -156,18 +166,20 @@ export default function OverviewTab({
         </SectionCard>
         <SectionCard
           title="Χρωστάμε"
-          subtitle={creditors.length > 0 ? `σε ${formatCount(creditors.length, 'συνεργάτη', 'συνεργάτες')}` : undefined}
+          subtitle={creditors.length > 0 ? `σε ${formatCount(creditors.length, 'συνεργάτη ή λογαριασμό', 'συνεργάτες και λογαριασμούς')}` : undefined}
           actions={<span className="font-display text-2xl font-bold tabular-nums text-slate-900">{formatEuro(payables, 0)}</span>}
           bodyClassName=""
         >
           {creditors.length === 0 ? <EmptyNote icon={CheckCircle2} title="Δεν χρωστάμε πουθενά" detail="Τουλάχιστον από όσα έξοδα έχουμε γράψει." /> : (
             <MoneyList
-              rows={creditors.slice(0, 5).map((balance) => ({
-                id: balance.partyId,
-                name: balance.party?.name || 'Χωρίς όνομα',
-                note: balance.overdue > 0.01 ? `${formatEuro(balance.overdue, 0)} έπρεπε να έχουν πληρωθεί` : 'έχουμε χρόνο',
-                late: balance.overdue > 0.01,
-                amount: balance.balance,
+              rows={creditors.slice(0, 5).map((row) => ({
+                id: row.id,
+                name: row.name,
+                note: row.note,
+                late: row.late > 0.01,
+                amount: row.amount,
+                actionLabel: 'Πληρωμή',
+                onAction: () => onOpen({ kind: 'payment', target: row.target }),
               }))}
               onOpenAll={() => onNavigate('partners')}
             />
@@ -175,10 +187,10 @@ export default function OverviewTab({
         </SectionCard>
       </div>
 
-      {insights.length > 0 && (
+      {notices.length > 0 && (
         <SectionCard title="Καλό είναι να ξέρετε" bodyClassName="border-t border-slate-100">
           <ul>
-            {insights.slice(0, 4).map((insight) => {
+            {notices.map((insight) => {
               const { icon: Icon, tone } = INSIGHT_TONES[insight.tone];
               return (
                 <li key={insight.id} className="border-b border-slate-100 last:border-b-0">
@@ -263,7 +275,11 @@ export default function OverviewTab({
           subtitle={`Πιθανές εισπράξεις ${formatCash(forecast.totalIn)} και πληρωμές ${formatCash(forecast.totalOut)}, εφόσον τα καταχωρισμένα υπόλοιπα εκκρεμούν.`}
           bodyClassName="border-t border-slate-100"
         >
-          <div className="grid xl:grid-cols-2">
+          <details className="group">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-5 text-sm font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900">
+            <ChevronDown size={16} className="transition-transform group-open:rotate-180" aria-hidden /> Δείτε τι περιμένουμε, μέρα με τη μέρα
+          </summary>
+          <div className="grid border-t border-slate-100 xl:grid-cols-2">
             <ul>
               {upcoming.map((event, index) => (
                 <li key={`${event.kind}-${event.label}-${index}`} className="flex items-center gap-3 border-b border-slate-100 px-5 py-2.5 last:border-b-0">
@@ -299,6 +315,7 @@ export default function OverviewTab({
                 </div>
             </div>
           </div>
+          </details>
         </SectionCard>
       ) : null}
 
@@ -307,6 +324,13 @@ export default function OverviewTab({
       </p>
     </div>
   );
+}
+
+/** What the money did in the period, as one would say it. Only recorded movements count. */
+export function cashSentence(opening: string, net: number, nothingYet: boolean): string {
+  if (nothingYet) return `${opening} δεν έχετε γράψει ακόμη κάποια κίνηση.`;
+  if (net === 0) return `${opening} μπήκαν όσα ακριβώς βγήκαν.`;
+  return net > 0 ? `${opening} μπήκαν ${formatCash(net)} περισσότερα από όσα βγήκαν.` : `${opening} βγήκαν ${formatCash(-net)} περισσότερα από όσα μπήκαν.`;
 }
 
 /** One term of «εισπράξεις − πληρωμές = ταμειακή μεταβολή». */
@@ -325,7 +349,9 @@ const Sign = ({ children }: { children: React.ReactNode }) => (
   <span className="hidden items-center font-display text-2xl font-bold text-laurel-600 sm:flex" aria-hidden>{children}</span>
 );
 
-function MoneyList({ rows, onOpenAll }: { rows: Array<{ id: string; name: string; note: string; late: boolean; amount: number }>; onOpenAll: () => void }) {
+interface MoneyRow { id: string; name: string; note: string; late: boolean; amount: number; actionLabel: string; onAction: () => void }
+
+function MoneyList({ rows, onOpenAll }: { rows: MoneyRow[]; onOpenAll: () => void }) {
   return (
     <>
       <ul className="border-t border-slate-100">
@@ -336,6 +362,7 @@ function MoneyList({ rows, onOpenAll }: { rows: Array<{ id: string; name: string
               <span className={`block text-xs ${row.late ? 'text-amber-700' : 'text-slate-500'}`}>{row.note}</span>
             </span>
             <span className="text-sm font-semibold tabular-nums text-slate-900">{formatEuro(row.amount, 0)}</span>
+            <Button size="sm" className="min-w-20" aria-label={`${row.actionLabel}: ${row.name}`} onClick={row.onAction}>{row.actionLabel}</Button>
           </li>
         ))}
       </ul>

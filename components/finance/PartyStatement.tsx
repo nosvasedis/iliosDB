@@ -1,7 +1,8 @@
 import React from 'react';
+import { Trash2 } from 'lucide-react';
 import type { buildPartyStatement, PartyBalance } from '../../features/finance/expenseLedger';
 import { formatEuro } from '../../features/finance/financeMath';
-import { TABLE_HEAD, TABLE_ROW } from '../ui/kit';
+import { IconButton, TABLE_HEAD, TABLE_ROW } from '../ui/kit';
 import { BillingBadge, TD, TH, formatDay } from './financeUi';
 
 type StatementRow = ReturnType<typeof buildPartyStatement>[number];
@@ -27,7 +28,7 @@ export function BalanceFigures({ balance }: { balance: PartyBalance }) {
 }
 
 /** Κινήσεις: charges, payments and running balance. Expense rows open when `onOpenExpense` is given. */
-export function PartyStatementTable({ rows, onOpenExpense }: { rows: readonly StatementRow[]; onOpenExpense?: (expenseId: string) => void }) {
+export function PartyStatementTable({ rows, onOpenExpense, onRemovePayment }: { rows: readonly StatementRow[]; onOpenExpense?: (expenseId: string) => void; onRemovePayment?: (paymentId: string) => void }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-xl text-sm">
@@ -39,6 +40,7 @@ export function PartyStatementTable({ rows, onOpenExpense }: { rows: readonly St
             <th className={`${TH} text-right`}>Μας χρέωσε</th>
             <th className={`${TH} text-right`}>Πληρώσαμε</th>
             <th className={`${TH} text-right`}>Χρωστούσαμε</th>
+            {onRemovePayment ? <th className={TH}><span className="sr-only">Ενέργειες</span></th> : null}
           </tr>
         </thead>
         <tbody>
@@ -56,6 +58,7 @@ export function PartyStatementTable({ rows, onOpenExpense }: { rows: readonly St
                 <td className={`${TD} whitespace-nowrap text-right tabular-nums text-slate-800`}>{row.debit ? formatEuro(row.debit) : ''}</td>
                 <td className={`${TD} whitespace-nowrap text-right tabular-nums text-emerald-700`}>{row.credit ? formatEuro(row.credit) : ''}</td>
                 <td className={`${TD} whitespace-nowrap text-right font-semibold tabular-nums text-slate-900`}>{formatEuro(row.balance)}</td>
+                {onRemovePayment ? <td className="py-1 pr-3">{row.kind === 'payment' ? <IconButton icon={Trash2} label="Διαγραφή πληρωμής" size="sm" danger onClick={() => onRemovePayment(row.refId)} /> : null}</td> : null}
               </tr>
             );
           })}

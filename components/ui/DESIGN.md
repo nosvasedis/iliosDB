@@ -70,6 +70,14 @@ and the gold of the Ilios sun. The jewellery photographs and the numbers are the
 - Movements are told as people remember them (`movementStories.ts`): per day, one story for the same act and the same way, with the photographs of what moved. Ledger details open under the story.
 - Zero balances are not downloaded (`getAvailability`): a code without a row has nothing.
 
+## Finance (`components/finance`)
+
+- Writing something new is a `StepWindow`: one question per step, at most three, with a `Recap` sentence before saving. Changing something that exists is one plain form.
+- Every window opens through `FinanceWindows`, so desktop and phone share the same ones. A screen asks for a window; it never keeps its own copy.
+- «Τι μένει να κάνετε» comes right after the story of the period. Each line has one button that finishes it, and the window it opens shows the same amount.
+- Customer balances are always «προς έλεγχο». A missing receipt is not proof of a debt.
+- Τ/Χ is asked as «με παραστατικό» or «χωρίς». The period and Τ/Χ controls appear only where they change something.
+
 ## Restart notice (`AppUpdateNotice`)
 
 - White like the rest of the app, in the corner, never over the work. «Αργότερα» folds it into a pill; it does not go away.

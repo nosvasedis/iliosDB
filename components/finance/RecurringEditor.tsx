@@ -1,16 +1,22 @@
-import React, { useMemo, useState } from 'react';
-import { CalendarClock, Check, Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { CalendarClock, Check, Repeat, Trash2 } from 'lucide-react';
 import type { Supplier } from '../../types';
 import { useUI } from '../UIProvider';
 import { useFinanceMutation } from '../../hooks/api/useFinance';
 import { financeRepository } from '../../features/finance/repository';
-import { buildCategoryTree, flattenTree } from '../../features/finance/categoryTree';
+import { categoryBreadcrumb, categoryColor, categoryIconKey, inheritedCategoryValue } from '../../features/finance/categoryTree';
+import { lastSimilarExpense } from '../../features/finance/expenseSuggestions';
 import { formatEuro, toIsoDate } from '../../features/finance/financeMath';
 import { FREQUENCY_LABELS, suggestedEstimate } from '../../features/finance/recurring';
 import type { FinanceBilling, FinanceRecurring, FinanceRecurringFrequency, FinanceWorkspace } from '../../features/finance/types';
-import { AmountInput, amountToInput, BillingToggle, Field, FinanceModal, GroupField, inputClass, parseAmount, SaveButton } from './financeUi';
+import { useRestartDraft } from '../../hooks/useRestartBlocker';
+import CategoryPicker from './CategoryPicker';
+import { AmountInput, amountToInput, BillingToggle, CategoryGlyph, Field, FinanceModal, GroupField, inputClass, parseAmount, SaveButton, useGuardedClose } from './financeUi';
+import PartyPicker from './PartyPicker';
+import { ChoiceCards, Recap, StepWindow, whenPhrase, type Step } from './steps';
 import { Button } from '../ui/kit';
 
+/** A bill that comes again and again. New: two questions. Existing: everything on one page. */
 export default function RecurringEditor({ workspace, parties, initial = {}, onClose }: {
   workspace: FinanceWorkspace;
   parties: Supplier[];
@@ -18,7 +24,10 @@ export default function RecurringEditor({ workspace, parties, initial = {}, onCl
   onClose: () => void;
 }) {
   const { showToast, confirm } = useUI();
-  const flat = useMemo(() => flattenTree(buildCategoryTree(workspace.categories)), [workspace.categories]);
+  const today = toIsoDate(new Date());
+  const isNew = !initial.id;
+  const [step, setStep] = useState(initial.category_id ? 'when' : 'what');
+  const [picking, setPicking] = useState(false);
   const [categoryId, setCategoryId] = useState(initial.category_id || '');
   const [partyId, setPartyId] = useState(initial.party_id || '');
   const [description, setDescription] = useState(initial.description || '');
@@ -27,6 +36,7 @@ export default function RecurringEditor({ workspace, parties, initial = {}, onCl
   const [frequency, setFrequency] = useState<FinanceRecurringFrequency>(initial.frequency || 'monthly');
   const [start, setStart] = useState(initial.next_due || toIsoDate(new Date()));
   const [active, setActive] = useState(initial.is_active ?? true);
+  const category = workspace.categories.find((row) => row.id === categoryId);
   const suggestion = initial.id ? suggestedEstimate(initial as FinanceRecurring, workspace.expenses) : null;
 
   const save = useFinanceMutation(() => financeRepository.saveRecurring({
@@ -43,11 +53,25 @@ export default function RecurringEditor({ workspace, parties, initial = {}, onCl
   }));
   const remove = useFinanceMutation(() => financeRepository.deleteRecurring(initial.id!));
 
+  const busy = save.isPending || remove.isPending;
+  const { dirty } = useRestartDraft('Τακτικός λογαριασμός', { categoryId, partyId, description, amount, billing, frequency, start, active }, { identity: initial.id, busy });
+  const close = useGuardedClose(dirty, onClose);
+
+  const chooseCategory = (id: string) => {
+    setCategoryId(id);
+    if (!isNew) return;
+    const last = lastSimilarExpense(workspace.expenses, id);
+    setPartyId(last?.party_id || inheritedCategoryValue(id, workspace.categories, 'default_party_id') || '');
+    setBilling(last?.billing || inheritedCategoryValue(id, workspace.categories, 'default_billing') || 'T');
+    setAmount(amountToInput(last?.amount_gross));
+  };
+
   const submit = async () => {
-    if (!categoryId) { showToast('Επιλέξτε κατηγορία.', 'error'); return; }
+    if (!categoryId) { showToast('Διαλέξτε κατηγορία.', 'error'); return; }
+    if (!start) { showToast('Διαλέξτε ημερομηνία.', 'error'); return; }
     try {
       await save.mutateAsync(undefined);
-      showToast('Το επαναλαμβανόμενο έξοδο αποθηκεύτηκε.', 'success');
+      showToast('Ο τακτικός λογαριασμός αποθηκεύτηκε.', 'success');
       onClose();
     } catch (error) {
       showToast((error as Error).message, 'error');
@@ -55,60 +79,86 @@ export default function RecurringEditor({ workspace, parties, initial = {}, onCl
   };
 
   const handleDelete = async () => {
-    const ok = await confirm({ title: 'Διαγραφή', message: 'Τα ήδη καταχωρημένα έξοδα παραμένουν.', confirmText: 'Διαγραφή', isDestructive: true });
+    const ok = await confirm({ title: 'Διαγραφή τακτικού λογαριασμού', message: 'Δεν θα σας τον θυμίζουμε πια. Όσα έξοδα έχετε ήδη γράψει μένουν.', confirmText: 'Διαγραφή', isDestructive: true });
     if (ok) await remove.mutateAsync(undefined).then(onClose).catch((error) => showToast(error.message, 'error'));
   };
+
+  const whenFields = (
+    <>
+      <GroupField label="Κάθε πότε έρχεται">
+        <ChoiceCards<FinanceRecurringFrequency>
+          label="Κάθε πότε έρχεται"
+          value={frequency}
+          onChange={setFrequency}
+          columns="grid-cols-2 sm:grid-cols-4"
+          options={(Object.keys(FREQUENCY_LABELS) as FinanceRecurringFrequency[]).map((key) => ({ value: key, label: FREQUENCY_LABELS[key] }))}
+        />
+      </GroupField>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          label="Πόσο περίπου"
+          hint={suggestion ? <button type="button" className="font-semibold text-laurel-700 hover:underline" onClick={() => setAmount(amountToInput(suggestion))}>Οι τελευταίοι ήταν γύρω στα {formatEuro(suggestion)}</button> : 'Το ακριβές ποσό το γράφετε όταν έρθει.'}
+        >
+          <AmountInput value={amount} onChange={setAmount} large />
+        </Field>
+        <Field label={isNew ? 'Πότε τον περιμένετε την επόμενη φορά' : 'Ημερομηνία από την οποία μετράμε'}><input type="date" value={start} onChange={(event) => setStart(event.target.value)} className={inputClass} /></Field>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Όνομα (προαιρετικό)"><input value={description} onChange={(event) => setDescription(event.target.value)} placeholder={category?.name || 'π.χ. ΔΕΗ μαγαζιού'} className={inputClass} /></Field>
+        <GroupField label="Παραστατικό"><BillingToggle value={billing} onChange={setBilling} /></GroupField>
+      </div>
+      <PartyPicker parties={parties} value={partyId} onChange={setPartyId} newKind="utility" />
+    </>
+  );
+
+  if (isNew) {
+    const steps: Step[] = [
+      { id: 'what', label: 'Τι είναι', question: 'Ποιος λογαριασμός έρχεται τακτικά;', answer: category?.name, missing: categoryId ? null : 'Διαλέξτε πρώτα τι είναι.' },
+      { id: 'when', label: 'Πότε και πόσο', question: 'Κάθε πότε και πόσο περίπου;', missing: start ? null : 'Διαλέξτε ημερομηνία.' },
+    ];
+    return (
+      <StepWindow icon={Repeat} title="Νέος τακτικός λογαριασμός" steps={steps} current={step} onStep={setStep} onClose={onClose} onSave={submit} saveLabel="Αποθήκευση" busy={busy} dirty={dirty}>
+        {step === 'what' ? (
+          <CategoryPicker autoFocus workspace={workspace} parties={parties} value={categoryId} onChange={(id) => { chooseCategory(id); setStep('when'); }} />
+        ) : (
+          <div className="space-y-5">
+            {whenFields}
+            {start ? <Recap>Θα σας θυμίζουμε <b>{description.trim() || category?.name}</b> {FREQUENCY_LABELS[frequency].toLocaleLowerCase('el')}, λίγες μέρες πριν. Πρώτη φορά {whenPhrase(start, today)}.</Recap> : null}
+          </div>
+        )}
+      </StepWindow>
+    );
+  }
 
   return (
     <FinanceModal
       icon={CalendarClock}
-      eyebrow="Επαναλαμβανόμενο έξοδο"
-      title={description || 'Νέο επαναλαμβανόμενο'}
-      onClose={onClose}
-      busy={save.isPending}
+      title={initial.description || category?.name || 'Τακτικός λογαριασμός'}
+      eyebrow="Τακτικός λογαριασμός"
+      onClose={close}
+      busy={busy}
       footer={(
         <>
-          {initial.id && <Button variant="danger-quiet" icon={Trash2} className="mr-auto" onClick={handleDelete}>Διαγραφή</Button>}
-          <SaveButton busy={save.isPending} onClick={submit}><Check size={16} /> Αποθήκευση</SaveButton>
+          <Button variant="danger-quiet" icon={Trash2} className="mr-auto" disabled={busy} onClick={handleDelete}>Διαγραφή</Button>
+          <SaveButton busy={save.isPending} onClick={submit}><Check size={16} aria-hidden /> Αποθήκευση</SaveButton>
         </>
       )}
     >
-      <div className="space-y-4">
-        <p className="rounded-xl bg-sky-50 px-3 py-2.5 text-sm text-sky-900">
-          Λίγες μέρες πριν τη λήξη εμφανίζεται «αναμενόμενος λογαριασμός» με την εκτίμηση. Όταν έρθει, συμπληρώνετε το πραγματικό ποσό.
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Κατηγορία">
-            <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className={inputClass}>
-              <option value="">— Επιλογή —</option>
-              {flat.map((node) => <option key={node.category.id} value={node.category.id}>{'  '.repeat(node.depth)}{node.category.name}</option>)}
-            </select>
-          </Field>
-          <Field label="Πάροχος / Συνεργάτης">
-            <select value={partyId} onChange={(event) => setPartyId(event.target.value)} className={inputClass}>
-              <option value="">— Χωρίς —</option>
-              {parties.map((party) => <option key={party.id} value={party.id}>{party.name}</option>)}
-            </select>
-          </Field>
-        </div>
-        <Field label="Περιγραφή"><input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="π.χ. ΔΕΗ μαγαζιού" className={inputClass} /></Field>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Εκτίμηση ποσού" hint={suggestion ? <button type="button" className="font-semibold text-sky-700 hover:underline" onClick={() => setAmount(amountToInput(suggestion))}>Μ.Ο. τελευταίων: {formatEuro(suggestion)}</button> : undefined}>
-            <AmountInput value={amount} onChange={setAmount} />
-          </Field>
-          <Field label="Συχνότητα">
-            <select value={frequency} onChange={(event) => setFrequency(event.target.value as FinanceRecurringFrequency)} className={inputClass}>
-              {(Object.keys(FREQUENCY_LABELS) as FinanceRecurringFrequency[]).map((key) => <option key={key} value={key}>{FREQUENCY_LABELS[key]}</option>)}
-            </select>
-          </Field>
-          <Field label="Πρώτη λήξη"><input type="date" value={start} onChange={(event) => setStart(event.target.value)} className={inputClass} /></Field>
-        </div>
-        <div className="flex flex-wrap items-end gap-3">
-          <GroupField label="Παραστατικό"><BillingToggle value={billing} onChange={setBilling} /></GroupField>
-          <label className="ml-auto flex h-10 items-center gap-2 text-sm font-medium text-slate-700">
-            <input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} className="h-4 w-4 accent-ink" /> Ενεργό
-          </label>
-        </div>
+      <div className="space-y-5">
+        <GroupField label="Κατηγορία">
+          {picking ? <CategoryPicker autoFocus workspace={workspace} parties={parties} value={categoryId} onChange={(id) => { chooseCategory(id); setPicking(false); }} /> : (
+            <button type="button" onClick={() => setPicking(true)} className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 p-3 text-left transition-colors hover:border-slate-300 hover:bg-slate-50">
+              <CategoryGlyph icon={categoryIconKey(categoryId, workspace.categories)} color={categoryColor(categoryId, workspace.categories)} />
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">{categoryBreadcrumb(categoryId, workspace.categories)}</span>
+              <span className="text-xs font-semibold text-laurel-700">Αλλαγή</span>
+            </button>
+          )}
+        </GroupField>
+        {whenFields}
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 border-t border-slate-100 pt-4 text-sm font-medium text-slate-800">
+          <input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} className="h-5 w-5 accent-laurel-600" />
+          Να μας τον θυμίζει
+        </label>
       </div>
     </FinanceModal>
   );

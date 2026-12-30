@@ -3,10 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { OrderStatus, type Order } from '../../types';
 import { buildCashflowForecast } from '../../features/finance/cashflowForecast';
-import { recordedCashMovement, summarizeExpenses } from '../../features/finance/expenseLedger';
+import { openBillsWithoutParty, openByExpense, recordedCashMovement, summarizeExpenses } from '../../features/finance/expenseLedger';
 import { formatCash } from '../../features/finance/financeMath';
 import { buildCustomerBalances, buildOrderIncome, buildPipeline, RECEIVABLES_NOTE, summarizeReceipts } from '../../features/finance/incomeLedger';
 import { buildInsights } from '../../features/finance/insights';
+import { buildNextSteps } from '../../features/finance/nextSteps';
 import type { FinanceBilling, FinanceExpense, FinanceExpensePayment, FinanceReceipt, FinanceWorkspace } from '../../features/finance/types';
 import OverviewTab from '../../components/finance/OverviewTab';
 import MobileFinance from '../../components/finance/MobileFinance';
@@ -18,7 +19,7 @@ vi.mock('../../hooks/api/useFinanceHub', () => ({ useFinanceHub: () => mock.hub 
 vi.mock('../../hooks/api/useFinance', () => ({ useFinanceMutation: () => ({}) }));
 vi.mock('../../features/finance/repository', () => ({ financeRepository: {} }));
 vi.mock('../../components/UIProvider', () => ({ useUI: () => ({ showToast: vi.fn(), confirm: vi.fn() }) }));
-vi.mock('../../components/finance/IncomeModals', () => ({ ReceiptModal: () => null, CustomerTermsModal: () => null, OrderBillingModal: () => null }));
+vi.mock('../../components/finance/IncomeModals', () => ({ CustomerTermsModal: () => null, OrderBillingModal: () => null }));
 vi.mock('../../components/finance/ExpenseEditor', () => ({ default: () => null }));
 
 const today = '2026-12-28';
@@ -46,15 +47,16 @@ function scenario(receipts: FinanceReceipt[], expensePayments = payments.slice(0
     orderIncome, customerBalances, receiptSummary, previousReceiptSummary: receiptSummary, expenseSummary, insights,
     cash: recordedCashMovement(receiptSummary.total, expensePayments, period, 'all'),
     forecast: buildCashflowForecast({ orderIncome, expenses: [], recurring: [], parties: [], today }),
-    pipeline: buildPipeline(orderIncome, [], []), delivered: { T: 0, X: 0 }, partyBalances: [],
+    pipeline: buildPipeline(orderIncome, [], []), delivered: { T: 0, X: 0 }, partyBalances: [], billsWithoutParty: openBillsWithoutParty(workspace.expenses), openBills: openByExpense([], openBillsWithoutParty(workspace.expenses)),
+    nextSteps: buildNextSteps({ expenses: workspace.expenses, partyBalances: [], billsWithoutParty: openBillsWithoutParty(workspace.expenses), customerBalances, commissions: [], assignments: [], parties: [], today }),
   };
   return { workspace, derived };
 }
 function desktop(s: ReturnType<typeof scenario>) {
-  return renderToStaticMarkup(<OverviewTab workspace={s.workspace} {...s.derived} billingFilter="all" periodOpening="Τον Δεκέμβριο" today={today} onNavigate={() => {}} />);
+  return renderToStaticMarkup(<OverviewTab workspace={s.workspace} {...s.derived} billingFilter="all" periodOpening="Τον Δεκέμβριο" today={today} onNavigate={() => {}} onAct={() => {}} onOpen={() => {}} />);
 }
 function mobile(s: ReturnType<typeof scenario>) {
-  mock.hub = { ...s, resourcesLoading: true, materials: [], parties: [] };
+  mock.hub = { ...s, resourcesLoading: true, materials: [], parties: [], customers: [] };
   return renderToStaticMarkup(<MobileFinance products={[]} onOpenAnalytics={() => {}} />);
 }
 
@@ -99,7 +101,7 @@ describe('historical receivables are conditional, even after a different custome
   });
   it.each(['orders', 'customers'] as const)('keeps the %s ledger qualified after the first receipt', (view) => {
     const s = scenario([unrelated]);
-    const html = renderToStaticMarkup(<IncomeTab view={view} onViewChange={() => {}} workspace={s.workspace} orderIncome={s.derived.orderIncome} customerBalances={s.derived.customerBalances} legalDocuments={[]} period={period} billingFilter="all" />);
+    const html = renderToStaticMarkup(<IncomeTab view={view} onViewChange={() => {}} workspace={s.workspace} orderIncome={s.derived.orderIncome} customerBalances={s.derived.customerBalances} onReceive={() => {}} period={period} billingFilter="all" />);
     expect(html).toContain(RECEIVABLES_NOTE);
     expect(html).not.toMatch(/Μένει να πληρώσει|Ποιος χρωστάει/);
   });
