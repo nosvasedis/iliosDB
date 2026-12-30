@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import { formatNumber } from '../../utils/numberFormat';
 import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -67,7 +68,7 @@ function UsageImage({ product, size = 36 }: { product: Product; size?: number })
   return (
     <span style={{ width: size, height: size }} className="flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-100 bg-slate-50">
       {url && failedUrl !== url ? (
-        <img src={url} alt={`Εικόνα ${product.sku}`} width={size} height={size} loading="lazy" decoding="async"
+        <ProductPhoto sku={product.sku} src={url} alt={`Εικόνα ${product.sku}`} width={size} height={size} loading="lazy" decoding="async"
           onError={() => setFailedUrl(url)} className="h-full w-full object-contain" />
       ) : <ImageIcon size={size < 30 ? 12 : 16} className="text-slate-300" />}
     </span>

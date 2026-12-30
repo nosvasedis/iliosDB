@@ -1,3 +1,5 @@
+import { skuTraitTest } from '../../utils/skuTraits';
+import { splitSkuComponents } from '../../utils/pricingEngine';
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { Download, RefreshCw, Printer } from 'lucide-react';
 import { buildInspectionRegistry, inspectSnapshot, inspectionUnitLabel } from '../../features/inspection/analysis';
@@ -76,7 +78,15 @@ export default function InspectionWorkspace({ tab, snapshot, onOpenDocument }: {
   const deferredSearch = useDeferredValue(search);
   const registry = useMemo(() => buildInspectionRegistry(snapshot), [snapshot]);
   const issues = useMemo(() => inspectSnapshot(snapshot), [snapshot]);
-  const registryRows = useMemo(() => registry.filter((row) => [row.itemCode,row.description,row.sku].some((value) => value.toLocaleLowerCase('el').includes(deferredSearch.toLocaleLowerCase('el')))), [registry,deferredSearch]);
+  const registryRows = useMemo(() => {
+    const hasTraits = skuTraitTest(deferredSearch);
+    const term = deferredSearch.toLocaleLowerCase('el');
+    return registry.filter((row) => {
+      if (!hasTraits) return [row.itemCode, row.description, row.sku].some((value) => value.toLocaleLowerCase('el').includes(term));
+      const { master, suffix } = splitSkuComponents(row.itemCode || row.sku);
+      return hasTraits({ sku: master, suffix, text: row.description });
+    });
+  }, [registry, deferredSearch]);
   const settings = snapshot.tables.legal_settings?.[0]?.settings;
   const sources = (settings?.inspection_evidence_sources || []) as InspectionEvidenceSource[];
   const unavailable = (table: string) => snapshot.tableStatus[table] !== 'complete';

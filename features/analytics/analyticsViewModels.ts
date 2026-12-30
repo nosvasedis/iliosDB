@@ -1,3 +1,5 @@
+import { FINISH_CODES } from '../../constants';
+import { skuTraitsOf } from '../../utils/skuTraits';
 import { getProductTheme, productThemeLabel } from '../products/productThemes';
 import {
   dedupeIdenticalFinanceEvents,
@@ -26,13 +28,15 @@ export function eventsInWindow(events: FinanceLineEvent[], window: PeriodWindow)
 
 // ─── Profitability by dimension ────────────────────────────────────────────────
 
-export type ProfitDimension = 'category' | 'subcategory' | 'theme' | 'collection' | 'product' | 'customer';
+export type ProfitDimension = 'category' | 'subcategory' | 'theme' | 'collection' | 'finish' | 'stone' | 'product' | 'customer';
 
 export const PROFIT_DIMENSIONS: Array<{ value: ProfitDimension; label: string; singular: string }> = [
   { value: 'category', label: 'Είδη', singular: 'Είδος' },
   { value: 'subcategory', label: 'Πιο αναλυτικά', singular: 'Είδος' },
   { value: 'theme', label: 'Θέματα', singular: 'Θέμα' },
   { value: 'collection', label: 'Συλλογές', singular: 'Συλλογή' },
+  { value: 'finish', label: 'Φινίρισμα', singular: 'Φινίρισμα' },
+  { value: 'stone', label: 'Πέτρες', singular: 'Πέτρα' },
   { value: 'product', label: 'Κωδικοί', singular: 'Κωδικός' },
   { value: 'customer', label: 'Πελάτες', singular: 'Πελάτης' },
 ];
@@ -79,6 +83,14 @@ function dimensionKey(event: FinanceLineEvent, dimension: ProfitDimension): { ke
       if (event.collectionId !== null) return { key: String(event.collectionId), label: event.collectionName };
       const group = getUnassignedCollectionGroup(event);
       return { key: group.id, label: group.name };
+    }
+    case 'finish': {
+      const { finish } = skuTraitsOf({ suffix: event.variantSuffix, gender: event.gender, product: event.product });
+      return special ? { key: '__sp__', label: SPECIAL_CREATIONS_LABEL } : { key: `finish:${finish}`, label: FINISH_CODES[finish] };
+    }
+    case 'stone': {
+      const { stone } = skuTraitsOf({ suffix: event.variantSuffix, gender: event.gender, product: event.product });
+      return special ? { key: '__sp__', label: SPECIAL_CREATIONS_LABEL } : { key: `stone:${stone}`, label: stone || 'Χωρίς πέτρα' };
     }
     case 'product':
       return special

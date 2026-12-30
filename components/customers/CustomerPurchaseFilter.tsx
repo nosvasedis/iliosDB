@@ -143,7 +143,7 @@ export default function CustomerPurchaseFilter({ index, value, onChange, matchCo
                 <button key={`${option.facet}:${option.key}`} type="button" aria-pressed={selected} onClick={() => toggle(item)}
                   className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors sm:min-h-9 ${selected ? 'bg-laurel-50' : 'hover:bg-slate-100'}`}>
                   <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${selected ? 'border-laurel-600 bg-laurel-600 text-white' : 'border-slate-300 bg-white'}`}>{selected && <Check size={11} strokeWidth={3} />}</span>
-                  {option.facet === 'sku' && <ProductThumb src={option.image ?? null} size={32} />}
+                  {option.facet === 'sku' && <ProductThumb sku={option.key} src={option.image ?? null} size={32} />}
                   <span className="min-w-0 flex-1">
                     <span className={`block truncate text-sm font-medium text-slate-900 ${option.facet === 'sku' ? 'font-mono' : ''}`}>{option.label}</span>
                     {option.sub && <span className="block truncate text-xs text-slate-500">{option.sub}</span>}

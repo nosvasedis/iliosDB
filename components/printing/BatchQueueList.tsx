@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import React from 'react';
 import { AlertCircle, Eye, ImageIcon, X } from 'lucide-react';
 import type { BatchCodeMatch, BatchFinishGroup, BatchQueueEntry, BatchQueueLine } from '../../features/printing';
@@ -143,7 +144,7 @@ export default function BatchQueueList({ lines, onRemove, onQuantity, onEditLabe
             <header className="flex items-center gap-2.5 border-b border-slate-100 py-1.5 pl-2 pr-1.5">
               <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 text-slate-400">
                 {product.image_url
-                  ? <img src={product.image_url} className="h-full w-full object-cover" alt="" loading="lazy" decoding="async" />
+                  ? <ProductPhoto sku={product.sku} src={product.image_url} className="h-full w-full object-cover" alt="" loading="lazy" decoding="async" />
                   : <ImageIcon size={16} aria-hidden />}
               </span>
               <span className="min-w-0 flex-1">

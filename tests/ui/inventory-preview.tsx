@@ -6,6 +6,7 @@ import '../../index.css';
 import { Gender, PlatingType, ProductionType, type Product, type UserProfile, type Warehouse } from '../../types';
 import type { InventoryAvailability, InventoryEvent } from '../../features/inventory';
 import { AuthContext } from '../../components/AuthContext';
+import { ProductPhotoViewer } from '../../components/products/ProductPhoto';
 import { UIProvider } from '../../components/UIProvider';
 import InventoryWorkspace from '../../components/inventory/InventoryWorkspace';
 import { inventoryKeys } from '../../hooks/api/useInventory';
@@ -74,6 +75,7 @@ createRoot(document.getElementById('root')!).render(
         <main className={compact ? 'pb-28' : 'p-6 pl-28'}>
           <InventoryWorkspace products={products} compact={compact} onProductSelect={() => {}} onOpenConsignments={() => {}} />
         </main>
+        <ProductPhotoViewer />
       </UIProvider>
     </AuthContext.Provider>
   </QueryClientProvider>,

@@ -1,3 +1,5 @@
+import ProductPhoto from './products/ProductPhoto';
+import { productTraitTest } from '../utils/skuTraits';
 import Spinner from './ui/Spinner';
 import { ThemeFilter } from './catalog/ProductClassificationFilters';
 import { getProductTheme, getReligiousCollectionIds } from '../features/products/productThemes';
@@ -136,7 +138,8 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
             if (catalogOnlyWithImage && !p.image_url) return false;
             if (catalogSearch) {
                 const q = catalogSearch.toUpperCase();
-                if (!p.sku.toUpperCase().includes(q) && !(p.description || '').toUpperCase().includes(q)) return false;
+                const hasTraits = productTraitTest(catalogSearch);
+                if (hasTraits ? !hasTraits(p) : !p.sku.toUpperCase().includes(q) && !(p.description || '').toUpperCase().includes(q)) return false;
             }
             if (catalogCollectionId !== '') {
                 if (!matchesProductCollection(p, catalogCollectionId)) return false;
@@ -294,7 +297,9 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
     const candidateProducts = useMemo(() => {
         if (activeMasterProduct) return [activeMasterProduct];
         if (typedCode.sku.length < 2 || isRange) return [];
-        return allProducts.filter(p => p.sku.startsWith(typedCode.sku)).slice(0, 6);
+        const byCode = allProducts.filter(p => p.sku.startsWith(typedCode.sku)).slice(0, 6);
+        const hasTraits = byCode.length === 0 ? productTraitTest(typedCode.sku) : null;
+        return hasTraits ? allProducts.filter(p => !p.is_component && hasTraits(p)).slice(0, 6) : byCode;
     }, [activeMasterProduct, allProducts, isRange, typedCode.sku]);
 
     const selectProductCandidate = (product: Product) => {
@@ -608,7 +613,7 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
                                                 >
                                                     <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 text-slate-400">
                                                         {p.image_url
-                                                            ? <img src={p.image_url} className="h-full w-full object-cover" alt="" loading="lazy" decoding="async" />
+                                                            ? <ProductPhoto sku={p.sku} tabIndex={-1} src={p.image_url} className="h-full w-full object-cover" alt="" loading="lazy" decoding="async" />
                                                             : <ImageIcon size={16} aria-hidden />}
                                                     </span>
                                                     <span className="min-w-0">
@@ -830,7 +835,7 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
                     <div className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))]">
                         <div className="col-span-2 lg:col-span-1">
                             <p className="mb-1.5 text-xs font-semibold text-slate-600">Αναζήτηση</p>
-                            <SearchField value={catalogSearch} onChange={setCatalogSearch} label="Αναζήτηση SKU ή περιγραφής" placeholder="π.χ. DA050 ή βραχιόλι…" />
+                            <SearchField skuAware value={catalogSearch} onChange={setCatalogSearch} label="Αναζήτηση SKU ή περιγραφής" placeholder="π.χ. DA050 ή βραχιόλι…" />
                         </div>
                         <Field label="Συλλογή">
                             <select value={catalogCollectionId} onChange={e => setCatalogCollectionId(e.target.value)} className={`${INPUT} h-10`}>
@@ -904,7 +909,7 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
                                             </span>
                                             <span className="grid aspect-square place-items-center overflow-hidden bg-slate-100 text-slate-400">
                                                 {product.image_url
-                                                    ? <img src={product.image_url} alt={product.sku} className="h-full w-full object-cover" loading="lazy" decoding="async" />
+                                                    ? <ProductPhoto sku={product.sku} corner src={product.image_url} alt={product.sku} className="h-full w-full object-cover" loading="lazy" decoding="async" />
                                                     : <ImageIcon size={28} aria-hidden />}
                                             </span>
                                             <span className="block p-2.5">

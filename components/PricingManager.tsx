@@ -574,7 +574,7 @@ export default function PricingManager({ products, settings, materials }: Props)
                   <option value="diff_desc">Μεγαλύτερη διαφορά</option>
                   {mode === 'selling' && <option value="margin_asc">Μικρότερο περιθώριο</option>}
                 </select>
-                <SearchField value={searchTerm} onChange={setSearchTerm} label="Αναζήτηση κωδικού" placeholder="Αναζήτηση…" className="w-52" />
+                <SearchField skuAware value={searchTerm} onChange={setSearchTerm} label="Αναζήτηση κωδικού" placeholder="Αναζήτηση…" className="w-52" />
               </div>
             </div>
 

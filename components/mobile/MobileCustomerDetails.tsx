@@ -1,3 +1,4 @@
+import { skuTraitTest } from '../../utils/skuTraits';
 import { customerPhones } from '../../features/customers/customerPhones';
 import { formatNumber } from '../../utils/numberFormat';
 import React, { useMemo, useState } from 'react';
@@ -77,6 +78,8 @@ export default function MobileCustomerDetails({ customer, orders, onClose, onEdi
   const filteredOrders = useMemo(() => {
     const query = normalize(orderQuery.trim());
     if (!query) return customerOrders;
+    const hasTraits = skuTraitTest(orderQuery);
+    if (hasTraits) return customerOrders.filter(order => order.items.some(item => hasTraits({ sku: item.sku, suffix: item.variant_suffix, product: item.product_details })));
     return customerOrders.filter(order => normalize([
       order.id,
       new Date(order.created_at).toLocaleDateString('el-GR'),
@@ -178,7 +181,7 @@ export default function MobileCustomerDetails({ customer, orders, onClose, onEdi
       {tab === 'orders' && (
         <div className="-mt-4">
           <div className="sticky top-0 z-10 -mx-4 border-b border-slate-200 bg-white px-4 pb-2 pt-4">
-            <SearchField size="lg" label="Αναζήτηση παραγγελίας" placeholder="Κωδικός, ημερομηνία, SKU…" value={orderQuery} onChange={setOrderQuery} />
+            <SearchField skuAware size="lg" label="Αναζήτηση παραγγελίας" placeholder="Κωδικός, ημερομηνία, SKU…" value={orderQuery} onChange={setOrderQuery} />
             {orderQuery.trim() && <p className="mt-2 text-xs tabular-nums text-slate-500" role="status">{formatNumber(filteredOrders.length)} από {formatNumber(customerOrders.length)} παραγγελίες</p>}
           </div>
           {filteredOrders.length > 0 ? (

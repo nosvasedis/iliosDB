@@ -1,3 +1,5 @@
+import ProductPhoto from '../products/ProductPhoto';
+import { productTraitTest } from '../../utils/skuTraits';
 import { resolveSkuSizeInput } from '../../utils/skuSizeInput';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import SetCompletionHints from '../products/SetCompletionHints';
@@ -131,8 +133,8 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ products, collections, 
                 p.collections?.includes(selectedCollection.id) &&
                 !p.is_component &&
                 (searchTerm === '' ||
-                    p.sku.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                    p.category.toLowerCase().includes(searchTerm.toLowerCase()))
+                    (productTraitTest(searchTerm)?.(p) ?? (p.sku.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                    p.category.toLowerCase().includes(searchTerm.toLowerCase()))))
             )
             .sort((a, b) => a.sku.localeCompare(b.sku, undefined, { numeric: true, sensitivity: 'base' }));
     }, [selectedCollection, products, searchTerm]);
@@ -181,13 +183,13 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ products, collections, 
                 <span className="min-w-0 flex-1 truncate text-base font-semibold text-slate-900">{selectedCollection?.name}</span>
                 <span className="shrink-0 text-xs text-slate-500">{formatCount(filteredProducts.length, 'είδος', 'είδη')}</span>
             </div>
-            <SearchField label="Αναζήτηση στη συλλογή" placeholder="Αναζήτηση κωδικού..." value={searchTerm} onChange={setSearchTerm} className="h-11! shrink-0 [&>input]:text-base!" />
+            <SearchField skuAware label="Αναζήτηση στη συλλογή" placeholder="Αναζήτηση κωδικού..." value={searchTerm} onChange={setSearchTerm} className="h-11! shrink-0 [&>input]:text-base!" />
             <div className={`grid min-h-0 flex-1 grid-cols-3 gap-3 overflow-y-auto pb-1 landscape:grid-cols-4 ${expanded ? 'max-h-[60vh]' : 'max-h-96'}`}>
                 {filteredProducts.map(p => (
                     <button key={p.sku} type="button" onClick={() => onSelectProduct(p)} className="min-w-0 text-left active:opacity-70">
                         <span className="grid aspect-square place-items-center overflow-hidden rounded-xl bg-slate-100">
                             {p.image_url
-                                ? <img src={p.image_url} className="h-full w-full object-cover" alt="" loading="lazy" decoding="async" />
+                                ? <ProductPhoto sku={p.sku} corner src={p.image_url} className="h-full w-full object-cover" alt="" loading="lazy" decoding="async" />
                                 : <ImageIcon size={24} className="text-slate-400" aria-hidden />}
                         </span>
                         <span className="mt-1 block truncate text-sm"><SkuColorizedText sku={p.sku} suffix="" gender={p.gender} mono masterClassName="text-slate-900" /></span>
@@ -884,7 +886,7 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
                                             {suggestions.map(p => (
                                                 <button key={p.sku} type="button" onClick={() => handleSelectMaster(p)} className="flex w-full items-center gap-3 py-2 text-left active:bg-slate-50">
                                                     <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100">
-                                                        {p.image_url ? <img src={p.image_url} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <ImageIcon size={18} className="text-slate-400" aria-hidden />}
+                                                        {p.image_url ? <ProductPhoto sku={p.sku} src={p.image_url} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <ImageIcon size={18} className="text-slate-400" aria-hidden />}
                                                     </span>
                                                     <span className="min-w-0 flex-1">
                                                         <span className="block text-base leading-tight"><SkuColorizedText sku={p.sku} suffix="" gender={p.gender} mono masterClassName="text-slate-900" /></span>
@@ -931,7 +933,7 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
                             <div className="flex items-start gap-3">
                                 <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100">
                                     {activeMaster.image_url
-                                        ? <img src={activeMaster.image_url} className="h-full w-full object-cover" alt={activeMaster.sku} />
+                                        ? <ProductPhoto sku={activeMaster.sku} src={activeMaster.image_url} className="h-full w-full object-cover" alt={activeMaster.sku} />
                                         : <ImageIcon size={26} className="text-slate-400" aria-hidden />}
                                 </div>
                                 <div className="min-w-0 flex-1">
@@ -1119,7 +1121,7 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
                                                 {isSpecial ? (
                                                     <span className="grid h-full w-full place-items-center bg-violet-50 text-xs font-semibold text-violet-800">SP</span>
                                                 ) : item.product_details?.image_url ? (
-                                                    <img src={item.product_details.image_url} className="h-full w-full object-cover" alt="" loading="lazy" />
+                                                    <ProductPhoto sku={item.sku} src={item.product_details.image_url} className="h-full w-full object-cover" alt="" loading="lazy" />
                                                 ) : (
                                                     <ImageIcon size={18} className="text-slate-400" aria-hidden />
                                                 )}

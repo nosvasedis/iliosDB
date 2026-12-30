@@ -1,3 +1,6 @@
+import { FINISH_CODES } from '../../constants';
+import { getProductCategoryRoot } from '../../utils/productCategories';
+import { parseSkuTraits, skuTraitsOf } from '../../utils/skuTraits';
 import { Product } from '../../types';
 import { FinanceLineEvent } from '../../utils/financeAnalytics';
 import { variantRankingKey } from '../../utils/financeLineSku';
@@ -67,7 +70,70 @@ export type SkuVariantDetail = {
   lines: FinanceLineEvent[];
   backlog: { quantity: number; net: number; lines: FinanceLineEvent[] };
   variantBreakdown?: SkuVariantBreakdownRow[];
+  /** Set when the search named a finish or stone: the detail is about every code that has it. */
+  group?: SkuTraitGroup;
 };
+
+export type SkuTraitBreakdownRow = { key: string; label: string; quantity: number; revenue: number; profit: number };
+
+export type SkuTraitGroup = {
+  label: string;
+  codeCount: number;
+  finishes: SkuTraitBreakdownRow[];
+  stones: SkuTraitBreakdownRow[];
+  categories: SkuTraitBreakdownRow[];
+};
+
+function breakdown(lines: FinanceLineEvent[], labelOf: (line: FinanceLineEvent) => string): SkuTraitBreakdownRow[] {
+  const map = new Map<string, SkuTraitBreakdownRow>();
+  lines.forEach((line) => {
+    const label = labelOf(line);
+    const row = map.get(label) || { key: label, label, quantity: 0, revenue: 0, profit: 0 };
+    row.quantity += line.quantity;
+    row.revenue += line.net;
+    row.profit += line.profit;
+    map.set(label, row);
+  });
+  return [...map.values()].sort((a, b) => b.quantity - a.quantity);
+}
+
+/** «Πόσα πουλήσαμε με αυτή την πέτρα;»: everything about all the sales that answer XLR, LR, X… */
+export function buildSkuTraitDetail(realized: FinanceLineEvent[], backlog: FinanceLineEvent[], query: string): SkuVariantDetail | null {
+  const traits = parseSkuTraits(query);
+  return traits && buildGroup(realized, backlog, query, traits.label);
+}
+
+/** The same totals for a code or the start of one, e.g. RN or DA050. */
+export function buildSkuCodeGroup(realized: FinanceLineEvent[], backlog: FinanceLineEvent[], query: string): SkuVariantDetail | null {
+  return parseSkuTraits(query) ? null : buildGroup(realized, backlog, query, query.trim().toUpperCase());
+}
+
+function buildGroup(realized: FinanceLineEvent[], backlog: FinanceLineEvent[], query: string, label: string): SkuVariantDetail | null {
+  const lines = realized.filter((event) => financeEventMatchesSkuQuery(event, query, event.product));
+  const waiting = backlog.filter((event) => financeEventMatchesSkuQuery(event, query, event.product));
+  if (lines.length === 0 && waiting.length === 0) return null;
+  const summary = aggregateSummary(lines);
+  const traitsOf = (line: FinanceLineEvent) => skuTraitsOf({ suffix: line.variantSuffix, gender: line.gender, product: line.product });
+  return {
+    matchKey: `traits:${query.trim()}`,
+    sku: '',
+    variantSuffix: '',
+    isMasterAggregate: false,
+    summary,
+    customers: aggregateCustomers(lines, summary.quantity),
+    sellers: aggregateSellers(lines),
+    timeline: aggregateTimeline(lines),
+    lines: [...lines].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
+    backlog: { quantity: waiting.reduce((sum, line) => sum + line.quantity, 0), net: waiting.reduce((sum, line) => sum + line.net, 0), lines: waiting },
+    group: {
+      label,
+      codeCount: new Set(lines.map((line) => variantRankingKey(line.sku, line.variantSuffix || '', line.itemNote))).size,
+      finishes: breakdown(lines, (line) => FINISH_CODES[traitsOf(line).finish]),
+      stones: breakdown(lines, (line) => traitsOf(line).stone || 'Χωρίς πέτρα'),
+      categories: breakdown(lines, (line) => getProductCategoryRoot(line.category) || 'Χωρίς κατηγορία'),
+    },
+  };
+}
 
 export type SkuInspectTarget =
   | { kind: 'none' }
@@ -232,7 +298,7 @@ function aggregateVariantBreakdown(lines: FinanceLineEvent[]): SkuVariantBreakdo
 
 export function resolveSkuInspectTarget(query: string, realized: FinanceLineEvent[]): SkuInspectTarget {
   const q = query.trim();
-  if (q.length < 2) return { kind: 'none' };
+  if (q.length < 2 || parseSkuTraits(q)) return { kind: 'none' };
 
   const matched = filterMatchingEvents(realized, q);
   if (matched.length === 0) return { kind: 'none' };

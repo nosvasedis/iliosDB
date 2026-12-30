@@ -1,3 +1,5 @@
+import ProductPhoto from '../products/ProductPhoto';
+import { skuTraitTest } from '../../utils/skuTraits';
 import Spinner from '../ui/Spinner';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import OrderCustomerName from '../orders/OrderCustomerName';
@@ -102,6 +104,8 @@ export default function ShipmentCreationModal({ order, batches, products, delive
     if (!searchTerm) return readyItems;
     return readyItems.filter(item => {
       const product = products.find(p => p.sku === item.sku);
+      const hasTraits = skuTraitTest(searchTerm);
+      if (hasTraits) return hasTraits({ sku: item.sku, suffix: item.variant_suffix, product });
       const { finish, stone } = getVariantComponents(item.variant_suffix ?? '', product?.gender, product);
       const haystack = [
         item.sku,
@@ -311,7 +315,7 @@ export default function ShipmentCreationModal({ order, batches, products, delive
             </p>
           ) : (
             <>
-              <SearchField label="Αναζήτηση τεμαχίων" value={searchInput} onChange={setSearchInput} placeholder="Κωδικός, πέτρα, φινίρισμα, μέγεθος..." className="max-sm:h-11 max-sm:[&>input]:text-base" />
+              <SearchField skuAware label="Αναζήτηση τεμαχίων" value={searchInput} onChange={setSearchInput} placeholder="Κωδικός, πέτρα, φινίρισμα, μέγεθος..." className="max-sm:h-11 max-sm:[&>input]:text-base" />
               <div className="flex items-center justify-between gap-3">
                 <span className="text-sm tabular-nums text-slate-500">
                   {searchTerm
@@ -377,7 +381,7 @@ export default function ShipmentCreationModal({ order, batches, products, delive
                     <div className={`flex min-w-0 flex-1 basis-64 items-center gap-3 transition-opacity ${isSelected ? '' : 'opacity-55'}`}>
                       <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100">
                         {product?.image_url ? (
-                          <img src={product.image_url} alt={item.sku} className="h-full w-full object-cover" />
+                          <ProductPhoto sku={item.sku} src={product.image_url} alt={item.sku} className="h-full w-full object-cover" />
                         ) : (
                           <ImageIcon size={20} className="text-slate-400" aria-hidden />
                         )}

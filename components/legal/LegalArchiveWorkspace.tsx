@@ -1703,7 +1703,7 @@ export default function LegalArchiveWorkspace(props: LegalArchiveWorkspaceProps)
 
       <div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] lg:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
-            <SearchField
+            <SearchField skuAware="names"
               label="Αναζήτηση στο αρχείο"
               value={filters.query}
               onChange={(query) => setFilters((current) => ({ ...current, query }))}

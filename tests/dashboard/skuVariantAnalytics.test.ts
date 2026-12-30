@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildSkuCodeGroup,
+  buildSkuTraitDetail,
   buildSkuVariantDetail,
   buildSkuVariantDetailFromSelection,
   resolveSkuInspectTarget,
@@ -209,5 +211,34 @@ describe('buildEnrichedVariantAnalyticsRows without limit', () => {
     expect(rows).toHaveLength(120);
     expect(rows[0].rank).toBe(1);
     expect(rows[0].quantity).toBe(120);
+  });
+});
+
+describe('sales by finish and stone', () => {
+  const sold = [
+    event({ orderId: '1', sku: 'RN045', variantSuffix: 'XLR', quantity: 3, net: 300 }),
+    event({ orderId: '2', sku: 'XR010', variantSuffix: 'PLR', quantity: 2, net: 100, category: 'Βραχιόλι', customerName: 'Πελάτης Β' }),
+    event({ orderId: '3', sku: 'RN045', variantSuffix: 'X', quantity: 5, net: 250 }),
+    event({ orderId: '4', sku: 'XR011', variantSuffix: 'P', quantity: 7, net: 70 }),
+  ];
+  const total = (query: string) => buildSkuTraitDetail(sold, [], query)?.summary.quantity;
+
+  it('counts a finish, a stone, or both together', () => {
+    expect([total('X'), total('LR'), total('XLR'), total('PLR'), total('επίχρυσο λαμπραδορίτης')]).toEqual([8, 5, 3, 2, 3]);
+    expect(total('DLR')).toBeUndefined();
+    expect(total('RN045')).toBeUndefined();
+  });
+
+  it('splits what was sold by finish, stone and category', () => {
+    const group = buildSkuTraitDetail(sold, [], 'LR')!.group!;
+    expect(group.codeCount).toBe(2);
+    expect(group.finishes.map((row) => [row.label, row.quantity])).toEqual([['Επίχρυσο', 3], ['Πατίνα', 2]]);
+    expect(group.stones).toHaveLength(1);
+    expect(group.categories).toHaveLength(2);
+  });
+
+  it('gives the same totals for a family of codes', () => {
+    expect(buildSkuCodeGroup(sold, [], 'xr')?.summary.quantity).toBe(9);
+    expect(buildSkuCodeGroup(sold, [], 'XLR')).toBeNull();
   });
 });

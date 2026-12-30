@@ -1,3 +1,4 @@
+import { matchingTraitSuffixes, parseSkuTraits } from './skuTraits';
 import { Product, ProductVariant } from '../types';
 import { findProductByScannedCode, getVariantComponents, splitSkuComponents } from './pricingEngine';
 
@@ -253,6 +254,16 @@ export function searchSkuProductOptions(
       if (options.length >= limit) break;
     }
     return options.slice(0, limit);
+  }
+
+  const traits = parseSkuTraits(query);
+  if (traits) {
+    for (const product of catalogProducts) {
+      for (const suffix of matchingTraitSuffixes(traits, product)) {
+        push(makeCatalogOption(product, product.variants?.find((variant) => variant.suffix === suffix)));
+      }
+    }
+    return rankOptions(term, options).slice(0, limit);
   }
 
   const exact = findProductByScannedCode(term, catalogProducts);

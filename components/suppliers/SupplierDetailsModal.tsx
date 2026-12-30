@@ -1,3 +1,5 @@
+import ProductPhoto from '../products/ProductPhoto';
+import { productTraitTest } from '../../utils/skuTraits';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
     ArrowRight,
@@ -73,10 +75,10 @@ const OrderStatus = ({ status }: { status: SupplierOrder['status'] }) => <Status
 
 const Nothing = () => <span className="text-slate-400" aria-label="Κενό">—</span>;
 
-function ProductThumb({ url }: { url?: string | null }) {
+function ProductThumb({ url, sku }: { url?: string | null; sku: string }) {
     return (
         <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-slate-400">
-            {url ? <img src={url} alt="" loading="lazy" className="h-full w-full object-cover" /> : <ImageIcon size={16} aria-hidden="true" />}
+            {url ? <ProductPhoto sku={sku} src={url} alt="" loading="lazy" className="h-full w-full object-cover" /> : <ImageIcon size={16} aria-hidden="true" />}
         </span>
     );
 }
@@ -219,7 +221,8 @@ export default function SupplierDetailsModal({
     const visibleProducts = useMemo(() => {
         const q = productFilter.trim().toLowerCase();
         if (!q) return assignedProducts;
-        return assignedProducts.filter((product) => [product.sku, product.supplier_sku, product.category].some((value) => value?.toLowerCase().includes(q)));
+        const hasTraits = productTraitTest(q);
+        return assignedProducts.filter((product) => hasTraits ? hasTraits(product) : [product.sku, product.supplier_sku, product.category].some((value) => value?.toLowerCase().includes(q)));
     }, [assignedProducts, productFilter]);
 
     const linkCandidates = useMemo(() => {
@@ -227,7 +230,7 @@ export default function SupplierDetailsModal({
         if (!q) return [];
         return products
             .filter((product) => product.supplier_id !== supplier.id)
-            .filter((product) => product.sku.toLowerCase().includes(q) || product.supplier_sku?.toLowerCase().includes(q))
+            .filter((product) => productTraitTest(q)?.(product) ?? (product.sku.toLowerCase().includes(q) || product.supplier_sku?.toLowerCase().includes(q)))
             .sort((a, b) => Number(!!a.supplier_id) - Number(!!b.supplier_id) || a.sku.localeCompare(b.sku, undefined, { numeric: true }))
             .slice(0, 30);
     }, [products, supplier.id, linkSearch]);
@@ -410,7 +413,7 @@ export default function SupplierDetailsModal({
                         {tab === 'products' && (
                             <div className="space-y-4 animate-in fade-in">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <SearchField
+                                    <SearchField skuAware
                                         label="Φιλτράρισμα συνδεδεμένων προϊόντων"
                                         placeholder="Κωδικός, ref ή κατηγορία…"
                                         value={productFilter}
@@ -424,7 +427,7 @@ export default function SupplierDetailsModal({
 
                                 {linkOpen && (
                                     <Panel title="Σύνδεση προϊόντων" description="Όσα δεν έχουν προμηθευτή εμφανίζονται πρώτα." className="animate-in fade-in duration-200">
-                                        <SearchField autoFocus label="Αναζήτηση προϊόντος για σύνδεση" placeholder="Κωδικός ή κωδικός προμηθευτή…" value={linkSearch} onChange={setLinkSearch} />
+                                        <SearchField skuAware autoFocus label="Αναζήτηση προϊόντος για σύνδεση" placeholder="Κωδικός ή κωδικός προμηθευτή…" value={linkSearch} onChange={setLinkSearch} />
                                         <div className="mt-2 max-h-80 divide-y divide-slate-100 overflow-y-auto custom-scrollbar">
                                             {!linkSearch.trim() && <p className="py-5 text-center text-sm text-slate-500">Πληκτρολογήστε για να βρείτε προϊόντα.</p>}
                                             {linkSearch.trim() && linkCandidates.length === 0 && <p className="py-5 text-center text-sm text-slate-500">Δεν βρέθηκαν διαθέσιμα προϊόντα.</p>}
@@ -432,7 +435,7 @@ export default function SupplierDetailsModal({
                                                 const current = product.supplier_id ? suppliersById.get(product.supplier_id) : undefined;
                                                 return (
                                                     <div key={product.sku} className="flex items-center gap-3 py-2 pr-1">
-                                                        <ProductThumb url={product.image_url} />
+                                                        <ProductThumb url={product.image_url} sku={product.sku} />
                                                         <div className="min-w-0 flex-1">
                                                             <div className="font-mono text-sm font-semibold text-slate-900">{product.sku}</div>
                                                             <div className="truncate text-xs text-slate-500">{product.category}{product.supplier_sku ? ` · Ref: ${product.supplier_sku}` : ''}</div>
@@ -471,7 +474,7 @@ export default function SupplierDetailsModal({
                                                     <tr key={product.sku} className={TABLE_ROW}>
                                                         <td className="py-1.5 pl-4 pr-3">
                                                             <div className="flex items-center gap-3">
-                                                                <ProductThumb url={product.image_url} />
+                                                                <ProductThumb url={product.image_url} sku={product.sku} />
                                                                 <div className="min-w-0">
                                                                     <div className="font-mono font-semibold text-slate-900">{product.sku}</div>
                                                                     <div className="text-xs text-slate-500">{product.category}</div>

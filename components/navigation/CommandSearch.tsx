@@ -1,5 +1,8 @@
+import { formatCount } from '../../utils/numberFormat';
+import { matchingTraitSuffixes, parseSkuTraits, skuTraitTest } from '../../utils/skuTraits';
+import ProductPhoto from '../products/ProductPhoto';
 import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, CornerDownLeft, History, Search, ShoppingCart, Users, type LucideIcon } from 'lucide-react';
+import { ImageIcon, ArrowLeft, CornerDownLeft, History, Search, ShoppingCart, Users, type LucideIcon } from 'lucide-react';
 import type { NavArea, SurfaceNavItem } from '../../surfaces/navConfig';
 import { useCustomers, useOrdersWithItems } from '../../hooks/api/useOrders';
 import { scoreText, searchVariants } from '../../features/navigation/search';
@@ -82,6 +85,8 @@ export default function CommandSearch<P extends string>({
 
   const groups = useMemo<ResultGroup[]>(() => {
     const variants = searchVariants(deferredQuery);
+    // X, XLR, LR: a finish or a stone, shown with the variant that has it.
+    const traits = skuTraitTest(deferredQuery, { names: true }) ? parseSkuTraits(deferredQuery) : null;
     const pageResult = ({ item, area }: (typeof pages)[number], icon = item.icon): Result => ({
       key: `page-${item.id}`, icon, title: item.label, detail: area, run: () => onNavigate(item.id),
     });
@@ -102,11 +107,21 @@ export default function CommandSearch<P extends string>({
       group('Σελίδες', byBest(pages, ({ item }) => Math.max(scoreText(item.label, variants), Math.min(2, scoreText(item.keywords, variants))), 5), (page) => pageResult(page)),
       group('Ενέργειες', byBest(actions, (action) => Math.max(scoreText(action.label, variants), Math.min(2, scoreText(action.keywords, variants))), 4), actionResult),
     ];
+    if (traits) {
+      const fitting = products.map((product) => ({ product, suffixes: matchingTraitSuffixes(traits, product) })).filter(({ suffixes }) => suffixes.length > 0);
+      found.push({
+        title: `${traits.label} · ${formatCount(fitting.length, 'κωδικός', 'κωδικοί')}`,
+        best: 4,
+        results: fitting.slice(0, 8).map(({ product, suffixes }) => ({
+          key: `product-${product.sku}`, icon: ImageIcon, image: product.image_url, title: `${product.sku}${suffixes[0]}`, detail: product.category, run: () => onOpenProduct(product),
+        })),
+      });
+    }
     // One letter matches half the records; wait for the second.
     if (variants[0].length >= 2) {
-      {
+      if (!traits) {
         found.push(group('Προϊόντα', byBest(products, (product) => Math.max(scoreText(product.sku, variants), Math.min(1, scoreText(product.description, variants))), 6), (product) => ({
-          key: `product-${product.sku}`, image: product.image_url, title: product.sku, detail: product.category, run: () => onOpenProduct(product),
+          key: `product-${product.sku}`, icon: ImageIcon, image: product.image_url, title: product.sku, detail: product.category, run: () => onOpenProduct(product),
         })));
       }
       if (onOpenCustomer) {
@@ -205,7 +220,7 @@ export default function CommandSearch<P extends string>({
                     className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 py-1.5 active:bg-slate-100 ${active ? 'md:bg-slate-100' : ''}`}
                   >
                     {result.image ? (
-                      <img src={result.image} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 bg-white object-cover" />
+                      <ProductPhoto sku={result.title} tabIndex={-1} src={result.image} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 bg-white object-cover" />
                     ) : (
                       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg transition-colors ${active ? 'bg-slate-100 text-slate-600 md:bg-laurel-100 md:text-laurel-700' : 'bg-slate-100 text-slate-600'}`}><Icon size={17} aria-hidden /></span>
                     )}

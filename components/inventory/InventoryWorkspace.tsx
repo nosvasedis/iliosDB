@@ -202,7 +202,8 @@ export default function InventoryWorkspace({ products = [], compact = false, onP
         if (query?.inStock && item.available <= 0) return false;
         return item.key === exactKey
           || matched.get(item.productSku)?.has(item.variantSuffix)
-          || [`${item.productSku}${item.variantSuffix}`, item.product?.description, item.product?.variants?.find((variant) => variant.suffix === item.variantSuffix)?.description]
+          // «X» asks for a finish, not for every code with an X in it.
+          || !(query?.finishes || query?.stones) && [`${item.productSku}${item.variantSuffix}`, item.product?.description, item.product?.variants?.find((variant) => variant.suffix === item.variantSuffix)?.description]
             .some((value) => String(value || '').toLocaleUpperCase('el-GR').includes(upper));
       })
       .sort((left, right) => rank(left) - rank(right));
@@ -380,7 +381,7 @@ export default function InventoryWorkspace({ products = [], compact = false, onP
         )}
 
         <div className="flex items-center gap-2">
-          <SearchField
+          <SearchField skuAware
             value={search}
             onChange={setSearch}
             onKeyDown={(event) => {

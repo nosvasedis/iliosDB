@@ -1,3 +1,4 @@
+import { skuTraitTest } from '../../utils/skuTraits';
 import { isSystemCustomerId, RETAIL_CUSTOMER_ID } from '../../utils/retailConstants';
 import {
   Customer,
@@ -768,6 +769,7 @@ export function filterLegalArchiveRecords(
   filters: LegalArchiveFilterState,
   now = new Date(),
 ): LegalArchiveRecord[] {
+  const hasTraits = skuTraitTest(filters.query, { names: true });
   const queryTokens = normalizeGreekForSearch(filters.query.trim()).split(/\s+/).filter(Boolean);
   const customerTokens = normalizeGreekForSearch(filters.customerQuery.trim()).split(/\s+/).filter(Boolean);
   const dateRange = resolveLegalArchiveDateRange(filters, now);
@@ -783,7 +785,10 @@ export function filterLegalArchiveRecords(
     } else if (unissued) {
       return false;
     }
-    if (queryTokens.length && !queryTokens.every((token) => record.searchText.includes(token))) return false;
+    if (hasTraits) {
+      const lines = [...record.lineMatches, ...(record.linkedDeliveryNote?.lineMatches || [])];
+      if (!lines.some((match) => hasTraits({ sku: match.masterSku || match.line.sku || match.rawItemCode || '', suffix: match.variantSuffix ?? match.line.variant_suffix, product: match.product }))) return false;
+    } else if (queryTokens.length && !queryTokens.every((token) => record.searchText.includes(token))) return false;
     if (dateRange && (document.issue_date < dateRange.from || document.issue_date > dateRange.to)) return false;
     if (filters.customerId && record.customerMatch.customer?.id !== filters.customerId) return false;
     if (!filters.customerId && customerTokens.length) {

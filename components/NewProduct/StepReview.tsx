@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import { getActiveMethodName, getWholesaleMethod } from '../../utils/pricingRules';
 import { formatDecimal, formatNumber } from '../../utils/numberFormat';
 import React from 'react';
@@ -73,7 +74,7 @@ export const StepReview: React.FC<Props> = ({ formState, settings, materials, pr
 
             <div className="mb-8 flex items-center gap-5">
                 <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-slate-50 ring-1 ring-slate-200">
-                    {state.imagePreview ? <img src={state.imagePreview} className="h-full w-full object-cover" alt="" /> : <div className="grid h-full w-full place-items-center text-slate-400"><ImageIcon size={28} aria-hidden /></div>}
+                    {state.imagePreview ? <ProductPhoto sku={masterSku || 'Νέο προϊόν'} src={state.imagePreview} className="h-full w-full object-cover" alt="" /> : <div className="grid h-full w-full place-items-center text-slate-400"><ImageIcon size={28} aria-hidden /></div>}
                 </div>
                 <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">

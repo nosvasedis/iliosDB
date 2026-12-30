@@ -1,3 +1,4 @@
+import ProductPhoto from './products/ProductPhoto';
 import Spinner from './ui/Spinner';
 import { CustomerNameLabel } from './orders/OrderCustomerName';
 import { formatCount, formatNumber } from '../utils/numberFormat';
@@ -169,7 +170,7 @@ export default function ProductionOverviewModal({
                                             <div className="flex min-w-0 flex-1 basis-72 items-center gap-3">
                                                 <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100">
                                                     {batch.product_image ? (
-                                                        <img src={batch.product_image} className="h-full w-full object-cover" alt="" loading="lazy" />
+                                                        <ProductPhoto sku={batch.sku} src={batch.product_image} className="h-full w-full object-cover" alt="" loading="lazy" />
                                                     ) : (
                                                         <ImageIcon size={20} className="text-slate-400" aria-hidden />
                                                     )}

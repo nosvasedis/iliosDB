@@ -1,3 +1,4 @@
+import { skuTraitTest } from '../../utils/skuTraits';
 import Spinner from '../ui/Spinner';
 import { useRestartDraft, useRestartBlocker } from '../../hooks/useRestartBlocker';
 import React, {
@@ -452,7 +453,8 @@ export default function InventoryCountSessionDialog({
           entry.sizeInfo,
           warehouseName,
         ].join(' ').toLocaleUpperCase('el-GR');
-        if (normalizedQuery && !searchable.includes(normalizedQuery)) return [];
+        const hasTraits = skuTraitTest(entryQuery);
+        if (hasTraits ? !hasTraits({ sku: entry.productSku, suffix: entry.variantSuffix }) : normalizedQuery && !searchable.includes(normalizedQuery)) return [];
         return [{ identityKey, entry }];
       });
   }, [entryFilter, entryQuery, session, warehouseById]);
@@ -1143,7 +1145,7 @@ export default function InventoryCountSessionDialog({
                     </div>
 
                     <div className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-center">
-                      <SearchField value={entryQuery} onChange={setEntryQuery} label="Αναζήτηση στις καταμετρήσεις της συνεδρίας" placeholder="Αναζήτηση SKU, μεγέθους ή αποθήκης…" className="lg:flex-1" />
+                      <SearchField skuAware value={entryQuery} onChange={setEntryQuery} label="Αναζήτηση στις καταμετρήσεις της συνεδρίας" placeholder="Αναζήτηση SKU, μεγέθους ή αποθήκης…" className="lg:flex-1" />
                       <SegmentedControl<EntryFilter>
                         value={entryFilter}
                         onChange={setEntryFilter}

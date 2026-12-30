@@ -1,3 +1,4 @@
+import { skuTraitTest } from '../utils/skuTraits';
 import { financeRepository } from '../features/finance/repository';
 import { financeKeys } from '../features/finance/keys';
 import type { FinanceBillingMode } from '../features/finance/types';
@@ -260,7 +261,9 @@ export function useOrderState({ initialOrder, products, customers, collections, 
 
         if (itemSearchTerm.trim()) {
             const term = itemSearchTerm.toLowerCase().trim();
+            const hasTraits = skuTraitTest(itemSearchTerm);
             items = items.filter(item => {
+                if (hasTraits) return hasTraits({ sku: item.sku, suffix: item.variant_suffix, product: item.product_details });
                 const sku = item.sku.toLowerCase();
                 const suffix = (item.variant_suffix || '').toLowerCase();
                 const fullSku = (item.sku + (item.variant_suffix || '')).toLowerCase();

@@ -1,3 +1,4 @@
+import { skuTraitTest } from '../utils/skuTraits';
 import Spinner from './ui/Spinner';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import CustomerPhoneFields from './customers/CustomerPhoneFields';
@@ -427,7 +428,9 @@ export default function CustomerDetailsModal({
     const filteredOrders = useMemo(() => {
         const q = orderQuery.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         if (!q) return stats.history;
+        const hasTraits = skuTraitTest(orderQuery);
         return stats.history.filter(o => {
+            if (hasTraits) return o.items.some(item => hasTraits({ sku: item.sku, suffix: item.variant_suffix, product: item.product_details }));
             if (o.id.toLowerCase().includes(q)) return true;
             const dateStr = new Date(o.created_at).toLocaleDateString('el-GR');
             if (dateStr.toLowerCase().includes(q)) return true;
@@ -898,7 +901,7 @@ export default function CustomerDetailsModal({
     const ordersTab = (
         <div className="space-y-4">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <SearchField
+                <SearchField skuAware
                     className="flex-1"
                     label="Αναζήτηση παραγγελίας"
                     value={orderQuery}

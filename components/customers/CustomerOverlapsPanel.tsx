@@ -133,7 +133,7 @@ export default function CustomerOverlapsPanel({ index, onClose, onOpenCustomer, 
                   <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                     {o.sharedSkus.slice(0, 8).map(s => (
                       <span key={s.sku} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 py-1 pl-1 pr-0.5" title={`${s.description ?? ''} · ${aName}: ${s.aQty} τεμ. · ${bName}: ${s.bQty} τεμ.`}>
-                        <ProductThumb src={s.image} size={24} />
+                        <ProductThumb sku={s.sku} src={s.image} size={24} />
                         <SkuColorizedText sku={s.sku} className="text-xs font-semibold" />
                         <span className="text-xs tabular-nums text-slate-500">{s.aQty}/{s.bQty}</span>
                         <button type="button" onClick={() => prefs.toggleIgnored(ignoreSkuKey(s.sku))} className={MUTE} title="Αγνόηση κωδικού στους ελέγχους" aria-label={`Αγνόηση κωδικού ${s.sku} στους ελέγχους`}><EyeOff size={13} /></button>

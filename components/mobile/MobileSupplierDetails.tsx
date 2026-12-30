@@ -1,3 +1,5 @@
+import ProductPhoto from '../products/ProductPhoto';
+import { productTraitTest } from '../../utils/skuTraits';
 import { protectOperation } from '../../lib/appUpdates';
 import { formatCount, formatNumber } from '../../utils/numberFormat';
 
@@ -30,9 +32,9 @@ const ORDER_TONE: Record<SupplierOrder['status'], Tone> = { Pending: 'warning', 
 
 type DetailTab = 'info' | 'orders' | 'products' | 'materials';
 
-const Thumb = ({ url, material = false }: { url?: string | null; material?: boolean }) => (
+const Thumb = ({ url, sku, material = false }: { url?: string | null; sku: string; material?: boolean }) => (
     <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-slate-400">
-        {url ? <img src={url} alt="" loading="lazy" className="h-full w-full object-cover" /> : material ? <Box size={18} aria-hidden /> : <ImageIcon size={18} aria-hidden />}
+        {url ? <ProductPhoto sku={sku} src={url} alt="" loading="lazy" className="h-full w-full object-cover" /> : material ? <Box size={18} aria-hidden /> : <ImageIcon size={18} aria-hidden />}
     </span>
 );
 
@@ -86,7 +88,7 @@ export default function MobileSupplierDetails({ supplier, onClose, onEditSupplie
         const lower = productSearchTerm.toLowerCase();
         return products
             .filter(p => p.supplier_id !== supplier.id)
-            .filter(p => p.sku.toLowerCase().includes(lower))
+            .filter(p => productTraitTest(lower)?.(p) ?? p.sku.toLowerCase().includes(lower))
             .sort((a, b) => a.sku.localeCompare(b.sku, undefined, { numeric: true }))
             .slice(0, 20);
     }, [products, supplier.id, productSearchTerm]);
@@ -256,7 +258,7 @@ export default function MobileSupplierDetails({ supplier, onClose, onEditSupplie
                 {viewTab === 'products' && (
                     <>
                         <div className="sticky top-0 z-10 border-b border-slate-200 bg-white px-4 py-3">
-                            <SearchField size="lg" label="Αναζήτηση SKU για σύνδεση" placeholder="Αναζήτηση SKU για σύνδεση…" value={productSearchTerm} onChange={setProductSearchTerm} />
+                            <SearchField skuAware size="lg" label="Αναζήτηση SKU για σύνδεση" placeholder="Αναζήτηση SKU για σύνδεση…" value={productSearchTerm} onChange={setProductSearchTerm} />
                         </div>
                         {productSearchTerm.trim() ? (
                             availableProductsForLink.length === 0 ? (
@@ -265,7 +267,7 @@ export default function MobileSupplierDetails({ supplier, onClose, onEditSupplie
                                 <ul className="divide-y divide-slate-100">
                                     {availableProductsForLink.map((p: Product) => (
                                         <li key={p.sku} className="flex items-center gap-3 px-4 py-2">
-                                            <Thumb url={p.image_url} />
+                                            <Thumb url={p.image_url} sku={p.sku} />
                                             <SkuColorizedText sku={p.sku} suffix="" gender={p.gender} className="min-w-0 flex-1 truncate text-sm" />
                                             <Button className="h-11" onClick={() => handleLinkProduct(p.sku)}>Σύνδεση</Button>
                                         </li>
@@ -278,7 +280,7 @@ export default function MobileSupplierDetails({ supplier, onClose, onEditSupplie
                             <ul className="divide-y divide-slate-100">
                                 {assignedProducts.map(p => (
                                     <li key={p.sku} className="flex items-center gap-3 py-2 pl-4 pr-2">
-                                        <Thumb url={p.image_url} />
+                                        <Thumb url={p.image_url} sku={p.sku} />
                                         <div className="min-w-0 flex-1">
                                             <SkuColorizedText sku={p.sku} suffix="" gender={p.gender} className="text-sm" />
                                             {!!p.category?.trim() && <div className="truncate text-xs text-slate-500">{p.category}</div>}
@@ -342,7 +344,7 @@ export default function MobileSupplierDetails({ supplier, onClose, onEditSupplie
                                 const mat = !isProduct ? materialById.get(item.item_id) : undefined;
                                 return (
                                     <li key={item.id || `${item.item_id}-${i}`} className="flex gap-3 px-4 py-3">
-                                        <Thumb url={prod?.image_url} material={!isProduct} />
+                                        <Thumb url={prod?.image_url} sku={prod?.sku || ''} material={!isProduct} />
                                         <div className="min-w-0 flex-1">
                                             <p className={`text-sm font-semibold leading-snug text-slate-900 ${isProduct ? 'font-mono' : ''}`}>{item.item_name}</p>
                                             <p className="text-xs text-slate-500">

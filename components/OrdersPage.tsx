@@ -1,3 +1,4 @@
+import ProductPhoto from './products/ProductPhoto';
 import Spinner from './ui/Spinner';
 import { useOpenRequest } from '../features/navigation/openRequest';
 import OrderCustomerName from './orders/OrderCustomerName';
@@ -755,7 +756,7 @@ const PrintOptionsModal = ({ order, onClose, onPrintOrder, onPrintRemainingOrder
                             <div key={item.key} className="flex items-start gap-3 px-5 py-3.5">
                                 <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100">
                                     {item.imageUrl ? (
-                                        <img src={item.imageUrl} alt={item.sku} className="h-full w-full object-cover" />
+                                        <ProductPhoto sku={item.sku} src={item.imageUrl} alt={item.sku} className="h-full w-full object-cover" />
                                     ) : (
                                         <Package size={18} className="text-slate-400" />
                                     )}

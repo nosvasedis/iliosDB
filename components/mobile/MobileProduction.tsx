@@ -1,3 +1,5 @@
+import ProductPhoto from '../products/ProductPhoto';
+import { parseSkuTraits } from '../../utils/skuTraits';
 import Spinner from '../ui/Spinner';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import OrderCustomerName, { CustomerNameLabel } from '../orders/OrderCustomerName';
@@ -103,7 +105,7 @@ function BatchSummary({ batch, customerName, stage, onClick }: {
         <button type="button" onClick={onClick} className="flex w-full items-start gap-3 text-left">
             <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100">
                 {batch.product_image
-                    ? <img src={batch.product_image} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" />
+                    ? <ProductPhoto sku={batch.sku} src={batch.product_image} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" />
                     : <ImageIcon size={20} className="text-slate-400" aria-hidden />}
             </span>
             <span className="min-w-0 flex-1">
@@ -1288,7 +1290,7 @@ export default function MobileProduction({ allProducts, onPrintAggregated, onPri
     const activeBatchesCount = enrichedBatches.filter(b => b.current_stage !== ProductionStage.Ready && !b.on_hold).length;
 
     const delayedCount = enrichedBatches.filter(b => b.isDelayed && !b.on_hold).length;
-    const isSearching = finderTerm.length >= 2;
+    const isSearching = finderTerm.length >= 2 || parseSkuTraits(finderTerm) !== null;
 
     type Lane = { key: string; stage: ProductionStage; pendingDispatch?: boolean; label: string; dot: string; batches: typeof enrichedBatches };
     const lanes = STAGES.flatMap((stage): Lane[] => {
@@ -1321,7 +1323,7 @@ export default function MobileProduction({ allProducts, onPrintAggregated, onPri
                     title="Παραγωγή"
                     right={<Button icon={Printer} onClick={() => setPrintMenuOpen(true)} className="h-11 px-3!">Εκτύπωση</Button>}
                 />
-                <SearchField
+                <SearchField skuAware="names"
                     label="Εύρεση παρτίδας"
                     placeholder="SKU, εντολή ή πελάτης..."
                     enterKeyHint="search"

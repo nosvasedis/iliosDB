@@ -1,3 +1,4 @@
+import ProductPhoto, { useProductPhotoOpen } from './products/ProductPhoto';
 import Spinner from './ui/Spinner';
 import { Button } from './ui/kit';
 import { formatDecimal, formatNumber } from '../utils/numberFormat';
@@ -108,6 +109,9 @@ function nativeResultToCandidate(result: BarcodeDetectorResult): QrCandidate | n
 }
 
 export default function BarcodeScanner({ onScan, onClose, continuous = false, products }: Props) {
+    const productPhotoOpen = useProductPhotoOpen();
+    const productPhotoOpenRef = useRef(false);
+    productPhotoOpenRef.current = productPhotoOpen;
     const videoRef = useRef<HTMLVideoElement>(null);
     const viewportRef = useRef<HTMLDivElement>(null);
     const reticleRef = useRef<HTMLDivElement>(null);
@@ -328,7 +332,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
         const viewport = viewportRef.current;
         const reticle = reticleRef.current;
         if (!video || !viewport || !reticle || !videoCandidates.length) return;
-        if (now < pauseUntilRef.current || finishedRef.current) return;
+        if (now < pauseUntilRef.current || finishedRef.current || productPhotoOpenRef.current) return;
 
         const viewportBounds = viewport.getBoundingClientRect();
         const reticleBounds = reticle.getBoundingClientRect();
@@ -475,6 +479,12 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
         lastFrameAtRef.current = performance.now();
         cameraRetriesRef.current = 0;
         if (finishedRef.current) return;
+        if (productPhotoOpenRef.current) {
+            // Nothing is read behind a photo, and the code still in front of the camera is not new afterwards.
+            lockRef.current = { ...dropScanLock(lockRef.current), releaseSeenAt: now };
+            setLockTarget(null);
+            return;
+        }
 
         const completed = takeCompletedScan(expireScanLock(lockRef.current, now), now);
         const lock = completed.state;
@@ -1125,7 +1135,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
                             {rejected
                                 ? <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-red-50 text-red-700"><AlertTriangle size={24} strokeWidth={2.25} aria-hidden /></span>
                                 : lastScanMatch?.product.image_url
-                                ? <img src={lastScanMatch.product.image_url} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+                                ? <ProductPhoto sku={lastScanMatch.product.sku} src={lastScanMatch.product.image_url} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
                                 : <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-laurel-100 text-laurel-700"><Check size={24} strokeWidth={2.5} aria-hidden /></span>}
                             <span className="min-w-0 flex-1">
                                 <SkuColorizedText
