@@ -2,6 +2,7 @@ import Spinner from './ui/Spinner';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import StoneCodeText from './StoneCodeText';
 import { formatCount, formatNumber } from '../utils/numberFormat';
+import LiveNumber from './ui/LiveNumber';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -917,7 +918,7 @@ export default function DesktopPurchaseOrderBuilder({ supplier, onClose, initial
                                 <div className="min-w-0">
                                     <div className="text-xs font-semibold text-slate-600">Σύνολο</div>
                                     <div className="flex flex-wrap items-baseline gap-x-2">
-                                        <span className="text-2xl font-semibold leading-tight tracking-tight tabular-nums text-slate-900">{formatNumber(totalPieces)} τεμ.</span>
+                                        <span className="text-2xl font-semibold leading-tight tracking-tight tabular-nums text-slate-900"><LiveNumber value={totalPieces} suffix=" τεμ." /></span>
                                         <span className="text-sm tabular-nums text-slate-500">{formatCount(items.length, 'γραμμή', 'γραμμές')}</span>
                                     </div>
                                 </div>

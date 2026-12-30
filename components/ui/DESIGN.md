@@ -42,6 +42,10 @@ and the gold of the Ilios sun. The jewellery photographs and the numbers are the
 
 ## Behaviour
 - Motion: `transition-colors`, 200 ms entrances. No hover lifting, scaling or pulsing (pulse only for something live right now).
+- Curves and durations live in `components/ui/motion.ts` and as `ease-settle` / `ease-glide` / `ease-leave`: arriving, travelling, leaving. Do not write a new `cubic-bezier`. Leaving is quicker than arriving.
+- `LiveNumber` / `LiveCurrency` / `<Money live>`: only for the few totals that change while someone looks at them. Table rows stay plain text.
+- Motion (`m` from `motion/react-m`) for what CSS cannot do: something that leaves, or a mark that travels (`SegmentedControl`, `PageTabs`, notices). Never `motion.*`: it would pull the engine into the first load.
+- Dragging is dnd-kit: mouse after 6px, finger after a long press, and always a button that does the same.
 - Windows: `OVERLAY` + `DIALOG`/`DRAWER`/`SHEET` with `DialogHeader` and `DialogFooter`; all close with Escape (`hooks/useEscapeToClose`).
 - Phone: touch targets ≥ 44px, inputs 16px text, main action within thumb reach, no horizontal page scroll.
 

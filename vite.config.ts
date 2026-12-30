@@ -33,7 +33,7 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return;
           if (
-            id.includes('/react/') ||
+            id.includes('/node_modules/react/') ||
             id.includes('/react-dom/') ||
             id.includes('@tanstack/react-query') ||
             id.includes('@tanstack/react-query-persist-client') ||

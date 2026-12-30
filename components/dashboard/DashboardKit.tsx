@@ -6,13 +6,15 @@ import { formatDecimal, formatNumber } from '../../utils/numberFormat';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { DialogHeader, OVERLAY, SegmentedControl } from '../ui/kit';
 import DashboardTermHint from './DashboardTermHint';
+import { LiveCurrency } from '../ui/LiveNumber';
 
 // ─── Privacy ───────────────────────────────────────────────────────────────────
 
 /** When true every monetary figure on the dashboard is blurred (showroom / shared screen). */
 export const DashboardPrivacyContext = createContext(false);
 
-export function Money({ value, className = '', decimals }: { value: number; className?: string; decimals?: boolean }) {
+/** `live`: the digits roll when the period changes. For the numbers of a story, not for tables. */
+export function Money({ value, className = '', decimals, live = false }: { value: number; className?: string; decimals?: boolean; live?: boolean }) {
   const hidden = useContext(DashboardPrivacyContext);
   const text = decimals === false ? `${formatNumber(Math.round(value))} €` : formatCurrency(value);
   return (
@@ -20,7 +22,7 @@ export function Money({ value, className = '', decimals }: { value: number; clas
       className={`tabular-nums transition-[filter] duration-200 ${hidden ? 'select-none blur-[7px]' : ''} ${className}`}
       aria-label={hidden ? 'Κρυφό ποσό' : undefined}
     >
-      {text}
+      {live ? <span aria-hidden={hidden || undefined}><LiveCurrency value={decimals === false ? Math.round(value) : value} decimals={decimals === false ? 0 : 2} /></span> : text}
     </span>
   );
 }

@@ -88,7 +88,7 @@ function GenderTabs({ value, options, onChange }: { value: GenderChoice; options
     const at = Math.max(0, options.findIndex((option) => option.value === value));
     return (
         <div role="group" aria-label="Για ποιον" className="relative grid grid-cols-4 rounded-2xl bg-slate-200/70 p-1 lg:w-[34rem]">
-            <span aria-hidden className="absolute inset-y-1 left-1 w-[calc(25%-0.125rem)] rounded-xl bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none" style={{ transform: `translateX(${at * 100}%)` }} />
+            <span aria-hidden className="absolute inset-y-1 left-1 w-[calc(25%-0.125rem)] rounded-xl bg-white shadow-sm transition-transform duration-300 ease-glide motion-reduce:transition-none" style={{ transform: `translateX(${at * 100}%)` }} />
             {options.map((option) => (
                 <button
                     key={option.value}

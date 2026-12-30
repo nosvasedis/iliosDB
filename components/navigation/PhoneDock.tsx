@@ -42,7 +42,7 @@ export default function PhoneDock({ items, action, floating = true }: { items: D
           {activeIndex >= 0 ? (
             <span
               aria-hidden
-              className="absolute inset-y-1 left-1 rounded-full bg-slate-100 transition-transform duration-300 ease-[cubic-bezier(0.3,0.9,0.3,1)] motion-reduce:transition-none"
+              className="absolute inset-y-1 left-1 rounded-full bg-slate-100 transition-transform duration-300 ease-glide motion-reduce:transition-none"
               style={{ width: `calc((100% - 0.5rem) / ${items.length})`, transform: `translateX(${activeIndex * 100}%)` }}
             />
           ) : null}

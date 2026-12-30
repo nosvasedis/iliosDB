@@ -126,13 +126,27 @@ export function reorderSiblings(
   direction: -1 | 1,
   categories: readonly FinanceCategory[],
 ): Array<Pick<FinanceCategory, 'id' | 'parent_id' | 'position'>> {
+  const siblings = activeSiblings(categoryId, categories);
+  const neighbour = siblings[siblings.findIndex((category) => category.id === categoryId) + direction];
+  return neighbour ? moveSiblingTo(categoryId, neighbour.id, categories) : [];
+}
+
+function activeSiblings(categoryId: string, categories: readonly FinanceCategory[]): FinanceCategory[] {
   const target = categories.find((category) => category.id === categoryId);
-  if (!target) return [];
-  const siblings = categories.filter((category) => category.parent_id === target.parent_id && !category.is_archived).sort(byPosition);
-  const index = siblings.findIndex((category) => category.id === categoryId);
-  const swapWith = index + direction;
-  if (index < 0 || swapWith < 0 || swapWith >= siblings.length) return [];
-  const reordered = [...siblings];
-  [reordered[index], reordered[swapWith]] = [reordered[swapWith], reordered[index]];
-  return reordered.map((category, position) => ({ id: category.id, parent_id: category.parent_id, position }));
+  if (!target || target.is_archived) return [];
+  return categories.filter((category) => category.parent_id === target.parent_id && !category.is_archived).sort(byPosition);
+}
+
+/** New positions after one sibling takes the place of another. Nothing changes across different parents. */
+export function moveSiblingTo(
+  categoryId: string,
+  placeOfId: string,
+  categories: readonly FinanceCategory[],
+): Array<Pick<FinanceCategory, 'id' | 'parent_id' | 'position'>> {
+  const siblings = activeSiblings(categoryId, categories);
+  const from = siblings.findIndex((category) => category.id === categoryId);
+  const to = siblings.findIndex((category) => category.id === placeOfId);
+  if (from < 0 || to < 0 || from === to) return [];
+  siblings.splice(to, 0, ...siblings.splice(from, 1));
+  return siblings.map((category, position) => ({ id: category.id, parent_id: category.parent_id, position }));
 }

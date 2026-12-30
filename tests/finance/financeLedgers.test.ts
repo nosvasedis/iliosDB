@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MaterialType, OrderStatus, type Customer, type Material, type Order, type Product, type Supplier } from '../../types';
-import { buildCategoryTree, categoryBreadcrumb, inheritedCategoryValue, reorderSiblings, rollUpTotals, wouldCreateCycle } from '../../features/finance/categoryTree';
+import { buildCategoryTree, categoryBreadcrumb, inheritedCategoryValue, moveSiblingTo, reorderSiblings, rollUpTotals, wouldCreateCycle } from '../../features/finance/categoryTree';
 import { buildPartyBalances, buildPartyStatement, computeAmounts, summarizeExpenses } from '../../features/finance/expenseLedger';
 import { addMonths, previousPeriod, resolvePeriod, splitExpected } from '../../features/finance/financeMath';
 import { agingBucket, buildCustomerBalances, buildOrderIncome, buildPipeline, suggestReceiptSplit } from '../../features/finance/incomeLedger';
@@ -51,6 +51,18 @@ describe('category tree', () => {
         expect(wouldCreateCycle('ops', 'dei', categories)).toBe(true);
         expect(wouldCreateCycle('dei', 'labor', categories)).toBe(false);
         expect(reorderSiblings('tel', -1, categories).map((row) => row.id)).toEqual(['tel', 'power']);
+    });
+
+    it('moves a category to any place among its siblings and nowhere else', () => {
+        const row = (id: string, position: number, parent_id: string | null = null, is_archived = false) => ({ id, name: id, parent_id, position, is_archived }) as (typeof categories)[number];
+        const rows = [row('a', 0), row('b', 1), row('old', 2, null, true), row('c', 3), row('d', 4), row('inside', 0, 'a')];
+        expect(moveSiblingTo('a', 'c', rows)).toEqual(['b', 'c', 'a', 'd'].map((id, position) => ({ id, parent_id: null, position })));
+        expect(moveSiblingTo('d', 'a', rows).map((item) => item.id)).toEqual(['d', 'a', 'b', 'c']);
+        expect(moveSiblingTo('a', 'a', rows)).toEqual([]);
+        expect(moveSiblingTo('a', 'inside', rows)).toEqual([]);
+        expect(moveSiblingTo('a', 'old', rows)).toEqual([]);
+        expect(reorderSiblings('a', -1, rows)).toEqual([]);
+        expect(reorderSiblings('d', 1, rows)).toEqual([]);
     });
 });
 

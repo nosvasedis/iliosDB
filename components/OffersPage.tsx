@@ -9,6 +9,7 @@ import { buildOrderCustomerFields, getRetailClientName, isRetailCustomerOrder } 
 import RetailClientField from './orders/RetailClientField';
 import { getOrderCustomerName } from '../utils/orderCustomer';
 import { formatNumber } from '../utils/numberFormat';
+import { LiveCurrency } from './ui/LiveNumber';
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Product, ProductVariant, Customer, Offer, OfferStatus, OrderItem, GlobalSettings, Collection, Material, VatRegime } from '../types';
@@ -882,16 +883,16 @@ export default function OffersPage({ products, materials, settings, collections,
                         {/* Totals: always in view, also when the page itself scrolls. */}
                         <div className="sticky bottom-0 z-10 shrink-0 rounded-b-2xl border-t border-slate-200 bg-slate-50 px-4 py-3">
                             <dl className="space-y-1 text-sm text-slate-600">
-                                <div className="flex justify-between gap-2"><dt>Υποσύνολο</dt><dd className="tabular-nums text-slate-900">{formatCurrency(subtotal)}</dd></div>
+                                <div className="flex justify-between gap-2"><dt>Υποσύνολο</dt><dd className="tabular-nums text-slate-900"><LiveCurrency value={subtotal} /></dd></div>
                                 {discountPercent > 0 && (
-                                    <div className="flex justify-between gap-2 font-medium text-amber-800"><dt>Έκπτωση ({formatNumber(discountPercent)}%)</dt><dd className="tabular-nums">-{formatCurrency(discountAmount)}</dd></div>
+                                    <div className="flex justify-between gap-2 font-medium text-amber-800"><dt>Έκπτωση ({formatNumber(discountPercent)}%)</dt><dd className="tabular-nums"><LiveCurrency prefix="-" value={discountAmount} /></dd></div>
                                 )}
-                                <div className="flex justify-between gap-2"><dt>ΦΠΑ ({formatDecimal((vatRate * 100), 0)}%)</dt><dd className="tabular-nums text-slate-900">{formatCurrency(vatAmount)}</dd></div>
+                                <div className="flex justify-between gap-2"><dt>ΦΠΑ ({formatDecimal((vatRate * 100), 0)}%)</dt><dd className="tabular-nums text-slate-900"><LiveCurrency value={vatAmount} /></dd></div>
                             </dl>
                             <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-2.5">
                                 <div>
                                     <div className="text-xs font-semibold text-slate-600">Γενικό σύνολο</div>
-                                    <div className="text-2xl font-semibold leading-tight tracking-tight tabular-nums text-slate-900">{formatCurrency(grandTotal)}</div>
+                                    <div className="text-2xl font-semibold leading-tight tracking-tight tabular-nums text-slate-900"><LiveCurrency value={grandTotal} /></div>
                                 </div>
                                 <Button variant="primary" icon={Save} onClick={handleSaveOffer} disabled={isSaving}>
                                     {isSaving ? 'Αποθήκευση…' : pendingConvertOffer ? 'Αποθήκευση και μετατροπή' : 'Αποθήκευση'}

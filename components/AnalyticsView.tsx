@@ -290,7 +290,7 @@ export default function AnalyticsView({ products, onBack, onPrint, onNavigate, e
         {activeTab === 'overview' && (
           <StoryCard
             title={totals.realizedNet === 0 ? `${opening} δεν έχει φύγει ακόμη καμία παραγγελία.` : (
-              <>{opening} πουλήσαμε <Money value={totals.realizedNet} decimals={false} />{totals.estimatedProfit >= 0 ? <> και μας έμειναν περίπου <Money value={totals.estimatedProfit} decimals={false} />.</> : '.'}</>
+              <>{opening} πουλήσαμε <Money live value={totals.realizedNet} decimals={false} />{totals.estimatedProfit >= 0 ? <> και μας έμειναν περίπου <Money live value={totals.estimatedProfit} decimals={false} />.</> : '.'}</>
             )}
             detail={totals.realizedNet === 0 ? undefined : (
               <>
@@ -305,7 +305,7 @@ export default function AnalyticsView({ products, onBack, onPrint, onNavigate, e
               items={[
                 { id: 'left', label: 'Από κάθε 100 € μένουν', value: `${formatNumber(Math.round(totals.margin))} €`, sub: deltas.margin !== null && Math.abs(deltas.margin) >= 1 ? `${formatNumber(Math.round(Math.abs(deltas.margin)))} € ${deltas.margin > 0 ? 'περισσότερα' : 'λιγότερα'} από τότε` : 'μετά το ασήμι, τα εργατικά και τα υλικά' },
                 { id: 'orders', label: 'Παραγγελίες που έφυγαν', value: formatNumber(totals.realizedOrderCount), sub: <>{formatNumber(totals.shippedPieces)} κομμάτια · περίπου <Money value={totals.averageOrderValue} decimals={false} /> η καθεμία</> },
-                { id: 'open', label: 'Περιμένουν να φύγουν', value: <Money value={totals.backlogNet} decimals={false} />, sub: `${formatCount(totals.activeOrderCount, 'παραγγελία', 'παραγγελίες')} · ${formatCount(totals.backlogPieces, 'κομμάτι', 'κομμάτια')}`, onClick: onNavigate ? () => onNavigate('orders') : undefined },
+                { id: 'open', label: 'Περιμένουν να φύγουν', value: <Money live value={totals.backlogNet} decimals={false} />, sub: `${formatCount(totals.activeOrderCount, 'παραγγελία', 'παραγγελίες')} · ${formatCount(totals.backlogPieces, 'κομμάτι', 'κομμάτια')}`, onClick: onNavigate ? () => onNavigate('orders') : undefined },
               ]}
             />
           </StoryCard>

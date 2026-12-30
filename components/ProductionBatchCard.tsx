@@ -93,7 +93,6 @@ function ImageZoom({ src, alt, onClose }: { src: string; alt: string; onClose: (
 
 interface BatchCardProps {
     batch: ProductionBatch & { customer_name?: string; stageEnteredAt?: string; timingStatus?: 'normal' | 'attention' | 'delayed' | 'critical'; timingLabel?: string; timingReason?: string; reminderKey?: string };
-    onDragStart?: (e: React.DragEvent<HTMLDivElement>, batchId: string) => void;
     onPrint?: (batch: ProductionBatch) => void;
     onNextStage?: (batch: ProductionBatch) => void;
     onMoveToStage?: (batch: ProductionBatch, targetStage: ProductionStage, options?: { pendingDispatch?: boolean }) => void;
@@ -119,7 +118,6 @@ interface BatchCardProps {
 
 export const ProductionBatchCard: React.FC<BatchCardProps> = ({
     batch,
-    onDragStart,
     onPrint,
     onNextStage,
     onMoveToStage,
@@ -155,8 +153,6 @@ export const ProductionBatchCard: React.FC<BatchCardProps> = ({
 
     return (
         <div
-            draggable={!!onDragStart && !isMoving}
-            onDragStart={onDragStart ? (e) => onDragStart(e, batch.id) : undefined}
             onClick={() => onClick(batch)}
             aria-busy={isMoving || undefined}
             className={`group/card relative flex cursor-pointer touch-manipulation flex-col rounded-xl border p-2 transition-colors ${

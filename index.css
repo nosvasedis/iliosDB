@@ -38,7 +38,7 @@
 
 /* One typeface everywhere. Without this the desktop shell's `font-sans` fell back to the
    operating system font, so desktop and mobile looked like two different applications. */
-@theme {
+@theme static {
   --font-sans: 'Inter', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
   --font-display: 'Commissioner', 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-weight-black: 800;
@@ -63,6 +63,10 @@
   --color-laurel-700: #405723;
   --color-laurel-800: #32441d;
   --color-laurel-900: #24311a;
+  /* Movement: the same curves as components/ui/motion.ts. */
+  --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-glide: cubic-bezier(0.3, 0.9, 0.3, 1);
+  --ease-leave: cubic-bezier(0.4, 0, 1, 1);
   /* Labels and hints use slate-400 throughout; the stock value is too faint to read on white. */
   --color-slate-400: #74849c;
 }
@@ -174,9 +178,9 @@
 @keyframes ilios-veil-in { from { opacity: 0; } }
 @keyframes ilios-veil-out { to { opacity: 0; } }
 @layer components {
-  .ilios-update { box-shadow: 0 10px 30px -10px rgb(6 11 0 / 0.28); transform-origin: left bottom; animation: ilios-update-in 460ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .ilios-update { box-shadow: 0 10px 30px -10px rgb(6 11 0 / 0.28); transform-origin: left bottom; animation: ilios-update-in 460ms var(--ease-settle) backwards; }
   .ilios-update-ring { stroke-dasharray: 100; transition: stroke-dashoffset 700ms cubic-bezier(0.3, 0, 0.1, 1); animation: ilios-update-draw 900ms cubic-bezier(0.3, 0, 0.1, 1) 180ms backwards; }
-  .ilios-update-turn { transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .ilios-update-turn { transition: transform 600ms var(--ease-settle); }
   .ilios-update-check { animation: ilios-update-check 380ms cubic-bezier(0.22, 1.4, 0.36, 1) backwards; }
   .group:hover:not(:disabled) > .ilios-update-turn { transform: rotate(180deg); }
   .group:active:not(:disabled) > .ilios-update-turn { transform: rotate(270deg); }
@@ -208,7 +212,7 @@
 }
 
 @utility animate-in {
-  animation: ilios-enter var(--tw-duration, 200ms) cubic-bezier(0.22, 1, 0.36, 1);
+  animation: ilios-enter var(--tw-duration, 200ms) var(--ease-settle);
   @media (prefers-reduced-motion: reduce) { animation: none; }
 }
 @utility fade-in { --enter-opacity: 0; }
@@ -228,11 +232,11 @@
 @keyframes ilios-value-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes ilios-photo-in { from { opacity: 0; scale: 1.03; } }
 @layer base {
-  .ilios-card-enter { animation: ilios-card-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
-  .ilios-value-in { display: inline-block; animation: ilios-value-in 220ms cubic-bezier(0.22, 1, 0.36, 1); }
-  .ilios-panel-in { animation: ilios-value-in 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .ilios-card-enter { animation: ilios-card-enter 420ms var(--ease-settle) backwards; }
+  .ilios-value-in { display: inline-block; animation: ilios-value-in 220ms var(--ease-settle); }
+  .ilios-panel-in { animation: ilios-value-in 320ms var(--ease-settle); }
   .ilios-photo-in { animation: ilios-photo-in 260ms ease-out; }
-  .ilios-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease; }
+  .ilios-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 240ms var(--ease-settle), opacity 180ms ease; }
   .ilios-fold > * { min-height: 0; overflow: hidden; }
   .ilios-fold[data-folded='true'] { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
   @media (prefers-reduced-motion: reduce) {
@@ -240,6 +244,6 @@
     .ilios-fold { transition: none; }
   }
 }
-::view-transition-group(ilios-photo) { animation-duration: 340ms; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); overflow: clip; border-radius: 1rem; }
+::view-transition-group(ilios-photo) { animation-duration: 340ms; animation-timing-function: var(--ease-settle); overflow: clip; border-radius: 1rem; }
 ::view-transition-old(ilios-photo), ::view-transition-new(ilios-photo) { width: 100%; height: 100%; object-fit: cover; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 220ms; }

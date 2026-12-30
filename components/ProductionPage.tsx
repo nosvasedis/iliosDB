@@ -1499,7 +1499,6 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
     const [showRepairIntake, setShowRepairIntake] = useState(false);
     const [workflowFilter, setWorkflowFilter] = useState<'all' | 'repair' | 'consignment'>('all');
 
-    const [draggedBatchId, setDraggedBatchId] = useState<string | null>(null);
     const [isProcessingSplit, setIsProcessingSplit] = useState(false);
 
     // Per-batch "in-flight" tracking so the UI can show syncing overlays and
@@ -1843,22 +1842,6 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
         }
     };
 
-    const handleDragStart = (e: React.DragEvent<HTMLDivElement>, batchId: string) => {
-        if (movingBatchIds.has(batchId)) {
-            // Block drag-and-drop while the batch is already mid-move so the
-            // user cannot queue duplicate transitions.
-            e.preventDefault();
-            return;
-        }
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', batchId);
-        setDraggedBatchId(batchId);
-    };
-
-    const handleDragEnd = () => {
-        setDraggedBatchId(null);
-    };
-
     const attemptMove = (batch: ProductionBatch, targetStage: ProductionStage, skipModal: boolean = false, pendingDispatch?: boolean) => {
         if (batch.on_hold) {
             showToast("Η παρτίδα είναι σε αναμονή. Ξεμπλοκάρετε την πρώτα.", "error");
@@ -1932,9 +1915,8 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
         }
     };
 
-    const handleDrop = async (targetStage: ProductionStage, pendingDispatch?: boolean) => {
-        if (!draggedBatchId) return;
-        const batch = enhancedBatches.find(b => b.id === draggedBatchId);
+    const handleDrop = (batchId: string, targetStage: ProductionStage, pendingDispatch?: boolean) => {
+        const batch = enhancedBatches.find(b => b.id === batchId);
         if (!batch) return;
         // Guard: ignore drops for batches already mid-move.
         if (movingBatchIds.has(batch.id)) return;
@@ -2782,7 +2764,6 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
         return (
             <ProductionBatchCard
                 batch={timedBatch}
-                onDragStart={handleDragStart}
                 onMoveToStage={handleCardMoveToStage}
                 onEditNote={handleCardEditNote}
                 onToggleHold={handleCardToggleHold}
@@ -2799,7 +2780,6 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
         );
     }, [
         timingByBatchId,
-        handleDragStart,
         handleCardMoveToStage,
         handleCardEditNote,
         handleCardToggleHold,
@@ -3074,14 +3054,12 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
                 genderConfig={GENDER_CONFIG}
                 multiSelectIds={multiSelectIds}
                 movingBatchIds={movingBatchIds}
-                dragging={draggedBatchId !== null}
                 onToggleGroupSelect={handleGroupSelect}
                 onOpenList={(lane) => {
                     if (lane.pendingDispatch !== undefined) setStageInspectorInitialPolishingTab(lane.pendingDispatch ? 'pending' : 'dispatched');
                     setStageInspectorStage(lane.stage);
                 }}
-                onDrop={(lane) => { void handleDrop(lane.stage, lane.pendingDispatch); }}
-                onDragEnd={handleDragEnd}
+                onDrop={(lane, batchId) => handleDrop(batchId, lane.stage, lane.pendingDispatch)}
                 emptyBoard={(
                     <EmptyState
                         icon={Factory}

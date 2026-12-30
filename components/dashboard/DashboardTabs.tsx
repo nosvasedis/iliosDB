@@ -114,9 +114,9 @@ export const SalesTab = memo(function SalesTab({
           label="Οι παραγγελίες με μια ματιά"
           isLoading={isLoading}
           items={[
-            { id: 'average', label: 'Μια παραγγελία αξίζει', value: <Money value={totals?.averageOrderValue ?? 0} decimals={false} />, sub: 'κατά μέσο όρο, χωρίς ΦΠΑ', hint: DASHBOARD_TERM_HINTS.averageOrder },
+            { id: 'average', label: 'Μια παραγγελία αξίζει', value: <Money live value={totals?.averageOrderValue ?? 0} decimals={false} />, sub: 'κατά μέσο όρο, χωρίς ΦΠΑ', hint: DASHBOARD_TERM_HINTS.averageOrder },
             { id: 'basket', label: 'και έχει μέσα', value: formatCount(Math.round(totals?.averageBasketSize ?? 0), 'κομμάτι', 'κομμάτια'), sub: 'κατά μέσο όρο' },
-            { id: 'discount', label: 'Κάναμε εκπτώσεις', value: <Money value={totals?.discount ?? 0} decimals={false} />, sub: `${formatDecimal(discountShare, 1)} € στα 100 €` },
+            { id: 'discount', label: 'Κάναμε εκπτώσεις', value: <Money live value={totals?.discount ?? 0} decimals={false} />, sub: `${formatDecimal(discountShare, 1)} € στα 100 €` },
           ]}
         />
       </StoryCard>

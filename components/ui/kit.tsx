@@ -1,5 +1,7 @@
 import React, { useId } from 'react';
 import { Search, X, type LucideIcon } from 'lucide-react';
+import * as m from 'motion/react-m';
+import { transition } from './motion';
 
 /**
  * The shared building blocks of every screen. See components/ui/DESIGN.md for when to use which.
@@ -120,9 +122,15 @@ function useActiveInView(value: string) {
   return row;
 }
 
+/** The mark of the chosen option. It travels to the next choice, and never moves for any other reason. */
+function ChosenMark({ group, value, className, radius }: { group: string; value: string; className: string; radius?: number }) {
+  return <m.span aria-hidden layoutId={group} layoutDependency={value} transition={transition('glide')} style={{ borderRadius: radius }} className={`pointer-events-none absolute ${className}`} />;
+}
+
 /** Sections of a page. One row per page at most, under the title. */
 export function PageTabs<T extends string>({ value, options, onChange, label, className = '' }: ChoiceProps<T>) {
   const row = useActiveInView(value);
+  const mark = useId();
   return (
     <div ref={row} role="group" aria-label={label} className={`ilios-no-scrollbar flex max-w-full gap-6 overflow-x-auto border-b border-slate-200 ${className}`}>
       {options.map(({ value: option, label: text, icon: Icon, count, disabled }) => {
@@ -134,8 +142,9 @@ export function PageTabs<T extends string>({ value, options, onChange, label, cl
             aria-pressed={active}
             disabled={disabled}
             onClick={() => onChange(option)}
-            className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-0.5 pb-3 pt-2 text-sm font-semibold transition-colors disabled:opacity-40 ${active ? 'border-laurel-500 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}
+            className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap px-0.5 pb-3.5 pt-2 text-sm font-semibold transition-colors disabled:opacity-40 ${active ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'}`}
           >
+            {active ? <ChosenMark group={mark} value={value} className="inset-x-0 bottom-0 h-0.5 bg-laurel-500" /> : null}
             {Icon ? <Icon size={16} className={active ? 'text-laurel-600' : undefined} aria-hidden /> : null}
             {text}
             {count !== undefined ? <Count>{count}</Count> : null}
@@ -149,8 +158,9 @@ export function PageTabs<T extends string>({ value, options, onChange, label, cl
 /** Two to five alternatives for the same content: period, grid/list, active/archive. */
 export function SegmentedControl<T extends string>({ value, options, onChange, label, className = '', size = 'md' }: ChoiceProps<T> & { size?: 'sm' | 'md' }) {
   const row = useActiveInView(value);
+  const mark = useId();
   return (
-    <div ref={row} role="group" aria-label={label} className={`ilios-no-scrollbar inline-flex max-w-full shrink-0 items-center gap-0.5 overflow-x-auto rounded-xl bg-slate-200/60 p-1 ${className}`}>
+    <div ref={row} role="group" aria-label={label} className={`ilios-no-scrollbar isolate inline-flex max-w-full shrink-0 items-center gap-0.5 overflow-x-auto rounded-xl bg-slate-200/60 p-1 ${className}`}>
       {options.map(({ value: option, label: text, icon: Icon, count, iconOnly, disabled }) => {
         const active = option === value;
         return (
@@ -162,8 +172,10 @@ export function SegmentedControl<T extends string>({ value, options, onChange, l
             title={iconOnly ? text : undefined}
             disabled={disabled}
             onClick={() => onChange(option)}
-            className={`inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-semibold transition-colors disabled:opacity-40 ${size === 'sm' ? 'h-7 text-xs' : 'h-8 text-sm'} ${iconOnly ? 'w-9' : 'px-3'} ${active ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'}`}
+            className={`relative inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-semibold transition-colors disabled:opacity-40 ${size === 'sm' ? 'h-7 text-xs' : 'h-8 text-sm'} ${iconOnly ? 'w-9' : 'px-3'} ${active ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'}`}
           >
+            {/* Under every label (-z-10), so it passes behind the options between. */}
+            {active ? <ChosenMark group={mark} value={value} radius={10} className="inset-0 -z-10 bg-white shadow-xs" /> : null}
             {Icon ? <Icon size={16} aria-hidden /> : null}
             {iconOnly ? null : text}
             {count !== undefined ? <Count>{count}</Count> : null}

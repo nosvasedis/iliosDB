@@ -3,6 +3,10 @@ import React, { createContext, useContext, useEffect, useId, useRef, useState, u
 import { X, CheckCircle, AlertTriangle, Info, AlertOctagon } from 'lucide-react';
 import Spinner from './ui/Spinner';
 import { ProgressBar } from './ui/kit';
+import { AnimatePresence, useIsPresent } from 'motion/react';
+import * as m from 'motion/react-m';
+import MotionRoot from './ui/MotionRoot';
+import { transition } from './ui/motion';
 
 type ToastType = 'success' | 'error' | 'info' | 'warning';
 
@@ -56,17 +60,20 @@ function ToastCard({ toast, onClose }: { toast: Toast; onClose: () => void }) {
   const { icon: ToastIcon, accent, tile } = TOAST_STYLE[toast.type];
   // Nothing disappears while it is being read or its button is about to be pressed.
   const [held, setHeld] = useState(false);
+  // While it fades out it is already answered: no clock, no second press.
+  const present = useIsPresent();
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const duration = toast.type === 'progress' || toast.persistent ? null : TOAST_DURATION_MS[toast.type] + (toast.action ? 6000 : 0);
   useEffect(() => {
-    if (duration === null || held) return undefined;
+    if (duration === null || held || !present) return undefined;
     const timer = setTimeout(() => closeRef.current(), duration);
     return () => clearTimeout(timer);
-  }, [duration, held, toast.type, toast.message]);
+  }, [duration, held, present, toast.type, toast.message]);
 
   return (
     <div
+      inert={!present}
       role={toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'}
       onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHeld(true); }}
       onPointerLeave={() => setHeld(false)}
@@ -194,11 +201,19 @@ export const UIProvider = ({ children }: { children?: ReactNode }) => {
 
   return (
     <UIContext.Provider value={{ showToast, confirm, notify, dismiss }}>
+      <MotionRoot>
       {children}
 
       {/* Centred: totals and save buttons sit bottom right, live notifications bottom left. Above every dialog, and clear of the bottom navigation on phones. */}
       <div className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] z-10001 flex flex-col items-center gap-2.5 pointer-events-none md:inset-x-0 md:bottom-6 print:hidden">
-        {toasts.map((toast) => <ToastCard key={toast.id} toast={toast} onClose={() => { dismiss(toast.id); toast.onClose?.(); }} />)}
+        <AnimatePresence initial={false}>
+          {/* The outer box closes gaps and fades out; the card inside makes its own entrance in CSS. */}
+          {toasts.map((toast) => (
+            <m.div key={toast.id} layout="position" exit={{ opacity: 0, y: 8, transition: transition('leave') }} transition={transition('settle')} className="flex w-full justify-center">
+              <ToastCard toast={toast} onClose={() => { dismiss(toast.id); toast.onClose?.(); }} />
+            </m.div>
+          ))}
+        </AnimatePresence>
       </div>
 
       {/* Custom Confirm Modal - Added print:hidden */}
@@ -258,6 +273,7 @@ export const UIProvider = ({ children }: { children?: ReactNode }) => {
           </div>
         </div>
       )}
+      </MotionRoot>
     </UIContext.Provider>
   );
 };

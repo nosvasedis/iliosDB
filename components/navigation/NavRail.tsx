@@ -315,7 +315,7 @@ export default function NavRail<P extends string>({
             {activeIndex >= 0 ? (
               <span
                 aria-hidden
-                className={`pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center justify-center gap-1 transition-transform duration-300 ease-[cubic-bezier(0.3,0.9,0.3,1)] motion-reduce:transition-none ${STOP_HEIGHT}`}
+                className={`pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center justify-center gap-1 transition-transform duration-300 ease-glide motion-reduce:transition-none ${STOP_HEIGHT}`}
                 style={{ transform: `translateY(${activeIndex * 100}%)` }}
               >
                 <span className="h-8 w-13 rounded-xl bg-laurel-200" />

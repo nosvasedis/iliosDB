@@ -8,6 +8,7 @@ import { getOrderCatalogPrice, getOrderPriceMode, setOrderItemsPriceMode, type O
 import { buildOrderCustomerFields, getRetailClientName, isRetailCustomerOrder } from '../../utils/orderCustomer';
 import RetailClientField from '../orders/RetailClientField';
 import { formatCount, formatDecimal, formatNumber } from '../../utils/numberFormat';
+import { LiveCurrency } from '../ui/LiveNumber';
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { Product, ProductVariant, Order, OrderItem, Customer, OrderStatus, VatRegime, Collection } from '../../types';
@@ -1276,8 +1277,8 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
                 )}
                 <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                        <p className="text-xs tabular-nums text-slate-500">Καθαρή αξία {formatCurrency(netAmount)}</p>
-                        <p className="text-2xl font-semibold leading-tight tabular-nums text-slate-900">{formatCurrency(grandTotal)}</p>
+                        <p className="text-xs tabular-nums text-slate-500">Καθαρή αξία <LiveCurrency value={netAmount} /></p>
+                        <p className="text-2xl font-semibold leading-tight tabular-nums text-slate-900"><LiveCurrency value={grandTotal} /></p>
                         <p className="text-xs tabular-nums text-slate-500">με ΦΠΑ {formatDecimal((vatRate * 100), 0)}%</p>
                     </div>
                     {/* While a code is being added, adding is the main action. */}

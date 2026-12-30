@@ -17,6 +17,7 @@ import FulfillmentModeToggle from '../consignments/FulfillmentModeToggle';
 import ConsignmentBadge from '../consignments/ConsignmentBadge';
 import ProductImageZoom from './ProductImageZoom';
 import EmptyState from '../ui/EmptyState';
+import { LiveCurrency } from '../ui/LiveNumber';
 import { Button, Field, IconButton, INPUT, SearchField, TABLE_HEAD } from '../ui/kit';
 import { OrderWindow } from '../orders/OrderWindow';
 
@@ -499,24 +500,24 @@ export const OrderItemsPanel: React.FC<Props> = ({ orderState, onOpenScanner }) 
                     <dl className="space-y-1 text-sm text-slate-600">
                         <div className="flex items-baseline justify-between gap-2">
                             <dt>Καθαρή αξία</dt>
-                            <dd className="flex items-baseline gap-1.5 tabular-nums text-slate-900"><Difference value={state.priceDiffs?.net} />{formatCurrency(state.subtotal)}</dd>
+                            <dd className="flex items-baseline gap-1.5 tabular-nums text-slate-900"><Difference value={state.priceDiffs?.net} /><LiveCurrency value={state.subtotal} /></dd>
                         </div>
                         {state.discountPercent > 0 && (
                             <div className="flex items-baseline justify-between gap-2 font-medium text-amber-800">
                                 <dt>Έκπτωση ({formatNumber(state.discountPercent)}%)</dt>
-                                <dd className="tabular-nums">-{formatCurrency(state.discountAmount)}</dd>
+                                <dd className="tabular-nums"><LiveCurrency prefix="-" value={state.discountAmount} /></dd>
                             </div>
                         )}
                         <div className="flex items-baseline justify-between gap-2">
                             <dt>ΦΠΑ ({formatDecimal((state.vatRate * 100), 0)}%)</dt>
-                            <dd className="flex items-baseline gap-1.5 tabular-nums text-slate-900"><Difference value={state.priceDiffs?.vat} />{formatCurrency(state.vatAmount)}</dd>
+                            <dd className="flex items-baseline gap-1.5 tabular-nums text-slate-900"><Difference value={state.priceDiffs?.vat} /><LiveCurrency value={state.vatAmount} /></dd>
                         </div>
                     </dl>
                     <div className="mt-2.5 flex items-center justify-between gap-3 border-t border-slate-200 pt-2.5">
                         <div className="min-w-0">
                             <div className="text-xs font-semibold text-slate-600">Σύνολο</div>
                             <div className="flex flex-wrap items-baseline gap-x-2">
-                                <span className="text-2xl font-semibold leading-tight tracking-tight tabular-nums text-slate-900">{formatCurrency(state.grandTotal)}</span>
+                                <span className="text-2xl font-semibold leading-tight tracking-tight tabular-nums text-slate-900"><LiveCurrency value={state.grandTotal} /></span>
                                 <Difference value={state.priceDiffs?.total} />
                             </div>
                         </div>

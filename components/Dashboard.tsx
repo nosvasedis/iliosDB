@@ -340,10 +340,10 @@ export default function Dashboard({ products, settings, onNavigate, onOpen }: Pr
                 `${periodLabel} δεν έχει φύγει ακόμη καμία παραγγελία.`
               ) : (
                 <>
-                  {periodLabel} πουλήσαμε <Money value={totals.realizedNet} decimals={false} />
+                  {periodLabel} πουλήσαμε <Money live value={totals.realizedNet} decimals={false} />
                   {totals.estimatedProfit >= 0
-                    ? <> και μας έμειναν περίπου <Money value={totals.estimatedProfit} decimals={false} />.</>
-                    : <>, αλλά το κόστος ήταν μεγαλύτερο κατά <Money value={-totals.estimatedProfit} decimals={false} />.</>}
+                    ? <> και μας έμειναν περίπου <Money live value={totals.estimatedProfit} decimals={false} />.</>
+                    : <>, αλλά το κόστος ήταν μεγαλύτερο κατά <Money live value={-totals.estimatedProfit} decimals={false} />.</>}
                 </>
               )}
               detail={financeLoading || !totals || totals.realizedNet === 0 ? undefined : (
@@ -359,7 +359,7 @@ export default function Dashboard({ products, settings, onNavigate, onOpen }: Pr
                   {
                     id: 'open',
                     label: 'Περιμένουν να φύγουν',
-                    value: <Money value={totals?.backlogNet ?? 0} decimals={false} />,
+                    value: <Money live value={totals?.backlogNet ?? 0} decimals={false} />,
                     sub: `${formatCount(activeOrderCount, 'παραγγελία', 'παραγγελίες')} · ${formatCount(totals?.backlogPieces ?? 0, 'κομμάτι', 'κομμάτια')}`,
                     onClick: () => navigate('orders'),
                   },
