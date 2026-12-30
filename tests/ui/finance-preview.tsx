@@ -80,10 +80,21 @@ const saver = (table: keyof FinanceWorkspace) => async (row: any) => {
   settle();
   return result.row;
 };
+const batchSaver = (table: 'receipts' | 'expensePayments') => async (rows: Array<FinanceReceipt | FinanceExpensePayment>) => {
+  const existing = new Set(db[table].map(row => row.id));
+  for (const row of rows) {
+    if (existing.has(row.id)) throw new Error('Η προηγούμενη καταχώριση υπάρχει ήδη.');
+    existing.add(row.id);
+  }
+  db = { ...db, [table]: [...db[table], ...rows] };
+  writes.push(...rows.map(row => ({ table, row })));
+  settle();
+};
 const remover = (table: keyof FinanceWorkspace) => async (id: string) => { db = { ...db, [table]: (db[table] as any[]).filter((row) => row.id !== id) }; settle(); };
 Object.assign(financeRepository, {
   getWorkspace: async () => ({ ...db }),
   saveCategory: saver('categories'), saveExpense: saver('expenses'), savePayment: saver('expensePayments'), saveRecurring: saver('recurring'), saveReceipt: saver('receipts'), saveRateCard: saver('rateCards'), saveStatement: saver('statements'),
+  savePaymentBatch: batchSaver('expensePayments'), saveReceiptBatch: batchSaver('receipts'),
   deleteExpense: remover('expenses'), deletePayment: remover('expensePayments'), deleteReceipt: remover('receipts'), deleteRecurring: remover('recurring'),
   insertExpensesIgnoringDuplicates: async () => undefined,
   saveCustomerTerms: async (row: any) => { db = { ...db, customerTerms: [...db.customerTerms.filter((item) => item.customer_id !== row.customer_id), row] }; return row; },

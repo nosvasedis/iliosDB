@@ -81,6 +81,35 @@ async function upsertRow<T extends object>(table: FinanceTable, row: T, onConfli
   return data as T;
 }
 
+const uncertainSettlement = 'Δεν επιβεβαιώθηκε η καταχώριση. Δοκιμάστε ξανά στην ίδια φόρμα ή ελέγξτε τις κινήσεις πριν ανοίξετε νέα.';
+
+/** One PostgREST request = one transaction, including balance triggers. Insert only: the
+ * first row ID is stable for the whole dialog, even if the user changes every allocation.
+ * A lost acknowledgement must never rewrite the earlier settlement or append another one. */
+async function insertSettlement<T extends FinanceReceipt | FinanceExpensePayment>(
+  table: 'finance_receipts' | 'finance_expense_payments',
+  entries: T[],
+  total: number,
+): Promise<void> {
+  const cents = (n: number) => Math.round(n * 100);
+  if (!Number.isFinite(total) || total <= 0 || !entries.length
+    || entries.some(row => !Number.isFinite(row.amount) || row.amount <= 0)
+    || entries.reduce((sum, row) => sum + cents(row.amount), 0) !== cents(total)) {
+    throw new Error('Το άθροισμα των ποσών πρέπει να συμφωνεί με το σύνολο.');
+  }
+  if (isLocalMode || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+    throw new Error('Δεν υπάρχει σύνδεση. Αυτή η προσπάθεια δεν στάλθηκε. Αν είχε προηγηθεί προσπάθεια, ελέγξτε τις κινήσεις.');
+  }
+  const result = await Promise.resolve(supabase.from(table).insert(entries))
+    .catch(() => { throw new Error(uncertainSettlement); });
+  if (!result.error) return;
+  if (result.error.code === '23505') {
+    throw new Error('Η προηγούμενη καταχώριση υπάρχει ήδη. Δεν γράφτηκε κάτι νέο. Ελέγξτε τις κινήσεις πριν κάνετε άλλη καταχώριση.');
+  }
+  if (!result.error.code || result.status >= 500) throw new Error(uncertainSettlement);
+  throw new Error(financeErrorMessage(result.error));
+}
+
 async function deleteRow(table: FinanceTable, column: string, value: string): Promise<void> {
   assertOnline();
   const { error } = await supabase.from(table).delete().eq(column, value);
@@ -158,6 +187,8 @@ export const financeRepository = withProtectedWrites({
 
   savePayment: (payment: Partial<FinanceExpensePayment> & Pick<FinanceExpensePayment, 'amount'>) =>
     upsertRow('finance_expense_payments', payment),
+  savePaymentBatch: (payments: FinanceExpensePayment[], total: number) =>
+    insertSettlement('finance_expense_payments', payments, total),
   deletePayment: (id: string) => deleteRow('finance_expense_payments', 'id', id),
 
   saveRecurring: (recurring: Partial<FinanceRecurring> & Pick<FinanceRecurring, 'category_id' | 'next_due'>) =>
@@ -200,5 +231,7 @@ export const financeRepository = withProtectedWrites({
 
   saveReceipt: (receipt: Partial<FinanceReceipt> & Pick<FinanceReceipt, 'amount' | 'billing'>) =>
     upsertRow('finance_receipts', receipt),
+  saveReceiptBatch: (receipts: FinanceReceipt[], total: number) =>
+    insertSettlement('finance_receipts', receipts, total),
   deleteReceipt: (id: string) => deleteRow('finance_receipts', 'id', id),
 });

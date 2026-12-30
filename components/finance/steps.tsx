@@ -200,7 +200,7 @@ export const Recap = ({ children }: { children: React.ReactNode }) => (
 export const whenPhrase = (date: string, today: string): string =>
   date === today ? 'σήμερα' : date === addDays(today, -1) ? 'χθες' : `στις ${formatDay(date)}`;
 
-/** Row ids fixed before the first attempt: trying again after a lost connection updates the same rows, never adds new ones. */
+/** Each slot keeps its UUID for this mounted form, including retries after a lost response. */
 export function useRowIds(): (slot: string) => string {
   const ids = useRef(new Map<string, string>());
   return (slot) => {

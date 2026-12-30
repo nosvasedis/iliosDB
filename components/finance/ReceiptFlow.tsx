@@ -10,7 +10,7 @@ import { searchText } from '../../features/finance/expenseSuggestions';
 import { formatEuro, PAYMENT_METHOD_LABELS, roundMoney, toIsoDate } from '../../features/finance/financeMath';
 import type { CustomerBalance, MoneyPair, OrderIncome } from '../../features/finance/incomeLedger';
 import { allocateReceipt, oldestFirst, splitReceipt, type ReceiptPart } from '../../features/finance/receiptAllocation';
-import type { FinancePaymentMethod } from '../../features/finance/types';
+import type { FinancePaymentMethod, FinanceReceipt } from '../../features/finance/types';
 import { Button, SearchField } from '../ui/kit';
 import { AmountInput, amountToInput, BillingPair, Field, formatDay, GroupField, inputClass, parseAmount, PaymentMethodPicker } from './financeUi';
 import { DatePick, Fold, PAST_DAYS, Recap, StepWindow, useRowIds, whenPhrase, type Step } from './steps';
@@ -93,11 +93,12 @@ export default function ReceiptFlow({ income, balance, customerBalances = [], cu
   const orderDocuments = order ? legalDocuments.filter((document) => document.order_id === order.order.id && document.document_kind !== 'delivery_note') : [];
 
   const save = useFinanceMutation(async () => {
+    const rows: FinanceReceipt[] = [];
     for (const part of parts) {
       for (const billing of ['T', 'X'] as const) {
         if (part[billing] <= 0) continue;
-        await financeRepository.saveReceipt({
-          id: rowId(`${payer!.id}:${part.orderId || 'account'}:${billing}`),
+        rows.push({
+          id: rowId(String(rows.length)),
           customer_id: hasAccount ? payer!.id : null,
           order_id: part.orderId,
           received_at: date,
@@ -105,10 +106,11 @@ export default function ReceiptFlow({ income, balance, customerBalances = [], cu
           notes: notes.trim() || null,
           amount: part[billing],
           billing,
-          ...(billing === 'T' ? { legal_document_id: legalDocumentId || null } : {}),
+          legal_document_id: billing === 'T' ? legalDocumentId || null : null,
         });
       }
     }
+    await financeRepository.saveReceiptBatch(rows, total);
   });
   const { dirty } = useRestartDraft('Είσπραξη', { payer: payer?.id, destination, amount, date, method, notes }, { busy: save.isPending });
 

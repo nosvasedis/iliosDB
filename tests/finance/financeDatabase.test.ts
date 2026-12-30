@@ -71,6 +71,36 @@ describe('finance module database', () => {
         expect((await db.query<any>('SELECT status FROM finance_expenses WHERE id=$1', [expense.id])).rows[0].status).toBe('partial');
     });
 
+    it('rolls receipt lines back together on a late FK error; an acknowledged-late batch cannot be overwritten by a changed retry', async () => {
+        await db.exec("RESET ROLE; INSERT INTO orders VALUES('receipt-A'),('receipt-B')");
+        await as(admin);
+        const first = '80000000-0000-4000-8000-000000000001', next = '80000000-0000-4000-8000-000000000002';
+        const sql = 'INSERT INTO finance_receipts(id,order_id,billing,amount) VALUES($1,$2,$3,$4),($5,$6,$7,$8)';
+        const list = async () => (await db.query('SELECT order_id,billing,amount FROM finance_receipts WHERE id IN ($1,$2) ORDER BY id', [first, next])).rows;
+        await expect(db.query(sql, [first,'receipt-A','T',60, next,'missing','X',40])).rejects.toMatchObject({code: '23503'});
+        expect(await list()).toEqual([]);
+        await db.query(sql, [first,'receipt-A','T',60, next,'receipt-B','X',40]);
+        await expect(db.query('INSERT INTO finance_receipts(id,order_id,billing,amount) VALUES($1,$2,$3,$4)', [first,'receipt-B','X',100])).rejects.toMatchObject({code: '23505'});
+        expect(await list()).toEqual([{order_id:'receipt-A',billing:'T',amount:'60.00'}, {order_id:'receipt-B',billing:'X',amount:'40.00'}]);
+    });
+
+    it('rolls back payment and balance updates together; changing to an advance after a lost reply cannot add cash', async () => {
+        await as(admin);
+        const category = (await db.query<{ id: string }>("SELECT id FROM finance_categories WHERE name='Ρεύμα'")).rows[0].id;
+        const expense = (await db.query<{id:string}>('INSERT INTO finance_expenses(category_id,party_id,amount_net,amount_gross) VALUES($1,$2,100,100) RETURNING id',[category,party])).rows[0].id;
+        const anchor = '80000000-0000-4000-8000-000000000011';
+        const stmt = 'INSERT INTO finance_expense_payments(id,expense_id,party_id,amount) VALUES($1,$2,$3,60),(gen_random_uuid(),NULL,$3,$4)';
+        const balance = async () => (await db.query('SELECT status,paid_amount FROM finance_expenses WHERE id=$1',[expense])).rows[0];
+        await expect(db.query(stmt,[anchor,expense,party,-40])).rejects.toMatchObject({code: '23514'});
+        expect(await balance()).toEqual({status:'unpaid',paid_amount:'0.00'});
+        expect((await db.query('SELECT id FROM finance_expense_payments WHERE id=$1',[anchor])).rows).toEqual([]);
+        await db.query(stmt,[anchor,expense,party,40]);
+        const before = (await db.query('SELECT id,amount FROM finance_expense_payments ORDER BY id')).rows;
+        await expect(db.query('INSERT INTO finance_expense_payments(id,party_id,amount) VALUES($1,$2,100)',[anchor,party])).rejects.toMatchObject({code:'23505'});
+        expect((await db.query('SELECT id,amount FROM finance_expense_payments ORDER BY id')).rows).toEqual(before);
+        expect(await balance()).toEqual({status:'partial',paid_amount:'60.00'});
+    });
+
     it('confirms a worker statement once and stamps its assignments', async () => {
         await as(admin);
         const category = (await db.query<{ id: string }>(`SELECT id FROM finance_categories WHERE name='Καρφωτής'`)).rows[0].id;

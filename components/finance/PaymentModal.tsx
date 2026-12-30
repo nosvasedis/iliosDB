@@ -10,7 +10,7 @@ import type { OpenExpense, PartyBalance } from '../../features/finance/expenseLe
 import { searchText } from '../../features/finance/expenseSuggestions';
 import { formatEuro, PAYMENT_METHOD_LABELS, roundMoney, toIsoDate } from '../../features/finance/financeMath';
 import { billsToPayFirst } from '../../features/finance/nextSteps';
-import type { FinanceBilling, FinancePaymentMethod } from '../../features/finance/types';
+import type { FinanceBilling, FinanceExpensePayment, FinancePaymentMethod } from '../../features/finance/types';
 import { Button, SearchField } from '../ui/kit';
 import { AmountInput, amountToInput, BillingBadge, BillingToggle, Field, formatDay, GroupField, inputClass, parseAmount, PaymentMethodPicker } from './financeUi';
 import { DatePick, PAST_DAYS, Recap, StepWindow, useRowIds, whenPhrase, type Step } from './steps';
@@ -76,16 +76,18 @@ export default function PaymentModal({ balance, party, target: given, choices = 
   };
 
   const pay = useFinanceMutation(async () => {
+    const rows: FinanceExpensePayment[] = [];
     let remaining = amount;
     for (const row of chosen) {
       if (remaining <= 0.004) break;
       const part = roundMoney(Math.min(row.open, remaining));
-      await financeRepository.savePayment({ id: rowId(row.expense.id), expense_id: row.expense.id, party_id: target!.partyId, amount: part, paid_at: date, method, billing: row.expense.billing, notes: notes.trim() || null });
+      rows.push({ id: rowId(String(rows.length)), expense_id: row.expense.id, party_id: target!.partyId, amount: part, paid_at: date, method, billing: row.expense.billing, notes: notes.trim() || null });
       remaining = roundMoney(remaining - part);
     }
     if (remaining > 0.004) {
-      await financeRepository.savePayment({ id: rowId('account'), party_id: target!.partyId, amount: remaining, paid_at: date, method, billing, notes: notes.trim() || 'Πληρωμή έναντι' });
+      rows.push({ id: rowId(String(rows.length)), expense_id: null, party_id: target!.partyId, amount: remaining, paid_at: date, method, billing, notes: notes.trim() || 'Πληρωμή έναντι' });
     }
+    await financeRepository.savePaymentBatch(rows, amount);
   });
   const { dirty } = useRestartDraft('Πληρωμή', { target: target?.name, selected: [...selected], amountInput, date, method, notes }, { busy: pay.isPending });
 
