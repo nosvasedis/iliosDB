@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { parseSkuTraits } from '../utils/skuTraits';
+import { financeEventMatchesSkuQuery } from '../utils/skuSearchMatch';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
@@ -82,7 +84,7 @@ const STORAGE = {
 };
 
 const PERIODS: FinancePeriodMode[] = ['current_month', 'current_quarter', 'current_year', 'all_time'];
-const DIMENSIONS: ProfitDimension[] = ['category', 'subcategory', 'theme', 'collection', 'product', 'customer'];
+const DIMENSIONS: ProfitDimension[] = ['category', 'subcategory', 'theme', 'collection', 'finish', 'stone', 'product', 'customer'];
 
 function readStored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
@@ -140,12 +142,23 @@ export default function AnalyticsView({ products, onBack, onPrint, onNavigate, e
     [currentEvents, previousEvents],
   );
   const categoryRows = useMemo(() => rowsFor('category'), [rowsFor]);
-  const subcategoryRows = useMemo(() => rowsFor('subcategory'), [rowsFor]);
-  const themeRows = useMemo(() => rowsFor('theme'), [rowsFor]);
   const collectionRows = useMemo(() => rowsFor('collection'), [rowsFor]);
   const productRows = useMemo(() => rowsFor('product'), [rowsFor]);
   const customerRows = useMemo(() => rowsFor('customer'), [rowsFor]);
-  const dimensionRows = { category: categoryRows, subcategory: subcategoryRows, theme: themeRows, collection: collectionRows, product: productRows, customer: customerRows }[dimension];
+  // «XLR» in the search is not a name in the list: it narrows the sales themselves, whatever they are split by.
+  const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
+  const searchReads = parseSkuTraits(deferredSearch) !== null;
+  const dimensionRows = useMemo(() => {
+    if (!currentEvents) return [];
+    if (!searchReads) return buildProfitabilityRows(currentEvents, previousEvents, dimension);
+    const bought = (events: typeof currentEvents) => events.filter((event) => financeEventMatchesSkuQuery(event, deferredSearch, event.product));
+    return buildProfitabilityRows(bought(currentEvents), previousEvents && bought(previousEvents), dimension);
+  }, [currentEvents, previousEvents, dimension, deferredSearch, searchReads]);
+  const changeDimension = useCallback((next: ProfitDimension) => {
+    setDimension(next);
+    setSearch((current) => (parseSkuTraits(current) ? current : ''));
+  }, []);
   const pareto = useMemo(() => summarizePareto(dimensionRows), [dimensionRows]);
 
   const missingCostRows = useMemo(
@@ -348,7 +361,9 @@ export default function AnalyticsView({ products, onBack, onPrint, onNavigate, e
               key={dimension}
               rows={dimensionRows}
               dimension={dimension}
-              onDimensionChange={setDimension}
+              onDimensionChange={changeDimension}
+              query={search}
+              onQueryChange={setSearch}
               hasComparison={hasComparison}
               avgMargin={totals.margin}
               pareto={pareto}

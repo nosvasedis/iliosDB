@@ -82,6 +82,8 @@ export interface FinanceLineEvent {
   margin: number;
   category: string;
   gender?: Gender;
+  /** The catalogue product, for what its codes mean (multicolour stones, plating without variants). */
+  product?: Product;
   theme?: ProductTheme;
   collectionId: number | null;
   collectionName: string;
@@ -494,6 +496,7 @@ function buildLineEvent(params: {
     margin: net > 0 ? (profit / net) * 100 : 0,
     category,
     gender: effectiveProduct?.gender || product?.gender,
+    product: effectiveProduct || product || undefined,
     theme,
     collectionId,
     collectionName,

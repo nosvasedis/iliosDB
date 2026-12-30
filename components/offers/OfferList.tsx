@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import { useMemo } from 'react';
 import { ArrowRight, Ban, FileText, ImageIcon, Plus, Printer, Search, Trash2 } from 'lucide-react';
 import type { Offer, OfferStatus, Product } from '../../types';
@@ -86,12 +87,12 @@ function OfferRow({ offer, images, onOpen, onConvert, onDecline, onPrint, onDele
       onClick={(event) => { if (!(event.target as HTMLElement).closest('button')) onOpen(offer); }}
       className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-3 px-4 py-4 transition-colors hover:bg-slate-50 @min-[56rem]/offers:grid-cols-[13.5rem_minmax(0,1fr)_11rem_8rem_18rem]"
     >
-      <div className="col-span-2 flex gap-1.5 @min-[56rem]/offers:col-span-1" aria-hidden>
+      <div className="col-span-2 flex gap-1.5 @min-[56rem]/offers:col-span-1">
         {photos.map((item, index) => {
           const image = item.product_details?.image_url || images.get(item.sku);
           return (
             <span key={index} className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100">
-              {image ? <img src={image} alt="" loading="lazy" className="h-full w-full object-cover" /> : <ImageIcon size={16} className="text-slate-300" />}
+              {image ? <ProductPhoto sku={item.sku} src={image} alt="" loading="lazy" className="h-full w-full object-cover" /> : <ImageIcon size={16} className="text-slate-300" />}
             </span>
           );
         })}

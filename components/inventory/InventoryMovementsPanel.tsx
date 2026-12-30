@@ -1,3 +1,4 @@
+import { skuTraitTest } from '../../utils/skuTraits';
 import Spinner from '../ui/Spinner';
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { Download, History, X } from 'lucide-react';
@@ -58,10 +59,13 @@ export default function InventoryMovementsPanel({
 
   const filtered = useMemo(() => {
     const term = deferredSearch.trim().toLocaleLowerCase('el-GR');
+    const hasTraits = skuTraitTest(term, { names: true });
     return events.filter((event) => {
       if (category !== 'all' && getInventoryOperationCategory(event.operationType) !== category) return false;
       if (warehouseId !== 'all' && event.warehouseId !== warehouseId) return false;
       if (!term) return true;
+      if (hasTraits?.({ sku: event.productSku, suffix: event.variantSuffix })) return true;
+      if (hasTraits && term.length < 3) return false;
       return [
         `${event.productSku}${event.variantSuffix}`,
         event.sizeInfo,
@@ -111,7 +115,7 @@ export default function InventoryMovementsPanel({
     <div className="space-y-4">
       <section aria-label="Φίλτρα ιστορικού κινήσεων">
         <div className="flex flex-col gap-2 ">
-          <SearchField value={search} onChange={setSearch} label="Αναζήτηση στο ιστορικό κινήσεων" placeholder="SKU, αιτιολογία, χειριστής ή αναφορά…" />
+          <SearchField skuAware="names" value={search} onChange={setSearch} label="Αναζήτηση στο ιστορικό κινήσεων" placeholder="SKU, αιτιολογία, χειριστής ή αναφορά…" />
           <div className="grid grid-cols-2 gap-2 sm:flex">
             <select value={category} onChange={(event) => setCategory(event.target.value as CategoryFilter)} aria-label="Φίλτρο είδους κίνησης" className={SELECT}>
               <option value="all">Όλες οι πράξεις</option>

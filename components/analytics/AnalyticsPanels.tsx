@@ -1,3 +1,5 @@
+import SkuSearchHint from '../SkuSearchHint';
+import { parseSkuTraits } from '../../utils/skuTraits';
 import React, { memo, useContext, useMemo, useState } from 'react';
 import {
   Bar,
@@ -472,6 +474,8 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
   pareto,
   periodLabel,
   onOpenSku,
+  query,
+  onQueryChange: setQuery,
 }: {
   rows: ProfitabilityRow[];
   dimension: ProfitDimension;
@@ -481,8 +485,10 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
   pareto: ParetoSummary;
   periodLabel: string;
   onOpenSku?: (sku: string) => void;
+  query: string;
+  onQueryChange: (query: string) => void;
 }) {
-  const [query, setQuery] = useState('');
+  const traits = parseSkuTraits(query);
   const [sortKey, setSortKey] = useState<SortKey>('revenue');
   const [sortDesc, setSortDesc] = useState(true);
   const [abcFilter, setAbcFilter] = useState<AbcClass | 'all'>('all');
@@ -490,7 +496,8 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
   const dimensionMeta = PROFIT_DIMENSIONS.find((item) => item.value === dimension)!;
 
   const filtered = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase('el-GR');
+    // A finish or stone has already narrowed the sales behind the rows.
+    const needle = traits ? '' : query.trim().toLocaleLowerCase('el-GR');
     const list = rows.filter(
       (row) => (abcFilter === 'all' || row.abc === abcFilter) && (!needle || row.label.toLocaleLowerCase('el-GR').includes(needle)),
     );
@@ -501,7 +508,7 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
       const bv = sortKey === 'delta' ? b.delta ?? -Infinity : b[sortKey];
       return direction * (av - bv);
     });
-  }, [rows, query, abcFilter, sortKey, sortDesc]);
+  }, [rows, query, traits, abcFilter, sortKey, sortDesc]);
 
   const totals = useMemo(
     () =>
@@ -534,7 +541,7 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
       'Μένουν στα 100 €': row.margin.toFixed(1),
       ...(hasComparison ? { 'Διαφορά (%)': row.delta === null ? '' : row.delta.toFixed(1) } : {}),
     }));
-    downloadFile(`﻿${convertToCSV(data)}`, `kerdoforia-${dimension}-${periodLabel.replace(/\s+/g, '-').toLowerCase()}.csv`, 'text/csv;charset=utf-8');
+    downloadFile(`﻿${convertToCSV(data)}`, `kerdoforia-${dimension}-${traits ? `${query.trim().replace(/\s+/g, '-')}-` : ''}${periodLabel.replace(/\s+/g, '-').toLowerCase()}.csv`, 'text/csv;charset=utf-8');
   };
 
   const header = (key: SortKey, label: string, align: 'left' | 'right' = 'right') => (
@@ -555,7 +562,7 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
     <div className="space-y-5">
       <Panel
         title="Τι πουλάει και τι μας αφήνει"
-        subtitle={`Όσα έφυγαν ${periodLabel}`}
+        subtitle={traits ? `Όσα έφυγαν ${periodLabel}, μόνο: ${traits.label}` : `Όσα έφυγαν ${periodLabel}`}
         headerExtra={<Segmented value={dimension} onChange={onDimensionChange} options={PROFIT_DIMENSIONS.map(({ value, label }) => ({ value, label }))} ariaLabel="Πώς να τα χωρίσουμε" />}
       >
         <div className="mb-5 flex flex-wrap items-center gap-2">
@@ -563,7 +570,7 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
             value={query}
             onChange={setQuery}
             label={`Αναζήτηση: ${dimensionMeta.label}`}
-            placeholder="Αναζήτηση…"
+            placeholder={`${dimensionMeta.singular}, ή φινίρισμα και πέτρα, π.χ. XLR`}
             className="min-w-56 flex-1"
           />
           <Segmented<AbcClass | 'all'>
@@ -579,6 +586,7 @@ export const ProfitabilityWorkspace = memo(function ProfitabilityWorkspace({
           />
           <Button icon={Download} onClick={exportCsv} disabled={filtered.length === 0}>Excel</Button>
         </div>
+        <SkuSearchHint query={query} onChange={setQuery} className="-mt-3 mb-4" />
 
         {dimension === 'collection' && <p className="mb-3 text-xs leading-relaxed text-slate-500">Όσα κοσμήματα δεν ανήκουν σε συλλογή τα βάζουμε μαζί ανά φύλο και είδος.</p>}
         <ParetoStrip summary={pareto} />

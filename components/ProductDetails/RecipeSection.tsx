@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import { ComponentFamilyBadge } from '../catalog/ProductClassificationFilters';
 import React from 'react';
 import { Box, ChevronDown, Coins, Gem, Plus, Puzzle, Trash2 } from 'lucide-react';
@@ -118,7 +119,7 @@ export default function RecipeSection({
                                     {isRaw ? (
                                         <Gem size={16} className="text-slate-500" />
                                     ) : component?.image_url ? (
-                                        <img src={component.image_url} alt={item.type === 'component' ? item.sku : ''} className="h-full w-full object-cover" />
+                                        <ProductPhoto sku={component.sku} src={component.image_url} alt={item.type === 'component' ? item.sku : ''} className="h-full w-full object-cover" />
                                     ) : (
                                         <Puzzle size={16} className="text-slate-500" />
                                     )}

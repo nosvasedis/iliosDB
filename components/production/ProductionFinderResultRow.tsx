@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import Spinner from '../ui/Spinner';
 import { CustomerNameLabel } from '../orders/OrderCustomerName';
 import { formatNumber } from '../../utils/numberFormat';
@@ -119,7 +120,7 @@ function ProductionFinderResultRow({
 
                 <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
                     {batch.product_image ? (
-                        <img src={batch.product_image} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                        <ProductPhoto sku={batch.sku} src={batch.product_image} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                     ) : (
                         <ImageIcon size={18} className="text-slate-300" />
                     )}

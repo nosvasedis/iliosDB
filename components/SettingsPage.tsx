@@ -1,3 +1,5 @@
+import ProductPhoto from './products/ProductPhoto';
+import { productTraitTest } from '../utils/skuTraits';
 import Spinner from './ui/Spinner';
 import StationsPanel from './printing/StationsPanel';
 import { useSettingsDraft } from '../hooks/useSettingsDraft';
@@ -120,7 +122,7 @@ export default function SettingsPage() {
     const filteredImageOptimizationPreview = useMemo(() => {
         const filter = imageOptimizationFilter.trim().toUpperCase();
         const filtered = filter
-            ? imageOptimizationPreview.filter(product => product.sku.toUpperCase().includes(filter))
+            ? imageOptimizationPreview.filter(product => productTraitTest(filter)?.(product) ?? product.sku.toUpperCase().includes(filter))
             : imageOptimizationPreview;
         return filtered.slice(0, 200);
     }, [imageOptimizationFilter, imageOptimizationPreview]);
@@ -708,7 +710,7 @@ export default function SettingsPage() {
                         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_18rem] lg:divide-x lg:divide-slate-200 lg:overflow-hidden">
                             <div className="flex min-h-0 flex-col">
                                 <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 px-5 py-3">
-                                    <SearchField value={imageOptimizationFilter} onChange={setImageOptimizationFilter} label="Φίλτρο κωδικού" placeholder="Φίλτρο SKU, π.χ. DM, KN, SK…" className="min-w-48 flex-1" />
+                                    <SearchField skuAware value={imageOptimizationFilter} onChange={setImageOptimizationFilter} label="Φίλτρο κωδικού" placeholder="Φίλτρο SKU, π.χ. DM, KN, SK…" className="min-w-48 flex-1" />
                                     <Button icon={Search} onClick={loadImageOptimizationPreview} disabled={isMaintenanceAction}>Φόρτωση λίστας</Button>
                                 </div>
 
@@ -735,7 +737,7 @@ export default function SettingsPage() {
                                                             className={`overflow-hidden rounded-xl border bg-white text-left transition-colors ${selected ? 'border-laurel-500 ring-2 ring-laurel-500/25' : 'border-slate-200 hover:border-slate-300'}`}
                                                         >
                                                             <span className="block aspect-square overflow-hidden bg-slate-100">
-                                                                <img src={imageUrl} alt={product.sku} className="h-full w-full object-cover" loading="lazy" decoding="async" />
+                                                                <ProductPhoto sku={product.sku} corner src={imageUrl} alt={product.sku} className="h-full w-full object-cover" loading="lazy" decoding="async" />
                                                             </span>
                                                             <span className="flex items-center justify-between gap-2 p-2">
                                                                 <span className="truncate font-mono text-xs font-semibold text-slate-900">{product.sku}</span>

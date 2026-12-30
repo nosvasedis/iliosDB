@@ -1,7 +1,7 @@
 import { CustomerNameLabel } from './orders/OrderCustomerName';
 import { formatNumber } from '../utils/numberFormat';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { ProductionBatch, Product, Material, Mold, ProductionType, ProductionStage } from '../types';
 import { History, ImageIcon, PauseCircle, PlayCircle, StickyNote } from 'lucide-react';
 import { formatDecimal } from '../utils/pricingEngine';
@@ -11,7 +11,7 @@ import { isSpecialCreationSku } from '../utils/specialCreationSku';
 import { buildBatchBuildData } from '../utils/batchBuildData';
 import { PRODUCTION_STAGES } from '../utils/productionStages';
 import { Button, StatusPill, TABLE_HEAD, TABLE_NUMBER, TABLE_ROW } from './ui/kit';
-import PhotoZoom from './production/PhotoZoom';
+import { openProductPhoto } from './products/ProductPhoto';
 import ProductionDialog from './production/ProductionDialog';
 import StageMoveButton from './production/StageMoveButton';
 import { VIBRANT_STAGES } from './production/stageConstants';
@@ -44,7 +44,6 @@ export default function BatchBuildModal({ batch, allMaterials, allMolds, allProd
     // onMove, so this overlay is mainly insurance against re-opening the
     // detail view while the previous move is still settling.
     const isMoving = isMovingBatch;
-    const [isImageZoomed, setIsImageZoomed] = useState(false);
     
     // Determine which stages should be disabled (skipped)
     const isStageDisabled = (stageId: ProductionStage): boolean => {
@@ -119,7 +118,7 @@ export default function BatchBuildModal({ batch, allMaterials, allMolds, allProd
                             type="button"
                             disabled={!product.image_url}
                             aria-label={`Μεγέθυνση φωτογραφίας ${product.sku}`}
-                            onClick={() => setIsImageZoomed(true)}
+                            onClick={() => openProductPhoto({ sku: product.sku, imageUrl: product.image_url, label: product.category })}
                             className="grid h-28 w-28 shrink-0 place-items-center overflow-hidden rounded-2xl bg-slate-100 enabled:cursor-zoom-in"
                         >
                             {product.image_url
@@ -222,7 +221,6 @@ export default function BatchBuildModal({ batch, allMaterials, allMolds, allProd
                 </div>
             </ProductionDialog>
 
-            {isImageZoomed && product.image_url && <PhotoZoom url={product.image_url} alt={product.sku} onClose={() => setIsImageZoomed(false)} />}
         </>
     );
 }

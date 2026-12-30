@@ -1,3 +1,4 @@
+import { matchingTraitSuffixes, parseSkuTraits } from '../../utils/skuTraits';
 import { wholesaleLock } from '../../utils/wholesaleLocks';
 import { formatDecimal, formatNumber } from '../../utils/numberFormat';
 import React, { useMemo, useState } from 'react';
@@ -30,6 +31,8 @@ interface Props {
     linkedSkus?: string[];
     onOpenLinks?: (product: Product, anchor: HTMLElement) => void;
     onZoomImage?: (product: Product) => void;
+    /** What the registry is searched for; a finish or stone chooses the variant shown. */
+    search?: string;
 }
 
 /** Materials and weight in one quiet line; the full sum of the weight sits in the tooltip. */
@@ -78,6 +81,7 @@ const ProductCard: React.FC<Props> = React.memo(({
     linkedSkus,
     onOpenLinks,
     onZoomImage,
+    search,
 }) => {
     const [viewIndex, setViewIndex] = useState(0);
 
@@ -99,6 +103,16 @@ const ProductCard: React.FC<Props> = React.memo(({
             return priority(a.suffix) - priority(b.suffix);
         });
     }, [hasVariants, variants]);
+
+    // A search for XLR shows the card in its XLR, not in its first variant.
+    const [shownFor, setShownFor] = useState<string | undefined>(undefined);
+    if (search !== shownFor) {
+        setShownFor(search);
+        const traits = parseSkuTraits(search);
+        const fitting = traits && matchingTraitSuffixes(traits, product);
+        if (fitting) setViewIndex(Math.max(0, sortedVariants.findIndex((variant) => fitting.includes(variant.suffix))));
+        else if (parseSkuTraits(shownFor)) setViewIndex(0);
+    }
 
     let currentVariant: ProductVariant | null = null;
     if (hasVariants) {

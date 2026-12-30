@@ -1,3 +1,4 @@
+import { productTraitTest } from '../../utils/skuTraits';
 import { ThemeFilter } from '../catalog/ProductClassificationFilters';
 import { getProductTheme, getReligiousCollectionIds, productThemeLabel, type ProductTheme } from '../../features/products/productThemes';
 import UnassignedCollectionSelect from '../catalog/UnassignedCollectionSelect';
@@ -50,12 +51,12 @@ export default function MobilePriceList({ onPrint }: Props) {
             }
             if (search) {
                 const lower = search.toLowerCase();
-                list = list.filter(p => p.sku.toLowerCase().includes(lower) || p.category.toLowerCase().includes(lower));
+                list = list.filter(p => productTraitTest(search)?.(p) ?? (p.sku.toLowerCase().includes(lower) || p.category.toLowerCase().includes(lower)));
             }
         } else {
             if (search) {
                 const lower = search.toLowerCase();
-                list = list.filter(p => p.sku.toLowerCase().includes(lower) || p.category.toLowerCase().includes(lower)).slice(0, 20);
+                list = list.filter(p => productTraitTest(search)?.(p) ?? (p.sku.toLowerCase().includes(lower) || p.category.toLowerCase().includes(lower))).slice(0, 20);
             } else {
                 list = list.filter(p => customList.includes(p.sku));
             }
@@ -143,7 +144,7 @@ export default function MobilePriceList({ onPrint }: Props) {
                     onChange={(value) => { setMode(value); setSearch(''); }}
                 />
                 <div className="flex gap-2">
-                    <SearchField
+                    <SearchField skuAware
                         size="lg"
                         className="flex-1"
                         label={mode === 'custom' ? 'Αναζήτηση για προσθήκη' : 'Αναζήτηση στη λίστα'}

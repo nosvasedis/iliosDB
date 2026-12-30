@@ -29,6 +29,15 @@ describe('catalogue search', () => {
     expect(find('βραχιόλι')).toBe(-1);
   });
 
+  it('reads the letters of a finish and a stone, in either keyboard', () => {
+    expect(find('X')).toBe(1);
+    expect(find('XAK')).toBe(2);
+    expect(find('ΧΑΚ')).toBe(2);
+    expect(find('δαχτυλίδι XAK έως 50')).toBe(2);
+    expect(find('PAK')).toBe(-1);
+    expect(find('XLR')).toBe(-1);
+  });
+
   it('reads price limits in the prices the screen shows', () => {
     expect(find('έως 25')).toBe(0);
     expect(find('κάτω από 15')).toBe(-1);

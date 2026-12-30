@@ -1,3 +1,4 @@
+import { skuTraitTest } from '../../utils/skuTraits';
 import React, { useMemo, useState } from 'react';
 import { ChevronRight, Gem, HandHeart, Layers, Plus, ScrollText, SearchX, ShieldCheck, Users } from 'lucide-react';
 import {
@@ -130,7 +131,7 @@ export default function ConsignmentsPage() {
     due: accounts.reduce((sum, account) => sum + account.due, 0),
   }), [accounts]);
 
-  const pieces = useMemo(() => placedPieces(bundles).filter((piece) => matchesSearch([`${piece.sku}${piece.variantSuffix}`, ...piece.holders.flatMap((holder) => [customerName(holder.customerId), holder.code])], query)), [bundles, customerName, query]);
+  const pieces = useMemo(() => placedPieces(bundles).filter((piece) => skuTraitTest(query, { names: true })?.({ sku: piece.sku, suffix: piece.variantSuffix }) || matchesSearch([`${piece.sku}${piece.variantSuffix}`, ...piece.holders.flatMap((holder) => [customerName(holder.customerId), holder.code])], query)), [bundles, customerName, query]);
   const placedCount = useMemo(() => new Set(bundles.filter(isAtCustomer).flatMap(({ lines }) => lines.filter((line) => line.pending_quantity > 0).map((line) => `${line.product_sku}|${line.variant_suffix || ''}`))).size, [bundles]);
 
   const activity = useMemo<ActivityItem[]>(() => {
@@ -201,7 +202,7 @@ export default function ConsignmentsPage() {
             {tab === 'customers' ? (
               <div className="grid items-start gap-6 lg:grid-cols-[21rem_minmax(0,1fr)] xl:grid-cols-[24rem_minmax(0,1fr)]">
                 <div className="min-w-0 space-y-3 lg:sticky lg:top-4">
-                  <SearchField label="Αναζήτηση" placeholder="Πελάτης, κωδικός ή δελτίο" value={query} onChange={setQuery} />
+                  <SearchField skuAware="names" label="Αναζήτηση" placeholder="Πελάτης, κωδικός ή δελτίο" value={query} onChange={setQuery} />
                   {!query.trim() && (
                     <div className="ilios-no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3 lg:mx-0 lg:flex-wrap lg:px-0">
                       {FILTERS.map(({ value, label, dot }) => {

@@ -5,7 +5,7 @@ import { Box, History, ImageIcon, MoveRight, PauseCircle, Pencil, PlayCircle, St
 import { formatDecimal } from '../../utils/pricingEngine';
 import SkuColorizedText from '../SkuColorizedText';
 import SpecialCreationNote from '../SpecialCreationNote';
-import PhotoZoom from '../production/PhotoZoom';
+import { openProductPhoto } from '../products/ProductPhoto';
 import { Button, IconButton } from '../ui/kit';
 import MobileBatchStageMoveSheet, { STAGE_DOTS } from './MobileBatchStageMoveSheet';
 import MobileSheet from './MobileSheet';
@@ -40,7 +40,6 @@ export default function MobileBatchBuildModal({
     onViewHistory,
 }: Props) {
     const product = batch.product_details;
-    const [isImageZoomed, setIsImageZoomed] = useState(false);
     const [isMoving, setIsMoving] = useState(false);
     const [stageSheetOpen, setStageSheetOpen] = useState(false);
 
@@ -115,7 +114,7 @@ export default function MobileBatchBuildModal({
                 <div className="flex items-start gap-3 px-5 py-4">
                     <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100">
                         {product.image_url ? (
-                            <button type="button" aria-label={`Μεγέθυνση φωτογραφίας ${product.sku}`} className="h-full w-full" onClick={() => setIsImageZoomed(true)}>
+                            <button type="button" aria-label={`Μεγέθυνση φωτογραφίας ${product.sku}`} className="h-full w-full" onClick={() => openProductPhoto({ sku: product.sku, imageUrl: product.image_url, label: product.category })}>
                                 <img src={product.image_url} className="h-full w-full object-cover" alt="" />
                             </button>
                         ) : product.is_component ? (
@@ -227,7 +226,6 @@ export default function MobileBatchBuildModal({
                 />
             )}
 
-            {isImageZoomed && product.image_url && <PhotoZoom url={product.image_url} alt={product.sku} onClose={() => setIsImageZoomed(false)} />}
         </>
     );
 }

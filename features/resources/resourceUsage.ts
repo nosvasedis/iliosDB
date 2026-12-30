@@ -1,3 +1,4 @@
+import { productTraitTest, skuTraitTest } from '../../utils/skuTraits';
 import type { Product, ProductVariant } from '../../types';
 
 // Same ordering as skuSort, with one reusable collator for large result sets.
@@ -89,6 +90,8 @@ export function getResourceUsageIndex(products: readonly Product[]) {
 export function filterResourceUsage(entries: ResourceUsageEntry[], search: string) {
   const term = search.trim().toLocaleUpperCase('el-GR');
   if (!term) return entries;
+  const hasTraits = productTraitTest(search);
+  if (hasTraits) return entries.filter(({ product }) => hasTraits(product));
   return entries.filter(({ product }) =>
     product.sku.toLocaleUpperCase('el-GR').includes(term) ||
     (product.variants || []).some(variant =>
@@ -98,12 +101,15 @@ export function filterResourceUsage(entries: ResourceUsageEntry[], search: strin
 export function buildResourceUsageRows(entries: ResourceUsageEntry[], expandedSku: string | null, search = ''): ResourceUsageRow[] {
   const rows: ResourceUsageRow[] = [];
   const term = search.trim().toLocaleUpperCase('el-GR');
+  const hasTraits = skuTraitTest(search);
   for (const entry of entries) {
     const sku = entry.product.sku;
     rows.push({ key: `product:${sku}`, kind: 'product', entry });
     if (sku !== expandedSku) continue;
     const matchingVariants = term
-      ? (entry.product.variants || []).filter(variant => `${sku}${variant.suffix}`.toLocaleUpperCase('el-GR').includes(term))
+      ? (entry.product.variants || []).filter(variant => hasTraits
+        ? hasTraits({ sku, suffix: variant.suffix, product: entry.product })
+        : `${sku}${variant.suffix}`.toLocaleUpperCase('el-GR').includes(term))
       : entry.product.variants || [];
     const variants = new Map(matchingVariants.map(variant => [variant.suffix, variant]));
     for (const variant of [...variants.values()].sort((a, b) => compareSkuValues(a.suffix, b.suffix))) {

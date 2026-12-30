@@ -1,3 +1,5 @@
+import ProductPhoto from './products/ProductPhoto';
+import { productTraitTest } from '../utils/skuTraits';
 import { useOpenRequest } from '../features/navigation/openRequest';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import SetCompletionHints from './products/SetCompletionHints';
@@ -272,6 +274,7 @@ export default function OffersPage({ products, materials, settings, collections,
             suffixPart = val.replace(longestPrefixMaster.sku, '');
         }
         let candidates: Product[] = bestMaster ? [bestMaster] : allProducts.filter(p => p.sku.startsWith(val)).slice(0, 6);
+        if (candidates.length === 0) candidates = allProducts.filter(p => !p.is_component && productTraitTest(val)?.(p)).slice(0, 6);
         setCandidateProducts(candidates);
         if (bestMaster) {
             setActiveMasterProduct(bestMaster);
@@ -650,7 +653,7 @@ export default function OffersPage({ products, materials, settings, collections,
                                                 className={`flex min-w-0 items-center gap-3 rounded-xl border p-2 text-left transition-colors ${activeMasterProduct?.sku === p.sku ? 'border-laurel-500 bg-laurel-50' : 'border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50'}`}
                                             >
                                                 <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100">
-                                                    {p.image_url ? <img src={p.image_url} className="h-full w-full object-cover" alt="" /> : <ImageIcon size={16} className="text-slate-300" aria-hidden />}
+                                                    {p.image_url ? <ProductPhoto sku={p.sku} label={p.category} tabIndex={-1} src={p.image_url} className="h-full w-full object-cover" alt="" /> : <ImageIcon size={16} className="text-slate-300" aria-hidden />}
                                                 </span>
                                                 <span className="min-w-0">
                                                     <span className="block truncate font-mono text-sm font-semibold text-slate-900">{p.sku}</span>
@@ -730,7 +733,7 @@ export default function OffersPage({ products, materials, settings, collections,
                                             <div key={idx} className={`py-3 text-sm ${LINE_GRID}`}>
                                                 <div className="row-span-2 grid h-11 w-11 place-items-center self-start overflow-hidden rounded-lg bg-slate-100 @3xl:row-span-1">
                                                     {item.product_details?.image_url
-                                                        ? <img src={item.product_details.image_url} className="h-full w-full object-cover" alt="" loading="lazy" />
+                                                        ? <ProductPhoto sku={item.sku} src={item.product_details.image_url} className="h-full w-full object-cover" alt="" loading="lazy" />
                                                         : <ImageIcon size={16} className="text-slate-300" aria-hidden />}
                                                 </div>
                                                 <div className="col-span-2 min-w-0 @3xl:col-span-1">

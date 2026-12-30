@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import { ComponentFamilyBadge } from '../catalog/ProductClassificationFilters';
 import { formatNumber } from '../../utils/numberFormat';
 import React from 'react';
@@ -96,7 +97,7 @@ export const StepRecipe: React.FC<Props> = ({ formState, materials, products, se
                                         <td className="w-full max-w-0 px-4 py-2.5 max-sm:max-w-none max-sm:px-2 max-sm:pb-0">
                                             <div className="flex items-center gap-3">
                                                 <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-slate-500">
-                                                    {imageUrl ? <img src={imageUrl} alt={title} className="h-full w-full object-cover" /> : icon}
+                                                    {imageUrl ? <ProductPhoto sku={title} src={imageUrl} alt={title} className="h-full w-full object-cover" /> : icon}
                                                 </div>
                                                 <div className="min-w-0">
                                                     <div className="truncate text-sm font-semibold text-slate-800">{title}</div>

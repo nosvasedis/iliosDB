@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import SetCompletionHints from '../products/SetCompletionHints';
 import { orderItemsDraftSnapshot } from '../../lib/editorSnapshots';
@@ -526,7 +527,7 @@ export default function MobileOffers({ onPrintOffer }: Props) {
                                 {items.map((item, idx) => (
                                     <div key={idx} className="flex gap-3 py-3">
                                         <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100">
-                                            {item.product_details?.image_url ? <img src={item.product_details.image_url} alt="" className="h-full w-full object-cover" /> : <ImageIcon size={18} className="text-slate-400" aria-hidden />}
+                                            {item.product_details?.image_url ? <ProductPhoto sku={item.sku} src={item.product_details.image_url} alt="" className="h-full w-full object-cover" /> : <ImageIcon size={18} className="text-slate-400" aria-hidden />}
                                         </div>
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-start justify-between gap-2">

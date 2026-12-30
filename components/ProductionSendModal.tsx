@@ -1,3 +1,5 @@
+import ProductPhoto, { openProductPhoto } from './products/ProductPhoto';
+import { skuTraitTest } from '../utils/skuTraits';
 import Spinner from './ui/Spinner';
 import { getProductCollectionOptions, matchesProductCollection } from '../utils/productCollectionScopes';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
@@ -60,7 +62,6 @@ import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { Button, DIALOG, DialogHeader, Field, IconButton, INPUT, OVERLAY, PageTabs, SearchField, SegmentedControl } from './ui/kit';
 import EmptyState from './ui/EmptyState';
 import ProductionDialog, { SelectionBox } from './production/ProductionDialog';
-import PhotoZoom from './production/PhotoZoom';
 import SkuDetailsNotice from './production/SkuDetailsNotice';
 import { MOVEMENT_BADGE_CLASS, MOVEMENT_FEEDBACK_LABEL, MOVEMENT_OVERLAY_CLASS, MOVEMENT_PROGRESS_BAR_CLASS } from './production/movementFeedback';
 import { TIMING_TEXT } from './production/BatchRow';
@@ -122,7 +123,6 @@ export default function ProductionSendModal({ order: orderProp, products, materi
             return next;
         });
     }, []);
-    const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
     const [selectedProductDetails, setSelectedProductDetails] = useState<{ product: Product; suffix?: string } | null>(null);
     const handleOpenProduct = useCallback((sku: string, suffix?: string) => {
         const product = products.find(candidate => candidate.sku === sku);
@@ -132,7 +132,6 @@ export default function ProductionSendModal({ order: orderProp, products, materi
         }
         setSelectedProductDetails({ product, suffix });
     }, [products, showToast]);
-    const [zoomImageAlt, setZoomImageAlt] = useState<string>('');
 
     // Filters
     const [filterGender, setFilterGender] = useState<'All' | Gender>('All');
@@ -359,14 +358,6 @@ export default function ProductionSendModal({ order: orderProp, products, materi
         return getProductCollectionOptions(products.filter(product => order.items.some(item => item.sku === product.sku) && !isSpecialCreationSku(product.sku)), collections.filter(c => ids.has(c.id)));
     }, [collections, order.items, products]);
 
-    // Close zoom overlay on Escape
-    useEffect(() => {
-        if (!zoomImageUrl) return;
-        const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') { setZoomImageUrl(null); setZoomImageAlt(''); } };
-        window.addEventListener('keydown', handler);
-        return () => window.removeEventListener('keydown', handler);
-    }, [zoomImageUrl]);
-
     const genderCollectionRows = useMemo(() => {
         return rows.filter(row => {
             if (filterGender !== 'All' && !isSpecialCreationSku(row.sku) && row.gender !== filterGender) return false;
@@ -396,6 +387,8 @@ export default function ProductionSendModal({ order: orderProp, products, materi
             if (searchTerm) {
                 const term = searchTerm.toLowerCase();
                 const product = products.find(p => p.sku === row.sku);
+                const hasTraits = skuTraitTest(searchTerm);
+                if (hasTraits) return hasTraits({ sku: row.sku, suffix: row.variant_suffix, product });
                 const stub = isSpecialCreationSku(row.sku) ? getSpecialCreationProductStub() : null;
                 const combined = (row.sku + (row.variant_suffix || '')).toLowerCase();
                 if (
@@ -980,7 +973,7 @@ export default function ProductionSendModal({ order: orderProp, products, materi
     }, [splitTarget, splitQty, splitStage, handleStageMove, movingBatchIds, markMoving, queryClient, showToast]);
 
     const handleZoomImage = useCallback((url: string, alt: string) => {
-        setZoomImageUrl(url); setZoomImageAlt(alt);
+        openProductPhoto({ sku: alt, imageUrl: url });
     }, []);
 
     const handleEditNote = useCallback((batch: ProductionBatch) => {
@@ -1864,7 +1857,7 @@ export default function ProductionSendModal({ order: orderProp, products, materi
                     )}
 
                     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5">
-                        <SearchField
+                        <SearchField skuAware="names"
                             label="Αναζήτηση στις παρτίδες του σταδίου"
                             placeholder="Αναζήτηση σε SKU, πελάτη, παραγγελία, σημειώσεις…"
                             value={stagePopupSearchInput}
@@ -2032,7 +2025,7 @@ export default function ProductionSendModal({ order: orderProp, products, materi
                             return (
                                 <li key={idx} className="flex items-center gap-3 py-3">
                                     {product?.image_url
-                                        ? <img src={product.image_url} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+                                        ? <ProductPhoto sku={item.sku} src={product.image_url} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
                                         : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-slate-100"><Package size={18} className="text-slate-400" aria-hidden /></span>}
                                     <div className="min-w-0 flex-1 text-xs tabular-nums text-slate-500">
                                         <div className="flex items-center gap-1.5">
@@ -2104,7 +2097,6 @@ export default function ProductionSendModal({ order: orderProp, products, materi
             )}
 
             {/* Image Zoom */}
-            {zoomImageUrl && <PhotoZoom url={zoomImageUrl} alt={zoomImageAlt || 'Product'} onClose={() => { setZoomImageUrl(null); setZoomImageAlt(''); }} />}
         </div>
     );
 }

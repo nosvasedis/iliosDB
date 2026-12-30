@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import Spinner from '../ui/Spinner';
 import React, { useMemo, useState } from 'react';
 import { ExternalLink, GalleryHorizontalEnd, ImageIcon, Link2, Plus, Trash2, X, ZoomIn } from 'lucide-react';
@@ -95,7 +96,7 @@ function SkuPicker({
                             className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-slate-100"
                         >
                             <span className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-slate-100">
-                                {product.image_url ? <img src={product.image_url} alt="" className="h-full w-full object-cover" /> : <ImageIcon size={14} className="m-auto mt-2.5 text-slate-300" />}
+                                {product.image_url ? <ProductPhoto sku={product.sku} tabIndex={-1} src={product.image_url} alt="" className="h-full w-full object-cover" /> : <ImageIcon size={14} className="m-auto mt-2.5 text-slate-300" />}
                             </span>
                             <span className="min-w-0 flex-1">
                                 <span className="block text-sm"><SkuColorizedText sku={product.sku} suffix="" gender={product.gender} mono /></span>
@@ -234,7 +235,7 @@ export default function LinkedProductsPanel({ sku, allProducts, onOpenProduct, s
                                                 <div key={member} className={`group relative overflow-hidden rounded-xl border bg-white ${isCurrent ? 'border-laurel-500 ring-2 ring-laurel-500/20' : 'border-slate-200'}`}>
                                                     <div className="relative aspect-square border-b border-slate-100 bg-white">
                                                         {product?.image_url
-                                                            ? <img src={product.image_url} alt={member} loading="lazy" className="h-full w-full object-cover" />
+                                                            ? <ProductPhoto sku={member} src={product.image_url} alt={member} loading="lazy" className="h-full w-full object-cover" />
                                                             : <div className="flex h-full items-center justify-center text-slate-300"><ImageIcon size={28} /></div>}
                                                         {isCurrent && <span className="absolute left-2 top-2 rounded-full bg-ink/80 px-2 py-0.5 text-[11px] font-semibold text-white">Τρέχον</span>}
                                                         {product?.image_url && (

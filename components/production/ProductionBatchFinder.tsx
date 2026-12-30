@@ -1,3 +1,4 @@
+import { parseSkuTraits } from '../../utils/skuTraits';
 import { formatNumber } from '../../utils/numberFormat';
 import React, {
     memo,
@@ -181,11 +182,11 @@ const ProductionFinderSearchInput = memo(function ProductionFinderSearchInput({
     onChange: (value: string) => void;
 }) {
     return (
-        <SearchField
+        <SearchField skuAware="names"
             value={value}
             onChange={onChange}
             label="Εύρεση παρτίδας"
-            placeholder="SKU, εντολή ή πελάτης"
+            placeholder="SKU, XLR, εντολή ή πελάτης"
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
@@ -501,7 +502,7 @@ function ProductionBatchFinder({
         [finderIndex, deferredFinderTerm],
     );
 
-    const showDropdown = finderTerm.trim().length >= 2;
+    const showDropdown = (finderTerm.trim().length >= 2 || parseSkuTraits(finderTerm) !== null);
 
     // Not `relative`: the results take the width of the toolbar around it, not only of the field.
     return (

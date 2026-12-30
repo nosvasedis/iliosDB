@@ -3,7 +3,7 @@ import { getVariantComponents } from '../../utils/pricingEngine';
 import { MULTICOLOR_CODE, MULTICOLOR_NEUTRAL_NAME } from '../products/multicolorStones';
 import { getProductionStageLabel, PRODUCTION_STAGE_ORDER_INDEX } from '../../utils/productionStages';
 import { getOrderDisplayName } from '../../utils/deliveryLabels';
-import { buildFullSku, itemMatchesSkuQuery } from '../../utils/skuSearchMatch';
+import { buildFullSku, isSkuQueryReady, itemMatchesSkuQuery } from '../../utils/skuSearchMatch';
 import {
   getItemFulfillmentKind,
   getItemShipmentAllocations,
@@ -252,7 +252,7 @@ export function buildSkuOrderSearchResults(
   options: SkuOrderSearchDataOptions = {},
 ): SkuOrderSearchMatchedOrder[] {
   const q = query.trim();
-  if (q.length < 2) return [];
+  if (!isSkuQueryReady(q)) return [];
 
   const productsBySku = new Map(products.map((product) => [product.sku, product]));
   const matched: SkuOrderSearchMatchedOrder[] = [];
@@ -263,7 +263,7 @@ export function buildSkuOrderSearchResults(
     const shippedByLine = getShippedQuantitiesForOrderLines(order.items || [], shipmentItems);
 
     const matchedItems = order.items
-      .filter((item) => itemMatchesSkuQuery(item, q))
+      .filter((item) => itemMatchesSkuQuery(item, q, productsBySku.get(item.sku)))
       .map((item) => getMatchedItem(order, item, productsBySku.get(item.sku), shippedByLine, shipments, shipmentItems, options))
       .filter((item) => itemPassesFilters(item, filters));
 

@@ -1,5 +1,5 @@
 import { LegalArchiveLineMatch, LegalArchiveRecord } from '../../types';
-import { buildFullSku, normalizeSkuQuery, skuPartsMatchQuery } from '../../utils/skuSearchMatch';
+import { buildFullSku, isSkuQueryReady, skuPartsMatchQuery } from '../../utils/skuSearchMatch';
 import { normalizeGreekForSearch } from '../../utils/greekSearch';
 
 export interface IssuedSkuFilters {
@@ -21,7 +21,7 @@ export interface IssuedSkuResult {
 }
 
 export function searchIssuedSkus(records: LegalArchiveRecord[], filters: IssuedSkuFilters): IssuedSkuResult[] {
-  if (normalizeSkuQuery(filters.query).length < 2 || (filters.from && filters.to && filters.from > filters.to)) return [];
+  if (!isSkuQueryReady(filters.query) || (filters.from && filters.to && filters.from > filters.to)) return [];
   const customerQuery = normalizeGreekForSearch(filters.customer.trim());
   return records.flatMap((record) => {
     const document = record.document;

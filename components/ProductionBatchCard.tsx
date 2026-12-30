@@ -1,16 +1,15 @@
+import { openProductPhoto } from './products/ProductPhoto';
 import Spinner from './ui/Spinner';
 import StoneCodeText from './StoneCodeText';
 import { CustomerNameLabel } from './orders/OrderCustomerName';
 import { formatNumber } from '../utils/numberFormat';
 import React, { useState } from 'react';
-import ReactDOM from 'react-dom';
 import { ProductionBatch, ProductionStage } from '../types';
 import { isSpecialCreationSku } from '../utils/specialCreationSku';
-import { Archive, Check, Clock, History, ImageIcon, Package, PauseCircle, PlayCircle, Printer, RefreshCcw, StickyNote, Trash2, Truck, X, type LucideIcon } from 'lucide-react';
+import { Archive, Check, Clock, History, ImageIcon, Package, PauseCircle, PlayCircle, Printer, RefreshCcw, StickyNote, Trash2, Truck, type LucideIcon } from 'lucide-react';
 import { getVariantComponents } from '../utils/pricingEngine';
 import { formatOrderId } from '../utils/orderUtils';
 import { formatGreekDurationFromMs, getProductionTimingStatusLabel } from '../utils/productionTiming';
-import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { Button, StatusPill } from './ui/kit';
 import StageMoveButton from './production/StageMoveButton';
 import {
@@ -73,24 +72,6 @@ function CardAction({ icon: Icon, label, onClick, className = 'text-slate-500 ho
     );
 }
 
-function ImageZoom({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
-    useEscapeToClose(onClose);
-    return ReactDOM.createPortal(
-        <div className="fixed inset-0 z-600 flex items-center justify-center bg-black/90" onClick={(e) => { e.stopPropagation(); onClose(); }}>
-            <button
-                type="button"
-                aria-label="Κλείσιμο"
-                onClick={(e) => { e.stopPropagation(); onClose(); }}
-                className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
-            >
-                <X size={22} />
-            </button>
-            <img src={src} alt={alt} className="max-h-[95vh] max-w-[95vw] rounded-2xl object-contain" onClick={(e) => e.stopPropagation()} />
-        </div>,
-        document.body,
-    );
-}
-
 interface BatchCardProps {
     batch: ProductionBatch & { customer_name?: string; stageEnteredAt?: string; timingStatus?: 'normal' | 'attention' | 'delayed' | 'critical'; timingLabel?: string; timingReason?: string; reminderKey?: string };
     onPrint?: (batch: ProductionBatch) => void;
@@ -138,7 +119,6 @@ export const ProductionBatchCard: React.FC<BatchCardProps> = ({
     const isAwaiting = batch.current_stage === ProductionStage.AwaitingDelivery;
     const isReady = batch.current_stage === ProductionStage.Ready;
     const isSpecialCreation = isSpecialCreationSku(batch.sku);
-    const [isImageZoomed, setIsImageZoomed] = useState(false);
 
     // Calculate finish for styling
     const { finish, stone } = getVariantComponents(batch.variant_suffix || '', batch.product_details?.gender);
@@ -189,9 +169,7 @@ export const ProductionBatchCard: React.FC<BatchCardProps> = ({
                         className="h-full w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-50"
                         onClick={(e) => {
                             e.stopPropagation();
-                            if (batch.product_image) {
-                                setIsImageZoomed(true);
-                            }
+                            openProductPhoto({ sku: batch.sku, imageUrl: batch.product_image });
                         }}
                     >
                         {batch.product_image ? (
@@ -330,9 +308,6 @@ export const ProductionBatchCard: React.FC<BatchCardProps> = ({
                 </div>
             </div>
 
-            {isImageZoomed && batch.product_image && (
-                <ImageZoom src={batch.product_image} alt={batch.sku} onClose={() => setIsImageZoomed(false)} />
-            )}
         </div>
     );
 };

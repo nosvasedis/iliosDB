@@ -1,3 +1,4 @@
+import { productTraitTest } from '../../utils/skuTraits';
 import { Customer, Order, OrderItem, Product, ProductVariant, VatRegime } from '../../types';
 import { normalizedIncludes } from '../../utils/greekSearch';
 import { getVariantComponents } from '../../utils/pricingEngine';
@@ -97,10 +98,10 @@ export function buildMobileOrderBuilderProductSuggestions(products: Product[], t
   if (normalizedTerm.length < 2) return [];
   if (isSpecialCreationSku(normalizedTerm)) return [];
 
-  return products
-    .filter((product) => !product.is_component)
-    .filter((product) => product.sku.startsWith(normalizedTerm) || (normalizedTerm.length >= 3 && product.sku.includes(normalizedTerm)))
-    .slice(0, 10);
+  const sellable = products.filter((product) => !product.is_component);
+  const byCode = sellable.filter((product) => product.sku.startsWith(normalizedTerm) || (normalizedTerm.length >= 3 && product.sku.includes(normalizedTerm)));
+  const hasTraits = byCode.length === 0 ? productTraitTest(normalizedTerm) : null;
+  return (hasTraits ? sellable.filter(hasTraits) : byCode).slice(0, 10);
 }
 
 export function buildMobileOrderBuilderCustomerSuggestions(customers: Customer[] | undefined, customerName: string) {

@@ -63,6 +63,12 @@ and the gold of the Ilios sun. The jewellery photographs and the numbers are the
 - Filters sit beside the photographs on a desktop and in a bottom sheet on a phone (`FilterSheet`, `FilterToggle`).
 - Zoom has a light background: the photograph grows out of its card and returns to it.
 
+## Finding codes, looking at photographs (everywhere)
+
+- A box that finds codes also reads a finish and a stone: `X`, `LR`, `XLR`, «επίχρυσο λαμπραδορίτης» (`utils/skuTraits.ts`). Never match them with `includes`: half the bracelets have an X.
+- Say how it was read: `SkuSearchHint` under a main search, `skuAware` on a small `SearchField`. Boxes that also find people use `skuAware="names"` and `{ names: true }`.
+- Every product photograph on screen is a `ProductPhoto`: pressing it opens the one viewer, and the row around it keeps its own action. A tile that is all photograph gets `corner`. Collages, logos and printed pages stay plain images.
+
 ## Warehouse (`components/inventory`)
 
 - It answers three questions, in this order: do we have it (search over the whole catalogue), what is where (one shelf of photographs per place), what moved (latest movements).

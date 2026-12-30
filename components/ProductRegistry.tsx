@@ -1,3 +1,6 @@
+import ProductPhoto from './products/ProductPhoto';
+import SkuSearchHint from './SkuSearchHint';
+import { matchingTraitSuffixes, parseSkuTraits } from '../utils/skuTraits';
 import { wholesaleLock } from '../utils/wholesaleLocks';
 import { WholesaleLockMark } from './ProductDetails/WholesaleLocks';
 import { useOpenRequest } from '../features/navigation/openRequest';
@@ -327,9 +330,11 @@ export default function ProductRegistry({ setPrintItems }: Props) {
 
     const allTableVariants = useMemo(() => {
         if (viewMode !== 'table') return [];
+        const traits = parseSkuTraits(deferredSearchTerm);
         return filteredProducts.flatMap((product) => {
             if (product.variants && product.variants.length > 0) {
-                return product.variants.map((variant) => ({
+                const fitting = traits && new Set(matchingTraitSuffixes(traits, product));
+                return product.variants.filter((variant) => !fitting || fitting.has(variant.suffix)).map((variant) => ({
                     masterSku: product.sku,
                     variantSku: `${product.sku}${variant.suffix}`,
                     product,
@@ -348,7 +353,7 @@ export default function ProductRegistry({ setPrintItems }: Props) {
                 image: product.image_url
             }];
         });
-    }, [filteredProducts, viewMode]);
+    }, [deferredSearchTerm, filteredProducts, viewMode]);
 
     const printableSkuMap = useMemo(() => buildPrintableSkuMap(products), [products]);
 
@@ -701,7 +706,7 @@ export default function ProductRegistry({ setPrintItems }: Props) {
                             <SearchField
                                 ref={searchInputRef}
                                 label="Αναζήτηση κωδικού ή κατηγορίας"
-                                placeholder="Αναζήτηση κωδικού (π.χ. K14300) ή κατηγορίας..."
+                                placeholder="Κωδικός, κατηγορία, φινίρισμα ή πέτρα, π.χ. XLR"
                                 value={searchTerm}
                                 onChange={setSearchTerm}
                                 onKeyDown={(e) => { if (e.key === 'Escape') { setSearchTerm(''); e.currentTarget.blur(); } }}
@@ -725,6 +730,7 @@ export default function ProductRegistry({ setPrintItems }: Props) {
                                 ]}
                             />
                         </div>
+                        <SkuSearchHint query={searchTerm} onChange={setSearchTerm} />
 
                         <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-500">
                             <p className="tabular-nums">
@@ -769,6 +775,7 @@ export default function ProductRegistry({ setPrintItems }: Props) {
                                 <div key={product.sku}>
                                     <ProductCard
                                         product={product}
+                                        search={deferredSearchTerm}
                                         settings={settings}
                                         materials={materials}
                                         allProducts={products}
@@ -841,7 +848,7 @@ export default function ProductRegistry({ setPrintItems }: Props) {
                                             {isFirstInTeam ? (
                                                 <div className="group relative h-13 w-13 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white" onClick={() => handleProductSelect(item.product)}>
                                                     {item.image
-                                                        ? <img src={item.image} alt={item.variantSku} loading="lazy" className="h-full w-full object-cover" />
+                                                        ? <ProductPhoto sku={item.variantSku} src={item.image} alt={item.variantSku} loading="lazy" className="h-full w-full object-cover" />
                                                         : <div className="grid h-full w-full place-items-center bg-slate-50 text-slate-400"><ImageIcon size={16} /></div>}
                                                     {item.image && (
                                                         <ImageZoomButton size="sm" onZoom={() => handleZoomImage(item.product)} className="absolute inset-0 m-auto" />

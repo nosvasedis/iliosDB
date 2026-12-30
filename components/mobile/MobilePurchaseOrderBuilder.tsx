@@ -1,3 +1,5 @@
+import ProductPhoto from '../products/ProductPhoto';
+import { skuTraitTest } from '../../utils/skuTraits';
 import Spinner from '../ui/Spinner';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import StoneCodeText from '../StoneCodeText';
@@ -170,10 +172,11 @@ export default function MobilePurchaseOrderBuilder({ supplier, onClose, initialO
                 }));
         }
 
+        const hasTraits = skuTraitTest(lower);
         const results: SearchResult[] = [];
         (products || []).forEach((product) => {
             if (product.supplier_id !== supplier.id) return;
-            if (product.sku.toLowerCase().includes(lower) && (!product.variants || product.variants.length === 0)) {
+            if ((hasTraits ? hasTraits({ sku: product.sku, product }) : product.sku.toLowerCase().includes(lower)) && (!product.variants || product.variants.length === 0)) {
                 results.push({
                     kind: 'Product',
                     key: product.sku,
@@ -186,7 +189,7 @@ export default function MobilePurchaseOrderBuilder({ supplier, onClose, initialO
             }
             product.variants?.forEach((variant) => {
                 const fullSku = `${product.sku}${variant.suffix}`;
-                if (fullSku.toLowerCase().includes(lower) || product.sku.toLowerCase().includes(lower)) {
+                if (hasTraits ? hasTraits({ sku: product.sku, suffix: variant.suffix, product }) : fullSku.toLowerCase().includes(lower) || product.sku.toLowerCase().includes(lower)) {
                     results.push({
                         kind: 'Product',
                         key: fullSku,
@@ -503,7 +506,7 @@ export default function MobilePurchaseOrderBuilder({ supplier, onClose, initialO
                             options={[{ value: 'Product', label: 'Προϊόντα' }, { value: 'Material', label: 'Υλικά' }]}
                             onChange={setSearchType}
                         />
-                        <SearchField
+                        <SearchField skuAware
                             size="lg"
                             label="Χειροκίνητη προσθήκη"
                             placeholder={searchType === 'Product' ? 'Προσθήκη κωδικού…' : 'Προσθήκη υλικού…'}
@@ -530,7 +533,7 @@ export default function MobilePurchaseOrderBuilder({ supplier, onClose, initialO
                                             className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left active:bg-slate-50"
                                         >
                                             <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-slate-400">
-                                                {result.image ? <img src={result.image} className="h-full w-full object-cover" alt="" /> : result.kind === 'Material' ? <Box size={16} aria-hidden /> : <Gem size={16} aria-hidden />}
+                                                {result.image ? <ProductPhoto sku={result.name} src={result.image} className="h-full w-full object-cover" alt="" /> : result.kind === 'Material' ? <Box size={16} aria-hidden /> : <Gem size={16} aria-hidden />}
                                             </span>
                                             <span className="min-w-0 flex-1">
                                                 <span className={`block truncate text-sm font-semibold text-slate-900 ${result.kind === 'Product' ? 'font-mono' : ''}`}>{result.name}</span>
@@ -631,7 +634,7 @@ export default function MobilePurchaseOrderBuilder({ supplier, onClose, initialO
                                         <li key={`${item.id}-${index}`} className={`space-y-3 border-l-4 py-3 pl-3 pr-4 ${hasConflict ? 'border-l-red-600 bg-red-50' : 'border-l-transparent'}`}>
                                             <div className="flex items-start gap-3">
                                                 <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-slate-400">
-                                                    {display.imageUrl ? <img src={display.imageUrl} className="h-full w-full object-cover" alt="" /> : <ImageIcon size={18} aria-hidden />}
+                                                    {display.imageUrl ? <ProductPhoto sku={item.item_name} src={display.imageUrl} className="h-full w-full object-cover" alt="" /> : <ImageIcon size={18} aria-hidden />}
                                                 </span>
                                                 <div className="min-w-0 flex-1">
                                                     <div className="flex flex-wrap items-center gap-1.5">

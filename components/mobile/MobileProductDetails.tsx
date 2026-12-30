@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import Spinner from '../ui/Spinner';
 import { ComponentFamilyBadge } from '../catalog/ProductClassificationFilters';
 import { StoneFamilyBadge } from '../resources/StoneFamily';
@@ -635,7 +636,7 @@ export default function MobileProductDetails({ product, onClose, warehouses, set
                                           <li key={idx} className="flex items-center gap-3 py-2.5">
                                               <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
                                                   {compImage
-                                                      ? <img src={compImage} alt={r.sku} className="h-full w-full object-cover" />
+                                                      ? <ProductPhoto sku={comp.sku} src={compImage} alt={r.sku} className="h-full w-full object-cover" />
                                                       : <Box size={16} className="text-slate-400" aria-hidden />}
                                               </span>
                                               <div className="min-w-0 flex-1">

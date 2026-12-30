@@ -1,3 +1,4 @@
+import { readTraitCode, stoneTrait } from '../../utils/skuTraits';
 import type { Gender } from '../../types';
 import { FINISH_CODES } from '../../constants';
 import { normalizeProductCategory } from '../../utils/productCategories';
@@ -6,7 +7,7 @@ import { MULTICOLOR_CODE, MULTICOLOR_NEUTRAL_NAME } from '../products/multicolor
 
 /**
  * Search of the seller and store catalogue. It reads what people type at the counter: a code in Greek
- * or Latin letters, a kind, a metal, a stone, "έως 50", "διαθέσιμα", in any order and without accents.
+ * or Latin letters, a finish and stone code (XLR), a kind, a metal, a stone, "έως 50", "διαθέσιμα", in any order and without accents.
  */
 export interface SearchableProduct {
   sku: string;
@@ -21,6 +22,10 @@ export interface SearchableProduct {
 
 export interface CatalogQuery {
   words: string[];
+  /** Finishes and stones asked for by code: X, LR, XLR. One of each kind is enough. */
+  finishes?: Set<string>;
+  stones?: Set<string>;
+  codes?: string[];
   min: number | null;
   max: number | null;
   inStock: boolean;
@@ -62,7 +67,13 @@ export function parseCatalogQuery(input: string): CatalogQuery | null {
   take(/(?:^|\s)χωρισ πετρ\S*/, () => query.words.push('λιτο'));
   for (const word of text.split(/\s+/).filter(Boolean)) {
     if (/^διαθεσιμ/.test(word)) query.inStock = true;
-    else if (!FILLER.has(word)) query.words.push(stem(word));
+    else if (!FILLER.has(word)) {
+      const code = readTraitCode(word);
+      if (!code) { query.words.push(stem(word)); continue; }
+      if (code.finishes.size > 0) query.finishes = new Set([...(query.finishes ?? []), ...code.finishes]);
+      if (code.stones.size > 0) query.stones = new Set([...(query.stones ?? []), ...code.stones]);
+      if (code.codes.length > 0) query.codes = [...(query.codes ?? []), ...code.codes];
+    }
   }
   return query;
 }
@@ -72,10 +83,10 @@ export function focusQuery(search: string, { inStock = false, finish = null, sto
   const query = parseCatalogQuery(search) ?? { words: [], min: null, max: null, inStock: false };
   const names = [finish === null ? '' : FINISH_CODES[finish] ?? '', stone ?? ''].filter(Boolean).map((name) => plain(name));
   const focused = { ...query, inStock: query.inStock || inStock, words: [...query.words, ...names] };
-  return focused.words.length > 0 || focused.inStock || focused.min !== null || focused.max !== null ? focused : null;
+  return focused.words.length > 0 || focused.finishes || focused.stones || focused.inStock || focused.min !== null || focused.max !== null ? focused : null;
 }
 
-interface Entry { text: string; code: string; price: number; stock: number }
+interface Entry { text: string; code: string; finish: string; stone: string; price: number; stock: number }
 const entryCache = new WeakMap<object, Entry[]>();
 
 function entriesOf(product: SearchableProduct): Entry[] {
@@ -90,6 +101,8 @@ function entriesOf(product: SearchableProduct): Entry[] {
     return {
       text: plain(`${code} ${product.category} ${FINISH_CODES[metal] ?? finish.name ?? ''} ${stone.code ? `πέτρα ${stoneWords}` : 'λιτό'} ${GENDER_WORD[product.gender] || ''}`),
       code: foldCode(normalizeProductCategory(code)),
+      finish: metal,
+      stone: stoneTrait(stone),
       price: price || product.selling_price || 0,
       stock,
     };
@@ -107,6 +120,9 @@ const answers = (entry: Entry, query: CatalogQuery, priceMultiplier: number) => 
   return (!query.inStock || entry.stock > 0)
     && (query.min === null || price >= query.min)
     && (query.max === null || (price > 0 && price <= query.max))
+    && (!query.finishes || query.finishes.has(entry.finish))
+    && (!query.stones || query.stones.has(entry.stone))
+    && (!query.codes || query.codes.some((start) => entry.code.startsWith(start.toLowerCase())))
     && query.words.every((word) => entry.text.includes(word) || entry.code.includes(foldCode(word)));
 };
 

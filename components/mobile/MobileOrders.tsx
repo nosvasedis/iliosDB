@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import { useOpenRequest } from '../../features/navigation/openRequest';
 import { extractRetailClientFromNotes } from '../../utils/retailNotes';
 import OrderCustomerName from '../orders/OrderCustomerName';
@@ -635,7 +636,7 @@ const OrderDetailSheet: React.FC<{
                                 {isSP ? (
                                     <span className="text-xs font-semibold text-violet-700">SP</span>
                                 ) : product?.image_url ? (
-                                    <img src={product.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
+                                    <ProductPhoto sku={product.sku} src={product.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
                                 ) : (
                                     <ImageIcon size={18} className="text-slate-400" aria-hidden />
                                 )}

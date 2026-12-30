@@ -1,3 +1,4 @@
+import { skuTraitTest } from './skuTraits';
 import { wholesaleLock } from './wholesaleLocks';
 import { isLegalReservedItemCode } from './legalItemCodes';
 import { isSpecialCreationSku } from './specialCreationSku';
@@ -243,6 +244,8 @@ export function countManualSellingPrices(products: Product[]): number {
 
 export function pricingItemMatchesSearch(item: BulkPricingItem, normalizedTerm: string): boolean {
   if (!normalizedTerm) return true;
+  const hasTraits = skuTraitTest(normalizedTerm);
+  if (hasTraits) return hasTraits({ sku: item.masterSku, suffix: item.variantSuffix, text: `${item.name} ${item.category}` });
   const haystack = [item.sku, item.name, item.category].join(' ').toLocaleLowerCase('el');
   return haystack.includes(normalizedTerm);
 }

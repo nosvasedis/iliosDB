@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import React, { useState } from 'react';
 import { Image as ImageIcon, MapPin, ShoppingBag } from 'lucide-react';
 import { SEVERITY_META, type OverlapSeverity } from '../../features/customers/customerAssortment';
@@ -108,12 +109,12 @@ export function RegionPill({ location, className = '' }: { location: CustomerLoc
 }
 
 /** Lazy product photo with a neutral placeholder. */
-export function ProductThumb({ src, size = 36 }: { src: string | null; size?: number }) {
+export function ProductThumb({ src, sku, size = 36 }: { src: string | null; sku: string; size?: number }) {
   const [failed, setFailed] = useState(false);
   return (
     <span className="flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-slate-400" style={{ width: size, height: size }}>
       {src && !failed
-        ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+        ? <ProductPhoto sku={sku} src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} className="h-full w-full object-cover" />
         : <ImageIcon size={Math.round(size * 0.45)} />}
     </span>
   );

@@ -1,3 +1,4 @@
+import ProductPhoto from './products/ProductPhoto';
 import { formatNumber } from '../utils/numberFormat';
 import React from 'react';
 import { ChevronDown, ImageIcon, Plus } from 'lucide-react';
@@ -101,7 +102,7 @@ export default function PurchaseNeedRow({
         <div className={`flex items-start gap-3 ${isDesktop ? 'px-4 py-2.5' : 'flex-wrap rounded-xl border border-slate-200 bg-white p-3'}`}>
             <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-slate-400 ${isDesktop ? 'h-10 w-10' : 'h-12 w-12'}`}>
                 {n.product?.image_url
-                    ? <img src={n.product.image_url} loading="lazy" className="h-full w-full object-cover" alt="" />
+                    ? <ProductPhoto sku={n.product.sku} src={n.product.image_url} loading="lazy" className="h-full w-full object-cover" alt="" />
                     : <ImageIcon size={isDesktop ? 16 : 20} aria-hidden="true" />}
             </span>
             <div className="min-w-0 flex-1">

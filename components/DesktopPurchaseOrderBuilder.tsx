@@ -1,3 +1,5 @@
+import ProductPhoto from './products/ProductPhoto';
+import { skuTraitTest } from '../utils/skuTraits';
 import Spinner from './ui/Spinner';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import StoneCodeText from './StoneCodeText';
@@ -247,12 +249,13 @@ export default function DesktopPurchaseOrderBuilder({ supplier, onClose, initial
                 }));
         }
 
+        const hasTraits = skuTraitTest(lower);
         const results: SearchResult[] = [];
         (products || [])
             .filter((product) => product.supplier_id === supplier.id)
             .sort((a, b) => a.sku.localeCompare(b.sku, undefined, { numeric: true }))
             .forEach((product) => {
-                const skuMatch = !lower || product.sku.toLowerCase().includes(lower) || !!product.supplier_sku?.toLowerCase().includes(lower);
+                const skuMatch = !lower || (hasTraits ? !product.variants?.length && hasTraits({ sku: product.sku, product }) : product.sku.toLowerCase().includes(lower) || !!product.supplier_sku?.toLowerCase().includes(lower));
                 if (!product.variants || product.variants.length === 0) {
                     if (skuMatch) {
                         results.push({
@@ -270,7 +273,7 @@ export default function DesktopPurchaseOrderBuilder({ supplier, onClose, initial
                 }
                 product.variants.forEach((variant) => {
                     const fullSku = `${product.sku}${variant.suffix}`;
-                    if (skuMatch || fullSku.toLowerCase().includes(lower) || variant.description?.toLowerCase().includes(lower)) {
+                    if (skuMatch || (hasTraits ? hasTraits({ sku: product.sku, suffix: variant.suffix, product }) : fullSku.toLowerCase().includes(lower) || variant.description?.toLowerCase().includes(lower))) {
                         results.push({
                             kind: 'Product',
                             key: fullSku,
@@ -698,7 +701,7 @@ export default function DesktopPurchaseOrderBuilder({ supplier, onClose, initial
                                             { value: 'Material', label: 'Υλικά', icon: Box, count: catalogCounts.Material },
                                         ]}
                                     />
-                                    <SearchField
+                                    <SearchField skuAware
                                         ref={searchInputRef}
                                         className="min-w-56 flex-1"
                                         label={searchType === 'Product' ? 'Αναζήτηση προϊόντος' : 'Αναζήτηση υλικού'}
@@ -735,7 +738,7 @@ export default function DesktopPurchaseOrderBuilder({ supplier, onClose, initial
                                                     return (
                                                         <div key={result.key} className="flex items-center gap-3 px-4 py-2 transition-colors hover:bg-slate-50">
                                                             <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-slate-400">
-                                                                {result.image ? <img src={result.image} loading="lazy" className="h-full w-full object-cover" alt="" /> : result.kind === 'Material' ? <Box size={16} aria-hidden="true" /> : <Gem size={16} aria-hidden="true" />}
+                                                                {result.image ? <ProductPhoto sku={result.name} src={result.image} loading="lazy" className="h-full w-full object-cover" alt="" /> : result.kind === 'Material' ? <Box size={16} aria-hidden="true" /> : <Gem size={16} aria-hidden="true" />}
                                                             </span>
                                                             <span className="min-w-0 flex-1">
                                                                 <span className={`block truncate text-sm font-semibold text-slate-900 ${result.kind === 'Product' ? 'font-mono' : ''}`} title={result.name}>{result.name}</span>
@@ -804,7 +807,7 @@ export default function DesktopPurchaseOrderBuilder({ supplier, onClose, initial
                                     >
                                         <div className="flex items-start gap-3">
                                             <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-slate-400">
-                                                {display.imageUrl ? <img src={display.imageUrl} className="h-full w-full object-cover" alt="" /> : item.item_type === 'Material' ? <Box size={18} aria-hidden="true" /> : <ImageIcon size={18} aria-hidden="true" />}
+                                                {display.imageUrl ? <ProductPhoto sku={item.item_name} src={display.imageUrl} className="h-full w-full object-cover" alt="" /> : item.item_type === 'Material' ? <Box size={18} aria-hidden="true" /> : <ImageIcon size={18} aria-hidden="true" />}
                                             </span>
                                             <div className="min-w-0 flex-1">
                                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

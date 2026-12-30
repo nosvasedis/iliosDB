@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import { ComponentFamilyBadge, ComponentFamilyFilter } from '../catalog/ProductClassificationFilters';
 import { componentFamilyLabel, getComponentFamily } from '../../features/resources/componentFamilies';
 import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -100,7 +101,7 @@ const RecipeItemSelectorModal = React.memo(({
                 className={`group flex w-full items-center gap-3 px-5 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-laurel-500 ${isCurrent ? 'bg-laurel-50' : 'hover:bg-slate-50'}`}
             >
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-slate-500">
-                    {imageUrl ? <img src={imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" /> : <ItemIcon size={18} />}
+                    {imageUrl ? <ProductPhoto sku={'sku' in item ? item.sku : ''} tabIndex={-1} src={imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" /> : <ItemIcon size={18} />}
                 </span>
                 <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold wrap-break-word text-slate-900">{name}</span>

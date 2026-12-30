@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import { formatNumber } from '../../utils/numberFormat';
 import React from 'react';
 import { ImageIcon } from 'lucide-react';
@@ -32,7 +33,7 @@ export default function PieceThumb({
     <div title={returnedQuantity > 0 ? `${sku} · ${returnLabel} · ${formatNumber(quantity ?? 0)} στον πελάτη` : sku}
       className={`relative flex shrink-0 items-center justify-center overflow-hidden border ${dimensions.box} ${fullyReturned ? 'border-red-200 bg-red-50' : 'border-slate-200 bg-slate-50'}`}>
       {product?.image_url ? (
-        <img
+        <ProductPhoto sku={sku}
           src={product.image_url}
           alt={`Εικόνα ${sku}`}
           loading="lazy"
