@@ -1,18 +1,20 @@
 import Spinner from './ui/Spinner';
-import { useRestartDraft } from '../hooks/useRestartBlocker';
 import StationsPanel from './printing/StationsPanel';
-import { APP_BUILD_ID, requestAppRestart } from '../lib/appUpdates';
+import { useSettingsDraft } from '../hooks/useSettingsDraft';
+import { useDeviceMaintenance } from '../hooks/useDeviceMaintenance';
+import { ActionRow, SettingsSection } from './settings/settingsUi';
+import { ConnectionInfo, DevicePreferences, LabelSettings, SilverPriceField } from './settings/settingsSections';
+import { requestAppRestart } from '../lib/appUpdates';
 import { formatNumber } from '../utils/numberFormat';
 import { SETTINGS_TAB_KEY } from '../constants';
 import PricingRulesSettings from './PricingRulesSettings';
 import SilverMarketPanel from './silverMarket/SilverMarketPanel';
 
-import React, { useCallback, useMemo, useState, useRef, useEffect } from 'react';
-import { GlobalSettings, Product } from '../types';
-import { Save, Settings as SettingsIcon, Check, Download, Database, RefreshCw, Trash2, Upload, Tag, AlertTriangle, Clock, Image as ImageIcon, Search, Play, CheckSquare, Coins, MonitorSmartphone, Wrench, Eye, EyeOff, WifiOff, Unplug, RotateCcw, CheckCircle2, AlertCircle } from 'lucide-react';
+import React, { useMemo, useState, useRef } from 'react';
+import { Product } from '../types';
+import { Save, Settings as SettingsIcon, Check, Download, Database, RefreshCw, Trash2, Upload, Tag, AlertTriangle, Clock, Image as ImageIcon, Search, Play, CheckSquare, Coins, MonitorSmartphone, Wrench, WifiOff, Unplug, RotateCcw } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { supabase, CLOUDFLARE_WORKER_URL, workerAuthHeaders, GEMINI_API_KEY, api, getLocalImageStoragePreference, setLocalImageStoragePreference, getConnectionSummary, clearConfiguration } from '../lib/supabase';
-import { offlineDb } from '../lib/offlineDb';
+import { supabase, CLOUDFLARE_WORKER_URL, workerAuthHeaders, api, getConnectionSummary } from '../lib/supabase';
 import AuditLogsModal from './AuditLogsModal';
 import BackupProgressModal from './BackupProgressModal';
 import { useQueryClient } from '@tanstack/react-query';
@@ -24,15 +26,12 @@ import BackupManagerModal, { BackupExportKind } from './backup/BackupManagerModa
 import { buildCanonicalMigration } from '../lib/migrationExport';
 import { createMigrationBundle, createRecoveryBundle, encryptBackupPackage, isEncryptedBackupPackage, readBackupBytes } from '../lib/backupPackage';
 import DesktopPageHeader from './DesktopPageHeader';
-import { useSettings } from '../hooks/api/useSettings';
 import { compressImage } from '../utils/imageHelpers';
 import IliosLoader from './ui/IliosLoader';
 import EmptyState from './ui/EmptyState';
-import { Button, DIALOG, DialogFooter, DialogHeader, IconButton, OVERLAY, SearchField, StatusPill } from './ui/kit';
+import { Button, DIALOG, DialogFooter, DialogHeader, OVERLAY, SearchField, StatusPill } from './ui/kit';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { BELOW_TAB_CONTAINER, belowTabButton } from './ui/designTokens';
-import { DEFAULT_PRICING_RULES, validatePricingRules } from '../utils/pricingRules';
-import { LABEL_PRINT_STORAGE_KEYS, LabelPrintSettings, readLabelPrintSettings } from '../features/printing';
 
 const IMAGE_OPTIMIZATION_BATCH_SIZE = 100;
 const IMAGE_OPTIMIZATION_SKIPPED_KEY = 'ilios:image-optimization-skipped:v1';
@@ -62,19 +61,6 @@ const SETTINGS_TABS: Array<{ id: SettingsTab; label: string; icon: LucideIcon }>
     { id: 'maintenance', label: 'Συντήρηση', icon: Wrench },
 ];
 
-/** Preferences that live on this device only (not in global_settings). */
-type DevicePrefs = { localImages: boolean; labels: LabelPrintSettings };
-
-const readDevicePrefs = (): DevicePrefs => ({ localImages: getLocalImageStoragePreference(), labels: readLabelPrintSettings() });
-
-const writeDevicePrefs = (prefs: DevicePrefs) => {
-    setLocalImageStoragePreference(prefs.localImages);
-    localStorage.setItem(LABEL_PRINT_STORAGE_KEYS.format, prefs.labels.format);
-    localStorage.setItem(LABEL_PRINT_STORAGE_KEYS.showPrice, String(prefs.labels.showPrice));
-    localStorage.setItem(LABEL_PRINT_STORAGE_KEYS.priceTier, prefs.labels.priceTier);
-    localStorage.setItem(LABEL_PRINT_STORAGE_KEYS.codifiedPrice, String(prefs.labels.codifiedPrice));
-};
-
 const readStoredTab = (): SettingsTab => {
     try {
         const stored = localStorage.getItem(SETTINGS_TAB_KEY);
@@ -84,175 +70,9 @@ const readStoredTab = (): SettingsTab => {
     }
 };
 
-const isPositive = (value: number) => Number.isFinite(value) && value > 0;
-const numberInputValue = (value: number) => (Number.isFinite(value) ? value : '');
-const parseNumberInput = (raw: string) => (raw === '' ? NaN : Number(raw));
-
-// ──────────────────────────────────────────────
-//  Building blocks
-// ──────────────────────────────────────────────
-
-function SettingsSection({ title, description, danger = false, children }: {
-    title: string; description?: string; danger?: boolean; children: React.ReactNode;
-}) {
-    return (
-        <section className={`overflow-hidden rounded-2xl border bg-white ${danger ? 'border-red-300' : 'border-slate-200'}`}>
-            <div className={`border-b px-5 py-3.5 ${danger ? 'border-red-200 bg-red-50' : 'border-slate-100'}`}>
-                <h2 className={`font-display flex items-center gap-2 text-lg font-bold ${danger ? 'text-red-800' : 'text-slate-900'}`}>
-                    {danger ? <AlertTriangle size={17} aria-hidden /> : null}{title}
-                </h2>
-                {description ? <p className={`mt-0.5 text-sm ${danger ? 'text-red-800' : 'text-slate-500'}`}>{description}</p> : null}
-            </div>
-            <div className="divide-y divide-slate-100">{children}</div>
-        </section>
-    );
-}
-
-const ROW = 'flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4 sm:flex-nowrap';
-
-function RowText({ title, description }: { title: string; description?: string }) {
-    return (
-        <span className="block min-w-0 flex-1 basis-56">
-            <span className="block text-sm font-semibold text-slate-900">{title}</span>
-            {description ? <span className="mt-0.5 block max-w-2xl text-sm leading-relaxed text-slate-500">{description}</span> : null}
-        </span>
-    );
-}
-
-/** One setting: its name, what it does, and its control on the right. */
-function SettingRow({ title, description, control, disabled }: { title: string; description?: string; control: React.ReactNode; disabled?: boolean }) {
-    return (
-        <div className={`${ROW} ${disabled ? 'opacity-50' : ''}`}>
-            <RowText title={title} description={description} />
-            <div className="min-w-0 max-w-full shrink-0">{control}</div>
-        </div>
-    );
-}
-
-function NumberField({ label, name, value, unit, onChange, step = '0.01', min = 0, invalid }: {
-    label: string; /** Accessible name, when the visible label alone is not unique. */ name?: string; value: number; unit: string; onChange: (value: number) => void; step?: string; min?: number; invalid?: boolean;
-}) {
-    return (
-        <label className="block text-xs font-semibold text-slate-600">
-            {label}
-            <span className={`mt-1.5 flex h-10 items-center gap-2 rounded-xl border bg-white px-3 transition-colors focus-within:ring-3 ${invalid ? 'border-red-400 focus-within:border-red-500 focus-within:ring-red-500/15' : 'border-slate-200 focus-within:border-laurel-500 focus-within:ring-laurel-500/15 hover:border-slate-300'}`}>
-                <input
-                    type="number" min={min} step={step}
-                    value={numberInputValue(value)}
-                    onChange={event => onChange(parseNumberInput(event.target.value))}
-                    aria-label={name}
-                    aria-invalid={invalid || undefined}
-                    className="h-full w-full min-w-0 bg-transparent text-right text-sm font-semibold tabular-nums text-slate-900 outline-hidden"
-                />
-                <span className="shrink-0 text-xs font-medium text-slate-500">{unit}</span>
-            </span>
-        </label>
-    );
-}
-
-function ToggleRow({ title, description, checked, onChange, disabled }: {
-    title: string; description?: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean;
-}) {
-    return (
-        <label className={`flex items-center justify-between gap-6 px-5 py-4 transition-colors ${disabled ? 'opacity-50' : 'cursor-pointer hover:bg-slate-50'}`}>
-            <RowText title={title} description={description} />
-            <span className="relative inline-flex shrink-0">
-                <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} />
-                <span className="h-6 w-11 rounded-full bg-slate-300 transition-colors peer-checked:bg-laurel-600 peer-focus-visible:ring-3 peer-focus-visible:ring-laurel-500/40" />
-                <span className="pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform peer-checked:translate-x-5" />
-            </span>
-        </label>
-    );
-}
-
-function Segmented<T extends string>({ label, value, options, onChange, disabled }: {
-    label: string; value: T; options: Array<{ value: T; label: string }>; onChange: (value: T) => void; disabled?: boolean;
-}) {
-    return (
-        <div role="radiogroup" aria-label={label} className="inline-flex items-center gap-0.5 rounded-xl bg-slate-200/60 p-1">
-            {options.map(option => (
-                <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={value === option.value}
-                    disabled={disabled}
-                    onClick={() => onChange(option.value)}
-                    className={`h-8 min-w-24 rounded-lg px-3 text-sm font-semibold transition-colors ${value === option.value ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'}`}
-                >
-                    {option.label}
-                </button>
-            ))}
-        </div>
-    );
-}
-
-function ActionRow({ icon: Icon, title, description, action, onClick, disabled, busy, status, primary, danger }: {
-    icon: LucideIcon; title: string; description: string; /** Text of the button. */ action: string; onClick: () => void; disabled?: boolean; busy?: boolean; status?: React.ReactNode; primary?: boolean; danger?: boolean;
-}) {
-    return (
-        <div className={ROW}>
-            <RowText title={title} description={description} />
-            <div className="flex shrink-0 items-center gap-3">
-                {status}
-                <Button
-                    variant={primary ? 'primary' : 'secondary'}
-                    onClick={onClick}
-                    disabled={disabled}
-                    className={danger ? 'border-red-300 text-red-700 hover:border-red-400 hover:bg-red-50' : ''}
-                >
-                    {busy ? <Spinner size={16} aria-hidden /> : <Icon size={16} className={primary ? 'text-laurel-700' : undefined} aria-hidden />}
-                    {action}
-                </Button>
-            </div>
-        </div>
-    );
-}
-
-function InfoRow({ label, value, ok }: { label: string; value: React.ReactNode; ok?: boolean }) {
-    return (
-        <div className="flex items-center justify-between gap-6 px-5 py-3">
-            <span className="shrink-0 text-sm text-slate-600">{label}</span>
-            <span className={`flex min-w-0 items-center gap-1.5 text-sm font-semibold tabular-nums ${ok === false ? 'text-amber-800' : 'text-slate-900'}`}>
-                {ok === true ? <CheckCircle2 size={15} className="shrink-0 text-emerald-600" aria-hidden /> : ok === false ? <AlertCircle size={15} className="shrink-0 text-amber-600" aria-hidden /> : null}
-                <span className="truncate">{value}</span>
-            </span>
-        </div>
-    );
-}
-
-/** Width and height of a label, with its outline to scale so an edit is easy to sanity-check. */
-function LabelSize({ name, width, height, onWidth, onHeight }: {
-    name: string; width: number; height: number; onWidth: (value: number) => void; onHeight: (value: number) => void;
-}) {
-    const valid = isPositive(width) && isPositive(height);
-    const scale = valid ? Math.min(148 / width, 56 / height) : 0;
-    return (
-        <div className="flex flex-wrap items-center gap-4">
-            <div className="flex h-16 w-40 items-center justify-center">
-                {valid ? (
-                    <div
-                        className="rounded-xs border border-slate-400 bg-white"
-                        style={{ width: Math.max(24, width * scale), height: Math.max(6, height * scale) }}
-                        role="img"
-                        aria-label={`Αναλογίες ετικέτας ${formatDecimal(width, 1)} × ${formatDecimal(height, 1)} mm`}
-                    />
-                ) : (
-                    <span className="text-xs font-semibold text-red-700">Μη έγκυρες διαστάσεις</span>
-                )}
-            </div>
-            <div className="grid w-60 grid-cols-2 gap-3">
-                <NumberField label="Πλάτος" name={`${name}, πλάτος`} unit="mm" step="0.5" value={width} invalid={!isPositive(width)} onChange={onWidth} />
-                <NumberField label="Ύψος" name={`${name}, ύψος`} unit="mm" step="0.5" value={height} invalid={!isPositive(height)} onChange={onHeight} />
-            </div>
-        </div>
-    );
-}
-
 export default function SettingsPage() {
     const queryClient = useQueryClient();
     const { showToast, confirm } = useUI();
-    const { data: settingsData, isLoading: loadingSettings } = useSettings();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const connection = useMemo(() => getConnectionSummary(), []);
 
@@ -262,43 +82,8 @@ export default function SettingsPage() {
         try { localStorage.setItem(SETTINGS_TAB_KEY, tab); } catch { /* per-device convenience only */ }
     };
 
-    const [settings, setSettings] = useState<GlobalSettings | null>(null);
-    const [localGeminiKey, setLocalGeminiKey] = useState(GEMINI_API_KEY);
-    const [savedGeminiKey, setSavedGeminiKey] = useState(GEMINI_API_KEY);
-    const [showGeminiKey, setShowGeminiKey] = useState(false);
-    const [devicePrefs, setDevicePrefs] = useState<DevicePrefs>(readDevicePrefs);
-    const [isOnline, setIsOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
-    const [pendingSyncCount, setPendingSyncCount] = useState<number | null>(null);
-
-    useEffect(() => {
-        if (settingsData && !settingsRestart.dirty) {
-            settingsRestart.markSaved({ settings: settingsData, key: localGeminiKey, device: devicePrefs });
-            setSettings(settingsData);
-        }
-    }, [settingsData]);
-
-    const refreshPendingSyncCount = useCallback(async () => {
-        try {
-            setPendingSyncCount(await offlineDb.getQueueCount());
-        } catch {
-            setPendingSyncCount(null);
-        }
-    }, []);
-
-    useEffect(() => {
-        void refreshPendingSyncCount();
-        const update = () => setIsOnline(navigator.onLine);
-        window.addEventListener('online', update);
-        window.addEventListener('offline', update);
-        return () => {
-            window.removeEventListener('online', update);
-            window.removeEventListener('offline', update);
-        };
-    }, [refreshPendingSyncCount]);
-
-    const [isSaving, setIsSaving] = useState(false);
     const [isExporting, setIsExporting] = useState(false);
-    const [isMaintenanceAction, setIsMaintenanceAction] = useState(false);
+    const { isOnline, pendingSyncCount, busy: isMaintenanceAction, setBusy: setIsMaintenanceAction, forceSync, clearSyncQueue, wipeCache, resetConnection } = useDeviceMaintenance();
     const [isAuditLogsOpen, setIsAuditLogsOpen] = useState(false);
     const [isImageOptimizationOpen, setIsImageOptimizationOpen] = useState(false);
     useEscapeToClose(() => setIsImageOptimizationOpen(false), !isImageOptimizationOpen || isMaintenanceAction);
@@ -327,7 +112,10 @@ export default function SettingsPage() {
     const [backupManagerMode, setBackupManagerMode] = useState<'export' | 'restore'>('export');
     const [pendingRestoreData, setPendingRestoreData] = useState<unknown>(null);
     const [pendingEncryptedBackup, setPendingEncryptedBackup] = useState<Uint8Array | null>(null);
-    const settingsRestart = useRestartDraft('Ρυθμίσεις', { settings: settings, key: localGeminiKey, device: devicePrefs }, { enabled: !!settings, busy: isSaving || isMaintenanceAction || isExporting });
+    const {
+        saved: settingsData, settings, setSettings, updateSettings, geminiKey, setGeminiKey, devicePrefs, setDevicePrefs, updateLabelPrefs,
+        pricingError, labelsError, silverError, isDirty, isSaving, save, discard,
+    } = useSettingsDraft({ busy: isMaintenanceAction || isExporting });
 
     const filteredImageOptimizationPreview = useMemo(() => {
         const filter = imageOptimizationFilter.trim().toUpperCase();
@@ -337,76 +125,11 @@ export default function SettingsPage() {
         return filtered.slice(0, 200);
     }, [imageOptimizationFilter, imageOptimizationPreview]);
 
-    if (loadingSettings || !settings) {
+    if (!settings) {
         return <IliosLoader withHeader variant="section" detail="Ρυθμίσεις" />;
     }
 
-    const pricingError = validatePricingRules({ ...DEFAULT_PRICING_RULES, ...settings.pricing_rules });
-    const silverError = isPositive(settings.silver_price_gram) ? null : 'Η τιμή ασημιού πρέπει να είναι μεγαλύτερη του 0.';
-    const labelsError = [settings.barcode_width_mm, settings.barcode_height_mm, settings.retail_barcode_width_mm, settings.retail_barcode_height_mm].every(isPositive)
-        ? null
-        : 'Οι διαστάσεις ετικετών πρέπει να είναι μεγαλύτερες του 0.';
-    const tabErrors: Partial<Record<SettingsTab, string | null>> = { pricing: silverError || pricingError, labels: labelsError };
-    const isDirty = settingsRestart.dirty;
-
-    const updateSettings = (patch: Partial<GlobalSettings>) => setSettings({ ...settings, ...patch });
-    const updateLabelPrefs = (patch: Partial<LabelPrintSettings>) => setDevicePrefs(prev => ({ ...prev, labels: { ...prev.labels, ...patch } }));
-
-    const silverBase = settings.last_calc_silver_price;
-    const silverDelta = isPositive(settings.silver_price_gram) && isPositive(silverBase)
-        ? (settings.silver_price_gram - silverBase) / silverBase
-        : null;
-
-    const handleSaveSettings = async () => {
-        const invalidTab = SETTINGS_TABS.find(tab => tabErrors[tab.id]);
-        if (invalidTab) {
-            setActiveTab(invalidTab.id);
-            showToast(tabErrors[invalidTab.id]!, 'error');
-            return;
-        }
-        setIsSaving(true);
-        try {
-            // Κεντρική αποθήκευση για τοπικά και απομακρυσμένα δεδομένα.
-            await api.updateSettings(settings);
-            writeDevicePrefs(devicePrefs);
-
-            const keyChanged = localGeminiKey !== savedGeminiKey;
-            if (keyChanged) {
-                localStorage.setItem('VITE_GEMINI_API_KEY', localGeminiKey);
-                setSavedGeminiKey(localGeminiKey);
-            }
-            settingsRestart.markSaved();
-            await queryClient.invalidateQueries({ queryKey: ['settings'] });
-
-            if (keyChanged) {
-                requestAppRestart('Οι αλλαγές αποθηκεύτηκαν. Επανεκκινήστε όταν είστε έτοιμοι.');
-                return;
-            }
-            showToast("Οι ρυθμίσεις αποθηκεύτηκαν.", 'success');
-        } catch (err: any) {
-            showToast(err?.message ? `Σφάλμα κατά την αποθήκευση: ${err.message}` : "Σφάλμα κατά την αποθήκευση.", 'error');
-        } finally {
-            setIsSaving(false);
-        }
-    };
-
-    const handleDiscardChanges = () => {
-        const restored = { settings: settingsData ?? settings, key: savedGeminiKey, device: readDevicePrefs() };
-        setSettings(restored.settings);
-        setLocalGeminiKey(restored.key);
-        setDevicePrefs(restored.device);
-        settingsRestart.markSaved(restored);
-    };
-
-    const handleResetConnection = async () => {
-        const yes = await confirm({
-            title: 'Αλλαγή σύνδεσης βάσης',
-            message: 'Θα διαγραφούν από αυτή τη συσκευή τα στοιχεία σύνδεσης (βάση, κλειδί εικόνων, κλειδί Gemini) και μετά την επανεκκίνηση θα εμφανιστεί η οθόνη αρχικής ρύθμισης. Τα δεδομένα στη βάση δεν επηρεάζονται.',
-            isDestructive: true,
-            confirmText: 'Αλλαγή σύνδεσης'
-        });
-        if (yes) clearConfiguration();
-    };
+    const tabErrors: Partial<Record<SettingsTab, string | null>> = { pricing: pricingError, labels: labelsError };
 
     const runExport = async (options: BackupExportOptions, format: BackupExportKind, password?: string) => {
         setIsBackupManagerOpen(false);
@@ -556,73 +279,6 @@ export default function SettingsPage() {
         } catch {
             showToast('Το αρχείο ή ο κωδικός backup δεν είναι έγκυρος.', 'error');
             if (fileInputRef.current) fileInputRef.current.value = '';
-        }
-    };
-
-    const handleForceSync = async () => {
-        setIsMaintenanceAction(true);
-        try {
-            const result = await api.syncOfflineData();
-            if (result.wasQueueEmpty) {
-                showToast("Δεν υπάρχουν εκκρεμείς αλλαγές προς συγχρονισμό.", "info");
-            } else if (result.syncedCount > 0 && result.remainingCount === 0) {
-                showToast(`Συγχρονίστηκαν ${formatNumber(result.syncedCount)} εκκρεμείς αλλαγές!`, "success");
-                queryClient.invalidateQueries();
-            } else if (result.syncedCount > 0 && result.remainingCount > 0) {
-                showToast(`Συγχρονίστηκαν ${formatNumber(result.syncedCount)} αλλαγές, αλλά ${formatNumber(result.remainingCount)} παραμένουν εκκρεμείς.`, "info");
-                queryClient.invalidateQueries();
-            } else if (result.remainingCount > 0) {
-                showToast(`Ο συγχρονισμός δεν ολοκληρώθηκε. Παραμένουν ${formatNumber(result.remainingCount)} εκκρεμείς αλλαγές.`, "error");
-            } else if (result.failedCount > 0) {
-                showToast("Ο συγχρονισμός ολοκληρώθηκε με απορρίψεις αλλαγών. Ελέγξτε τα μηνύματα σφάλματος.", "error");
-                queryClient.invalidateQueries();
-            }
-        } catch (err) {
-            showToast("Σφάλμα συγχρονισμού.", "error");
-        } finally {
-            setIsMaintenanceAction(false);
-            void refreshPendingSyncCount();
-        }
-    };
-
-    const handleClearSyncQueue = async () => {
-        const yes = await confirm({
-            title: 'Διαγραφή αλλαγών που κόλλησαν',
-            message: 'Θα χαθούν ΟΛΕΣ οι αλλαγές που δεν έχουν ανέβει ακόμη. Κάντε το μόνο αν έχουν κολλήσει και δεν ανεβαίνουν.',
-            isDestructive: true,
-            confirmText: 'Διαγραφή'
-        });
-        if (yes) {
-            setIsMaintenanceAction(true);
-            try {
-                await offlineDb.clearSyncQueue();
-                await refreshPendingSyncCount();
-                showToast("Οι αλλαγές που κόλλησαν διαγράφηκαν.", "success");
-                requestAppRestart('Οι αλλαγές αποθηκεύτηκαν. Επανεκκινήστε όταν είστε έτοιμοι.');
-            } catch (err) {
-                showToast("Δεν έγινε. Δοκιμάστε ξανά.", "error");
-                setIsMaintenanceAction(false);
-            }
-        }
-    };
-
-    const handleWipeCache = async () => {
-        const yes = await confirm({
-            title: 'Διαγραφή μνήμης της συσκευής',
-            message: 'Θα σβηστούν ΟΛΑ όσα έχει αποθηκεύσει αυτή η συσκευή, μαζί με αλλαγές που δεν ανέβηκαν ακόμη. Χρειάζεται σύνδεση στο ίντερνετ για να φορτώσουν ξανά. Θέλετε να συνεχίσουμε;',
-            isDestructive: true,
-            confirmText: 'Διαγραφή'
-        });
-        if (yes) {
-            setIsMaintenanceAction(true);
-            try {
-                await offlineDb.clearAll();
-                showToast("Η μνήμη της συσκευής καθαρίστηκε.", "success");
-                requestAppRestart('Οι αλλαγές αποθηκεύτηκαν. Επανεκκινήστε όταν είστε έτοιμοι.');
-            } catch (err) {
-                showToast("Δεν έγινε. Δοκιμάστε ξανά.", "error");
-                setIsMaintenanceAction(false);
-            }
         }
     };
 
@@ -895,26 +551,7 @@ export default function SettingsPage() {
             <SilverMarketPanel
                 savedPrice={settingsData?.silver_price_gram}
                 controls={(
-                    <div className="space-y-4">
-                        <NumberField
-                            label="Επεξεργασία τιμής προγράμματος"
-                            unit="€/g"
-                            step="0.001"
-                            value={settings.silver_price_gram}
-                            invalid={!!silverError}
-                            onChange={value => updateSettings({ silver_price_gram: value })}
-                        />
-                        {silverError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{silverError}</p>}
-                        <div className="text-xs leading-relaxed">
-                            <p className="text-slate-500">Βάση τελευταίου επανυπολογισμού</p>
-                            <p className="text-sm font-semibold tabular-nums text-slate-900">{formatDecimal(silverBase, 3)} €/g</p>
-                            {silverDelta !== null && (
-                                <p className={`mt-1 ${Math.abs(silverDelta) < 0.0005 ? 'text-slate-500' : 'font-semibold text-amber-800'}`}>
-                                    {Math.abs(silverDelta) < 0.0005 ? 'Ίδια με τη βάση του καταλόγου.' : `${silverDelta > 0 ? '+' : ''}${formatDecimal(silverDelta * 100, 1)}% σε σχέση με τη βάση. Ενημερώστε τις τιμές από την «Τιμολόγηση».`}
-                                </p>
-                            )}
-                        </div>
-                    </div>
+                    <SilverPriceField settings={settings} error={silverError} onChange={value => updateSettings({ silver_price_gram: value })} />
                 )}
             />
 
@@ -925,111 +562,21 @@ export default function SettingsPage() {
     const renderLabelsTab = () => (
         <div className="space-y-5">
             <StationsPanel />
-            <SettingsSection title="Διαστάσεις ετικετών">
-                <SettingRow
-                    title="Ετικέτα χονδρικής"
-                    description="Για κοσμήματα χονδρικής."
-                    control={(
-                        <LabelSize
-                            name="Ετικέτα χονδρικής"
-                            width={settings.barcode_width_mm}
-                            height={settings.barcode_height_mm}
-                            onWidth={value => updateSettings({ barcode_width_mm: value })}
-                            onHeight={value => updateSettings({ barcode_height_mm: value })}
-                        />
-                    )}
-                />
-                <SettingRow
-                    title="Ετικέτα λιανικής"
-                    description="Για πώληση λιανικής."
-                    control={(
-                        <LabelSize
-                            name="Ετικέτα λιανικής"
-                            width={settings.retail_barcode_width_mm}
-                            height={settings.retail_barcode_height_mm}
-                            onWidth={value => updateSettings({ retail_barcode_width_mm: value })}
-                            onHeight={value => updateSettings({ retail_barcode_height_mm: value })}
-                        />
-                    )}
-                />
-            </SettingsSection>
-            {labelsError && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700">{labelsError}</p>}
-
-            <SettingsSection
-                title="Προεπιλογές εκτύπωσης"
-                description="Οι αρχικές επιλογές στην Εκτύπωση ετικετών και στο Μητρώο. Ισχύουν για αυτή τη συσκευή και αλλάζουν και από την ίδια την εκτύπωση."
-            >
-                <SettingRow
-                    title="Τύπος ετικέτας"
-                    control={(
-                        <Segmented
-                            label="Τύπος ετικέτας"
-                            value={devicePrefs.labels.format}
-                            options={[{ value: 'standard', label: 'Χονδρική' }, { value: 'retail', label: 'Λιανική' }]}
-                            onChange={format => updateLabelPrefs({ format })}
-                        />
-                    )}
-                />
-                <ToggleRow title="Εμφάνιση τιμής" description="Τυπώνει την τιμή πάνω στην ετικέτα." checked={devicePrefs.labels.showPrice} onChange={showPrice => updateLabelPrefs({ showPrice })} />
-                <SettingRow
-                    title="Τιμή που τυπώνεται"
-                    disabled={!devicePrefs.labels.showPrice}
-                    control={(
-                        <Segmented
-                            label="Τιμή που τυπώνεται"
-                            value={devicePrefs.labels.priceTier}
-                            disabled={!devicePrefs.labels.showPrice}
-                            options={[{ value: 'wholesale', label: 'Χονδρικής' }, { value: 'retail', label: 'Λιανικής' }]}
-                            onChange={priceTier => updateLabelPrefs({ priceTier })}
-                        />
-                    )}
-                />
-                <ToggleRow title="Κωδικοποιημένη τιμή" description="Τυπώνει κωδικό αντί για ποσό, π.χ. 32,20 € → 132209." checked={devicePrefs.labels.codifiedPrice} disabled={!devicePrefs.labels.showPrice} onChange={codifiedPrice => updateLabelPrefs({ codifiedPrice })} />
-            </SettingsSection>
+            <LabelSettings settings={settings} error={labelsError} onChange={updateSettings} prefs={devicePrefs.labels} onPrefsChange={updateLabelPrefs} />
         </div>
     );
 
     const renderDeviceTab = () => (
         <div className="space-y-5">
-            <SettingsSection title="Σύνδεση">
-                <InfoRow label="Λειτουργία" value={connection.localMode ? 'Τοπική (χωρίς cloud)' : 'Cloud'} />
-                {!connection.localMode && <InfoRow label="Βάση δεδομένων" value={connection.databaseHost || '—'} ok={!!connection.databaseHost} />}
-                <InfoRow label="Κατάσταση δικτύου" value={isOnline ? 'Σε σύνδεση' : 'Εκτός σύνδεσης'} ok={isOnline} />
-                <InfoRow label="Εκκρεμείς αλλαγές" value={pendingSyncCount === null ? '—' : formatNumber(pendingSyncCount)} ok={pendingSyncCount === null ? undefined : pendingSyncCount === 0} />
-                <InfoRow label="Έκδοση εφαρμογής" value={<span className="font-mono">{APP_BUILD_ID}</span>} />
-            </SettingsSection>
+            <ConnectionInfo isOnline={isOnline} pendingSyncCount={pendingSyncCount} />
 
-            <SettingsSection title="Σε αυτή τη συσκευή">
-                <ToggleRow
-                    title="Τοπική αποθήκευση νέων εικόνων"
-                    description="Οι νέες φωτογραφίες προϊόντων αποθηκεύονται στη βάση (WebP) αντί για το cloud, μειώνοντας τις κλήσεις στο διαδίκτυο. Χωρίς σύνδεση αυτό γίνεται πάντα."
-                    checked={devicePrefs.localImages}
-                    onChange={localImages => setDevicePrefs(prev => ({ ...prev, localImages }))}
-                />
-                <SettingRow
-                    title="Κλειδί Gemini API"
-                    description={connection.geminiKeyFromEnv
-                        ? 'Για τις λειτουργίες AI (περιγραφές, ανάλυση εικόνων). Το κλειδί ορίζεται από τη διαμόρφωση της εγκατάστασης και δεν αλλάζει από εδώ.'
-                        : 'Για τις λειτουργίες AI (περιγραφές, ανάλυση εικόνων). Αποθηκεύεται μόνο σε αυτή τη συσκευή. Η αλλαγή ισχύει μετά από επανεκκίνηση.'}
-                    control={connection.geminiKeyFromEnv ? (
-                        <span className="text-sm font-medium text-slate-500">Από την εγκατάσταση</span>
-                    ) : (
-                        <span className="flex h-10 w-80 max-w-full items-center gap-1 rounded-xl border border-slate-200 bg-white pl-3 pr-1 transition-colors focus-within:border-laurel-500 focus-within:ring-3 focus-within:ring-laurel-500/15 hover:border-slate-300">
-                            <input
-                                type={showGeminiKey ? 'text' : 'password'}
-                                value={localGeminiKey}
-                                onChange={(e) => setLocalGeminiKey(e.target.value)}
-                                placeholder="AIzaSy..."
-                                autoComplete="off"
-                                spellCheck={false}
-                                aria-label="Κλειδί Gemini API"
-                                className="h-full w-full min-w-0 bg-transparent font-mono text-sm text-slate-900 outline-hidden placeholder:text-slate-400"
-                            />
-                            <IconButton icon={showGeminiKey ? EyeOff : Eye} label={showGeminiKey ? 'Απόκρυψη κλειδιού' : 'Εμφάνιση κλειδιού'} size="sm" onClick={() => setShowGeminiKey(v => !v)} />
-                        </span>
-                    )}
-                />
-            </SettingsSection>
+            <DevicePreferences
+                localImages={devicePrefs.localImages}
+                onLocalImagesChange={localImages => setDevicePrefs(prev => ({ ...prev, localImages }))}
+                geminiKey={geminiKey}
+                onGeminiKeyChange={setGeminiKey}
+                geminiKeyFromEnv={connection.geminiKeyFromEnv}
+            />
         </div>
     );
 
@@ -1072,7 +619,7 @@ export default function SettingsPage() {
                     icon={isOnline ? RefreshCw : WifiOff}
                     busy={isMaintenanceAction}
                     disabled={isMaintenanceAction || !isOnline}
-                    onClick={handleForceSync}
+                    onClick={forceSync}
                     status={pendingSyncCount ? <StatusPill tone="warning">{formatNumber(pendingSyncCount)} σε αναμονή</StatusPill> : null}
                 />
                 <ActionRow
@@ -1090,9 +637,9 @@ export default function SettingsPage() {
                 title="Αν κάτι κολλήσει"
                 description="Αλλιώς δεν χρειάζονται. Θα σας ρωτήσουμε πριν γίνει οτιδήποτε."
             >
-                <ActionRow danger title="Αλλαγές που κόλλησαν" description="Σβήνει οριστικά όσες αλλαγές δεν ανέβηκαν ακόμη." action="Διαγραφή τους" icon={AlertTriangle} disabled={isMaintenanceAction} onClick={handleClearSyncQueue} />
-                <ActionRow danger title="Μνήμη της συσκευής" description="Σβήνει ό,τι έχει αποθηκευτεί μόνο σε αυτή τη συσκευή και τα φορτώνει ξανά." action="Διαγραφή μνήμης" icon={Trash2} disabled={isMaintenanceAction} onClick={handleWipeCache} />
-                <ActionRow danger title="Αλλαγή σύνδεσης" description="Αφαιρεί τα στοιχεία σύνδεσης από αυτή τη συσκευή." action="Αλλαγή σύνδεσης" icon={Unplug} disabled={isMaintenanceAction || isSaving} onClick={handleResetConnection} />
+                <ActionRow danger title="Αλλαγές που κόλλησαν" description="Σβήνει οριστικά όσες αλλαγές δεν ανέβηκαν ακόμη." action="Διαγραφή τους" icon={AlertTriangle} disabled={isMaintenanceAction} onClick={clearSyncQueue} />
+                <ActionRow danger title="Μνήμη της συσκευής" description="Σβήνει ό,τι έχει αποθηκευτεί μόνο σε αυτή τη συσκευή και τα φορτώνει ξανά." action="Διαγραφή μνήμης" icon={Trash2} disabled={isMaintenanceAction} onClick={wipeCache} />
+                <ActionRow danger title="Αλλαγή σύνδεσης" description="Αφαιρεί τα στοιχεία σύνδεσης από αυτή τη συσκευή." action="Αλλαγή σύνδεσης" icon={Unplug} disabled={isMaintenanceAction || isSaving} onClick={resetConnection} />
             </SettingsSection>
         </div>
     );
@@ -1135,10 +682,10 @@ export default function SettingsPage() {
                             <span className="h-2 w-2 rounded-full bg-amber-400" aria-hidden /> Υπάρχουν μη αποθηκευμένες αλλαγές
                         </span>
                         <div className="flex items-center gap-1">
-                            <button type="button" onClick={handleDiscardChanges} disabled={isSaving} className="inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-white/75 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50">
+                            <button type="button" onClick={discard} disabled={isSaving} className="inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-white/75 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50">
                                 <RotateCcw size={16} aria-hidden /> Απόρριψη
                             </button>
-                            <button type="button" onClick={handleSaveSettings} disabled={isSaving} className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-200 disabled:opacity-50">
+                            <button type="button" onClick={() => save(setActiveTab)} disabled={isSaving} className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-200 disabled:opacity-50">
                                 {isSaving ? <Spinner size={16} aria-hidden /> : <Save size={16} aria-hidden />} Αποθήκευση
                             </button>
                         </div>

@@ -16,7 +16,7 @@ const states: Record<string, { label: string; tone: Tone }> = {
     expired: { label: 'Έληξε χωρίς εκτύπωση', tone: 'warning' },
 };
 const time = (value: string) => new Date(value).toLocaleString('el-GR', { dateStyle: 'short', timeStyle: 'short' });
-const SUMMARY = 'cursor-pointer text-sm font-semibold text-slate-800';
+const SUMMARY = 'cursor-pointer max-md:py-3 text-sm font-semibold text-slate-800';
 
 export default function StationsPanel() {
     const { confirm, showToast } = useUI();
@@ -52,6 +52,7 @@ export default function StationsPanel() {
         });
         if (agreed) await change('forget', { key: station.fingerprint }, 'Το PC αποσυνδέθηκε.');
     }
+    if (!status && !stale) return <p role="status" className="text-sm text-slate-500">Έλεγχος εκτυπωτών…</p>;
     if (!status?.profiles) return <p className="text-sm text-slate-500">Η κεντρική εκτύπωση USB δεν είναι διαθέσιμη. Παραμένει διαθέσιμη η εκτύπωση του browser.</p>;
     const admin = Array.isArray(status.stations);
     return <Panel
@@ -76,7 +77,7 @@ export default function StationsPanel() {
                     </div>}
                 </div>;
             })}
-            {admin && <details className="py-4">
+            {admin && <details className="py-4 max-md:py-1 max-md:open:pb-4">
                 <summary className={SUMMARY}>Υπολογιστές με εκτυπωτή</summary>
                 <div className="mt-2 divide-y divide-slate-100">
                     {status.stations?.map(s => <div key={s.fingerprint} className="flex items-center justify-between gap-3 py-2">
@@ -85,12 +86,12 @@ export default function StationsPanel() {
                     </div>)}
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
-                    <input className={`${INPUT} sm:w-48`} aria-label="Όνομα PC" placeholder="Όνομα PC" maxLength={60} value={name} onChange={e => setName(e.target.value)} />
-                    <input className={`${INPUT} min-w-0 sm:w-auto sm:flex-1`} aria-label="Κωδικός από το pair.txt" placeholder="Κωδικός από το pair.txt" value={key} onChange={e => setKey(e.target.value.trim())} />
+                    <input className={`${INPUT} max-md:h-11 max-md:text-base sm:w-48`} aria-label="Όνομα PC" placeholder="Όνομα PC" maxLength={60} value={name} onChange={e => setName(e.target.value)} />
+                    <input className={`${INPUT} max-md:h-11 max-md:text-base min-w-0 sm:w-auto sm:flex-1`} aria-label="Κωδικός από το pair.txt" placeholder="Κωδικός από το pair.txt" value={key} onChange={e => setKey(e.target.value.trim())} />
                     <Button icon={Plus} disabled={busy || !name.trim() || !/^[a-f0-9]{64}$/.test(key)} onClick={() => change('pair', { key, name }, 'Το PC προστέθηκε.')}>Προσθήκη PC</Button>
                 </div>
             </details>}
-            <details className="pt-4">
+            <details className="pt-4 max-md:pt-1">
                 <summary className={SUMMARY}>Πρόσφατες εκτυπώσεις</summary>
                 {status.jobs?.length ? <ul className="mt-2 divide-y divide-slate-100">
                     {status.jobs.map(j => <li key={j.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">

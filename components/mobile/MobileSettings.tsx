@@ -1,56 +1,59 @@
-import Spinner from '../ui/Spinner';
-import { useRestartDraft } from '../../hooks/useRestartBlocker';
-import { requestAppRestart } from '../../lib/appUpdates';
-import { formatNumber } from '../../utils/numberFormat';
-import PricingRulesSettings from '../PricingRulesSettings';
-import SilverMarketPanel from '../silverMarket/SilverMarketPanel';
-
 import React, { useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, GEMINI_API_KEY } from '../../lib/supabase';
-import { useAuth } from '../AuthContext';
-import { ChevronRight, Database, LogOut, Settings, Upload } from 'lucide-react';
-import MobileScreenHeader from './MobileScreenHeader';
-import { useUI } from '../UIProvider';
-import { downloadBlob } from '../../utils/exportUtils';
+import { AlertTriangle, Clock, Download, LogOut, RefreshCw, Save, Settings, Trash2, Unplug, Upload, WifiOff } from 'lucide-react';
+import { SETTINGS_TAB_KEY } from '../../constants';
+import { useDeviceMaintenance } from '../../hooks/useDeviceMaintenance';
+import { useSettingsDraft } from '../../hooks/useSettingsDraft';
+import { requestAppRestart } from '../../lib/appUpdates';
 import { BackupExportOptions, BackupProgress, BackupRestoreOptions } from '../../lib/backupConfig';
-import BackupManagerModal, { BackupExportKind } from '../backup/BackupManagerModal';
-import { buildCanonicalMigration } from '../../lib/migrationExport';
 import { createMigrationBundle, createRecoveryBundle, encryptBackupPackage, isEncryptedBackupPackage, readBackupBytes } from '../../lib/backupPackage';
+import { buildCanonicalMigration } from '../../lib/migrationExport';
+import { api, getConnectionSummary } from '../../lib/supabase';
+import { downloadBlob } from '../../utils/exportUtils';
+import { formatNumber } from '../../utils/numberFormat';
+import AuditLogsModal from '../AuditLogsModal';
+import { useAuth } from '../AuthContext';
 import BackupProgressModal from '../BackupProgressModal';
+import PricingRulesSettings from '../PricingRulesSettings';
+import { useUI } from '../UIProvider';
+import BackupManagerModal, { BackupExportKind } from '../backup/BackupManagerModal';
+import StationsPanel from '../printing/StationsPanel';
+import { ConnectionInfo, DevicePreferences, LabelSettings, SilverPriceField } from '../settings/settingsSections';
+import { ActionRow, FoldSection, SettingsSection } from '../settings/settingsUi';
+import SilverMarketPanel from '../silverMarket/SilverMarketPanel';
 import IliosLoader from '../ui/IliosLoader';
-import { Button, Field } from '../ui/kit';
-import { FIELD_INPUT } from '../customers/customerUi';
+import Spinner from '../ui/Spinner';
+import { Button, PageTabs, type Choice } from '../ui/kit';
+import MobileScreenHeader, { MOBILE_HEADER_SURFACE } from './MobileScreenHeader';
 
-const SECTION = 'border-y border-slate-200 bg-white px-4 py-4';
-const SECTION_TITLE = 'text-base font-semibold text-slate-900';
-const ACTION_ROW = 'flex min-h-14 w-full items-center gap-3 text-left text-base font-medium text-slate-900 active:bg-slate-50 disabled:opacity-50';
+type SettingsTab = 'pricing' | 'labels' | 'device' | 'data';
 
-/** Width × height of one label, in mm. */
-function LabelSize({ title, width, height, onWidth, onHeight }: { title: string; width: number; height: number; onWidth: (value: number) => void; onHeight: (value: number) => void }) {
-    return (
-        <div role="group" aria-label={title}>
-            <h3 className="mb-2 text-sm font-medium text-slate-900">{title}</h3>
-            <div className="grid grid-cols-2 gap-3">
-                <Field label="Πλάτος (mm)"><input type="number" inputMode="numeric" value={Number.isFinite(width) ? width : ''} onChange={(e) => onWidth(parseInt(e.target.value))} className={`${FIELD_INPUT} text-right tabular-nums`} /></Field>
-                <Field label="Ύψος (mm)"><input type="number" inputMode="numeric" value={Number.isFinite(height) ? height : ''} onChange={(e) => onHeight(parseInt(e.target.value))} className={`${FIELD_INPUT} text-right tabular-nums`} /></Field>
-            </div>
-        </div>
-    );
-}
+/** Four, so that all of them fit across a phone. What a desktop calls maintenance is about this device, and sits there. */
+const TABS: ReadonlyArray<Choice<SettingsTab>> = [
+    { value: 'pricing', label: 'Τιμές' },
+    { value: 'labels', label: 'Ετικέτες' },
+    { value: 'device', label: 'Συσκευή' },
+    { value: 'data', label: 'Δεδομένα' },
+];
+
+/** The desktop remembers its place under the same key. */
+const readStoredTab = (): SettingsTab => {
+    try {
+        const stored = localStorage.getItem(SETTINGS_TAB_KEY);
+        if (stored === 'maintenance') return 'device';
+        return TABS.find(tab => tab.value === stored)?.value ?? 'pricing';
+    } catch {
+        return 'pricing';
+    }
+};
 
 export default function MobileSettings() {
-    const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: api.getSettings });
     const { signOut, profile } = useAuth();
     const { showToast, confirm } = useUI();
-    const queryClient = useQueryClient();
-    const isOnline = navigator.onLine;
     const fileInputRef = useRef<HTMLInputElement>(null);
-
-    // Local state for edits
-    const [localSettings, setLocalSettings] = useState<any>(null);
-    const [geminiKey, setGeminiKey] = useState(GEMINI_API_KEY);
-    const [isSaving, setIsSaving] = useState(false);
+    const bodyRef = useRef<HTMLDivElement>(null);
+    const [activeTab, setActiveTab] = useState<SettingsTab>(readStoredTab);
+    const [isAuditLogsOpen, setIsAuditLogsOpen] = useState(false);
+    const { isOnline, pendingSyncCount, busy, setBusy, forceSync, clearSyncQueue, wipeCache, resetConnection } = useDeviceMaintenance();
     const [isExporting, setIsExporting] = useState(false);
 
     // Backup progress modal state
@@ -64,55 +67,26 @@ export default function MobileSettings() {
     const [backupManagerMode, setBackupManagerMode] = useState<'export' | 'restore'>('export');
     const [pendingRestoreData, setPendingRestoreData] = useState<unknown>(null);
     const [pendingEncryptedBackup, setPendingEncryptedBackup] = useState<Uint8Array | null>(null);
-    const settingsRestart = useRestartDraft('Ρυθμίσεις', { settings: localSettings, key: geminiKey }, { enabled: !!localSettings, busy: isSaving || isExporting });
+    const {
+        saved, settings, setSettings, updateSettings, geminiKey, setGeminiKey, devicePrefs, setDevicePrefs, updateLabelPrefs,
+        silverError, labelsError, isDirty, isSaving, save, discard,
+    } = useSettingsDraft({ busy: busy || isExporting });
 
+    const openTab = (tab: SettingsTab) => {
+        setActiveTab(tab);
+        if (bodyRef.current) bodyRef.current.scrollTop = 0;
+        try { localStorage.setItem(SETTINGS_TAB_KEY, tab); } catch { /* per-device convenience only */ }
+    };
 
-    // Initialize local state when data loads
-    React.useEffect(() => {
-        if (settings && !settingsRestart.dirty) {
-            settingsRestart.markSaved({ settings: settings, key: geminiKey });
-            setLocalSettings(settings);
-        }
-    }, [settings]);
+    /** Opens the section to correct, at the message that says what is wrong. */
+    const showInvalid = (tab: SettingsTab) => {
+        openTab(tab);
+        requestAnimationFrame(() => bodyRef.current?.querySelector('[role="alert"]')?.scrollIntoView?.({ block: 'center' }));
+    };
 
     const handleLogout = () => {
         localStorage.removeItem('ILIOS_LOCAL_MODE');
         signOut();
-    };
-
-    const handleLocalUpdate = (field: string, value: any) => {
-        setLocalSettings((prev: any) => ({ ...prev, [field]: value }));
-    };
-
-    const handleSaveAll = async () => {
-        if (!localSettings) return;
-        const isPositive = (value: number) => Number.isFinite(value) && value > 0;
-        if (!isPositive(localSettings.silver_price_gram)) {
-            showToast('Η τιμή ασημιού πρέπει να είναι μεγαλύτερη του 0.', 'error');
-            return;
-        }
-        if (![localSettings.barcode_width_mm, localSettings.barcode_height_mm, localSettings.retail_barcode_width_mm, localSettings.retail_barcode_height_mm].every(isPositive)) {
-            showToast('Οι διαστάσεις ετικετών πρέπει να είναι μεγαλύτερες του 0.', 'error');
-            return;
-        }
-        setIsSaving(true);
-        try {
-            // Use central API method for persistence (local + cloud)
-            await api.updateSettings(localSettings);
-            settingsRestart.markSaved();
-            void queryClient.invalidateQueries({ queryKey: ['settings'] });
-
-            if (geminiKey !== GEMINI_API_KEY) {
-                localStorage.setItem('VITE_GEMINI_API_KEY', geminiKey);
-                requestAppRestart('Οι αλλαγές αποθηκεύτηκαν. Επανεκκινήστε όταν είστε έτοιμοι.');
-            } else {
-                showToast("Οι ρυθμίσεις αποθηκεύτηκαν.", "success");
-            }
-        } catch (e) {
-            showToast("Σφάλμα αποθήκευσης.", "error");
-        } finally {
-            setIsSaving(false);
-        }
     };
 
     const runExport = async (options: BackupExportOptions, format: BackupExportKind, password?: string) => {
@@ -189,6 +163,7 @@ export default function MobileSettings() {
         setBackupErrors([]);
         setBackupModalTitle('Επαναφορά Backup');
         setIsBackupModalOpen(true);
+        setBusy(true);
 
         try {
             if ((options.mode ?? 'merge') !== 'merge') {
@@ -224,6 +199,7 @@ export default function MobileSettings() {
             setBackupSummary(error?.message || 'Σφάλμα επαναφοράς.');
             setBackupComplete(true);
         } finally {
+            setBusy(false);
             setPendingRestoreData(null);
             if (fileInputRef.current) fileInputRef.current.value = '';
         }
@@ -250,92 +226,117 @@ export default function MobileSettings() {
         }
     };
 
-    if (!localSettings) return <IliosLoader withHeader variant="section" detail="Ρυθμίσεις" />;
+    if (!settings) return <IliosLoader withHeader variant="section" detail="Ρυθμίσεις" />;
+
+    const renderPricing = () => (
+        <>
+            <SilverMarketPanel
+                savedPrice={saved?.silver_price_gram}
+                controls={<SilverPriceField onPhone settings={settings} error={silverError} onChange={value => updateSettings({ silver_price_gram: value })} />}
+            />
+            <PricingRulesSettings folded settings={settings} onChange={setSettings} />
+        </>
+    );
+
+    const renderLabels = () => (
+        <>
+            <StationsPanel />
+            <LabelSettings settings={settings} error={labelsError} onChange={updateSettings} prefs={devicePrefs.labels} onPrefsChange={updateLabelPrefs} />
+        </>
+    );
+
+    const renderDevice = () => (
+        <>
+            <section aria-label="Λογαριασμός" className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white py-3 pl-5 pr-3">
+                <div className="min-w-0 flex-1">
+                    <div className="truncate text-base font-semibold text-slate-900">{profile?.full_name || 'Χρήστης'}</div>
+                    <div className="truncate text-sm text-slate-500">{profile?.email}</div>
+                </div>
+                <Button variant="danger-quiet" icon={LogOut} className="h-11 px-3" onClick={handleLogout}>Αποσύνδεση</Button>
+            </section>
+            <ConnectionInfo isOnline={isOnline} pendingSyncCount={pendingSyncCount}>
+                <ActionRow
+                    title="Συγχρονισμός εκκρεμοτήτων"
+                    description={isOnline ? 'Ανεβάζει τώρα τις αλλαγές που περιμένουν στην ουρά.' : 'Απαιτείται σύνδεση στο διαδίκτυο.'}
+                    action="Συγχρονισμός"
+                    icon={isOnline ? RefreshCw : WifiOff}
+                    busy={busy}
+                    disabled={busy || !isOnline}
+                    onClick={forceSync}
+                />
+            </ConnectionInfo>
+            <DevicePreferences
+                localImages={devicePrefs.localImages}
+                onLocalImagesChange={localImages => setDevicePrefs(prev => ({ ...prev, localImages }))}
+                geminiKey={geminiKey}
+                onGeminiKeyChange={setGeminiKey}
+                geminiKeyFromEnv={getConnectionSummary().geminiKeyFromEnv}
+            />
+            {/* Folded: nothing here is needed on an ordinary day, and it all deletes something. */}
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <FoldSection danger title="Αν κάτι κολλήσει" value="Θα σας ρωτήσουμε πριν γίνει οτιδήποτε">
+                    <div className="divide-y divide-slate-100 border-t border-slate-100">
+                        <ActionRow danger title="Αλλαγές που κόλλησαν" description="Σβήνει οριστικά όσες αλλαγές δεν ανέβηκαν ακόμη." action="Διαγραφή τους" icon={AlertTriangle} disabled={busy} onClick={clearSyncQueue} />
+                        <ActionRow danger title="Μνήμη της συσκευής" description="Σβήνει ό,τι έχει αποθηκευτεί μόνο σε αυτή τη συσκευή και τα φορτώνει ξανά." action="Διαγραφή μνήμης" icon={Trash2} disabled={busy} onClick={wipeCache} />
+                        <ActionRow danger title="Αλλαγή σύνδεσης" description="Αφαιρεί τα στοιχεία σύνδεσης από αυτή τη συσκευή." action="Αλλαγή σύνδεσης" icon={Unplug} disabled={busy || isSaving} onClick={resetConnection} />
+                    </div>
+                </FoldSection>
+            </div>
+        </>
+    );
+
+    const renderData = () => (
+        <>
+            <SettingsSection title="Αντίγραφα ασφαλείας">
+                <ActionRow
+                    primary
+                    title="Δημιουργία backup / εξαγωγή"
+                    description="Πλήρες backup για επαναφορά ή πακέτο μεταφοράς για άλλο ERP."
+                    action="Δημιουργία"
+                    icon={Download}
+                    busy={isExporting}
+                    disabled={isExporting || busy}
+                    onClick={() => { setBackupManagerMode('export'); setIsBackupManagerOpen(true); }}
+                />
+                <ActionRow
+                    title="Επαναφορά από backup"
+                    description="Από αρχείο .iliosbackup ή .json. Πριν από την εφαρμογή βλέπετε τι θα αντικατασταθεί."
+                    action="Επιλογή αρχείου"
+                    icon={Upload}
+                    disabled={isExporting || busy}
+                    onClick={() => fileInputRef.current?.click()}
+                />
+            </SettingsSection>
+            <SettingsSection title="Ιστορικό">
+                <ActionRow title="Ιστορικό ενεργειών" description="Ποιος άλλαξε τι και πότε στο σύστημα." action="Άνοιγμα" icon={Clock} onClick={() => setIsAuditLogsOpen(true)} />
+            </SettingsSection>
+        </>
+    );
+
+    const content: Record<SettingsTab, () => React.ReactNode> = { pricing: renderPricing, labels: renderLabels, device: renderDevice, data: renderData };
 
     return (
         <div className="flex h-full min-h-0 flex-col bg-slate-50">
-            <MobileScreenHeader icon={Settings} title="Ρυθμίσεις" />
-            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pb-6 pt-3">
-                <section aria-label="Λογαριασμός" className={`${SECTION} flex items-center gap-3 py-3!`}>
-                    <div className="min-w-0 flex-1">
-                        <div className="truncate text-base font-semibold text-slate-900">{profile?.full_name || 'Χρήστης'}</div>
-                        <div className="truncate text-sm text-slate-500">{profile?.email}</div>
-                    </div>
-                    <Button variant="danger-quiet" icon={LogOut} className="-mr-2 h-11 px-3" onClick={handleLogout}>Αποσύνδεση</Button>
-                </section>
+            <header className={`${MOBILE_HEADER_SURFACE} border-b-0`}>
+                <MobileScreenHeader sticky={false} icon={Settings} title="Ρυθμίσεις" />
+                <PageTabs<SettingsTab> label="Ενότητες ρυθμίσεων" value={activeTab} options={TABS} onChange={openTab} className="px-4 max-[359px]:gap-4! [&>button]:min-h-11" />
+            </header>
+            <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto">
+                <div className="space-y-4 px-4 pb-6 pt-4">{content[activeTab]()}</div>
+            </div>
+            <input type="file" accept=".json,.iliosbackup" className="hidden" ref={fileInputRef} onChange={handleRestoreFilePick} />
 
-                <div className="px-4">
-                    <SilverMarketPanel
-                        savedPrice={settings?.silver_price_gram}
-                        controls={(
-                            <Field label="Επεξεργασία τιμής προγράμματος (€/g)">
-                                <input
-                                    type="number" inputMode="decimal" step="0.001"
-                                    value={Number.isFinite(localSettings.silver_price_gram) ? localSettings.silver_price_gram : ''}
-                                    onChange={(e) => handleLocalUpdate('silver_price_gram', e.currentTarget.valueAsNumber)}
-                                    className={`${FIELD_INPUT} text-right font-semibold tabular-nums`}
-                                />
-                            </Field>
-                        )}
-                    />
+            {isDirty && (
+                <div className="flex shrink-0 items-center gap-2 border-t border-slate-200 bg-white px-4 py-3">
+                    <span role="status" className="sr-only">Υπάρχουν μη αποθηκευμένες αλλαγές</span>
+                    <Button size="lg" onClick={discard} disabled={isSaving}>Απόρριψη</Button>
+                    <Button variant="primary" size="lg" className="min-w-0 flex-1" onClick={() => save(showInvalid)} disabled={isSaving}>
+                        {isSaving ? <Spinner size={18} aria-hidden /> : <Save size={18} aria-hidden />} Αποθήκευση
+                    </Button>
                 </div>
+            )}
 
-                <div className="px-4"><PricingRulesSettings settings={localSettings} onChange={setLocalSettings} /></div>
-
-                <section className={`${SECTION} space-y-4`}>
-                    <h2 className={SECTION_TITLE}>Διαστάσεις ετικετών</h2>
-                    <LabelSize
-                        title="Ετικέτα χονδρικής"
-                        width={localSettings.barcode_width_mm}
-                        height={localSettings.barcode_height_mm}
-                        onWidth={(value) => handleLocalUpdate('barcode_width_mm', value)}
-                        onHeight={(value) => handleLocalUpdate('barcode_height_mm', value)}
-                    />
-                    <LabelSize
-                        title="Ετικέτα λιανικής"
-                        width={localSettings.retail_barcode_width_mm}
-                        height={localSettings.retail_barcode_height_mm}
-                        onWidth={(value) => handleLocalUpdate('retail_barcode_width_mm', value)}
-                        onHeight={(value) => handleLocalUpdate('retail_barcode_height_mm', value)}
-                    />
-                </section>
-
-                <section className={SECTION}>
-                    <h2 className={SECTION_TITLE}>Backup & Δεδομένα</h2>
-                    <div className="mt-1 divide-y divide-slate-100">
-                        <button type="button" onClick={() => { setBackupManagerMode('export'); setIsBackupManagerOpen(true); }} disabled={isExporting} className={ACTION_ROW}>
-                            {isExporting ? <Spinner size={18} className="shrink-0 text-slate-500" aria-hidden /> : <Database size={18} className="shrink-0 text-slate-500" aria-hidden />}
-                            <span className="flex-1">Backup & Εξαγωγή</span>
-                            <ChevronRight size={18} className="shrink-0 text-slate-400" aria-hidden />
-                        </button>
-                        <button type="button" onClick={() => fileInputRef.current?.click()} className={ACTION_ROW}>
-                            <Upload size={18} className="shrink-0 text-slate-500" aria-hidden />
-                            <span className="flex-1">Επαναφορά από Backup</span>
-                            <ChevronRight size={18} className="shrink-0 text-slate-400" aria-hidden />
-                        </button>
-                    </div>
-                    <input type="file" accept=".json,.iliosbackup" className="hidden" ref={fileInputRef} onChange={handleRestoreFilePick} />
-                </section>
-
-                <section className={`${SECTION} space-y-4`}>
-                    <h2 className={SECTION_TITLE}>Σύνδεση</h2>
-                    <div className="flex items-center justify-between gap-3 text-sm">
-                        <span className="text-slate-600">Κατάσταση δικτύου</span>
-                        <span className={`inline-flex items-center gap-2 font-semibold ${isOnline ? 'text-emerald-700' : 'text-red-700'}`}>
-                            <span className={`h-2 w-2 rounded-full ${isOnline ? 'bg-emerald-600' : 'bg-red-600'}`} aria-hidden /> {isOnline ? 'Σε σύνδεση' : 'Εκτός σύνδεσης'}
-                        </span>
-                    </div>
-                    <Field label="Κλειδί Gemini API">
-                        <input type="password" autoComplete="off" value={geminiKey} onChange={(e) => setGeminiKey(e.target.value)} placeholder="AIzaSy..." className={`${FIELD_INPUT} font-mono`} />
-                    </Field>
-                </section>
-            </div>
-
-            <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-3">
-                <Button variant="primary" size="lg" className="w-full" onClick={handleSaveAll} disabled={isSaving}>
-                    {isSaving ? <><Spinner size={18} aria-hidden /> Αποθήκευση…</> : 'Αποθήκευση Αλλαγών'}
-                </Button>
-            </div>
+            {isAuditLogsOpen && <AuditLogsModal onClose={() => setIsAuditLogsOpen(false)} />}
 
             <BackupManagerModal
                 isOpen={isBackupManagerOpen}

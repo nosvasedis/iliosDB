@@ -77,6 +77,13 @@ and the gold of the Ilios sun. The jewellery photographs and the numbers are the
 - The restart carries the sun to the opening screen (`RestartVeil`, same markup as index.html), so the reload shows no cut.
 - `ilios-press` (a button that gives under the finger) belongs to moments like this one, not to every button.
 
+## Settings
+
+- `components/settings` holds the parts, `useSettingsDraft` the one draft, checks and save, for desktop and phone alike. A new setting goes there once.
+- The phone has four sections, all visible at once. Long groups of numbers are a `FoldSection`: closed, it shows the values.
+- The save bar appears only when something changed. A value that needs a correction opens its section.
+- `StationsPanel` acts at once and is not part of the draft.
+
 ## Notices and label printing
 
 - `showToast` for a finished act; `notify` when the same notice moves on (progress, then the result) or offers one button. Time stops while the pointer is on it.

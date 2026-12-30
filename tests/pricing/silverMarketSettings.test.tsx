@@ -71,7 +71,7 @@ afterEach(() => {
 
 describe('silver market settings and overview', () => {
   it.each([
-    ['desktop', SettingsPage, 'Αποθήκευση'], ['mobile', MobileSettings, 'Αποθήκευση Αλλαγών'],
+    ['desktop', SettingsPage, 'Αποθήκευση'], ['mobile', MobileSettings, 'Αποθήκευση'],
   ] as const)('keeps the %s pricing draft and saved value independent of market refreshes', async (_formFactor, Settings, saveLabel) => {
     mount(<Settings />);
     await screen.findByText('1,300', {}, { timeout: 5000 });

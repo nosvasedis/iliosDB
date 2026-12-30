@@ -1,3 +1,4 @@
+import { SETTINGS_TAB_KEY } from './constants';
 import React, { Suspense, useCallback, useState } from 'react';
 import { FilePlus2, LayoutGrid, Search, UserPlus } from 'lucide-react';
 import MobileLayout from './components/mobile/MobileLayout';
@@ -341,7 +342,7 @@ export default function MobileApp({ isOnline = true, isSyncing = false, pendingI
       </MobileLayout>
 
       {activePage !== 'settings' && activePage !== 'order-builder' && !menuOpen && !searchOpen && !selectedProduct && (
-        <PricingScenarioNotice settings={settings} onOpenSettings={() => handleNavigate('settings')} />
+        <PricingScenarioNotice settings={settings} onOpenSettings={() => { localStorage.setItem(SETTINGS_TAB_KEY, 'pricing'); handleNavigate('settings'); }} />
       )}
 
       {menuOpen && (
