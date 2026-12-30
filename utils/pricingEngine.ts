@@ -335,6 +335,16 @@ export function findProductByScannedCode<
     return null;
 }
 
+/**
+ * The variant a scanned code stands for. A main code is enough when the product has no variants or only
+ * one; with more to choose from, `null` says that the order would not know which one to make.
+ */
+export function resolveScannedVariant(product: Product, variant: ProductVariant | undefined): ProductVariant | undefined | null {
+  const variants = product.variants || [];
+  if (variant || variants.length === 0) return variant;
+  return variants.length === 1 ? variants[0] : null;
+}
+
 /** Where a variant's saved description can be read: the text itself, or the product that holds the variant. */
 export type VariantDescriptionSource = string | { variants?: ReadonlyArray<{ suffix: string; description?: string | null }> | null } | null;
 

@@ -9,7 +9,7 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { Product, ProductVariant, Order, OrderItem, Customer, OrderStatus, VatRegime, Collection, ItemPriceDelta, PriceChangeRecord, PriceSyncPreview } from '../types';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, INTERNAL_CUSTOMER_ID, INTERNAL_CUSTOMER_NAME, RETAIL_CUSTOMER_ID, RETAIL_CUSTOMER_NAME } from '../lib/supabase';
-import { formatCurrency, splitSkuComponents, getVariantComponents, findProductByScannedCode } from '../utils/pricingEngine';
+import { formatCurrency, splitSkuComponents, getVariantComponents, findProductByScannedCode, resolveScannedVariant } from '../utils/pricingEngine';
 import { normalizedIncludes } from '../utils/greekSearch';
 import { generateOrderId } from '../utils/orderUtils';
 import { getSizingInfo, ProductSizingInfo } from '../utils/sizing';
@@ -645,24 +645,19 @@ export function useOrderState({ initialOrder, products, customers, collections, 
             return;
         }
 
-        const { product, variant } = match;
+        const { product } = match;
         if (product.is_component) {
             showToast(`Το ${product.sku} είναι εξάρτημα και δεν διατίθεται για πώληση.`, 'error');
             return;
         }
-        if (!variant) {
-            const hasVariants = product.variants && product.variants.length > 0;
-            const isSingleLustre = hasVariants && product.variants!.length === 1 && product.variants![0].suffix === '';
-            if (hasVariants && !isSingleLustre) {
-                showToast('Παρακαλώ επιλέξτε συγκεκριμένη παραλλαγή.', 'error');
-                setActiveMaster(product);
-                setCandidateProducts([product]);
-                setSkuMatches(null);
-                if (product.variants) {
-                    setFilteredVariants(product.variants.map(v => ({ variant: v, suffix: v.suffix, desc: v.description })));
-                }
-                return;
-            }
+        const variant = resolveScannedVariant(product, match.variant);
+        if (variant === null) {
+            showToast('Παρακαλώ επιλέξτε συγκεκριμένη παραλλαγή.', 'error');
+            setActiveMaster(product);
+            setCandidateProducts([product]);
+            setSkuMatches(null);
+            setFilteredVariants(product.variants!.map(v => ({ variant: v, suffix: v.suffix, desc: v.description })));
+            return;
         }
         _addItemToOrder(product, variant ?? null, scanQty, selectedSize || sizedInput.size || '', itemNotes, selectedCordColor, selectedEnamelColor);
         setScanInput('');
@@ -690,14 +685,11 @@ export function useOrderState({ initialOrder, products, customers, collections, 
             if (match.product.is_component) {
                 showToast('Δεν επιτρέπεται η προσθήκη εξαρτημάτων στην εντολή.', 'error');
             } else {
-                const { product, variant } = match;
-                if (!variant) {
-                    const hasVariants = product.variants && product.variants.length > 0;
-                    const isSingleLustre = hasVariants && product.variants!.length === 1 && product.variants![0].suffix === '';
-                    if (hasVariants && !isSingleLustre) {
-                        showToast(`Ο κωδικός ${code} είναι κύριος κωδικός. Παρακαλώ σκανάρετε την παραλλαγή.`, 'error');
-                        return;
-                    }
+                const { product } = match;
+                const variant = resolveScannedVariant(product, match.variant);
+                if (variant === null) {
+                    showToast(`Ο κωδικός ${code} είναι κύριος κωδικός. Παρακαλώ σκανάρετε την παραλλαγή.`, 'error');
+                    return;
                 }
                 const unitPrice = getOrderCatalogPrice(product, variant?.suffix, priceMode);
                 const newItem: OrderItem = {
@@ -715,7 +707,7 @@ export function useOrderState({ initialOrder, products, customers, collections, 
                     );
                     if (existingIdx >= 0) {
                         const updated = [...prev];
-                        updated[existingIdx].quantity += 1;
+                        updated[existingIdx] = { ...updated[existingIdx], quantity: updated[existingIdx].quantity + 1 };
                         return updated;
                     }
                     return [newItem, ...prev];

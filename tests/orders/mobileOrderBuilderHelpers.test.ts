@@ -14,9 +14,9 @@ import {
   buildMobileOrderBuilderItems,
   hydrateMobileOrderBuilderDraft,
   parseMobileOrderBuilderDraft,
-  resolveScannedVariant,
   serializeMobileOrderBuilderDraft,
 } from '../../features/orders/mobileOrderBuilderHelpers';
+import { resolveScannedVariant } from '../../utils/pricingEngine';
 
 const makeProduct = (overrides: Partial<Product>): Product =>
   ({

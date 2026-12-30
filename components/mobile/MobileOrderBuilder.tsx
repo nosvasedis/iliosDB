@@ -19,7 +19,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { INTERNAL_CUSTOMER_ID, INTERNAL_CUSTOMER_NAME, RETAIL_CUSTOMER_ID, RETAIL_CUSTOMER_NAME } from '../../lib/supabase';
 import InternalOrderNotice from '../orders/InternalOrderNotice';
-import { formatCurrency, getVariantComponents, findProductByScannedCode } from '../../utils/pricingEngine';
+import { formatCurrency, getVariantComponents, findProductByScannedCode, resolveScannedVariant } from '../../utils/pricingEngine';
 import SkuColorizedText from '../SkuColorizedText';
 import FulfillmentModeToggle from '../consignments/FulfillmentModeToggle';
 import ConsignmentBadge from '../consignments/ConsignmentBadge';
@@ -73,7 +73,6 @@ import {
     buildMobileOrderBuilderVariantGroups,
     hydrateMobileOrderBuilderDraft,
     parseMobileOrderBuilderDraft,
-    resolveScannedVariant,
     serializeMobileOrderBuilderDraft,
 } from '../../features/orders/mobileOrderBuilderHelpers';
 import { MOBILE_HEADER_SURFACE } from './MobileScreenHeader';

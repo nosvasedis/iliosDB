@@ -27,16 +27,6 @@ export interface MobileOrderBuilderItemEditState {
   editEnamelColor?: OrderItem['enamel_color'];
 }
 
-/**
- * The variant a scanned code stands for. A main code is enough when the product has no variants or only
- * one; with more to choose from, `null` says that the order would not know which one to make.
- */
-export function resolveScannedVariant(product: Product, variant: ProductVariant | undefined): ProductVariant | undefined | null {
-  const variants = product.variants || [];
-  if (variant || variants.length === 0) return variant;
-  return variants.length === 1 ? variants[0] : null;
-}
-
 /** Adds a line on top, or raises the quantity of the same line when it is already in the order. */
 export function addMobileOrderBuilderItem(items: OrderItem[], added: OrderItem): OrderItem[] {
   const key = getOrderItemMatchKey(added);

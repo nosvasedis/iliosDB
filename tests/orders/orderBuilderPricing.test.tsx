@@ -88,6 +88,26 @@ describe('order builder pricing controls', () => {
         expect(builder!.state.pendingOrderRangeReview?.rows).toHaveLength(2);
     });
 
+    it('takes the only variant of a main code on desktop, and refuses when there are several', () => {
+        const make = (sku: string, suffixes: string[]) => ({ ...products[0], sku, prefix: 'PN', variants: suffixes.map(suffix => ({ suffix, description: suffix, selling_price: 25 })) }) as Product;
+        const list = [make('PN100', ['']), make('PN200', ['P']), make('PN300', ['P', 'X'])];
+        let builder: ReturnType<typeof useOrderState>;
+        function Harness() {
+            builder = useOrderState({ products: list, customers: [], onBack: vi.fn() });
+            return null;
+        }
+        mount(<Harness />);
+        const lines = () => builder!.state.selectedItems.map(item => `${item.sku}${item.variant_suffix}×${item.quantity} ${item.price_at_order}`);
+        for (const code of ['PN100', 'PN200', 'PN300']) act(() => builder!.actions.handleScanInOrder(code));
+        expect(lines()).toEqual(['PN200P×1 25', 'PN100×1 25']);
+        for (const code of ['PN200', 'PN300']) {
+            act(() => builder!.actions.handleSmartInput({ target: { value: code } } as any));
+            act(() => builder!.actions.executeAddItem());
+        }
+        expect(lines()).toEqual(['PN200P×2 25', 'PN100×1 25']);
+        expect(builder!.state.filteredVariants.map(v => v.suffix)).toEqual(['P', 'X']);
+    });
+
     it('keeps mobile rings editable through the dash and saves the selected size', async () => {
         const sizedProducts = [{ ...products[0], sku: 'RN001', prefix: 'RN', variants: [{ suffix: 'P', description: 'Πατίνα', selling_price: 10 }] }] as Product[];
         mount(<MobileOrderBuilder onBack={vi.fn()} initialOrder={{ ...order, items: [] }} products={sizedProducts} />);
