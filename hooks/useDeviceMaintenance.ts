@@ -75,6 +75,7 @@ export function useDeviceMaintenance() {
                 requestAppRestart('Οι αλλαγές αποθηκεύτηκαν. Επανεκκινήστε όταν είστε έτοιμοι.');
             } catch (err) {
                 showToast("Δεν έγινε. Δοκιμάστε ξανά.", "error");
+            } finally {
                 setBusy(false);
             }
         }
@@ -95,6 +96,7 @@ export function useDeviceMaintenance() {
                 requestAppRestart('Οι αλλαγές αποθηκεύτηκαν. Επανεκκινήστε όταν είστε έτοιμοι.');
             } catch (err) {
                 showToast("Δεν έγινε. Δοκιμάστε ξανά.", "error");
+            } finally {
                 setBusy(false);
             }
         }
