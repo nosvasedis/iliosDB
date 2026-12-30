@@ -172,6 +172,20 @@ export function buildPartyBalances(
   }).sort((a, b) => b.balance - a.balance);
 }
 
+/** Unpaid bills of nobody in particular: a taxi, a repair. They are owed as much as those of a partner. */
+export function openBillsWithoutParty(expenses: readonly FinanceExpense[]): OpenExpense[] {
+  return expenses
+    .filter((expense) => !expense.party_id && isBookedExpense(expense))
+    .map((expense) => ({ expense, open: roundMoney(expense.amount_gross - expense.paid_amount), dueDate: expenseDueDate(expense) }))
+    .filter((row) => row.open > 0.004)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+}
+
+/** What is really left to pay per expense, after payments on account. An expense that is missing owes nothing. */
+export function openByExpense(partyBalances: readonly PartyBalance[], withoutParty: readonly OpenExpense[]): Map<string, OpenExpense> {
+  return new Map([...partyBalances.flatMap((balance) => balance.open), ...withoutParty].map((row) => [row.expense.id, row]));
+}
+
 export interface PartyStatementRow {
   date: string;
   kind: 'expense' | 'payment';

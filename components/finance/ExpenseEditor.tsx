@@ -1,402 +1,248 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarClock, Camera, Check, FileText, Paperclip, Plus, Receipt, Trash2 } from 'lucide-react';
-import type { GlobalSettings, Supplier } from '../../types';
+import { CalendarClock, Check, Receipt, Trash2 } from 'lucide-react';
+import { categoryBreadcrumb, categoryColor, categoryIconKey } from '../../features/finance/categoryTree';
+import { frequentExpenses } from '../../features/finance/expenseSuggestions';
+import { formatEuro, PAYMENT_METHOD_LABELS } from '../../features/finance/financeMath';
+import type { FinanceExpenseSource, FinancePartyKind } from '../../features/finance/types';
 import { useUI } from '../UIProvider';
-import { useFinanceMutation } from '../../hooks/api/useFinance';
-import { financeRepository } from '../../features/finance/repository';
-import { categoryBreadcrumb, categoryColor, flattenTree, buildCategoryTree, inheritedCategoryValue, categoryIconKey } from '../../features/finance/categoryTree';
-import { computeAmounts, recentCategoryIds } from '../../features/finance/expenseLedger';
-import { addDays, formatEuro, roundMoney, toIsoDate } from '../../features/finance/financeMath';
-import type { FinanceBilling, FinanceCategory, FinanceExpense, FinanceExpenseLine, FinancePaymentMethod, FinanceWorkspace } from '../../features/finance/types';
-import { uploadFinanceAttachment } from '../../features/finance/attachments';
-import CategoryEditorModal from './CategoryEditor';
-import {
-  AmountInput,
-  amountToInput,
-  BillingToggle,
-  CategoryGlyph,
-  Field,
-  FinanceModal,
-  GroupField,
-  inputClass,
-  parseAmount,
-  PaymentMethodPicker,
-  SaveButton,
-  secondaryButton,
-} from './financeUi';
-import { Button, FilterChip, IconButton, SearchField, SegmentedControl } from '../ui/kit';
+import { Button, SegmentedControl } from '../ui/kit';
+import CategoryPicker from './CategoryPicker';
+import { BillingCards, DuplicateNote, ExpenseLines, LastAmount, MadePayments, PaidQuestion, PhotoField, VatRow } from './ExpenseParts';
+import { AmountInput, CategoryGlyph, Field, FinanceModal, GroupField, inputClass, SaveButton, useGuardedClose } from './financeUi';
+import PartyPicker from './PartyPicker';
+import { DatePick, Fold, PAST_DAYS, Recap, StepWindow, whenPhrase, type Step } from './steps';
+import { useExpenseDraft, type ExpenseDraft, type ExpenseEditorProps } from './useExpenseDraft';
 
-const VAT_OPTIONS = [0.24, 0.13, 0.06, 0];
+const SOURCE_LABELS: Record<Exclude<FinanceExpenseSource, 'manual'>, string> = {
+  supplier_order: 'από παραγγελία σε προμηθευτή',
+  worker_statement: 'από δουλειά συνεργάτη',
+  commission: 'από προμήθεια πλασιέ',
+  recurring: 'από τακτικό λογαριασμό',
+};
 
-interface Props {
-  workspace: FinanceWorkspace;
-  parties: Supplier[];
-  settings?: GlobalSettings | null;
-  initial?: Partial<FinanceExpense>;
-  onClose: () => void;
+const partyKindFor = (draft: ExpenseDraft): FinancePartyKind =>
+  draft.linkKind === 'worker' ? 'worker' : draft.linkKind === 'utility' ? 'utility' : 'supplier';
+
+/** A new expense is asked step by step; one that exists opens whole, to be corrected in place. */
+export default function ExpenseEditor(props: ExpenseEditorProps) {
+  const [round, setRound] = useState(0);
+  const { initial } = props;
+  if (initial?.id && initial.status !== 'expected') return <ExpenseForm {...props} />;
+  return <ExpenseWizard key={round} {...props} initial={round === 0 ? initial : {}} onAgain={() => setRound((value) => value + 1)} />;
 }
 
-export default function ExpenseEditor({ workspace, parties, settings, initial = {}, onClose }: Props) {
+function AmountModeSwitch({ draft }: { draft: ExpenseDraft }) {
+  return (
+    <SegmentedControl
+      size="sm"
+      label="Πώς γράφετε το ποσό"
+      value={draft.useLines ? 'lines' : 'total'}
+      onChange={(value) => draft.setUseLines(value === 'lines')}
+      options={[{ value: 'total', label: 'Μόνο το σύνολο' }, { value: 'lines', label: 'Αναλυτικά' }]}
+    />
+  );
+}
+
+function Details({ draft }: { draft: ExpenseDraft }) {
+  return (
+    <>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Περιγραφή"><input value={draft.description} onChange={(event) => draft.setDescription(event.target.value)} placeholder={draft.category?.name || 'π.χ. Λογαριασμός Σεπτεμβρίου'} className={inputClass} /></Field>
+        <Field label="Αριθμός παραστατικού"><input value={draft.docRef} onChange={(event) => draft.setDocRef(event.target.value)} placeholder="π.χ. ΤΔΑ 1542" className={inputClass} /></Field>
+      </div>
+      <Field label="Σημείωση"><textarea value={draft.notes} onChange={(event) => draft.setNotes(event.target.value)} rows={2} className={inputClass} /></Field>
+    </>
+  );
+}
+
+function ExpenseWizard({ onAgain, ...props }: ExpenseEditorProps & { onAgain: () => void }) {
+  const draft = useExpenseDraft(props);
+  const { workspace, parties, isExpected, category, amounts, today, paid } = draft;
+  const [step, setStep] = useState(draft.categoryId ? 'amount' : 'what');
+  const frequent = useMemo(
+    () => frequentExpenses(workspace.expenses, today).filter((row) => workspace.categories.some((entry) => entry.id === row.categoryId && !entry.is_archived)),
+    [workspace, today],
+  );
+  const partyName = (id: string | null) => parties.find((party) => party.id === id)?.name;
+
+  const steps: Step[] = [
+    { id: 'what', label: 'Τι ήταν', question: draft.party && !draft.categoryId ? `Τι πήρατε από: ${draft.party.name};` : 'Για ποιο πράγμα ήταν;', answer: category?.name, missing: draft.categoryId ? null : 'Διαλέξτε πρώτα τι ήταν.' },
+    { id: 'amount', label: 'Πόσο', question: isExpected ? 'Πόσο βγήκε ο λογαριασμός;' : 'Πόσο ήταν;', answer: formatEuro(amounts.gross), missing: amounts.gross > 0 ? null : 'Γράψτε το ποσό.' },
+    {
+      id: 'paid', label: 'Πληρωμή', question: 'Πληρώθηκε;',
+      missing: !paid ? 'Πείτε μας αν πληρώθηκε.' : paid === 'part' && draft.paidAmount <= 0 ? 'Γράψτε πόσα δώσατε.' : paid === 'part' && draft.paidAmount > draft.remaining + 0.004 ? 'Δώσατε περισσότερα από όσα είναι το έξοδο.' : null,
+    },
+  ];
+
+  return (
+    <StepWindow
+      icon={Receipt}
+      title={isExpected ? draft.description || 'Ήρθε ο λογαριασμός' : 'Νέο έξοδο'}
+      steps={steps}
+      current={step}
+      onStep={setStep}
+      onClose={draft.onClose}
+      onSave={() => draft.submit()}
+      saveLabel="Αποθήκευση"
+      busy={draft.busy}
+      dirty={draft.dirty}
+      extraActions={isExpected ? null : (
+        <Button disabled={draft.busy || !!steps[2].missing} onClick={() => draft.submit(onAgain)}>Αποθήκευση και άλλο ένα</Button>
+      )}
+    >
+      {step === 'what' ? (
+        <div className="space-y-6">
+          {frequent.length > 1 && !draft.partyId ? (
+            <GroupField label="Αυτά που γράφετε συχνά">
+              <div className="grid gap-2 sm:grid-cols-2">
+                {frequent.map((row) => {
+                  const entry = workspace.categories.find((item) => item.id === row.categoryId)!;
+                  const from = partyName(row.partyId);
+                  return (
+                    <button
+                      key={row.key}
+                      type="button"
+                      onClick={() => { draft.chooseCategory(row.categoryId, { partyId: row.partyId, description: null }); setStep('amount'); }}
+                      className="flex min-h-14 min-w-0 items-center gap-3 rounded-2xl bg-slate-100 px-3 py-2 text-left transition-colors hover:bg-laurel-50"
+                    >
+                      <CategoryGlyph icon={categoryIconKey(row.categoryId, workspace.categories)} color={categoryColor(row.categoryId, workspace.categories)} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-slate-900">{entry.name}</span>
+                        {from ? <span className="block truncate text-xs text-slate-500">{from}</span> : null}
+                      </span>
+                      <span className="shrink-0 text-xs tabular-nums text-slate-500">{formatEuro(row.lastAmount, 0)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </GroupField>
+          ) : null}
+          <GroupField label={frequent.length > 1 && !draft.partyId ? 'Ή κάτι άλλο' : 'Κατηγορία'}>
+            <CategoryPicker workspace={workspace} parties={parties} value={draft.categoryId} onChange={(id) => { draft.chooseCategory(id); setStep('amount'); }} />
+          </GroupField>
+        </div>
+      ) : null}
+
+      {step === 'amount' ? (
+        <div className="space-y-5">
+          <div className="space-y-3">
+            {draft.useLines ? <ExpenseLines draft={draft} /> : (
+              <>
+                <AmountInput value={draft.grossInput} onChange={draft.setGrossInput} label={draft.billing === 'T' ? 'Ποσό μαζί με ΦΠΑ' : 'Ποσό'} autoFocus hero />
+                <p className="text-center text-xs text-slate-500">{draft.billing === 'T' ? 'Το τελικό ποσό, μαζί με ΦΠΑ' : 'Το ποσό που δώσατε ή θα δώσετε'}</p>
+                <LastAmount draft={draft} />
+                {isExpected ? <div className="flex justify-center"><Button variant="quiet" size="sm" icon={CalendarClock} disabled={draft.busy} onClick={draft.postpone}>Δεν ήρθε ακόμη. Θύμισέ μου σε μία εβδομάδα</Button></div> : null}
+              </>
+            )}
+            <div className="flex justify-center"><AmountModeSwitch draft={draft} /></div>
+          </div>
+          <GroupField label="Σας έδωσαν παραστατικό;"><BillingCards value={draft.billing} onChange={draft.chooseBilling} /></GroupField>
+          <VatRow draft={draft} />
+          <div className="grid gap-5 md:grid-cols-2">
+            <PartyPicker parties={parties} value={draft.partyId} onChange={draft.chooseParty} newKind={partyKindFor(draft)} />
+            <GroupField label="Ημερομηνία"><DatePick label="Ημερομηνία" value={draft.date} onChange={draft.setDate} today={today} choices={PAST_DAYS} /></GroupField>
+          </div>
+          <PhotoField draft={draft} />
+          <DuplicateNote draft={draft} />
+          <Fold title="Περισσότερα" hint="περιγραφή, αριθμός, σημείωση" open={!!draft.docRef || !!draft.notes}><Details draft={draft} /></Fold>
+        </div>
+      ) : null}
+
+      {step === 'paid' ? (
+        <div className="space-y-5">
+          <PaidQuestion draft={draft} />
+          <DuplicateNote draft={draft} />
+          {paid ? (
+            <Recap>
+              Γράφουμε <b>{formatEuro(amounts.gross)}</b> για <b>{categoryBreadcrumb(draft.categoryId, workspace.categories)}</b>
+              {draft.party ? <> από <b>{draft.party.name}</b></> : null}, {whenPhrase(draft.date, today)}, {draft.billing === 'T' ? 'με παραστατικό' : 'χωρίς παραστατικό'}.{' '}
+              {paid === 'later' ? <>Δεν έχει πληρωθεί{draft.dueDate ? <>· λήγει {whenPhrase(draft.dueDate, today)}</> : null}.</>
+                : <>Πληρώσατε <b>{formatEuro(draft.paidAmount)}</b> ({PAYMENT_METHOD_LABELS[draft.method].toLocaleLowerCase('el')}), {whenPhrase(draft.paymentDate, today)}.</>}
+            </Recap>
+          ) : null}
+        </div>
+      ) : null}
+    </StepWindow>
+  );
+}
+
+function ExpenseForm(props: ExpenseEditorProps) {
+  const draft = useExpenseDraft(props);
   const { showToast, confirm } = useUI();
-  const isNew = !initial.id;
-  const isExpected = initial.status === 'expected';
-  const today = toIsoDate(new Date());
+  const { workspace, parties, amounts, initial, category } = draft;
+  const [picking, setPicking] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const close = useGuardedClose(draft.dirty, draft.onClose);
+  const source = initial.source_kind && initial.source_kind !== 'manual' ? SOURCE_LABELS[initial.source_kind] : null;
 
-  const [categoryId, setCategoryId] = useState(initial.category_id || '');
-  const [partyId, setPartyId] = useState(initial.party_id || '');
-  const [billing, setBilling] = useState<FinanceBilling>(initial.billing || 'T');
-  const [vatRate, setVatRate] = useState(initial.vat_rate ?? (initial.billing === 'X' ? 0 : 0.24));
-  const [grossInput, setGrossInput] = useState(amountToInput(initial.amount_gross));
-  const [useLines, setUseLines] = useState((initial.lines || []).length > 0);
-  const [lines, setLines] = useState<FinanceExpenseLine[]>(initial.lines?.length ? initial.lines : [{ label: '', qty: 1, unit_price: 0 }]);
-  const [date, setDate] = useState(initial.expense_date || today);
-  const [dueDate, setDueDate] = useState(initial.due_date || '');
-  const [docRef, setDocRef] = useState(initial.doc_ref || '');
-  const [description, setDescription] = useState(initial.description || '');
-  const [notes, setNotes] = useState(initial.notes || '');
-  const [paidNow, setPaidNow] = useState(false);
-  const [method, setMethod] = useState<FinancePaymentMethod>(initial.payment_method || 'cash');
-  const [attachmentKey, setAttachmentKey] = useState(initial.attachment_key || '');
-  const [uploading, setUploading] = useState(false);
-  const [categorySearch, setCategorySearch] = useState('');
-  const [pickingCategory, setPickingCategory] = useState(!initial.category_id);
-  const [creatingCategory, setCreatingCategory] = useState<Partial<FinanceCategory> | null>(null);
-
-  const flat = useMemo(() => flattenTree(buildCategoryTree(workspace.categories)), [workspace.categories]);
-  const recent = useMemo(() => recentCategoryIds(workspace.expenses).filter((id) => flat.some((node) => node.category.id === id)), [workspace.expenses, flat]);
-  const partyById = useMemo(() => new Map(parties.map((party) => [party.id, party])), [parties]);
-  const linkKind = inheritedCategoryValue(categoryId, workspace.categories, 'link_kind');
-
-  const searchResults = useMemo(() => {
-    const term = categorySearch.trim().toLocaleLowerCase('el');
-    return flat.filter((node) => !term || categoryBreadcrumb(node.category.id, workspace.categories).toLocaleLowerCase('el').includes(term));
-  }, [categorySearch, flat, workspace.categories]);
-
-  const linesTotal = roundMoney(lines.reduce((sum, line) => sum + line.qty * line.unit_price, 0));
-  const effectiveVat = billing === 'X' ? 0 : vatRate;
-  const amounts = useLines
-    ? computeAmounts({ net: linesTotal, vatRate: effectiveVat })
-    : computeAmounts({ gross: parseAmount(grossInput), vatRate: effectiveVat });
-
-  /** Category drives party and Χ/Τ defaults; the party's own preference wins. */
-  const chooseCategory = (id: string) => {
-    setCategoryId(id);
-    setPickingCategory(false);
-    const defaultParty = inheritedCategoryValue(id, workspace.categories, 'default_party_id');
-    const nextPartyId = partyId || defaultParty || '';
-    if (!partyId && defaultParty) setPartyId(defaultParty);
-    const party = nextPartyId ? partyById.get(nextPartyId) : undefined;
-    const defaultBilling = party?.default_billing || inheritedCategoryValue(id, workspace.categories, 'default_billing');
-    if (isNew && defaultBilling) chooseBilling(defaultBilling);
-    const kind = inheritedCategoryValue(id, workspace.categories, 'link_kind');
-    if (isNew && kind === 'metal' && !useLines) {
-      setUseLines(true);
-      setLines([{ label: 'Ασήμι 925', qty: 0, unit: 'g', unit_price: settings?.silver_price_gram || 0 }]);
-    }
-  };
-
-  const chooseParty = (id: string) => {
-    setPartyId(id);
-    const party = partyById.get(id);
-    if (isNew && party?.default_billing) chooseBilling(party.default_billing);
-    if (isNew && !categoryId && party?.default_category_id) chooseCategory(party.default_category_id);
-    if (party?.payment_terms_days && !dueDate) setDueDate(addDays(date, party.payment_terms_days));
-  };
-
-  const chooseBilling = (value: FinanceBilling) => {
-    setBilling(value);
-    if (value === 'X') setVatRate(0);
-    else if (vatRate === 0) setVatRate(0.24);
-  };
-
-  const save = useFinanceMutation(async () => {
-    const expense = await financeRepository.saveExpense({
-      ...(initial.id ? { id: initial.id } : {}),
-      category_id: categoryId,
-      party_id: partyId || null,
-      expense_date: date,
-      due_date: dueDate || null,
-      description: description.trim() || null,
-      doc_ref: docRef.trim() || null,
-      notes: notes.trim() || null,
-      lines: useLines ? lines.filter((line) => line.label.trim() || line.unit_price) : [],
-      amount_net: amounts.net,
-      vat_rate: effectiveVat,
-      vat_amount: amounts.vat,
-      amount_gross: amounts.gross,
-      billing,
-      payment_method: method,
-      attachment_key: attachmentKey || null,
-      // Saving an expected bill confirms it with the real amount.
-      status: 'unpaid',
-      source_kind: initial.source_kind || 'manual',
-      source_id: initial.source_id ?? null,
-      recurring_id: initial.recurring_id ?? null,
-    });
-    if (paidNow && amounts.gross > 0) {
-      await financeRepository.savePayment({
-        expense_id: expense.id,
-        party_id: partyId || null,
-        amount: roundMoney(amounts.gross - (initial.paid_amount || 0)),
-        paid_at: date,
-        method,
-        billing,
-      });
-    }
-    return expense;
-  });
-
-  const remove = useFinanceMutation(async () => financeRepository.deleteExpense(initial.id!));
-
-  const submit = async () => {
-    if (!categoryId) { showToast('Επιλέξτε κατηγορία.', 'error'); setPickingCategory(true); return; }
-    if (amounts.gross <= 0) { showToast('Συμπληρώστε ποσό.', 'error'); return; }
-    try {
-      await save.mutateAsync(undefined);
-      showToast(isExpected ? 'Ο λογαριασμός επιβεβαιώθηκε.' : isNew ? 'Το έξοδο καταχωρίστηκε.' : 'Το έξοδο ενημερώθηκε.', 'success');
-      onClose();
-    } catch (error) {
-      showToast((error as Error).message, 'error');
-    }
-  };
-
-  const handleDelete = async () => {
-    const ok = await confirm({ title: 'Διαγραφή εξόδου', message: 'Θα διαγραφούν και οι πληρωμές που συνδέονται με αυτό.', confirmText: 'Διαγραφή', isDestructive: true });
+  // The figures of this window were read when it opened, so a removed payment closes it: reopened, it counts again.
+  const removePayment = async (id: string) => {
+    const ok = await confirm({ title: 'Διαγραφή πληρωμής', message: 'Το ποσό θα φαίνεται ξανά απλήρωτο. Άλλες αλλαγές που γράψατε εδώ δεν θα αποθηκευτούν.', confirmText: 'Διαγραφή', isDestructive: true });
     if (!ok) return;
     try {
-      await remove.mutateAsync(undefined);
-      showToast('Το έξοδο διαγράφηκε.', 'success');
-      onClose();
+      await draft.removePayment.mutateAsync(id);
+      showToast('Η πληρωμή διαγράφηκε.', 'success');
+      draft.onClose();
     } catch (error) {
       showToast((error as Error).message, 'error');
     }
   };
-
-  const handleFile = async (file: File | undefined) => {
-    if (!file) return;
-    setUploading(true);
-    try {
-      setAttachmentKey(await uploadFinanceAttachment(file));
-      showToast('Το παραστατικό επισυνάφθηκε.', 'success');
-    } catch (error) {
-      showToast((error as Error).message, 'error');
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const updateLine = (index: number, patch: Partial<FinanceExpenseLine>) =>
-    setLines((previous) => previous.map((line, position) => (position === index ? { ...line, ...patch } : line)));
-
-  const color = categoryColor(categoryId, workspace.categories);
-  const selected = workspace.categories.find((category) => category.id === categoryId);
-  const busy = save.isPending || remove.isPending;
 
   return (
     <FinanceModal
       icon={Receipt}
-      eyebrow={isExpected ? 'Αναμενόμενος λογαριασμός' : isNew ? 'Γρήγορη καταχώριση' : 'Επεξεργασία εξόδου'}
-      title={selected ? categoryBreadcrumb(categoryId, workspace.categories) : 'Νέο έξοδο'}
-      onClose={onClose}
-      busy={busy}
+      title={initial.description || category?.name || 'Έξοδο'}
+      eyebrow={source ? `Γράφτηκε αυτόματα, ${source}` : 'Αλλάξτε ό,τι χρειάζεται'}
+      onClose={close}
+      busy={draft.busy}
       size="lg"
       footer={(
         <>
-          {!isNew && <Button variant="danger-quiet" icon={Trash2} className="mr-auto" disabled={busy} onClick={handleDelete}>Διαγραφή</Button>}
-          <div className="mr-2 text-right">
-            <div className="text-xs text-slate-500">Σύνολο</div>
-            <div className="text-xl font-semibold tabular-nums text-slate-900">{formatEuro(amounts.gross)}</div>
-          </div>
-          <SaveButton busy={save.isPending} onClick={submit}><Check size={16} /> {isExpected ? 'Επιβεβαίωση' : 'Αποθήκευση'}</SaveButton>
+          <Button variant="danger-quiet" icon={Trash2} className="mr-auto" disabled={draft.busy} onClick={draft.askDelete}>Διαγραφή</Button>
+          <span className="mr-2 text-xl font-semibold tabular-nums text-slate-900">{formatEuro(amounts.gross)}</span>
+          <SaveButton busy={draft.saving} onClick={() => draft.submit()}><Check size={16} aria-hidden /> Αποθήκευση</SaveButton>
         </>
       )}
     >
-      <div className="grid gap-x-8 gap-y-5 md:grid-cols-[1.1fr_1fr]">
-        <div className="space-y-4">
+      <div className="grid gap-x-8 gap-y-6 md:grid-cols-2">
+        <div className="space-y-5">
           <GroupField label="Κατηγορία">
-            {!pickingCategory && selected ? (
-              <button type="button" onClick={() => setPickingCategory(true)} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-slate-300 hover:bg-slate-50">
-                <CategoryGlyph icon={categoryIconKey(categoryId, workspace.categories)} color={color} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-slate-900">{selected.name}</span>
-                  <span className="block truncate text-xs text-slate-500">{categoryBreadcrumb(categoryId, workspace.categories)}</span>
-                </span>
-                <span className="text-xs font-semibold text-slate-600">Αλλαγή</span>
-              </button>
+            {picking ? (
+              <CategoryPicker autoFocus workspace={workspace} parties={parties} value={draft.categoryId} onChange={(id) => { draft.chooseCategory(id); setPicking(false); }} />
             ) : (
-              <div className="space-y-3 rounded-xl border border-slate-200 p-3">
-                {recent.length > 0 && !categorySearch && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {recent.map((id) => {
-                      const category = workspace.categories.find((row) => row.id === id)!;
-                      return (
-                        <button key={id} type="button" onClick={() => chooseCategory(id)} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50">
-                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: categoryColor(id, workspace.categories) }} aria-hidden />
-                          {category.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-                <SearchField autoFocus value={categorySearch} onChange={setCategorySearch} label="Αναζήτηση κατηγορίας" placeholder="Αναζήτηση κατηγορίας…" />
-                <div className="max-h-56 space-y-0.5 overflow-y-auto pr-1 custom-scrollbar">
-                  {searchResults.map((node) => (
-                    <div key={node.category.id} className={`group flex items-center rounded-lg transition-colors ${node.category.id === categoryId ? 'bg-laurel-50' : 'hover:bg-slate-50'}`}>
-                      <button
-                        type="button"
-                        onClick={() => chooseCategory(node.category.id)}
-                        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm"
-                        style={{ paddingLeft: categorySearch ? 8 : 8 + node.depth * 18 }}
-                      >
-                        <CategoryGlyph icon={categoryIconKey(node.category.id, workspace.categories)} color={categoryColor(node.category.id, workspace.categories)} size="sm" />
-                        <span className={`truncate ${node.depth === 0 ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>
-                          {categorySearch ? categoryBreadcrumb(node.category.id, workspace.categories) : node.category.name}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        title={`Νέα υποκατηγορία μέσα στην «${node.category.name}»`}
-                        onClick={() => setCreatingCategory({ parent_id: node.category.id })}
-                        aria-label={`Νέα υποκατηγορία μέσα στην «${node.category.name}»`}
-                        className="mr-1 rounded-md p-1 text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 sm:opacity-0 sm:focus-visible:opacity-100 sm:group-hover:opacity-100"
-                      >
-                        <Plus size={13} />
-                      </button>
-                    </div>
-                  ))}
-                  {searchResults.length === 0 && (
-                    <p className="px-2 py-3 text-center text-sm text-slate-500">Δεν υπάρχει «{categorySearch}».</p>
-                  )}
-                </div>
-                <Button size="sm" icon={Plus} className="w-full" onClick={() => setCreatingCategory({ parent_id: null, name: categorySearch.trim() || undefined })}>
-                  <span className="truncate">{categorySearch.trim() ? `Νέα κατηγορία «${categorySearch.trim()}»` : 'Νέα κατηγορία'}</span>
-                </Button>
-              </div>
+              <button type="button" onClick={() => setPicking(true)} className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-slate-300 hover:bg-slate-50">
+                <CategoryGlyph icon={categoryIconKey(draft.categoryId, workspace.categories)} color={categoryColor(draft.categoryId, workspace.categories)} />
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">{categoryBreadcrumb(draft.categoryId, workspace.categories) || 'Διαλέξτε'}</span>
+                <span className="text-xs font-semibold text-laurel-700">Αλλαγή</span>
+              </button>
             )}
           </GroupField>
-
-          <div className="grid gap-3 lg:grid-cols-2">
-            <Field label="Προμηθευτής / Συνεργάτης">
-              <select value={partyId} onChange={(event) => chooseParty(event.target.value)} className={inputClass}>
-                <option value="">— Χωρίς —</option>
-                {parties.filter((party) => party.is_active !== false || party.id === partyId).map((party) => (
-                  <option key={party.id} value={party.id}>{party.name}</option>
-                ))}
-              </select>
-            </Field>
-            <GroupField label="Παραστατικό">
-              <BillingToggle value={billing} onChange={chooseBilling} />
-            </GroupField>
+          <PartyPicker parties={parties} value={draft.partyId} onChange={draft.chooseParty} newKind={partyKindFor(draft)} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Ημερομηνία"><input type="date" value={draft.date} onChange={(event) => draft.setDate(event.target.value)} className={inputClass} /></Field>
+            <Field label="Να πληρωθεί έως"><input type="date" value={draft.dueDate} onChange={(event) => draft.setDueDate(event.target.value)} className={inputClass} /></Field>
           </div>
-
-          <div className="grid gap-3 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3">
-            <Field label="Ημερομηνία"><input type="date" value={date} onChange={(event) => setDate(event.target.value)} className={inputClass} /></Field>
-            <Field label="Λήξη πληρωμής"><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} className={inputClass} /></Field>
-            <Field label="Αρ. παραστατικού"><input value={docRef} onChange={(event) => setDocRef(event.target.value)} placeholder="π.χ. ΤΔΑ 1542" className={inputClass} /></Field>
-          </div>
-          <Field label="Περιγραφή">
-            <input value={description} onChange={(event) => setDescription(event.target.value)} placeholder={selected?.name || 'π.χ. Λογαριασμός Σεπτεμβρίου'} className={inputClass} />
-          </Field>
+          <Details draft={draft} />
         </div>
-
         <div className="space-y-5">
-          <div role="group" aria-label="Ποσό">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-600">Ποσό</span>
-              <SegmentedControl
-                size="sm"
-                label="Τρόπος καταχώρισης ποσού"
-                value={useLines ? 'lines' : 'total'}
-                onChange={(value) => setUseLines(value === 'lines')}
-                options={[{ value: 'total', label: 'Σύνολο' }, { value: 'lines', label: 'Γραμμές' }]}
-              />
+          <div className="space-y-3" role="group" aria-label="Ποσό">
+            <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-slate-600">Ποσό</span><AmountModeSwitch draft={draft} /></div>
+            {draft.useLines ? <ExpenseLines draft={draft} /> : <AmountInput value={draft.grossInput} onChange={draft.setGrossInput} label="Ποσό" large />}
+          </div>
+          <BillingCards value={draft.billing} onChange={draft.chooseBilling} />
+          <VatRow draft={draft} />
+          <div className="space-y-3 border-t border-slate-100 pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-slate-900">{draft.remaining > 0.004 ? `Μένει να πληρωθούν ${formatEuro(draft.remaining)}` : 'Έχει πληρωθεί όλο'}</span>
+              {draft.remaining > 0.004 && !adding ? <Button size="sm" onClick={() => { setAdding(true); draft.changeAnswer('all'); }}>Πληρώθηκε</Button> : null}
+              {adding ? <Button variant="quiet" size="sm" onClick={() => { setAdding(false); draft.changeAnswer(''); }}>Άκυρο</Button> : null}
             </div>
-            {useLines ? (
-              <div className="space-y-2">
-                {lines.map((line, index) => (
-                  <div key={index} className="grid grid-cols-[1fr_4.5rem_5.5rem_auto] items-center gap-1.5">
-                    <input value={line.label} onChange={(event) => updateLine(index, { label: event.target.value })} placeholder="Είδος" className={inputClass} />
-                    <input inputMode="decimal" value={line.qty ? String(line.qty).replace('.', ',') : ''} onChange={(event) => updateLine(index, { qty: parseAmount(event.target.value) })} placeholder={line.unit || 'Ποσ.'} className={`${inputClass} text-right tabular-nums`} />
-                    <input inputMode="decimal" value={line.unit_price ? String(line.unit_price).replace('.', ',') : ''} onChange={(event) => updateLine(index, { unit_price: parseAmount(event.target.value) })} placeholder="€/μον." className={`${inputClass} text-right tabular-nums`} />
-                    <IconButton icon={Trash2} label="Αφαίρεση γραμμής" size="sm" danger onClick={() => setLines((previous) => previous.filter((_, position) => position !== index))} />
-                  </div>
-                ))}
-                <div className="flex items-center justify-between">
-                  <Button variant="quiet" size="sm" icon={Plus} onClick={() => setLines((previous) => [...previous, { label: '', qty: 1, unit_price: 0 }])}>Γραμμή</Button>
-                  <span className="text-sm font-medium tabular-nums text-slate-700">Καθαρό {formatEuro(linesTotal)}</span>
-                </div>
-                {linkKind === 'metal' && settings?.silver_price_gram ? (
-                  <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                    Τιμή ασημιού στις ρυθμίσεις: <b className="text-slate-800">{formatEuro(settings.silver_price_gram)}/g</b>
-                    {lines[0]?.unit_price && Math.abs(lines[0].unit_price - settings.silver_price_gram) / settings.silver_price_gram > 0.03
-                      ? <span className="ml-1 font-semibold text-amber-700">· διαφέρει {Math.round(((lines[0].unit_price - settings.silver_price_gram) / settings.silver_price_gram) * 100)}%</span>
-                      : null}
-                  </p>
-                ) : null}
-              </div>
-            ) : (
-              <AmountInput value={grossInput} onChange={setGrossInput} autoFocus={!!initial.category_id} large />
-            )}
-            {billing === 'T' && (
-              <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-xs font-semibold text-slate-600">ΦΠΑ</span>
-                {VAT_OPTIONS.map((rate) => (
-                  <FilterChip key={rate} active={vatRate === rate} onClick={() => setVatRate(rate)}>{Math.round(rate * 100)}%</FilterChip>
-                ))}
-                <span className="ml-auto text-xs tabular-nums text-slate-600">Καθ. {formatEuro(amounts.net)} · ΦΠΑ {formatEuro(amounts.vat)}</span>
-              </div>
-            )}
+            <MadePayments draft={draft} onRemove={removePayment} />
+            {adding ? <PaidQuestion draft={draft} /> : null}
           </div>
-
-          <div className="border-t border-slate-100 pt-4">
-            <label className="flex cursor-pointer items-center gap-3">
-              <input type="checkbox" checked={paidNow} onChange={(event) => setPaidNow(event.target.checked)} className="h-5 w-5 accent-ink" />
-              <span className="flex-1">
-                <span className="block text-sm font-semibold text-slate-900"> Πληρώθηκε τώρα</span>
-                <span className="text-xs text-slate-500">{initial.paid_amount ? `Έχουν ήδη πληρωθεί ${formatEuro(initial.paid_amount)}` : 'Καταχωρίζει και την πληρωμή'}</span>
-              </span>
-            </label>
-            {paidNow && (
-              <div className="mt-3"><PaymentMethodPicker value={method} onChange={setMethod} /></div>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
-            <label className={`${secondaryButton} cursor-pointer focus-within:ring-3 focus-within:ring-laurel-500/30`}>
-              <Camera size={15} /> {uploading ? 'Ανέβασμα…' : attachmentKey ? 'Αλλαγή φωτογραφίας' : 'Φωτογραφία απόδειξης'}
-              <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(event) => handleFile(event.target.files?.[0])} />
-            </label>
-            {attachmentKey ? <span className="flex items-center gap-1 text-xs font-semibold text-emerald-700"><Paperclip size={13} /> Επισυνάφθηκε</span> : <span className="text-xs text-slate-500">Προαιρετικό</span>}
-          </div>
-
-          <Field label="Σημειώσεις">
-            <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} className={inputClass} />
-          </Field>
-          {isExpected && (
-            <p className="flex items-center gap-2 rounded-xl bg-sky-50 px-3 py-2.5 text-sm text-sky-900">
-              <CalendarClock size={16} className="shrink-0" aria-hidden /> Το ποσό είναι περίπου. Γράψτε το σωστό μόλις έρθει ο λογαριασμός.
-            </p>
-          )}
-          {initial.source_kind && initial.source_kind !== 'manual' && !isExpected && (
-            <p className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
-              <FileText size={16} className="shrink-0" aria-hidden /> Γράφτηκε αυτόματα ({initial.source_kind === 'supplier_order' ? 'παραγγελία σε προμηθευτή' : initial.source_kind === 'worker_statement' ? 'δουλειά συνεργάτη' : initial.source_kind === 'commission' ? 'προμήθεια πλασιέ' : 'σταθερός λογαριασμός'}).
-            </p>
-          )}
+          <div className="border-t border-slate-100 pt-4"><PhotoField draft={draft} /></div>
         </div>
       </div>
-      {creatingCategory && (
-        <CategoryEditorModal
-          workspace={workspace}
-          parties={parties}
-          initial={creatingCategory}
-          onClose={() => setCreatingCategory(null)}
-          onSaved={(saved) => {
-            setCreatingCategory(null);
-            setCategorySearch('');
-            chooseCategory(saved.id);
-          }}
-        />
-      )}
     </FinanceModal>
   );
 }

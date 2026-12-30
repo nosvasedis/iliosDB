@@ -5,7 +5,7 @@ import { financeKeys } from '../../features/finance/keys';
 import { financeRepository } from '../../features/finance/repository';
 import { buildCashflowForecast } from '../../features/finance/cashflowForecast';
 import { buildSellerCommissions } from '../../features/finance/commissions';
-import { budgetUsage, buildPartyBalances, recordedCashMovement, summarizeExpenses } from '../../features/finance/expenseLedger';
+import { budgetUsage, buildPartyBalances, openBillsWithoutParty, openByExpense, recordedCashMovement, summarizeExpenses } from '../../features/finance/expenseLedger';
 import { inPeriod, previousPeriod, toIsoDate } from '../../features/finance/financeMath';
 import { summarizeResourceQuantities } from '../../features/finance/resourceQuantities';
 import { dedupeIdenticalFinanceEvents } from '../../utils/financeAnalytics';
@@ -18,6 +18,7 @@ import {
   type IncomeInput,
 } from '../../features/finance/incomeLedger';
 import { buildInsights } from '../../features/finance/insights';
+import { buildNextSteps } from '../../features/finance/nextSteps';
 import { pendingRecurringExpenses } from '../../features/finance/recurring';
 import type { FinanceBilling, FinancePeriod } from '../../features/finance/types';
 import type { GlobalSettings, Product } from '../../types';
@@ -82,6 +83,7 @@ export function useFinanceHub(params: {
     const previousReceiptSummary = summarizeReceipts(filteredReceipts, previous);
     const customerBalances = buildCustomerBalances(orderIncome, workspace.receipts, customers);
     const partyBalances = buildPartyBalances(workspace.expenses, workspace.expensePayments, parties, today);
+    const billsWithoutParty = openBillsWithoutParty(workspace.expenses);
     const budgets = budgetUsage(expenseSummary, workspace.categories, params.period);
     const commissions = buildSellerCommissions({
       realized: allRealizedEvents,
@@ -100,6 +102,11 @@ export function useFinanceHub(params: {
       previousExpenseSummary,
       cash: recordedCashMovement(receiptSummary.total, workspace.expensePayments, params.period, params.billingFilter),
       partyBalances,
+      billsWithoutParty,
+      openBills: openByExpense(partyBalances, billsWithoutParty),
+      nextSteps: buildNextSteps({
+        expenses: workspace.expenses, partyBalances, billsWithoutParty, customerBalances, commissions, assignments: workspace.assignments, parties, today,
+      }),
       budgets,
       commissions,
       forecast: buildCashflowForecast({
