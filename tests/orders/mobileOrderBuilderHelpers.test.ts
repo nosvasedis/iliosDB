@@ -14,6 +14,7 @@ import {
   buildMobileOrderBuilderItems,
   hydrateMobileOrderBuilderDraft,
   parseMobileOrderBuilderDraft,
+  resolveScannedVariant,
   serializeMobileOrderBuilderDraft,
 } from '../../features/orders/mobileOrderBuilderHelpers';
 
@@ -138,5 +139,21 @@ describe('addMobileOrderBuilderItem', () => {
     addMobileOrderBuilderItem(before, line('RN100'));
     expect(addMobileOrderBuilderItem(before, line('RN100'))[0].quantity).toBe(2);
     expect(before[0].quantity).toBe(1);
+  });
+});
+
+describe('resolveScannedVariant', () => {
+  const variant = (suffix: string) => ({ suffix, description: '' }) as ProductVariant;
+  const [plain, patina, gold] = [variant(''), variant('P'), variant('X')];
+
+  it('refuses a main code when there are several variants to choose from', () => {
+    expect(resolveScannedVariant(makeProduct({ variants: [patina, gold] }), undefined)).toBeNull();
+    expect(resolveScannedVariant(makeProduct({ variants: [patina, gold] }), gold)).toBe(gold);
+  });
+
+  it('takes the only variant, whatever its suffix, and accepts products without variants', () => {
+    expect(resolveScannedVariant(makeProduct({ variants: [plain] }), plain)).toBe(plain);
+    expect(resolveScannedVariant(makeProduct({ variants: [patina] }), undefined)).toBe(patina);
+    expect(resolveScannedVariant(makeProduct({ variants: [] }), undefined)).toBeUndefined();
   });
 });

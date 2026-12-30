@@ -73,6 +73,7 @@ import {
     buildMobileOrderBuilderVariantGroups,
     hydrateMobileOrderBuilderDraft,
     parseMobileOrderBuilderDraft,
+    resolveScannedVariant,
     serializeMobileOrderBuilderDraft,
 } from '../../features/orders/mobileOrderBuilderHelpers';
 import { MOBILE_HEADER_SURFACE } from './MobileScreenHeader';
@@ -527,8 +528,10 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
         }
         const match = findProductByScannedCode(code, products);
         if (!match) return { ok: false, message: 'Ο κωδικός δεν βρέθηκε. Δεν προστέθηκε.' };
-        const { product, variant } = match;
+        const { product } = match;
         if (product.is_component) return { ok: false, message: 'Είναι εξάρτημα. Δεν προστέθηκε.' };
+        const variant = resolveScannedVariant(product, match.variant);
+        if (variant === null) return { ok: false, message: 'Κύριος κωδικός. Σαρώστε την παραλλαγή.' };
 
         const unitPrice = getOrderCatalogPrice(product, variant?.suffix, priceMode);
         const newItem: OrderItem = { sku: product.sku, variant_suffix: variant?.suffix, quantity: 1, price_at_order: unitPrice, price_mode: priceMode, product_details: product, fulfillment_mode: defaultFulfillmentMode };
