@@ -1,3 +1,5 @@
+import SkuSearchHint from '../SkuSearchHint';
+import { matchingTraitSuffixes, parseSkuTraits } from '../../utils/skuTraits';
 import { ThemeFilter, ComponentFamilyFilter, ComponentFamilyBadge } from '../catalog/ProductClassificationFilters';
 import { isStoneResource } from '../../features/resources/stoneFamilies';
 import UnassignedCollectionSelect from '../catalog/UnassignedCollectionSelect';
@@ -91,7 +93,8 @@ const RegistryCard: React.FC<{
     linkedSkus?: string[];
     onOpenLinks?: (product: Product, anchor: HTMLElement) => void;
     onZoom?: (product: Product) => void;
-}> = ({ product, onClick, linkedSkus, onOpenLinks, onZoom }) => {
+    search?: string;
+}> = ({ product, onClick, linkedSkus, onOpenLinks, onZoom, search }) => {
     const [variantIndex, setVariantIndex] = useState(0);
 
     const variants = useMemo(() => {
@@ -108,6 +111,16 @@ const RegistryCard: React.FC<{
             return priority(a.suffix) - priority(b.suffix);
         });
     }, [product.variants]);
+
+    // A search for XLR shows the card in its XLR, not in its first variant.
+    const [shownFor, setShownFor] = useState<string | undefined>(undefined);
+    if (search !== shownFor) {
+        setShownFor(search);
+        const traits = parseSkuTraits(search);
+        const fitting = traits && matchingTraitSuffixes(traits, product);
+        if (fitting) setVariantIndex(Math.max(0, variants.findIndex((variant) => fitting.includes(variant.suffix))));
+        else if (parseSkuTraits(shownFor)) setVariantIndex(0);
+    }
 
     const hasVariants = variants.length > 0;
     const currentVariant = hasVariants ? variants[variantIndex] : null;
@@ -349,7 +362,7 @@ export default function MobileRegistry({ products, molds, onProductSelect }: Pro
                         size="lg"
                         className="flex-1"
                         label="Αναζήτηση κωδικού"
-                        placeholder={showStxOnly ? 'Κωδικός STX, κατηγορία…' : 'Κωδικός, κατηγορία…'}
+                        placeholder={showStxOnly ? 'Κωδικός STX, κατηγορία…' : 'Κωδικός, είδος, XLR…'}
                         value={search}
                         onChange={setSearch}
                     />
@@ -363,6 +376,7 @@ export default function MobileRegistry({ products, molds, onProductSelect }: Pro
                         {activeFilterCount > 0 && <span className="tabular-nums">{formatNumber(activeFilterCount)}</span>}
                     </button>
                 </div>
+                <SkuSearchHint query={search} onChange={setSearch} />
                 <div className="flex items-center gap-2">
                     <SegmentedControl<'products' | 'stx'>
                         label="Είδος κωδικών"
@@ -393,6 +407,7 @@ export default function MobileRegistry({ products, molds, onProductSelect }: Pro
                         <RegistryCard
                             key={p.sku}
                             product={p}
+                            search={deferredSearch}
                             onClick={() => onProductSelect(p)}
                             linkedSkus={linkIndex.bySku.has(p.sku) ? getLinkedSkus(p.sku, linkIndex) : undefined}
                             onOpenLinks={(product, anchor) => quickViews.openLinks(product.sku, anchor)}

@@ -1,3 +1,8 @@
+import ProductPhoto from '../products/ProductPhoto';
+import SkuSearchHint, { SKU_SEARCH_EXAMPLE } from '../SkuSearchHint';
+import { parseSkuTraits } from '../../utils/skuTraits';
+import { isSkuQueryReady } from '../../utils/skuSearchMatch';
+import { convertToCSV, downloadFile } from '../../utils/exportUtils';
 import Spinner from '../ui/Spinner';
 import { getProductCategoryBreadcrumb } from '../../utils/productCategories';
 import { productThemeLabel, type ProductTheme } from '../../features/products/productThemes';
@@ -7,6 +12,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Search,
   Copy,
+  Download,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -36,6 +42,7 @@ import {
   type VariantAnalyticsSort,
 } from '../../features/dashboard/dashboardAnalysisViewModels';
 import {
+  buildSkuTraitDetail,
   buildSkuVariantDetail,
   buildSkuVariantDetailFromSelection,
   type SkuVariantDetail,
@@ -138,7 +145,7 @@ const VariantListRow = memo(function VariantListRow({
 
         <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-slate-100">
           {src ? (
-            <img src={src} alt={row.sku} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+            <ProductPhoto sku={row.sku} src={src} alt={row.sku} loading="lazy" decoding="async" className="h-full w-full object-cover" />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-slate-400">
               <ImageIcon size={18} />
@@ -341,7 +348,8 @@ function TopVariantsModalBody({
     [typeFilteredRealized, products, molds, jewelleryTypes, sort],
   );
 
-  const showDesigns = orionEligible && !forceSkuList && selectedDesignNo == null;
+  const traits = useMemo(() => parseSkuTraits(deferredQuery), [deferredQuery]);
+  const showDesigns = !traits && orionEligible && !forceSkuList && selectedDesignNo == null;
   const selectedDesign = selectedDesignNo == null
     ? null
     : designRankings.find((row) => row.designNo === selectedDesignNo) || null;
@@ -358,7 +366,8 @@ function TopVariantsModalBody({
 
   const inspectDetail = useMemo((): SkuVariantDetail | null => {
     const q = deferredQuery.trim();
-    if (q.length >= 2) {
+    if (traits && !selectedRow) return buildSkuTraitDetail(listRealized, listBacklog, q);
+    if (!traits && q.length >= 2) {
       return buildSkuVariantDetail({ realized: listRealized, backlog: listBacklog, query: q });
     }
     if (selectedRow) {
@@ -373,7 +382,7 @@ function TopVariantsModalBody({
       });
     }
     return null;
-  }, [deferredQuery, selectedRow, listRealized, listBacklog]);
+  }, [deferredQuery, traits, selectedRow, listRealized, listBacklog]);
 
   const inspectProduct = inspectDetail ? productsMap.get(inspectDetail.sku) : undefined;
 
@@ -395,7 +404,8 @@ function TopVariantsModalBody({
   const handleSelectRow = useCallback((row: EnrichedVariantAnalyticsRow) => {
     startTransition(() => {
       setSelectedKey(row.key);
-      setQuery('');
+      // A finish or stone search keeps its list, so the next row is one click away.
+      setQuery((current) => (parseSkuTraits(current) ? current : ''));
     });
     setMobileView('detail');
   }, []);
@@ -456,11 +466,12 @@ function TopVariantsModalBody({
     if (deferredFilters.categories.size > 0) parts.push(`Κατηγορία: ${[...deferredFilters.categories].join(', ')}`);
     if (deferredFilters.customers.size > 0) parts.push(`${deferredFilters.customers.size} πελάτες`);
     if (deferredFilters.sellers.size > 0) parts.push(`${deferredFilters.sellers.size} πλασιέ`);
+    if (traits) parts.unshift(traits.label);
     if (countActiveSkuModalFilters(deferredFilters) === 0 && parts.length === 0) {
       return describeSkuModalFilters([]);
     }
     return describeSkuModalFilters(parts);
-  }, [deferredFilters, facets.collections, jewelleryTypes, selectedDesign]);
+  }, [deferredFilters, facets.collections, jewelleryTypes, selectedDesign, traits]);
 
   const handlePrint = useCallback(() => {
     const sortLabel = SORT_OPTIONS.find((option) => option.id === sort)?.label || 'Τεμάχια';
@@ -503,6 +514,25 @@ function TopVariantsModalBody({
     }));
   }, [designRankings, displayed, filterSummary, periodLabel, setSkuSalesPrintData, showDesigns, sort]);
 
+  const handleExport = () => {
+    const rows = showDesigns
+      ? designRankings.map((row) => ({ '#': row.rank, 'Παράσταση': row.name || row.label, 'Τεμάχια': row.quantity, 'Έσοδα (€)': row.revenue.toFixed(2), 'Κέρδος (€)': row.profit.toFixed(2) }))
+      : displayed.map((row) => ({
+        '#': row.rank,
+        'Κωδικός': row.fullSku,
+        'Βασικός κωδικός': row.sku,
+        'Φινίρισμα': isSpecialCreationSku(row.sku) ? '' : row.finishName,
+        'Πέτρα': row.stoneName,
+        'Είδος': row.category,
+        'Τεμάχια': row.quantity,
+        'Έσοδα (€)': row.revenue.toFixed(2),
+        'Κέρδος (€)': row.profit.toFixed(2),
+        'Μένουν στα 100 €': row.margin.toFixed(1),
+      }));
+    const name = ['pwliseis', traits ? deferredQuery.trim() : '', periodLabel].filter(Boolean).join('-').replace(/[\s/\\]+/g, '-').toLowerCase();
+    downloadFile(`\uFEFF${convertToCSV(rows)}`, `${name}.csv`, 'text/csv;charset=utf-8');
+  };
+
   useEffect(() => {
     onPrintReady(handlePrint);
   }, [handlePrint, onPrintReady]);
@@ -531,22 +561,24 @@ function TopVariantsModalBody({
           <div className="shrink-0 space-y-2.5 border-b border-slate-200 bg-white px-4 py-3">
             <div className="flex items-center gap-2">
               <SearchField
-                type="search"
                 className="flex-1"
-                label="Αναζήτηση κωδικού"
-                placeholder="Αναζήτηση κωδικού…"
+                label="Αναζήτηση κωδικού, φινιρίσματος ή πέτρας"
+                placeholder={SKU_SEARCH_EXAMPLE}
                 value={query}
                 onChange={(value) => {
                   setQuery(value);
-                  if (value.trim().length >= 2) setSelectedKey(null);
+                  if (isSkuQueryReady(value)) setSelectedKey(null);
                 }}
               />
+              <Button icon={Download} onClick={handleExport} disabled={showDesigns ? designRankings.length === 0 : displayed.length === 0} title="Κατεβάστε τη λίστα σε Excel">Excel</Button>
               {onOpenRegistry && (
                 <Button icon={ExternalLink} onClick={onOpenRegistry} title="Άνοιγμα Μητρώου Κωδικών">Μητρώο</Button>
               )}
             </div>
 
-            {previewComponents.master && (
+            <SkuSearchHint query={query} onChange={(value) => { setQuery(value); setSelectedKey(null); }} />
+
+            {previewComponents.master && !parseSkuTraits(query) && (
               <SkuColorizedText
                 sku={previewComponents.master}
                 suffix={previewComponents.suffix}
@@ -693,7 +725,7 @@ function TopVariantsModalBody({
             >
               <span className="min-w-0">
                 <span className="block text-xs text-slate-500">Ανάλυση</span>
-                <span className="block truncate font-mono text-sm font-semibold text-slate-900">{inspectDetail.sku}{inspectDetail.variantSuffix}</span>
+                <span className="block truncate font-mono text-sm font-semibold text-slate-900">{inspectDetail.group ? inspectDetail.group.label : `${inspectDetail.sku}${inspectDetail.variantSuffix}`}</span>
               </span>
               <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-laurel-600 px-3 py-2 text-sm font-semibold text-white">
                 Προβολή <ChevronRight size={14} />
@@ -714,7 +746,16 @@ function TopVariantsModalBody({
             <ChevronLeft size={15} />
             Πίσω στην κατάταξη
           </button>
+          {traits && selectedRow && (
+            <button type="button" onClick={() => setSelectedKey(null)} className="flex shrink-0 items-center gap-1.5 border-b border-slate-100 px-5 py-2.5 text-left text-sm font-semibold text-laurel-700 hover:bg-slate-50 max-lg:min-h-11">
+              <ChevronLeft size={15} className="shrink-0" />
+              Σύνολο: {traits.label}
+            </button>
+          )}
           <SkuVariantDetailPanel
+            key={inspectDetail?.group ? inspectDetail.matchKey : 'code'}
+            onRefine={(word) => setQuery(`${query.trim()} ${word}`)}
+            canRefine={{ finish: traits?.finishes.size === 0, stone: traits?.stones.size === 0 && !traits.noStone }}
             detail={inspectDetail}
             gender={inspectProduct?.gender as Gender | undefined}
             product={inspectProduct}

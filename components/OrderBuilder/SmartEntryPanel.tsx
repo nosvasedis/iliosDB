@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import { getSkuStoneLetterStyle } from '../../utils/skuColoring';
 import StoneCodeText from '../StoneCodeText';
 import { formatNumber } from '../../utils/numberFormat';
@@ -353,7 +354,7 @@ export const SmartEntryPanel: React.FC<Props> = ({ orderState, isItemsExpanded, 
                                         >
                                             <div className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100">
                                                 {item.product_details?.image_url
-                                                    ? <img src={item.product_details.image_url} alt="" className="w-full h-full object-cover" loading="lazy" />
+                                                    ? <ProductPhoto sku={item.sku} tabIndex={-1} src={item.product_details.image_url} alt="" className="w-full h-full object-cover" loading="lazy" />
                                                     : <ImageIcon size={14} className="text-slate-300" />}
                                             </div>
                                             <div className="min-w-0 flex-1">

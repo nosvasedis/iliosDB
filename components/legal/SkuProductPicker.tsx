@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CornerDownLeft, ImageIcon } from 'lucide-react';
@@ -331,7 +332,7 @@ export default function SkuProductPicker({
           <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
             <SystemItemThumbnail code={option.sku}>
               {option.product?.image_url ? (
-                <img src={option.product.image_url} alt="" className="h-full w-full object-cover" />
+                <ProductPhoto sku={option.product.sku} tabIndex={-1} src={option.product.image_url} alt="" className="h-full w-full object-cover" />
               ) : (
                 <div className="flex h-full w-full items-center justify-center text-slate-300">
                   <ImageIcon size={14} />
@@ -373,7 +374,7 @@ export default function SkuProductPicker({
     <div className="h-8 w-8 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
       <SystemItemThumbnail code={thumbnailCode}>
         {previewProduct?.image_url ? (
-          <img src={previewProduct.image_url} alt="" className="h-full w-full object-cover" />
+          <ProductPhoto sku={previewProduct.sku} src={previewProduct.image_url} alt="" className="h-full w-full object-cover" />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-slate-300">
             <ImageIcon size={12} />

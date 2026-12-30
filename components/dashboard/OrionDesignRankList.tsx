@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import { formatNumber } from '../../utils/numberFormat';
 import React, { memo } from 'react';
 import { ChevronRight, ImageIcon } from 'lucide-react';
@@ -56,7 +57,7 @@ const DesignRow = memo(function DesignRow({
         <span className="w-6 shrink-0 text-right text-xs tabular-nums text-slate-500">{formatNumber(row.rank)}</span>
         <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-slate-100">
           {src ? (
-            <img src={src} alt={row.displayName} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+            <ProductPhoto sku={row.displayName} src={src} alt={row.displayName} loading="lazy" decoding="async" className="h-full w-full object-cover" />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-slate-400">
               <ImageIcon size={18} />

@@ -205,7 +205,7 @@ export const OrderItemsPanel: React.FC<Props> = ({ orderState, onOpenScanner }) 
 
                 {(hasItems || state.itemSearchTerm) && (
                     <div className="shrink-0 px-4 pb-3">
-                        <SearchField
+                        <SearchField skuAware
                             label="Αναζήτηση στα είδη της εντολής"
                             value={state.itemSearchTerm}
                             onChange={setters.setItemSearchTerm}

@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import Spinner from '../ui/Spinner';
 import StoneCodeText from '../StoneCodeText';
 import { extractRetailClientFromNotes } from '../../utils/retailNotes';
@@ -89,7 +90,7 @@ function BatchRow({ b }: { b: ShipmentGroup['not_ready_batches'][number] }) {
     <li className="flex items-center gap-3 py-2">
       <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100">
         {b.product_image ? (
-          <img src={b.product_image} alt={b.sku} className="h-full w-full object-cover" />
+          <ProductPhoto sku={b.sku} src={b.product_image} alt={b.sku} className="h-full w-full object-cover" />
         ) : (
           <ImageIcon size={18} className="text-slate-400" aria-hidden />
         )}

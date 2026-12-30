@@ -28,8 +28,14 @@ describe('issued SKU lookup', () => {
     expect(searchIssuedSkus(data, filters).map((row) => row.sku)).toEqual(['DA001DLE']);
     expect(searchIssuedSkus(data, { ...filters, query: 'da001d' })).toHaveLength(1);
     expect(searchIssuedSkus(data, { ...filters, query: 'DA001X' })).toHaveLength(0);
-    expect(searchIssuedSkus(data, { ...filters, query: 'D' })).toHaveLength(0);
+    expect(searchIssuedSkus(data, { ...filters, query: 'S' })).toHaveLength(0);
     expect(searchIssuedSkus(data, { ...filters, query: ' ' })).toHaveLength(0);
+  });
+
+  it('finds a finish, a stone or both without a code', () => {
+    const data = records();
+    for (const query of ['D', 'DLE', 'LE', 'δίχρωμο']) expect(searchIssuedSkus(data, { ...filters, query }), query).toHaveLength(1);
+    for (const query of ['X', 'XLE', 'DLR']) expect(searchIssuedSkus(data, { ...filters, query }), query).toHaveLength(0);
   });
 
   it('excludes unissued documents and optionally includes cancelled ones', () => {

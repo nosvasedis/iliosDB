@@ -1,3 +1,4 @@
+import { productTraitTest } from '../../utils/skuTraits';
 import { formatCount, formatNumber } from '../../utils/numberFormat';
 
 import React, { useState, useMemo } from 'react';
@@ -89,7 +90,7 @@ export default function MobileCollections() {
 
     const availableProducts = useMemo(() => {
         if (!products || !search) return [];
-        return products.filter(p => p.sku.toLowerCase().includes(search.toLowerCase()) || p.category.toLowerCase().includes(search.toLowerCase())).slice(0, 20);
+        return products.filter(p => productTraitTest(search)?.(p) ?? (p.sku.toLowerCase().includes(search.toLowerCase()) || p.category.toLowerCase().includes(search.toLowerCase()))).slice(0, 20);
     }, [products, search]);
 
     // Συνδεδεμένα Προϊόντα: set-mates of the collection's products that are missing from it.
@@ -211,7 +212,7 @@ export default function MobileCollections() {
                     bodyClassName=""
                     toolbar={(
                         <div className="shrink-0 border-b border-slate-200 px-4 py-3">
-                            <SearchField size="lg" label="Προσθήκη κωδικού" placeholder="Προσθήκη κωδικού…" value={search} onChange={setSearch} />
+                            <SearchField skuAware size="lg" label="Προσθήκη κωδικού" placeholder="Προσθήκη κωδικού…" value={search} onChange={setSearch} />
                         </div>
                     )}
                 >

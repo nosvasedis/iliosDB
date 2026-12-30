@@ -1,3 +1,5 @@
+import { FINISH_CODES } from '../../constants';
+import { skuTraitsOf, skuTraitTest } from '../../utils/skuTraits';
 import { getProductTheme, productThemeLabel, type ProductTheme } from '../products/productThemes';
 import { getProductCategoryPath, matchesProductCategory } from '../../utils/productCategories';
 import { getUnassignedCollectionPath, matchesProductCollection } from '../../utils/productCollectionScopes';
@@ -292,15 +294,17 @@ export function buildSlimEnrichedRowsFromEvents(
 
   let rows: EnrichedVariantAnalyticsRow[] = rankings.map((row) => {
     const suffix = row.variantSuffix;
-    const gender = productsBySku.get(row.sku)?.gender;
+    const product = productsBySku.get(row.sku);
+    const gender = product?.gender;
+    const traits = skuTraitsOf({ suffix, gender, product });
     return {
       ...row,
       gender,
       rank: 0,
-      finishCode: '',
-      finishName: '',
-      stoneCode: '',
-      stoneName: '',
+      finishCode: traits.finish,
+      finishName: FINISH_CODES[traits.finish] ?? '',
+      stoneCode: traits.stoneCode,
+      stoneName: traits.stone,
       collectionLabel: '',
       quantityShare: totalQty > 0 ? (row.quantity / totalQty) * 100 : 0,
       peakShare: 0,
@@ -312,7 +316,10 @@ export function buildSlimEnrichedRowsFromEvents(
   });
 
   const q = query.trim().toLowerCase();
-  if (q) {
+  const hasTraits = skuTraitTest(query);
+  if (hasTraits) {
+    rows = rows.filter((row) => hasTraits({ sku: row.sku, suffix: row.variantSuffix, product: productsBySku.get(row.sku), text: row.category }));
+  } else if (q) {
     rows = rows.filter((row) => {
       const haystack = [row.sku, row.variantSuffix, row.fullSku, row.category, row.itemNote || ''].join(' ').toLowerCase();
       return haystack.includes(q);

@@ -1,3 +1,4 @@
+import { skuTraitTest } from '../../utils/skuTraits';
 import { useSettings } from '../../hooks/api/useSettings';
 import { getWholesaleMethod, getWholesaleMethodLabel } from '../../utils/pricingRules';
 import { formatDecimal } from '../../utils/numberFormat';
@@ -23,19 +24,20 @@ export default function MobilePricing() {
     const pricingList = useMemo(() => {
         if (!products) return [];
         const lower = search.toLowerCase();
+        const hasTraits = skuTraitTest(search);
         const flatList: any[] = [];
 
         products.forEach(p => {
             if (p.is_component) return;
 
-            const matchesSearch = !search || p.sku.toLowerCase().includes(lower) || p.category.toLowerCase().includes(lower);
+            const matchesSearch = !search || (hasTraits ? hasTraits({ sku: p.sku, product: p }) : p.sku.toLowerCase().includes(lower) || p.category.toLowerCase().includes(lower));
             
             // If the product has variants, we list the variants instead of the master container
             if (p.variants && p.variants.length > 0) {
                 p.variants.forEach(v => {
                     const fullSku = p.sku + v.suffix;
                     // Check search against full SKU or category or description
-                    if (!search || fullSku.toLowerCase().includes(lower) || p.category.toLowerCase().includes(lower) || (v.description && v.description.toLowerCase().includes(lower))) {
+                    if (!search || (hasTraits ? hasTraits({ sku: p.sku, suffix: v.suffix, product: p }) : fullSku.toLowerCase().includes(lower) || p.category.toLowerCase().includes(lower) || (v.description && v.description.toLowerCase().includes(lower)))) {
                         const cost = v.active_price || 0;
                         const price = v.selling_price || 0;
                         const margin = price > 0 ? ((price - cost) / price) * 100 : 0;
@@ -80,7 +82,7 @@ export default function MobilePricing() {
             <MobileScreenHeader icon={Euro} title="Τιμολόγηση" />
 
             <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-3">
-                <SearchField size="lg" label="Αναζήτηση κωδικού" placeholder="Κωδικός, κατηγορία, περιγραφή…" value={search} onChange={setSearch} />
+                <SearchField skuAware size="lg" label="Αναζήτηση κωδικού" placeholder="Κωδικός, κατηγορία, περιγραφή…" value={search} onChange={setSearch} />
                 {settings && <p className="mt-2 text-xs text-slate-500">Σενάριο για νέες τιμές: <span className="font-semibold text-slate-700">{getWholesaleMethodLabel(getWholesaleMethod(settings))}</span></p>}
             </div>
 

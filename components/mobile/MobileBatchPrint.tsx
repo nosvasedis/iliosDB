@@ -1,3 +1,4 @@
+import { productTraitTest } from '../../utils/skuTraits';
 import { resolveSkuSizeInput, splitSkuSizeInput } from '../../utils/skuSizeInput';
 import { getSkuStoneLetterStyle } from '../../utils/skuColoring';
 import StoneCodeText from '../StoneCodeText';
@@ -97,6 +98,8 @@ export default function MobileBatchPrint({ onPrintLabels, onPrintPhotoCatalog }:
                 if (catalogOnlyWithImage && !product.image_url) return false;
                 if (!catalogSearch.trim()) return true;
                 const term = catalogSearch.trim().toUpperCase();
+                const hasTraits = productTraitTest(catalogSearch);
+                if (hasTraits) return hasTraits(product);
                 return product.sku.toUpperCase().includes(term) || (product.description || '').toUpperCase().includes(term);
             })
             .sort((a, b) => a.sku.localeCompare(b.sku));
@@ -132,13 +135,15 @@ export default function MobileBatchPrint({ onPrintLabels, onPrintPhotoCatalog }:
         const numericMatch = term.match(/\d+/);
         const numberTerm = numericMatch ? numericMatch[0] : null;
 
+        const hasTraits = productTraitTest(term);
         const results = products.filter(p => {
             if (p.is_component) return false;
             // 1. Starts With SKU
             if (p.sku.startsWith(term)) return true;
             // 2. Contains Numeric Part
             if (numberTerm && numberTerm.length >= 3 && p.sku.includes(numberTerm)) return true;
-            return false;
+            // 3. Names a finish or a stone (XLR)
+            return hasTraits?.(p) ?? false;
         }).sort((a, b) => {
             // What was actually typed comes before codes that only share its number.
             const typedFirst = Number(b.sku.startsWith(term)) - Number(a.sku.startsWith(term));
@@ -489,7 +494,7 @@ export default function MobileBatchPrint({ onPrintLabels, onPrintPhotoCatalog }:
             ) : (
                 <>
                     <div className="shrink-0 space-y-2 border-b border-slate-200 bg-white px-4 pb-2 pt-3">
-                        <SearchField size="lg" value={catalogSearch} onChange={setCatalogSearch} label="Αναζήτηση SKU ή περιγραφής" placeholder="π.χ. DA050 ή βραχιόλι…" />
+                        <SearchField skuAware size="lg" value={catalogSearch} onChange={setCatalogSearch} label="Αναζήτηση SKU ή περιγραφής" placeholder="π.χ. DA050 ή βραχιόλι…" />
                         <div className="flex items-center justify-between gap-2">
                             <FilterChip className="h-11" active={catalogOnlyWithImage} onClick={() => setCatalogOnlyWithImage((prev) => !prev)}>Μόνο με φωτογραφία</FilterChip>
                             <Button variant="quiet" className="-mr-3 h-11 px-3" disabled={catalogProducts.length === 0} onClick={handleToggleCatalogAll}>{allCatalogSelected ? 'Καμία επιλογή' : 'Επιλογή όλων'}</Button>

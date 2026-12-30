@@ -1,3 +1,4 @@
+import ProductPhoto from '../../products/ProductPhoto';
 import React, { useId, useMemo, useState } from 'react';
 import { ArrowRight, Image as ImageIcon, Minus, Plus, ScanBarcode } from 'lucide-react';
 import type { Product } from '../../../types';
@@ -78,7 +79,7 @@ export function ProductThumb({ product, size = 'md' }: { product?: Product | nul
   return (
     <span className={`flex ${dimensions} shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white`}>
       {product?.image_url
-        ? <img src={product.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
+        ? <ProductPhoto sku={product.sku} label={product.category} src={product.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
         : <ImageIcon size={16} className="text-slate-300" aria-hidden="true" />}
     </span>
   );

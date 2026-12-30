@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import Spinner from '../ui/Spinner';
 import React, { useMemo, useState } from 'react';
 import { ArrowLeftRight, ArrowRight, Check, ExternalLink, Image as ImageIcon, PackagePlus } from 'lucide-react';
@@ -214,7 +215,7 @@ export default function InventoryItemDrawer({
         {/* The question this window answers: is there one, and how many. */}
         <div className="flex items-stretch gap-4">
           <span className="grid h-32 w-32 shrink-0 place-items-center overflow-hidden rounded-2xl bg-slate-100 sm:h-36 sm:w-36">
-            {product?.image_url ? <img src={product.image_url} alt="" className="h-full w-full object-cover" /> : <ImageIcon size={28} className="text-slate-300" aria-hidden="true" />}
+            {product?.image_url ? <ProductPhoto sku={product.sku} src={product.image_url} alt="" className="h-full w-full object-cover" /> : <ImageIcon size={28} className="text-slate-300" aria-hidden="true" />}
           </span>
           <div className="flex min-w-0 flex-1 flex-col justify-center">
             <p className="flex items-baseline gap-2">

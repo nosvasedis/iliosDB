@@ -1,3 +1,5 @@
+import ProductPhoto from './products/ProductPhoto';
+import { skuTraitTest } from '../utils/skuTraits';
 import Spinner from './ui/Spinner';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { getOrderCustomerName } from '../utils/orderCustomer';
@@ -436,7 +438,9 @@ const PrintSelectorModal = ({ isOpen, onClose, onConfirm, batches, title, type, 
             .filter(([_, group]) => {
                 if (!searchTerm.trim()) return true;
                 const term = searchTerm.trim().toLowerCase();
-                if (group.name.toLowerCase().includes(term)) return true;
+                const hasTraits = skuTraitTest(term, { names: true });
+                if ((!hasTraits || term.length > 2) && group.name.toLowerCase().includes(term)) return true;
+                if (hasTraits) return group.items.some(i => hasTraits({ sku: i.sku, suffix: i.variant_suffix, product: i.product_details }));
                 return group.items.some(i =>
                     (i.sku + (i.variant_suffix || '')).toLowerCase().includes(term) ||
                     (i.size_info || '').toLowerCase().includes(term)
@@ -502,7 +506,7 @@ const PrintSelectorModal = ({ isOpen, onClose, onConfirm, batches, title, type, 
         >
             <div className="shrink-0 space-y-3 border-b border-slate-200 px-5 py-3">
                 <div className="flex items-center gap-2">
-                    <SearchField value={searchTerm} onChange={setSearchTerm} label="Αναζήτηση παρτίδων" placeholder="Εντολή, πελάτης ή SKU" className="flex-1" />
+                    <SearchField skuAware="names" value={searchTerm} onChange={setSearchTerm} label="Αναζήτηση παρτίδων" placeholder="Εντολή, πελάτης ή SKU" className="flex-1" />
                     <Button icon={allVisibleSelected ? Square : CheckSquare} onClick={toggleAll}>
                         {allVisibleSelected ? 'Αποεπιλογή' : 'Επιλογή όλων'}
                     </Button>
@@ -1241,7 +1245,8 @@ const StageInspectorModal: React.FC<{
         }
         if (clientFilter.trim()) {
             const term = clientFilter.toLowerCase();
-            list = list.filter(b =>
+            const hasTraits = skuTraitTest(clientFilter, { names: true });
+            list = list.filter(b => hasTraits ? hasTraits({ sku: b.sku, suffix: b.variant_suffix, product: b.product_details }) || (term.length > 2 && (b.customer_name || '').toLowerCase().includes(term)) :
                 (b.customer_name || '').toLowerCase().includes(term) ||
                 b.sku.toLowerCase().includes(term) ||
                 (b.order_id || '').toLowerCase().includes(term)
@@ -1341,7 +1346,7 @@ const StageInspectorModal: React.FC<{
                 />
             )}
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-5 py-3">
-                <SearchField value={clientFilter} onChange={setClientFilter} label="Φιλτράρισμα παρτίδων" placeholder="Πελάτης, SKU ή εντολή" className="min-w-52 flex-1" />
+                <SearchField skuAware="names" value={clientFilter} onChange={setClientFilter} label="Φιλτράρισμα παρτίδων" placeholder="Πελάτης, SKU ή εντολή" className="min-w-52 flex-1" />
                 <SegmentedControl
                     size="sm"
                     label="Ταξινόμηση"
@@ -1406,7 +1411,7 @@ const StageInspectorModal: React.FC<{
                                     <div className="flex flex-wrap items-start gap-4 md:flex-nowrap">
                                         <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
                                             {batch.product_image ? (
-                                                <img src={batch.product_image} className="h-full w-full object-cover" alt="" loading="lazy" />
+                                                <ProductPhoto sku={batch.sku} src={batch.product_image} className="h-full w-full object-cover" alt="" loading="lazy" />
                                             ) : (
                                                 <ImageIcon size={20} className="text-slate-300" />
                                             )}
@@ -2993,7 +2998,7 @@ export default function ProductionPage({ products, materials, molds, onPrintAggr
                                         {pendingRepairBatches.map(batch => (
                                             <div key={batch.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
                                                 {batch.product_image ? (
-                                                    <img src={batch.product_image} alt="" className="h-12 w-12 shrink-0 rounded-lg border border-slate-200 object-cover" />
+                                                    <ProductPhoto sku={batch.sku} src={batch.product_image} alt="" className="h-12 w-12 shrink-0 rounded-lg border border-slate-200 object-cover" />
                                                 ) : (
                                                     <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500"><Wrench size={18} /></div>
                                                 )}

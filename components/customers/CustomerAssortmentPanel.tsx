@@ -1,3 +1,4 @@
+import { skuTraitTest } from '../../utils/skuTraits';
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -153,7 +154,7 @@ function OverlapRow({ overlap, onOpenCustomer, onMute, ignored, defaultOpen }: {
               <div className="mt-1 grid gap-x-6 sm:grid-cols-2">
                 {overlap.sharedSkus.map(s => (
                   <div key={s.sku} className="flex items-center gap-2.5 border-b border-slate-100 py-1.5">
-                    <ProductThumb src={s.image} size={32} />
+                    <ProductThumb sku={s.sku} src={s.image} size={32} />
                     <div className="min-w-0 flex-1">
                       <SkuColorizedText sku={s.sku} className="text-xs font-semibold" />
                       <div className="truncate text-xs text-slate-500">{s.description || '—'}</div>
@@ -234,12 +235,13 @@ export default function CustomerAssortmentPanel({ customer, onOpenCustomer, onOp
   const skuRows = useMemo(() => {
     if (!view) return [];
     const q = query.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const hasTraits = skuTraitTest(query);
     const rows = view.skus.filter(row => (!kindFilter || row.kindId === kindFilter)
       && (!collectionFilter || row.collectionNames.includes(collectionFilter))
-      && (!q || `${row.sku} ${row.description ?? ''} ${row.collectionNames.join(' ')}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q)));
+      && (hasTraits ? row.variants.some(({ suffix }) => hasTraits({ sku: row.sku, suffix, product: index?.products.get(row.sku)?.product })) : !q || `${row.sku} ${row.description ?? ''} ${row.collectionNames.join(' ')}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q)));
     const key = (r: SkuRow) => (sort === 'qty' ? r.qty : sort === 'net' ? r.net : sort === 'last' ? r.last : r.orders);
     return [...rows].sort((a, b) => key(b) - key(a) || b.qty - a.qty);
-  }, [view, query, kindFilter, collectionFilter, sort]);
+  }, [index, view, query, kindFilter, collectionFilter, sort]);
 
   const profile = useMemo(() => readCustomerProfile(customer), [customer]);
   const exclusivity = isExclusivityActive(profile.exclusivity) ? profile.exclusivity : null;
@@ -343,7 +345,7 @@ export default function CustomerAssortmentPanel({ customer, onOpenCustomer, onOp
                   </button>
                 )}
                 <div className="ml-auto flex min-w-0 flex-1 basis-72 items-center justify-end gap-2">
-                  <SearchField className="min-w-0 max-w-72 flex-1" label="Αναζήτηση κωδικού" value={query} onChange={setQuery} placeholder="Κωδικός, περιγραφή…" />
+                  <SearchField skuAware className="min-w-0 max-w-72 flex-1" label="Αναζήτηση κωδικού" value={query} onChange={setQuery} placeholder="Κωδικός, περιγραφή…" />
                   <select value={sort} onChange={e => setSort(e.target.value as typeof sort)} className={TOOL_SELECT} aria-label="Ταξινόμηση">
                     <option value="qty">Τεμάχια</option>
                     <option value="net">Αξία</option>
@@ -360,7 +362,7 @@ export default function CustomerAssortmentPanel({ customer, onOpenCustomer, onOp
                     const nearby = nearbyBySku.get(row.sku);
                     return (
                       <div key={row.sku} className="flex items-center gap-3 px-4 py-2 transition-colors hover:bg-slate-50">
-                        <ProductThumb src={row.image} size={compact ? 36 : 40} />
+                        <ProductThumb sku={row.sku} src={row.image} size={compact ? 36 : 40} />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <SkuColorizedText sku={row.sku} className="text-sm font-semibold" />
@@ -462,7 +464,7 @@ export default function CustomerAssortmentPanel({ customer, onOpenCustomer, onOp
               <div className={IDEA_GRID}>
                 {suggestions.reorders.map(r => (
                   <div key={r.sku} className={IDEA_ROW}>
-                    <ProductThumb src={r.image} size={40} />
+                    <ProductThumb sku={r.sku} src={r.image} size={40} />
                     <div className="min-w-0 flex-1">
                       <SkuColorizedText sku={r.sku} className="text-sm font-semibold" />
                       <div className="text-xs leading-snug text-slate-500">{formatCount(r.orders, 'παραγγελία', 'παραγγελίες')} · κάθε ~{formatNumber(r.cadenceDays)} ημ. · τελευταία πριν {formatNumber(r.daysSince)} ημ.</div>
@@ -517,7 +519,7 @@ export default function CustomerAssortmentPanel({ customer, onOpenCustomer, onOp
               <div className={IDEA_GRID}>
                 {suggestions.skus.filter(s => !onlySafe || s.status === 'free').map(s => (
                   <div key={s.sku} className={IDEA_ROW}>
-                    <ProductThumb src={s.image} size={40} />
+                    <ProductThumb sku={s.sku} src={s.image} size={40} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline justify-between gap-2">
                         <SkuColorizedText sku={s.sku} className="text-sm font-semibold" />

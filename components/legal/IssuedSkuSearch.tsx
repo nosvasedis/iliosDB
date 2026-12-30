@@ -5,7 +5,7 @@ import { Search, X } from 'lucide-react';
 import { LegalArchiveRecord } from '../../types';
 import { issuedSkuPricing, searchIssuedSkus, IssuedSkuFilters } from '../../features/legal/skuIssuedSearch';
 import { getLegalDocumentDisplayNumber } from '../../utils/legalDocuments';
-import { normalizeSkuQuery } from '../../utils/skuSearchMatch';
+import { isSkuQueryReady } from '../../utils/skuSearchMatch';
 import SkuColorizedText from '../SkuColorizedText';
 import EmptyState from '../ui/EmptyState';
 import { Button, IconButton, StatusPill } from '../ui/kit';
@@ -31,7 +31,7 @@ export default function IssuedSkuSearch({ open, onClose, records, loading, rende
   const pages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
   const update = (patch: Partial<IssuedSkuFilters>) => { setFilters((current) => ({ ...current, ...patch })); setPage(1); setDetailKey(null); };
-  const validQuery = normalizeSkuQuery(deferred.query).length >= 2;
+  const validQuery = isSkuQueryReady(deferred.query);
   const invalidDates = !!filters.from && !!filters.to && filters.from > filters.to;
 
   if (!open) return null;
@@ -43,7 +43,7 @@ export default function IssuedSkuSearch({ open, onClose, records, loading, rende
     </div>
     <div className="space-y-4 p-4 sm:p-5">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <label className="block"><span className={fieldLabelClass}>SKU / κωδικός είδους</span><input autoFocus value={filters.query} onChange={(event) => update({ query: event.target.value })} placeholder="π.χ. DA001 ή DA001D" className={inputBaseClass} /></label>
+        <label className="block"><span className={fieldLabelClass}>SKU / κωδικός είδους</span><input autoFocus value={filters.query} onChange={(event) => update({ query: event.target.value })} placeholder="π.χ. DA001, XLR ή DA001D" className={inputBaseClass} /></label>
         <label className="block"><span className={fieldLabelClass}>Πελάτης ή ΑΦΜ</span><input value={filters.customer} onChange={(event) => update({ customer: event.target.value })} placeholder="Όλοι οι πελάτες" className={inputBaseClass} /></label>
         <label className="block"><span className={fieldLabelClass}>Από</span><input type="date" value={filters.from} onChange={(event) => update({ from: event.target.value })} className={inputBaseClass} /></label>
         <label className="block"><span className={fieldLabelClass}>Έως</span><input type="date" value={filters.to} onChange={(event) => update({ to: event.target.value })} className={inputBaseClass} /></label>

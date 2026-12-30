@@ -1,4 +1,4 @@
-import { formatDecimal, formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatDecimal, formatNumber } from '../../utils/numberFormat';
 import React, { useState } from 'react';
 import { AlertTriangle, BarChart3, Gift, Wand2 } from 'lucide-react';
 import { isSpecialCreationSku } from '../../utils/specialCreationSku';
@@ -8,9 +8,10 @@ import { getSkuFinishTextColor, getSkuStoneTextColor } from '../../utils/skuColo
 import { getVariantComponents, type VariantDescriptionSource } from '../../utils/pricingEngine';
 import SkuColorizedText from '../SkuColorizedText';
 import EmptyState from '../ui/EmptyState';
-import { PageTabs, ProgressBar, StatusPill } from '../ui/kit';
+import { Button, PageTabs, ProgressBar, StatusPill } from '../ui/kit';
 import SpecialCreationNote from '../SpecialCreationNote';
 import {
+  type SkuTraitBreakdownRow,
   type SkuVariantDetail,
   formatMonthLabel,
 } from '../../features/dashboard/skuVariantAnalytics';
@@ -23,7 +24,13 @@ interface Props {
   /** Its variants say which multicolour stones a MUL code stands for. */
   product?: VariantDescriptionSource;
   onSelectVariant?: (variantSuffix: string, itemNote?: string | null) => void;
+  /** Narrows a finish/stone search by one more word, e.g. «Λαμπραδορίτης». */
+  onRefine?: (word: string) => void;
+  canRefine?: { finish: boolean; stone: boolean };
 }
+
+/** «Όλα τα επίχρυσα» can be thousands of lines. */
+const LINES_SHOWN = 100;
 
 const COST_PARTS = [
   { key: 'silver', label: 'Ασήμι', bar: 'bg-slate-500' },
@@ -77,8 +84,43 @@ function TimelineBars({ timeline }: { timeline: SkuVariantDetail['timeline'] }) 
   );
 }
 
-export default function SkuVariantDetailPanel({ detail, gender, product, onSelectVariant }: Props) {
+function TraitBreakdown({ title, rows, total, onPick }: { title: string; rows: SkuTraitBreakdownRow[]; total: number; onPick?: (label: string) => void }) {
+  const [showAll, setShowAll] = useState(false);
+  if (rows.length < 2) return null;
+  return (
+    <div>
+      <SectionLabel>{title}</SectionLabel>
+      <div className="divide-y divide-slate-100 border-y border-slate-100">
+        {(showAll ? rows : rows.slice(0, 8)).map((row) => {
+          const share = total > 0 ? (row.quantity / total) * 100 : 0;
+          const content = (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-slate-900">{row.label}</span>
+                <span className="mt-1 flex items-center gap-2">
+                  <ProgressBar tone="neutral" value={share} label="Μερίδιο τεμαχίων" className="flex-1" />
+                  <span className="w-12 shrink-0 text-right text-xs tabular-nums text-slate-500">{formatDecimal(share, 1)}%</span>
+                </span>
+              </span>
+              <span className="w-28 shrink-0 text-right">
+                <span className="block text-sm font-semibold tabular-nums text-slate-900">{formatNumber(row.quantity)} τεμ.</span>
+                <span className="block text-xs tabular-nums text-slate-500">{formatCurrency(row.revenue)}</span>
+              </span>
+            </>
+          );
+          return onPick
+            ? <button key={row.key} type="button" onClick={() => onPick(row.label)} title={`Μόνο: ${row.label}`} className="flex w-full items-center gap-3 px-1 py-2.5 text-left transition-colors hover:bg-slate-50">{content}</button>
+            : <div key={row.key} className="flex items-center gap-3 px-1 py-2.5">{content}</div>;
+        })}
+      </div>
+      {rows.length > 8 && !showAll ? <button type="button" onClick={() => setShowAll(true)} className="mt-1 min-h-11 text-sm font-semibold text-laurel-700 hover:text-laurel-900">Δείτε και τα {formatNumber(rows.length)}</button> : null}
+    </div>
+  );
+}
+
+export default function SkuVariantDetailPanel({ detail, gender, product, onSelectVariant, onRefine, canRefine }: Props) {
   const [tab, setTab] = useState<DetailTab>('summary');
+  const [lineLimit, setLineLimit] = useState(LINES_SHOWN);
 
   if (!detail) {
     return (
@@ -112,14 +154,19 @@ export default function SkuVariantDetailPanel({ detail, gender, product, onSelec
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 px-5 pt-4">
         <div className="flex flex-wrap items-center gap-2">
-          <SkuColorizedText sku={detail.sku} suffix={detail.variantSuffix} gender={gender} className="text-lg sm:text-xl" />
+          {detail.group ? (
+            <>
+              <h3 className="text-lg font-semibold text-slate-900 sm:text-xl">{detail.group.label}</h3>
+              <StatusPill tone="info">{formatCount(detail.group.codeCount, 'παραλλαγή', 'παραλλαγές')}</StatusPill>
+            </>
+          ) : <SkuColorizedText sku={detail.sku} suffix={detail.variantSuffix} gender={gender} className="text-lg sm:text-xl" />}
           {detail.isMasterAggregate && (
             <StatusPill tone="info">Όλες οι παραλλαγές</StatusPill>
           )}
         </div>
         <SpecialCreationNote sku={detail.sku} note={detail.itemNote} className="mt-2" />
 
-        {!detail.isMasterAggregate && (
+        {!detail.isMasterAggregate && !detail.group && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-semibold">
             <span className="rounded-md bg-slate-100 px-2 py-1">
               <span className={finishColor}>{finish.name || 'Λουστρέ'}</span>
@@ -211,6 +258,14 @@ export default function SkuVariantDetailPanel({ detail, gender, product, onSelec
 
             <TimelineBars timeline={detail.timeline} />
 
+            {detail.group && (
+              <>
+                <TraitBreakdown title="Ανά φινίρισμα" rows={detail.group.finishes} total={summary.quantity} onPick={canRefine?.finish ? onRefine : undefined} />
+                <TraitBreakdown title="Ανά πέτρα" rows={detail.group.stones} total={summary.quantity} onPick={canRefine?.stone ? onRefine : undefined} />
+                <TraitBreakdown title="Ανά είδος" rows={detail.group.categories} total={summary.quantity} />
+              </>
+            )}
+
             {detail.variantBreakdown && detail.variantBreakdown.length > 0 && (
               <div>
                 <SectionLabel>Ανά παραλλαγή</SectionLabel>
@@ -287,12 +342,12 @@ export default function SkuVariantDetailPanel({ detail, gender, product, onSelec
 
         {activeTab === 'lines' && (
           <>
-            <p className="mb-3 text-xs text-slate-500">Κάθε γραμμή είναι μία αποστολή ή πώληση αυτού του κωδικού.</p>
+            <p className="mb-3 text-xs text-slate-500">Κάθε γραμμή είναι μία αποστολή ή πώληση{detail.group ? '' : ' αυτού του κωδικού'}.</p>
             {detail.lines.length === 0 ? (
               <p className="py-8 text-center text-sm text-slate-500">Δεν βρέθηκαν γραμμές πώλησης.</p>
             ) : (
               <div className="divide-y divide-slate-100 border-y border-slate-100">
-                {detail.lines.map((line, index) => {
+                {detail.lines.slice(0, lineLimit).map((line, index) => {
                   const dateStr = new Date(line.date).toLocaleDateString('el-GR', { day: 'numeric', month: 'short', year: 'numeric' });
                   const isGift = line.net <= 0.001;
                   return (
@@ -302,6 +357,7 @@ export default function SkuVariantDetailPanel({ detail, gender, product, onSelec
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
+                          {detail.group && <SkuColorizedText sku={line.sku} suffix={line.variantSuffix || ''} gender={line.gender} className="text-sm" />}
                           <p className="truncate text-sm font-medium text-slate-900">{line.customerName}</p>
                           <SpecialCreationNote sku={line.sku} note={line.itemNote} compact className="mt-1" />
                           <p className="mt-0.5 text-xs text-slate-500">
@@ -329,6 +385,9 @@ export default function SkuVariantDetailPanel({ detail, gender, product, onSelec
                 })}
               </div>
             )}
+            {detail.lines.length > lineLimit && (
+              <Button className="mt-3" onClick={() => setLineLimit((limit) => limit + LINES_SHOWN)}>Δείτε περισσότερες ({formatNumber(detail.lines.length - lineLimit)} ακόμη)</Button>
+            )}
           </>
         )}
 
@@ -344,6 +403,7 @@ export default function SkuVariantDetailPanel({ detail, gender, product, onSelec
               {detail.backlog.lines.map((line, index) => (
                 <div key={`backlog-${line.orderId}-${index}`} className="flex items-start justify-between gap-3 px-1 py-2.5">
                   <div className="min-w-0">
+                    {detail.group && <SkuColorizedText sku={line.sku} suffix={line.variantSuffix || ''} gender={line.gender} className="text-sm" />}
                     <p className="truncate text-sm font-medium text-slate-900">{line.customerName}</p>
                     <SpecialCreationNote sku={line.sku} note={line.itemNote} compact className="mt-1" />
                     <p className="mt-0.5 font-mono text-xs text-slate-500">#{line.orderId.slice(-8)}</p>

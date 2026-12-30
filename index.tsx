@@ -1,3 +1,4 @@
+import { ProductPhotoViewer } from './components/products/ProductPhoto';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
@@ -110,7 +111,8 @@ root.render(
       }}
     >
       <UIProvider>
-        <AppUpdateProvider><App /></AppUpdateProvider>
+        <AppUpdateProvider><App />
+          <ProductPhotoViewer /></AppUpdateProvider>
       </UIProvider>
     </PersistQueryClientProvider>
   </React.StrictMode>

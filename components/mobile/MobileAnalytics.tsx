@@ -1,5 +1,8 @@
+import SkuSearchHint from '../SkuSearchHint';
+import { buildSkuCodeGroup, buildSkuTraitDetail, type SkuTraitBreakdownRow } from '../../features/dashboard/skuVariantAnalytics';
+import { isSkuQueryReady } from '../../utils/skuSearchMatch';
 import { formatCount, formatNumber } from '../../utils/numberFormat';
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { BarChart3, ChevronDown, Printer } from 'lucide-react';
 import {
   Area,
@@ -12,7 +15,7 @@ import {
 } from 'recharts';
 import type { Product } from '../../types';
 import { formatCurrency, formatDecimal } from '../../utils/pricingEngine';
-import { FinancePeriodMode } from '../../utils/financeAnalytics';
+import { FinancePeriodMode, type FinanceLineEvent } from '../../utils/financeAnalytics';
 import { useFinanceAnalytics } from '../../hooks/api/useFinanceAnalytics';
 import SpecialCreationNote from '../SpecialCreationNote';
 import FinancePeriodSelector from '../FinancePeriodSelector';
@@ -21,7 +24,7 @@ import IliosLoader from '../ui/IliosLoader';
 import ResourceQuantitiesPanel from '../finance/ResourceQuantitiesPanel';
 import { AXIS_TICK, CHART } from '../dashboard/DashboardKit';
 import PageErrorState from '../ui/PageErrorState';
-import { Button, MetricStrip, StatusPill } from '../ui/kit';
+import { Button, MetricStrip, SearchField, StatusPill } from '../ui/kit';
 
 interface Props {
   products: Product[];
@@ -90,6 +93,41 @@ function BreakdownList({ rows, empty }: { rows: BreakdownRow[]; empty: string })
   );
 }
 
+/** «Πόσα πουλήσαμε με λαμπραδορίτη;»: a finish, a stone or a code, for the chosen period. */
+function SoldWith({ realized, backlog }: { realized: FinanceLineEvent[]; backlog: FinanceLineEvent[] }) {
+  const [query, setQuery] = useState('');
+  const deferred = useDeferredValue(query);
+  const detail = useMemo(() => {
+    if (!isSkuQueryReady(deferred)) return null;
+    return buildSkuTraitDetail(realized, backlog, deferred) ?? buildSkuCodeGroup(realized, backlog, deferred);
+  }, [backlog, deferred, realized]);
+  const group = detail?.group;
+  const rows = (list: SkuTraitBreakdownRow[]) => list.map((row) => ({ ...row, id: row.key, name: row.label }));
+  return (
+    <Section title="Πόσα πουλήσαμε με…" description="Γράψτε φινίρισμα, πέτρα ή κωδικό: X, LR, XLR, RN045">
+      <div className="space-y-2 px-4 py-3">
+        <SearchField size="lg" label="Φινίρισμα, πέτρα ή κωδικός" placeholder="π.χ. XLR ή λαμπραδορίτης" value={query} onChange={setQuery} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+        <SkuSearchHint query={query} onChange={setQuery} />
+      </div>
+      {detail && group ? (
+        <div className="border-t border-slate-100">
+          <Row
+            name={`${formatNumber(detail.summary.quantity)} κομμάτια`}
+            amount={formatCurrency(detail.summary.revenue)}
+            detail={`${formatCount(group.codeCount, 'κωδικός', 'κωδικοί')} · ${formatCount(detail.summary.customerCount, 'πελάτης', 'πελάτες')} · μένουν ${formatCurrency(detail.summary.profit)}${detail.backlog.quantity > 0 ? ` · περιμένουν ${formatNumber(detail.backlog.quantity)}` : ''}`}
+          />
+          {([['Ανά φινίρισμα', group.finishes], ['Ανά πέτρα', group.stones], ['Ανά είδος', group.categories]] as const).filter(([, list]) => list.length > 1).map(([title, list]) => (
+            <div key={`${title}-${deferred}`} className="border-t border-slate-100">
+              <h3 className="px-4 pt-3 text-xs font-semibold text-slate-500">{title}</h3>
+              <BreakdownList rows={rows(list)} empty="" />
+            </div>
+          ))}
+        </div>
+      ) : isSkuQueryReady(deferred) ? <Note text="Δεν πουλήσαμε κάτι τέτοιο σε αυτό το διάστημα." /> : null}
+    </Section>
+  );
+}
+
 export default function MobileAnalytics({ products, onPrint }: Props) {
   const [periodMode, setPeriodMode] = useState<FinancePeriodMode>('current_year');
   const [categoryDetail, setCategoryDetail] = useState(false);
@@ -152,6 +190,8 @@ export default function MobileAnalytics({ products, onPrint }: Props) {
             { id: 'vat', label: 'ΦΠΑ που χρεώσαμε', value: formatCurrency(stats.totals.vat), hint: `Πωλήσεις με ΦΠΑ ${formatCurrency(stats.totals.realizedGross)}` },
           ]}
         />
+
+        <SoldWith realized={stats.events.realized} backlog={stats.events.backlog} />
 
         <Section
           title="Μήνα με τον μήνα"

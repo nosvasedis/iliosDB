@@ -1,3 +1,4 @@
+import { productTraitTest } from '../../utils/skuTraits';
 import { MULTICOLOR_CODE, multicolorKindFromText } from './multicolorStones';
 import { isStoneWithExtra } from './stoneGroups';
 import { Material, MaterialType, PlatingType, Product, ProductVariant, Gender, Collection } from '../../types';
@@ -183,13 +184,14 @@ export function filterRegistryProducts(
   filters: ProductRegistryFilters,
 ) {
   const normalizedSearchTerm = filters.searchTerm.trim().toLowerCase();
+  const hasTraits = productTraitTest(filters.searchTerm);
   const normalizedSearchSku = filters.searchTerm.trim().toUpperCase();
 
   const filtered = searchableProducts.filter(({ product, skuUpper, categoryLower, platingTypes, variantStoneCodeSet, hasStoneInRecipe, theme, componentFamily }) => {
     if (filters.theme && filters.theme !== 'all' && theme !== filters.theme) return false;
     if (filters.componentFamily && filters.componentFamily !== 'all' && componentFamily !== filters.componentFamily) return false;
     const matchesGender = filters.gender === 'All' || product.gender === filters.gender;
-    const matchesSearch = !normalizedSearchTerm || skuUpper.includes(normalizedSearchSku) || categoryLower.includes(normalizedSearchTerm);
+    const matchesSearch = !normalizedSearchTerm || (hasTraits ? hasTraits(product) : skuUpper.includes(normalizedSearchSku) || categoryLower.includes(normalizedSearchTerm));
     const matchesCategory = matchesProductCategory(product.category, filters.category);
     if (!matchesGender || !matchesSearch || !matchesCategory) return false;
 

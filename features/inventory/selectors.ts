@@ -1,3 +1,4 @@
+import { skuTraitTest } from '../../utils/skuTraits';
 import type { InventoryAvailability, InventoryReservation } from './types';
 import type { Product, Warehouse } from '../../types';
 
@@ -75,6 +76,8 @@ export function matchesInventoryAvailabilitySearch(
 ): boolean {
   const normalizedSearch = searchTerm.trim().toLocaleLowerCase('el-GR');
   if (!normalizedSearch) return true;
+  const hasTraits = skuTraitTest(searchTerm, { names: true });
+  if (hasTraits) return hasTraits({ sku: row.productSku, suffix: row.variantSuffix, text: metadata.join(' ') });
   return [
     row.productSku,
     `${row.productSku}${row.variantSuffix}`,

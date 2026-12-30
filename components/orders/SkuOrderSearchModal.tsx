@@ -1,3 +1,7 @@
+import ProductPhoto from '../products/ProductPhoto';
+import SkuSearchHint from '../SkuSearchHint';
+import { parseSkuTraits } from '../../utils/skuTraits';
+import { isSkuQueryReady } from '../../utils/skuSearchMatch';
 import StoneCodeText from '../StoneCodeText';
 import OrderCustomerName from './OrderCustomerName';
 import { formatNumber } from '../../utils/numberFormat';
@@ -225,7 +229,8 @@ export default function SkuOrderSearchModal({
     [results],
   );
   const activeFilters = countActiveSkuOrderSearchFilters(filters);
-  const hasQuery = rawQuery.trim().length >= 2;
+  const hasQuery = isSkuQueryReady(rawQuery);
+  const traits = parseSkuTraits(rawQuery);
 
   const variantSummary = useMemo(() => {
     const rows = new Map<string, { match: SkuOrderSearchMatchedItem; qty: number; orders: number }>();
@@ -265,7 +270,7 @@ export default function SkuOrderSearchModal({
           spellCheck={false}
           value={rawQuery}
           onChange={(value) => { setRawQuery(value); if (!value) inputRef.current?.focus(); }}
-          placeholder="π.χ. RN045, RN045D ή RN045DLE"
+          placeholder="π.χ. RN045, RN045D ή XLR"
           className="flex-1 font-semibold"
         />
         {hasQuery && (
@@ -276,17 +281,18 @@ export default function SkuOrderSearchModal({
         )}
       </div>
 
-      {previewMaster && (
+      {(previewMaster || traits) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
           <span className="inline-flex items-center gap-2">
-            <SkuColorizedText
+            {traits ? <SkuSearchHint query={rawQuery} onChange={setRawQuery} /> : <SkuColorizedText
               sku={previewMaster}
               suffix={previewSuffix}
               gender={productsMap.get(previewMaster)?.gender}
               className="text-sm"
               masterClassName="text-slate-900"
-            />
-            {previewSuffix === '' && hasQuery && <span className="text-xs text-slate-500">όλες οι παραλλαγές</span>}
+            />}
+            {!traits && <SkuSearchHint query={rawQuery} onChange={setRawQuery} />}
+            {!traits && previewSuffix === '' && hasQuery && <span className="text-xs text-slate-500">όλες οι παραλλαγές</span>}
           </span>
           {hasQuery && totalOrders > 0 && (
             <span className="tabular-nums" role="status">
@@ -475,7 +481,7 @@ function MatchedItemRow({ match, product, gutter }: { match: SkuOrderSearchMatch
     <div className={`flex gap-3 py-3 ${gutter}`}>
       <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100">
         {product?.image_url ? (
-          <img src={product.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
+          <ProductPhoto sku={item.sku} src={product.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
         ) : (
           <ImageIcon size={18} className="text-slate-300" aria-hidden />
         )}

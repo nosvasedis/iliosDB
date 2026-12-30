@@ -1,3 +1,5 @@
+import ProductPhoto from './products/ProductPhoto';
+import { productTraitTest } from '../utils/skuTraits';
 import Spinner from './ui/Spinner';
 import { useRestartDraft } from '../hooks/useRestartBlocker';
 import { formatNumber } from '../utils/numberFormat';
@@ -264,7 +266,8 @@ export default function CollectionsPage({ products: allProducts, onPrint }: Prop
     const visibleCollectionProducts = useMemo(() => {
         const q = collectionSearch.trim().toLowerCase();
         if (!q) return productsInSelectedCollection;
-        return productsInSelectedCollection.filter((p) =>
+        const hasTraits = productTraitTest(q);
+        return productsInSelectedCollection.filter((p) => hasTraits ? hasTraits(p) :
             p.sku.toLowerCase().includes(q)
             || (p.category || '').toLowerCase().includes(q)
             || (p.description || '').toLowerCase().includes(q)
@@ -274,9 +277,10 @@ export default function CollectionsPage({ products: allProducts, onPrint }: Prop
     const availableProducts = useMemo(() => {
         if (!allProducts || !selectedCollection) return [];
         const q = registrySearch.trim().toLowerCase();
+        const hasTraits = productTraitTest(q);
         return allProducts.filter((p) =>
             !p.collections?.includes(selectedCollection.id) &&
-            (!q || p.sku.toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q))
+            (!q || (hasTraits ? hasTraits(p) : p.sku.toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q)))
         ).sort((a, b) => a.sku.localeCompare(b.sku, undefined, { numeric: true }));
     }, [allProducts, selectedCollection, registrySearch]);
 
@@ -755,7 +759,7 @@ export default function CollectionsPage({ products: allProducts, onPrint }: Prop
                             >
                                 {addMode === 'registry' ? (
                                     <div className="space-y-3 p-5">
-                                        <SearchField
+                                        <SearchField skuAware
                                             ref={registrySearchRef}
                                             label="Αναζήτηση στο μητρώο"
                                             placeholder="Αναζήτηση με κωδικό ή κατηγορία..."
@@ -776,7 +780,7 @@ export default function CollectionsPage({ products: allProducts, onPrint }: Prop
                                                     >
                                                         <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100">
                                                             {p.image_url
-                                                                ? <img src={p.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
+                                                                ? <ProductPhoto sku={p.sku} label={p.category} tabIndex={-1} src={p.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
                                                                 : <ImageOff size={14} className="text-slate-400" />}
                                                         </div>
                                                         <div className="min-w-0 flex-1">
@@ -838,7 +842,7 @@ export default function CollectionsPage({ products: allProducts, onPrint }: Prop
                                         : productCountLabel(productsInSelectedCollection.length)}
                                 </h2>
                                 {productsInSelectedCollection.length > 0 && (
-                                    <SearchField
+                                    <SearchField skuAware
                                         label="Αναζήτηση στη συλλογή"
                                         value={collectionSearch}
                                         onChange={setCollectionSearch}

@@ -6,6 +6,7 @@
  * exclusivity breaches and «safe to sell» suggestions — is derived from that index and cached
  * per window / radius, so the UI never rescans the order history.
  */
+import { productTraitTest } from '../../utils/skuTraits';
 import { OrderStatus, type Collection, type Customer, type CustomerExclusivityScope, type Order, type Product } from '../../types';
 import { isSpecialCreationSku } from '../../utils/specialCreationSku';
 import { INTERNAL_CUSTOMER_ID, INTERNAL_CUSTOMER_NAME, isSystemCustomerId, RETAIL_CUSTOMER_ID, RETAIL_CUSTOMER_NAME } from '../../utils/retailConstants';
@@ -66,6 +67,8 @@ export interface ProductInfo {
   known: boolean;
   special: boolean;
   isComponent: boolean;
+  /** Says which finishes and stones the product comes in. */
+  product?: Product;
 }
 
 interface Line {
@@ -126,6 +129,7 @@ function productInfo(product: Product): ProductInfo {
     known: true,
     special: false,
     isComponent: Boolean(product.is_component),
+    product,
   };
 }
 
@@ -1046,12 +1050,13 @@ export function purchaseFacetOptions(index: AssortmentIndex, window: AssortmentW
 export function searchSkuOptions(index: AssortmentIndex, query: string, window: AssortmentWindow, limit = 30): FacetOption[] {
   const q = placeKey(query);
   if (!q) return [];
+  const hasTraits = productTraitTest(query);
   const agg = getWindowAggregate(index, window);
   const out: FacetOption[] = [];
   index.products.forEach(info => {
     if (info.isComponent) return;
     const hay = placeKey(`${info.sku} ${info.description ?? ''} ${info.category ?? ''}`);
-    if (!hay.includes(q)) return;
+    if (!(hasTraits ? info.product && hasTraits(info.product) : hay.includes(q))) return;
     out.push({ facet: 'sku', key: info.sku, label: info.sku, sub: info.description ?? info.category, image: info.image, customerCount: agg.skuCustomers.get(info.sku)?.size ?? 0 });
   });
   const upper = query.trim().toUpperCase();

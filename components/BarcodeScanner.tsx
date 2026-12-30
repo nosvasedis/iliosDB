@@ -1,3 +1,4 @@
+import ProductPhoto from './products/ProductPhoto';
 import Spinner from './ui/Spinner';
 import { Button } from './ui/kit';
 import { formatDecimal, formatNumber } from '../utils/numberFormat';
@@ -923,7 +924,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
                     {showResult ? (
                         <div key={scanCount} aria-live="polite" className="ilios-scanner-result flex items-center gap-3 rounded-2xl bg-white p-2.5 text-slate-900">
                             {lastScanMatch?.product.image_url
-                                ? <img src={lastScanMatch.product.image_url} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+                                ? <ProductPhoto sku={lastScanMatch.product.sku} src={lastScanMatch.product.image_url} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
                                 : <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-laurel-100 text-laurel-700"><Check size={24} strokeWidth={2.5} aria-hidden /></span>}
                             <span className="min-w-0 flex-1">
                                 <SkuColorizedText

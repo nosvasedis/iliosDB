@@ -1,3 +1,4 @@
+import { parseSkuTraits, skuTraitTest } from '../../utils/skuTraits';
 import React, { useId } from 'react';
 import { Search, X, type LucideIcon } from 'lucide-react';
 import * as m from 'motion/react-m';
@@ -235,10 +236,18 @@ export interface SearchFieldProps extends Omit<React.InputHTMLAttributes<HTMLInp
   size?: 'md' | 'lg';
   /** Shown at the end while the field is empty, e.g. a `/` key hint. */
   trailing?: React.ReactNode;
+  /** The box finds codes: X, XLR and LR are read as a finish and a stone, and the field says so. `names`: it finds people too. */
+  skuAware?: boolean | 'names';
+}
+
+/** «Επίχρυσο · Λαμπραδορίτης», inside the field: how a code search was read. */
+export function SkuReading({ query, names = false }: { query: string; names?: boolean }) {
+  const traits = skuTraitTest(query, { names }) && parseSkuTraits(query);
+  return traits ? <span role="status" title={`Βρίσκει: ${traits.label}`} className="max-w-[45%] shrink-0 truncate rounded-md bg-laurel-100 px-2 py-0.5 text-xs font-semibold text-laurel-800">{traits.label}</span> : null;
 }
 
 export const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(function SearchField(
-  { value, onChange, label, size = 'md', trailing, className = '', ...rest },
+  { value, onChange, label, size = 'md', trailing, skuAware = false, className = '', ...rest },
   ref,
 ) {
   return (
@@ -253,6 +262,7 @@ export const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(
         className={`h-full min-w-0 flex-1 bg-transparent text-slate-900 outline-hidden placeholder:text-slate-400 ${size === 'lg' ? 'text-base' : 'text-sm'}`}
         {...rest}
       />
+      {skuAware ? <SkuReading query={value} names={skuAware === 'names'} /> : null}
       {value ? <IconButton icon={X} label="Καθαρισμός αναζήτησης" size="sm" onClick={() => onChange('')} /> : trailing}
     </div>
   );

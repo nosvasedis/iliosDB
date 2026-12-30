@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import React, { useState } from 'react';
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, ChevronDown, ImageIcon, LockKeyhole, Repeat2, RotateCcw, type LucideIcon } from 'lucide-react';
 import type { Product } from '../../types';
@@ -61,7 +62,7 @@ function StoryCard({ story, names, products, onOpen }: { story: MovementStory; n
         <button type="button" onClick={() => onOpen(event)} className="flex w-full items-center gap-4 rounded-2xl bg-white p-3 pr-4 text-left outline-hidden transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-laurel-500">
           <span className="relative h-16 w-16 shrink-0">
             <span className="grid h-full w-full place-items-center overflow-hidden rounded-xl bg-slate-100 text-slate-300">
-              {photo ? <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : <ImageIcon size={20} aria-hidden="true" />}
+              {photo ? <ProductPhoto sku={event.productSku} src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : <ImageIcon size={20} aria-hidden="true" />}
             </span>
             <span className={`absolute -bottom-1 -right-1.5 grid h-6 w-6 place-items-center rounded-full ring-2 ring-white ${badge}`}><Icon size={13} aria-hidden="true" /></span>
           </span>
@@ -94,7 +95,7 @@ function StoryCard({ story, names, products, onOpen }: { story: MovementStory; n
             <li key={id} className="min-w-0">
               <button type="button" onClick={() => onOpen(event)} className="block w-full rounded-xl text-left outline-hidden focus-visible:ring-2 focus-visible:ring-laurel-500">
                 <span className="block aspect-square overflow-hidden rounded-xl bg-slate-100">
-                  {photo ? <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : <span className="grid h-full place-items-center text-slate-300"><ImageIcon size={18} aria-hidden="true" /></span>}
+                  {photo ? <ProductPhoto sku={event.productSku} corner src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : <span className="grid h-full place-items-center text-slate-300"><ImageIcon size={18} aria-hidden="true" /></span>}
                 </span>
                 <SkuLabel product={products.get(event.productSku)} sku={event.productSku} variantSuffix={event.variantSuffix} className="mt-1 block break-all text-[11px] leading-tight" />
               </button>

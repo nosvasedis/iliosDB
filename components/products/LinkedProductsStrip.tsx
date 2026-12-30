@@ -1,3 +1,4 @@
+import ProductPhoto from './ProductPhoto';
 import React from 'react';
 import { ImageIcon, Link2, Plus } from 'lucide-react';
 import { Gender } from '../../types';
@@ -60,7 +61,7 @@ export default function LinkedProductsStrip({ title = 'Σετ με', items, acti
                             >
                                 <span className={`${compact ? 'h-8 w-8' : 'h-10 w-10'} shrink-0 overflow-hidden rounded-lg bg-slate-50`}>
                                     {item.imageUrl
-                                        ? <img src={item.imageUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                                        ? <ProductPhoto sku={item.sku} src={item.imageUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                                         : <ImageIcon size={14} className="m-auto mt-3 text-slate-300" />}
                                 </span>
                                 <span className="flex min-w-0 flex-col">

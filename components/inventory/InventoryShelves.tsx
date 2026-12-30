@@ -1,3 +1,4 @@
+import ProductPhoto from '../products/ProductPhoto';
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Building2, Handshake, Image as ImageIcon, Layers, PackagePlus, ShoppingBag, Store, Warehouse as WarehouseIcon, type LucideIcon } from 'lucide-react';
 import type { Shelf, ShelfEntry } from '../../features/inventory';
@@ -60,7 +61,7 @@ function StockTile({ entry, external, onOpen }: { entry: ShelfEntry; external: b
       <button type="button" onClick={onOpen} className="group flex h-full w-full flex-col overflow-hidden rounded-2xl bg-white text-left outline-hidden transition-colors hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-laurel-500">
         <span className="grid aspect-4/3 w-full place-items-center overflow-hidden bg-slate-100">
           {item.product?.image_url
-            ? <img src={item.product.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
+            ? <ProductPhoto sku={item.product.sku} corner src={item.product.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
             : <ImageIcon size={28} className="text-slate-300" aria-hidden="true" />}
         </span>
         <span className="flex w-full items-start gap-2 p-3">

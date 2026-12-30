@@ -1,3 +1,4 @@
+import { parseSkuTraits, skuTraitTest } from '../../utils/skuTraits';
 import { getUnassignedCollectionGroup } from '../../utils/productCollectionScopes';
 import { AssemblyPrintRow, Collection, EnhancedProductionBatch, Material, MaterialType, Order, OrderStatus, Product, ProductVariant, ProductionBatch, ProductionStage, StageBatchPrintData } from '../../types';
 import { formatOrderId } from '../../utils/orderUtils';
@@ -306,7 +307,7 @@ export type ProductionFinderIndexedBatch<T extends ProductionFinderBatchFields =
 
 export function normalizeProductionFinderTerm(finderTerm: string): string | null {
   const term = finderTerm.trim().toUpperCase();
-  if (term.length < PRODUCTION_FINDER_MIN_TERM_LENGTH) return null;
+  if (term.length < PRODUCTION_FINDER_MIN_TERM_LENGTH && !parseSkuTraits(term)) return null;
   return term;
 }
 
@@ -327,9 +328,17 @@ function productionFinderSkuMatches(fullSkuUpper: string, term: string): boolean
   return fullSkuUpper.includes(term);
 }
 
+/** XLR, LR… name the finish and stone of the batch. Null when the term is a code or a name. */
+function productionFinderTraitMatch(batch: ProductionFinderBatchFields, term: string): boolean | null {
+  const test = skuTraitTest(term, { names: true });
+  return test && test({ sku: batch.sku, suffix: batch.variant_suffix, product: (batch as { product_details?: Product | null }).product_details });
+}
+
 export function matchesProductionFinderBatch(batch: ProductionFinderBatchFields, term: string): boolean {
   const fullSku = `${batch.sku}${batch.variant_suffix || ''}`.toUpperCase();
-  const skuMatch = productionFinderSkuMatches(fullSku, term);
+  const traitMatch = productionFinderTraitMatch(batch, term);
+  const skuMatch = traitMatch ?? productionFinderSkuMatches(fullSku, term);
+  if (traitMatch !== null && term.length < 2) return traitMatch;
 
   if (isStrictProductionFinderSkuQuery(term)) {
     return skuMatch;
@@ -355,7 +364,9 @@ export function matchesProductionFinderIndexedBatch(
   entry: ProductionFinderIndexedBatch,
   term: string,
 ): boolean {
-  const skuMatch = productionFinderSkuMatches(entry.fullSkuUpper, term);
+  const traitMatch = productionFinderTraitMatch(entry.batch, term);
+  const skuMatch = traitMatch ?? productionFinderSkuMatches(entry.fullSkuUpper, term);
+  if (traitMatch !== null && term.length < 2) return traitMatch;
   if (isStrictProductionFinderSkuQuery(term)) return skuMatch;
   return skuMatch || entry.orderIdUpper.includes(term) || entry.customerNameUpper.includes(term);
 }
@@ -472,9 +483,12 @@ export function filterProductionStagePopupBatches<T extends ProductionStagePopup
     .filter((term) => term.normalized.length > 0);
 
   if (terms.length === 0) return batches;
+  const hasTraits = skuTraitTest(searchTerm, { names: true });
 
   return batches.filter((batch) => {
     const product = batch.product_details;
+    if (hasTraits?.({ sku: batch.sku, suffix: batch.variant_suffix, product })) return true;
+    if (hasTraits && searchTerm.trim().length < 3) return false;
     const fields: unknown[] = [
       batch.sku,
       batch.variant_suffix,
@@ -528,9 +542,10 @@ export function groupMobilePrintSelectorBatches(
     groups[key].items.push(batch);
   });
 
+  const hasTraits = skuTraitTest(searchTerm, { names: true });
   return Object.entries(groups)
     .sort((a, b) => b[1].items.length - a[1].items.length)
-    .filter(([_, group]) => group.name.toLowerCase().includes(searchTerm.toLowerCase())
+    .filter(([_, group]) => (hasTraits && group.items.some((item) => hasTraits({ sku: item.sku, suffix: item.variant_suffix }))) || group.name.toLowerCase().includes(searchTerm.toLowerCase())
       || group.items.some((item) => item.sku.toLowerCase().includes(searchTerm.toLowerCase())))
     .map(([key, group]) => [key, group]);
 }

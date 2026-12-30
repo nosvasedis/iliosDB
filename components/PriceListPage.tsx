@@ -1,3 +1,4 @@
+import { productTraitTest } from '../utils/skuTraits';
 import { ThemeFilter } from './catalog/ProductClassificationFilters';
 import { getProductTheme, getReligiousCollectionIds, productThemeLabel, type ProductTheme } from '../features/products/productThemes';
 import ProductCategorySelection from './catalog/ProductCategorySelection';
@@ -375,6 +376,7 @@ export default function PriceListPage({ products, collections, onPrint }: Props)
             });
         }
 
+        const hasTraits = productTraitTest(searchTerm);
         products.forEach(p => {
             // Strictly exclude components
             if (p.is_component) return;
@@ -421,7 +423,7 @@ export default function PriceListPage({ products, collections, onPrint }: Props)
                 }
             }
 
-            if (searchTerm && !p.sku.includes(searchTerm.toUpperCase())) {
+            if (searchTerm && !(hasTraits ? hasTraits(p) : p.sku.includes(searchTerm.toUpperCase()))) {
                 shouldInclude = false;
             }
 
@@ -812,7 +814,7 @@ export default function PriceListPage({ products, collections, onPrint }: Props)
                         <h2 className="font-display text-lg font-bold text-slate-900">
                             Προεπισκόπηση <span className="font-medium tabular-nums text-slate-500">{formatNumber(filteredItems.length)}</span>
                         </h2>
-                        <SearchField value={searchTerm} onChange={setSearchTerm} label="Αναζήτηση στη λίστα" placeholder="Αναζήτηση στη λίστα…" className="w-full max-w-xs" />
+                        <SearchField skuAware value={searchTerm} onChange={setSearchTerm} label="Αναζήτηση στη λίστα" placeholder="Αναζήτηση στη λίστα…" className="w-full max-w-xs" />
                     </div>
 
                     <div ref={listParentRef} className="custom-scrollbar min-h-0 flex-1 overflow-y-auto">

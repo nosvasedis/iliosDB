@@ -1,3 +1,4 @@
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { formatNumber } from '../../utils/numberFormat';
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -287,8 +288,13 @@ export default function ImageZoomLightbox({ imageUrl, sku, onClose, gallery, ini
         }
     };
 
+    // On top of the window it was opened from: Escape puts away the photo, not the window.
+    useEscapeToClose(() => close());
+
     const handleKeyDown = (event: React.KeyboardEvent) => {
-        if (event.key === '+' || event.key === '=') { event.preventDefault(); zoomAt(viewRef.current.scale * STEP); }
+        event.stopPropagation();
+        if (event.key === 'Escape') { event.preventDefault(); close(); }
+        else if (event.key === '+' || event.key === '=') { event.preventDefault(); zoomAt(viewRef.current.scale * STEP); }
         else if (event.key === '-' || event.key === '_') { event.preventDefault(); zoomAt(viewRef.current.scale / STEP); }
         else if (event.key === '0') { event.preventDefault(); setView(RESET_VIEW); }
         else if (event.key === 'ArrowLeft' && hasGallery) { event.preventDefault(); goTo(-1); }
@@ -304,11 +310,15 @@ export default function ImageZoomLightbox({ imageUrl, sku, onClose, gallery, ini
     return createPortal(
         <dialog
             ref={dialogRef}
+            tabIndex={-1}
             aria-labelledby={titleId}
             className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 text-slate-900 backdrop:bg-transparent"
             onCancel={(event) => { event.preventDefault(); close(); }}
             onKeyDown={handleKeyDown}
             onClick={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
+            onTouchStart={(event) => event.stopPropagation()}
         >
             <div className="absolute inset-0 bg-slate-100/95 backdrop-blur-2xl animate-in fade-in duration-300" style={{ opacity: 1 - faded }} aria-hidden />
             <div
