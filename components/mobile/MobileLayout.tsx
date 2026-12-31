@@ -1,6 +1,7 @@
 import { formatNumber } from '../../utils/numberFormat';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { useKeyboardViewport } from '../../hooks/useKeyboardViewport';
 import { WifiOff, RefreshCw, CloudOff } from 'lucide-react';
 import type { MobileAdminPage } from '../../surfaces/pageIds';
 import PhoneDock, { DOCK_CLEARANCE, type DockAction, type DockItem } from '../navigation/PhoneDock';
@@ -13,29 +14,6 @@ interface MobileLayoutProps {
   isOnline?: boolean;
   isSyncing?: boolean;
   pendingCount?: number;
-}
-
-/** Visible part of the page while the on-screen keyboard is open, otherwise null. */
-function useKeyboardViewport() {
-  const [visible, setVisible] = useState<{ top: number; height: number } | null>(null);
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!viewport) return undefined;
-    const update = () => {
-      // Small differences are browser bars, and zooming in is not a keyboard.
-      const open = window.innerHeight - viewport.height > 120 && viewport.scale < 1.05;
-      const next = open ? { top: Math.max(0, Math.round(viewport.offsetTop)), height: Math.round(viewport.height) } : null;
-      setVisible((prev) => (prev?.top === next?.top && prev?.height === next?.height ? prev : next));
-    };
-    update();
-    viewport.addEventListener('resize', update);
-    viewport.addEventListener('scroll', update);
-    return () => {
-      viewport.removeEventListener('resize', update);
-      viewport.removeEventListener('scroll', update);
-    };
-  }, []);
-  return visible;
 }
 
 export default function MobileLayout({ children, activePage, dockItems, dockAction, isOnline = true, isSyncing = false, pendingCount = 0 }: MobileLayoutProps) {

@@ -52,6 +52,11 @@ const fold = (text: string) => normalizeGreekForSearch(text).replace(/ς/g, 'σ'
 const stem = (word: string) => (/^[α-ω]{5,}$/.test(word) ? word.replace(/(ουσ|ων|εσ|οι|οσ|ασ|ησ|ια|ου|[αεηιου])$/, '') : word);
 const retype = (text: string, keys: Record<string, string>) => Array.from(text, (char) => keys[char] ?? char).join('').toUpperCase();
 
+/** The code that was meant when the keyboard was left on Greek: «ΣΚ005» is SK005. */
+export function latinSkuKeys(text: string): string {
+  return retype(fold(text), GREEK_KEYS);
+}
+
 const NAMES_BY_CODE = new Map<string, string[]>();
 for (const table of [STONE_CODES_WOMEN, STONE_CODES_MEN]) {
   for (const [code, name] of Object.entries(table)) {

@@ -1,3 +1,4 @@
+import { priceVisibilityKey } from '../../features/printing/labelPrintSettings';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Eye, Printer } from 'lucide-react';
 import { GlobalSettings, Product, ProductVariant } from '../../types';
@@ -43,7 +44,7 @@ const BarcodeGallery = React.memo(({ product, variants, onPrint, settings, activ
   const [editingLabelKey, setEditingLabelKey] = useState<string | null>(null);
 
   useEffect(() => { persistLabelSetting(LABEL_PRINT_STORAGE_KEYS.format, format); }, [format]);
-  useEffect(() => { persistLabelSetting(LABEL_PRINT_STORAGE_KEYS.showPrice, String(showPrice)); }, [showPrice]);
+  useEffect(() => { persistLabelSetting(priceVisibilityKey(format), String(showPrice)); }, [format, showPrice]);
   useEffect(() => { persistLabelSetting(LABEL_PRINT_STORAGE_KEYS.priceTier, priceTier); }, [priceTier]);
   useEffect(() => { persistLabelSetting(LABEL_PRINT_STORAGE_KEYS.codifiedPrice, String(codifiedPrice)); }, [codifiedPrice]);
 

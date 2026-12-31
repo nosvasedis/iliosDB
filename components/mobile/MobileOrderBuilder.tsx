@@ -1,6 +1,5 @@
 import ProductPhoto from '../products/ProductPhoto';
 import { productTraitTest } from '../../utils/skuTraits';
-import { resolveSkuSizeInput } from '../../utils/skuSizeInput';
 import { useRestartDraft } from '../../hooks/useRestartBlocker';
 import SetCompletionHints from '../products/SetCompletionHints';
 import { orderItemsDraftSnapshot } from '../../lib/editorSnapshots';
@@ -13,6 +12,7 @@ import { formatCount, formatDecimal, formatNumber } from '../../utils/numberForm
 import { LiveCurrency } from '../ui/LiveNumber';
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 import { Product, ProductVariant, Order, OrderItem, Customer, OrderStatus, VatRegime, Collection } from '../../types';
 import {
     ArrowLeft, Save, Plus, Trash2, X, ChevronRight, ChevronDown, Check, AlertCircle, Store, Warehouse,
@@ -60,6 +60,7 @@ import InventoryAvailabilityNote from '../inventory/InventoryAvailabilityNote';
 import OrderTerritoryAlert from '../customers/OrderTerritoryAlert';
 import {
     addMobileOrderBuilderItem,
+    undoMobileOrderBuilderItem,
     buildMobileOrderBuilderCustomerSuggestions,
     buildMobileOrderBuilderEditFinishOptions,
     buildMobileOrderBuilderEditStoneOptions,
@@ -70,7 +71,6 @@ import {
     buildMobileOrderBuilderItemEditState,
     buildMobileOrderBuilderItemUpdate,
     buildMobileOrderBuilderItems,
-    buildMobileOrderBuilderProductSuggestions,
     buildMobileOrderBuilderTotals,
     buildMobileOrderBuilderVariantGroups,
     hydrateMobileOrderBuilderDraft,
@@ -79,6 +79,10 @@ import {
 } from '../../features/orders/mobileOrderBuilderHelpers';
 import { MOBILE_HEADER_SURFACE } from './MobileScreenHeader';
 import MobileSheet from './MobileSheet';
+import SkuTypingList, { SkuTypingSizes } from './SkuTypingList';
+import { buildSkuTyping, type SkuTypingRow } from '../../features/orders/skuTypingSuggestions';
+import { useKeyboardViewport } from '../../hooks/useKeyboardViewport';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { Button, Field, IconButton, INPUT, SearchField, SegmentedControl, StatusPill } from '../ui/kit';
 
 interface Props {
@@ -267,7 +271,6 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
 
     // ── SKU Input State ──────────────────────────────────────────────────────
     const [input, setInput] = useState('');
-    const [suggestions, setSuggestions] = useState<Product[]>([]);
     const [activeMaster, setActiveMaster] = useState<Product | null>(null);
     const [sizeMode, setSizeMode] = useState<ReturnType<typeof buildMobileOrderBuilderEditingSizeMode>>(null);
     const [selectedSize, setSelectedSize] = useState('');
@@ -286,6 +289,18 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
     useRestartDraft('Παραγγελία', { customerName, customerPhone, customerId, items: orderItemsDraftSnapshot(items), vatRate, discountPercent, orderNotes, retailClientLabel, priceMode, mobSelectedSellerId, mobSelectedSellerName, mobSellerCommissionPercent, itemNotes, input, qty, selectedFinish, defaultFulfillmentMode, selectedSize, selectedCordColor, selectedEnamelColor, pendingEdit: editingIndex !== null ? { editFinish, editVariantSuffix, editSizeInfo, editCordColor, editEnamelColor } : null, specialCreationUnitPriceStr }, { identity: initialOrder?.id, busy: isSaving });
 
     const inputRef = useRef<HTMLInputElement>(null);
+    // ── Typing codes: the field sits on the keyboard, the suggestions above it ──
+    const [isTyping, setIsTyping] = useState(false);
+    const [typedNotice, setTypedNotice] = useState<{ text: string; ok: boolean; id: number; added?: OrderItem } | null>(null);
+    /** The open code came from the keyboard, so the next one will too. */
+    const cameFromTypingRef = useRef(false);
+    const keyboard = useKeyboardViewport();
+    useEscapeToClose(() => stopTyping(), !isTyping || showScanner);
+    useEffect(() => {
+        if (!typedNotice) return undefined;
+        const timer = window.setTimeout(() => setTypedNotice(null), typedNotice.added ? 5000 : 2600);
+        return () => window.clearTimeout(timer);
+    }, [typedNotice]);
     const isRetailCustomer = customerId === RETAIL_CUSTOMER_ID || customerName.trim() === RETAIL_CUSTOMER_NAME;
 
     // Group variants by finish (metal) for two-step selection
@@ -297,8 +312,8 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
 
     const variantsForSelectedFinish = selectedFinish !== null ? (variantsByFinish[selectedFinish] || []) : [];
 
-    const typedSizedInput = useMemo(() => resolveSkuSizeInput(input, products, true), [input, products]);
-    const typedSkuColor = useMemo(() => resolveTypedSkuColorParts(typedSizedInput.size ? typedSizedInput.sku : input, products), [input, products, typedSizedInput]);
+    const typing = useMemo(() => buildSkuTyping(input, products), [input, products]);
+    const typedSkuColor = useMemo(() => resolveTypedSkuColorParts(typing.size ? typing.code : input, products), [input, products, typing]);
 
     const editingItem = editingIndex !== null ? items[editingIndex] : null;
     const territorySkus = useMemo(() => items.map(item => item.sku), [items]);
@@ -321,52 +336,56 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
         return buildMobileOrderBuilderEditStoneOptions(editVariantsByFinish, editFinish);
     }, [editVariantsByFinish, editFinish]);
 
-    // ── Smart SKU search + full-code resolution (e.g. SK005PAK) ─────────────────
-    useEffect(() => {
-        const term = input.trim().toUpperCase();
-        if (term.length < 2) { setSuggestions([]); return; }
-        if (term === SPECIAL_CREATION_SKU) { setSuggestions([]); return; }
-        // If input matches a full product+variant code (e.g. SK005PAK), resolve immediately
-        const fullMatch = typedSizedInput.invalidSize ? null : typedSizedInput.match;
-        // Sized SKUs stay editable until Enter, allowing the final -size to be typed.
-        if (fullMatch && getSizingInfo(fullMatch.product)) {
-            setSuggestions([fullMatch.product]);
-            return;
-        }
-        if (fullMatch?.variant && fullMatch.product && !fullMatch.product.is_component) {
-            setActiveMaster(fullMatch.product);
-            setResolvedVariant(fullMatch.variant);
-            setSuggestions([]);
-            setInput('');
-            const sizing = getSizingInfo(fullMatch.product);
-            setSizeMode(sizing || null);
-            setSelectedSize('');
-            setSelectedCordColor(undefined);
-            setSelectedEnamelColor(undefined);
-            setSelectedFinish(null);
-            setItemNotes('');
-            setQty(1);
-            return;
-        }
-        setSuggestions(buildMobileOrderBuilderProductSuggestions(products, term));
-    }, [input, products, typedSizedInput]);
+    /** Toasts stand where the keyboard is, so while typing the message goes to the top of the page. */
+    const tell = (text: string, tone: 'success' | 'error') => {
+        if (isTyping) setTypedNotice({ text, ok: tone === 'success', id: Date.now() });
+        else showToast(text, tone);
+    };
 
-    const resolveTypedSizedInput = () => {
-        const { match, size, invalidSize } = typedSizedInput;
-        if (invalidSize || !match || match.product.is_component) {
-            showToast(invalidSize ? 'Το μέγεθος δεν υποστηρίζεται για αυτόν τον κωδικό.' : 'Ο κωδικός δεν βρέθηκε.', 'error');
-            return;
-        }
-        setActiveMaster(match.product);
-        setResolvedVariant(match.variant || null);
-        setSizeMode(getSizingInfo(match.product));
-        setSelectedSize(size || '');
+    const stopTyping = () => {
+        setIsTyping(false);
+        setTypedNotice(null);
+        if (items.length > 0) setCartExpanded(true);
+        inputRef.current?.blur();
+    };
+
+    /** Phones open the keyboard only for a focus inside the tap itself, so the field has to be there at once. */
+    const startTyping = () => {
+        flushSync(() => { closeActiveMaster(); setInput(''); setInputMode('sku'); setIsTyping(true); });
+        inputRef.current?.focus();
+    };
+
+    const openTypedRow = (row: SkuTypingRow) => {
+        const size = typing.enter?.key === row.key ? typing.size || '' : '';
+        cameFromTypingRef.current = true;
+        setActiveMaster(row.product);
+        setResolvedVariant(row.choices > 0 ? null : row.variant || null);
+        setSizeMode(getSizingInfo(row.product));
+        setSelectedSize(size);
         setSelectedCordColor(undefined);
         setSelectedEnamelColor(undefined);
         setSelectedFinish(null);
-        setSuggestions([]);
         setItemNotes('');
+        setQty(1);
         setInput('');
+        setIsTyping(false);
+        setTypedNotice(null);
+    };
+
+    const addTypedRow = (row: SkuTypingRow) => {
+        const size = typing.enter?.key === row.key ? typing.size : undefined;
+        const added = addLine(row.product, row.variant || null, { quantity: 1, size_info: size });
+        if (navigator.vibrate) navigator.vibrate(30);
+        setTypedNotice({ text: `${row.product.sku}${row.variant?.suffix || ''}${size ? `-${size}` : ''} στην παραγγελία`, ok: true, id: Date.now(), added });
+        setInput('');
+        inputRef.current?.focus();
+    };
+
+    const enterTyped = () => {
+        if (!input.trim() || input.trim().toUpperCase() === SPECIAL_CREATION_SKU) return;
+        if (typing.sizeToken && !typing.size) tell('Το μέγεθος δεν υποστηρίζεται για αυτόν τον κωδικό.', 'error');
+        else if (typing.enter) openTypedRow(typing.enter);
+        else tell(typing.rows.length > 0 ? 'Πατήστε έναν από τους κωδικούς της λίστας.' : 'Ο κωδικός δεν βρέθηκε.', 'error');
     };
 
     // ── Autosave draft to sessionStorage (new orders only) ──────────────────
@@ -444,32 +463,30 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
     };
 
     const handleSelectMaster = (p: Product) => {
-        const typed = resolveSkuSizeInput(input, products, true);
-        const preserveTyped = !typed.invalidSize && typed.match?.product.sku === p.sku;
+        cameFromTypingRef.current = false;
+        setIsTyping(false);
         setActiveMaster(p);
-        setResolvedVariant(preserveTyped ? typed.match?.variant || null : null);
+        setResolvedVariant(null);
         setInput('');
-        setSuggestions([]);
         setSelectedFinish(null);
         setSizeMode(buildMobileOrderBuilderEditingSizeMode(p));
-        setSelectedSize(preserveTyped ? typed.size || '' : '');
+        setSelectedSize('');
         setSelectedCordColor(undefined);
         setSelectedEnamelColor(undefined);
         setItemNotes('');
         setQty(1);
-        setTimeout(() => inputRef.current?.focus(), 100);
     };
 
     const handleAddSpecialCreation = () => {
         const cleanedNote = cleanSpecialCreationNote(itemNotes);
         if (!cleanedNote) {
-            showToast('Η σημείωση είναι υποχρεωτική για κάθε ειδική δημιουργία (SP).', 'error');
+            tell('Η σημείωση είναι υποχρεωτική για κάθε ειδική δημιουργία (SP).', 'error');
             return;
         }
         const normalized = specialCreationUnitPriceStr.trim().replace(',', '.');
         const unit = parseFloat(normalized);
         if (Number.isNaN(unit) || unit < 0) {
-            showToast('Καταχωρήστε έγκυρη μονάδα τιμής (€) για το SP.', 'error');
+            tell('Καταχωρήστε έγκυρη μονάδα τιμής (€) για το SP.', 'error');
             return;
         }
         const rounded = Math.round(unit * 100) / 100;
@@ -483,32 +500,40 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
             fulfillment_mode: defaultFulfillmentMode,
         };
         setItems(prev => [newItem, ...prev]);
-        showToast('Προστέθηκε ειδική δημιουργία (SP).', 'success');
+        tell('Προστέθηκε ειδική δημιουργία (SP).', 'success');
         setSpecialCreationUnitPriceStr('');
         setItemNotes('');
         setQty(1);
         setInput('');
-        setSuggestions([]);
+        if (isTyping) inputRef.current?.focus();
+    };
+
+    const addLine = (product: Product, variant: ProductVariant | null, options: Pick<OrderItem, 'quantity'> & Partial<OrderItem>) => {
+        const newItem: OrderItem = {
+            sku: product.sku,
+            variant_suffix: variant?.suffix,
+            price_at_order: getOrderCatalogPrice(product, variant?.suffix, priceMode),
+            price_mode: priceMode,
+            product_details: product,
+            fulfillment_mode: defaultFulfillmentMode,
+            ...options,
+        };
+        setItems(prev => addMobileOrderBuilderItem(prev, newItem));
+        return newItem;
     };
 
     const handleAddItem = (variant: ProductVariant | null) => {
         if (!activeMaster) return;
-        const master = activeMaster; // capture before state reset
-        const unitPrice = getOrderCatalogPrice(master, variant?.suffix, priceMode);
-        const newItem: OrderItem = {
-            sku: master.sku,
-            variant_suffix: variant?.suffix,
+        const added = addLine(activeMaster, variant, {
             quantity: qty,
-            price_at_order: unitPrice, price_mode: priceMode,
-            product_details: master,
             size_info: selectedSize || undefined,
             cord_color: selectedCordColor,
             enamel_color: selectedEnamelColor,
             notes: itemNotes || undefined,
-            fulfillment_mode: defaultFulfillmentMode,
-        };
-        setItems(prev => addMobileOrderBuilderItem(prev, newItem));
-        showToast(`${master.sku}${variant?.suffix || ''} προστέθηκε`, 'success');
+        });
+        const code = `${activeMaster.sku}${variant?.suffix || ''}${selectedSize ? `-${selectedSize}` : ''}`;
+        // A piece that was typed in full is done: straight on to the next code.
+        const typeNext = cameFromTypingRef.current && (!!resolvedVariant || !activeMaster.variants?.length);
         setResolvedVariant(null);
         setSelectedFinish(null);
         setSelectedSize('');
@@ -517,6 +542,12 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
         setItemNotes('');
         setQty(1);
         setCartExpanded(false);
+        if (typeNext) {
+            startTyping();
+            setTypedNotice({ text: `${code} στην παραγγελία`, ok: true, id: Date.now(), added });
+        } else {
+            showToast(`${code} προστέθηκε`, 'success');
+        }
     };
 
     // Called from CatalogBrowser when user taps a product
@@ -824,40 +855,45 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
 
                             {/* SKU mode */}
                             {inputMode === 'sku' && (
-                                <>
-                                    <div className="flex gap-2">
-                                        <div className="relative min-w-0 flex-1">
-                                            {input.trim() ? (
-                                                <div className="pointer-events-none absolute inset-0 z-20 flex items-center overflow-hidden whitespace-nowrap border border-transparent px-3 font-mono text-lg font-bold tracking-wide" aria-hidden>
-                                                    <SkuColorizedText
-                                                        sku={typedSkuColor.master || input.trim().toUpperCase()}
-                                                        suffix={typedSkuColor.suffix}
-                                                        gender={typedSkuColor.gender}
-                                                        mono
-                                                        masterClassName="text-slate-900"
-                                                    />
-                                                    {typedSizedInput.size && <span className="text-blue-600" title={`Μέγεθος ${typedSizedInput.size}`}>{typedSizedInput.sizeText}</span>}
-                                                </div>
-                                            ) : null}
-                                            <input
-                                                ref={inputRef}
-                                                type="text"
-                                                value={input}
-                                                onChange={e => setInput(e.target.value.toUpperCase())}
-                                                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); resolveTypedSizedInput(); } }}
-                                                placeholder="Κωδικός ή πλήρης κωδ. (π.χ. SK005PAK)"
-                                                aria-label="Κωδικός είδους"
-                                                autoComplete="off"
-                                                autoCapitalize="characters"
-                                                spellCheck={false}
-                                                className={`relative z-10 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 font-mono text-lg font-bold uppercase tracking-wide outline-hidden transition-colors placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-500 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15 ${input.trim() ? 'text-transparent caret-slate-900' : 'text-slate-900'}`}
-                                            />
+                                <div
+                                    className={isTyping ? 'ilios-veil-soft fixed inset-x-0 z-60 flex flex-col bg-white' : 'space-y-3'}
+                                    style={isTyping ? { top: keyboard?.top ?? 0, height: keyboard?.height ?? '100dvh' } : undefined}
+                                    // A tap on a row or a size must not put the keyboard away.
+                                    onMouseDown={isTyping ? event => { if (!(event.target as HTMLElement).closest('input, textarea')) event.preventDefault(); } : undefined}
+                                    role={isTyping ? 'dialog' : undefined}
+                                    aria-modal={isTyping || undefined}
+                                    aria-label={isTyping ? 'Πληκτρολόγηση κωδικών' : undefined}
+                                >
+                                    {isTyping && (
+                                        <div key="typing-header" className={`flex items-center gap-2 px-2 pb-1.5 pt-[max(0.375rem,env(safe-area-inset-top,0px))] ${MOBILE_HEADER_SURFACE}`}>
+                                            <div className="min-w-0 flex-1 pl-2" aria-live="polite">
+                                                {typedNotice ? (
+                                                    <p key={typedNotice.id} className={`ilios-panel-in flex items-center gap-2 text-sm font-semibold ${typedNotice.ok ? 'text-laurel-800' : 'text-red-700'}`}>
+                                                        {typedNotice.ok ? <Check size={18} strokeWidth={2.5} className="shrink-0" aria-hidden /> : <AlertCircle size={18} className="shrink-0" aria-hidden />}
+                                                        <span className="min-w-0">{typedNotice.text}</span>
+                                                    </p>
+                                                ) : (
+                                                    <p className="truncate text-sm font-semibold tabular-nums text-slate-700">
+                                                        {items.length > 0 ? `${formatCount(items.reduce((sum, item) => sum + item.quantity, 0), 'τεμάχιο', 'τεμάχια')} · ${formatCurrency(grandTotal)}` : 'Προσθήκη ειδών'}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            {typedNotice?.added && (
+                                                <Button variant="quiet" className="h-11 shrink-0 px-3!" onClick={() => {
+                                                    const { added } = typedNotice;
+                                                    if (added) setItems(prev => undoMobileOrderBuilderItem(prev, added));
+                                                    setTypedNotice(null);
+                                                }}>Αναίρεση</Button>
+                                            )}
+                                            <Button variant="quiet" onClick={stopTyping} className="h-11 shrink-0 px-4!">Τέλος</Button>
                                         </div>
-                                        <IconButton icon={Camera} label="Σάρωση κωδικού" size="lg" bordered onClick={() => setShowScanner(true)} className="h-12! w-12!" />
-                                    </div>
-
+                                    )}
+                                    {isTyping && (input.trim().toUpperCase() === SPECIAL_CREATION_SKU
+                                        ? <div key="typing-list" className="min-h-0 flex-1" />
+                                        : <SkuTypingList key="typing-list" input={input} typing={typing} items={items} onOpen={openTypedRow} onAdd={addTypedRow} onInputChange={value => { setInput(value.toUpperCase()); inputRef.current?.focus(); }}
+                                            priceOf={row => getOrderCatalogPrice(row.product, row.variant?.suffix, priceMode)} />)}
                                     {input.trim().toUpperCase() === SPECIAL_CREATION_SKU && (
-                                        <div className="space-y-3 rounded-xl bg-violet-50 p-3">
+                                        <div key="special" className={`space-y-3 rounded-xl bg-violet-50 p-3 ${isTyping ? 'mx-3 max-h-full overflow-y-auto' : ''}`}>
                                             <p className="text-sm font-semibold text-violet-900">Ειδική δημιουργία (SP)</p>
                                             <Field label="Τιμή μονάδας (€)">
                                                 <input
@@ -882,24 +918,46 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
                                             <Button icon={Plus} size="lg" onClick={handleAddSpecialCreation} className="w-full">Προσθήκη SP</Button>
                                         </div>
                                     )}
-
-                                    {suggestions.length > 0 && (
-                                        <div className="divide-y divide-slate-100 border-y border-slate-100">
-                                            {suggestions.map(p => (
-                                                <button key={p.sku} type="button" onClick={() => handleSelectMaster(p)} className="flex w-full items-center gap-3 py-2 text-left active:bg-slate-50">
-                                                    <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100">
-                                                        {p.image_url ? <ProductPhoto sku={p.sku} src={p.image_url} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <ImageIcon size={18} className="text-slate-400" aria-hidden />}
-                                                    </span>
-                                                    <span className="min-w-0 flex-1">
-                                                        <span className="block text-base leading-tight"><SkuColorizedText sku={p.sku} suffix="" gender={p.gender} mono masterClassName="text-slate-900" /></span>
-                                                        <span className="block truncate text-xs text-slate-500">{p.category}</span>
-                                                    </span>
-                                                    <ChevronRight size={18} className="shrink-0 text-slate-400" aria-hidden />
+                                    {isTyping && <SkuTypingSizes key="typing-sizes" typing={typing} onInputChange={value => { setInput(value); inputRef.current?.focus(); }} />}
+                                    <div key="code" className={`flex gap-2 ${isTyping ? 'shrink-0 px-3 pb-3 pt-2' : ''}`}>
+                                        <div className="relative min-w-0 flex-1">
+                                            {input.trim() ? (
+                                                <div className={`pointer-events-none absolute inset-0 z-20 flex items-center overflow-hidden whitespace-nowrap border border-transparent pl-3 font-mono font-bold tracking-wide ${isTyping ? 'pr-12 text-2xl' : 'pr-3 text-lg'}`} aria-hidden>
+                                                    <SkuColorizedText
+                                                        sku={typedSkuColor.master || input.trim().toUpperCase()}
+                                                        suffix={typedSkuColor.suffix}
+                                                        gender={typedSkuColor.gender}
+                                                        mono
+                                                        masterClassName="text-slate-900"
+                                                    />
+                                                    {typing.size && <span className="text-blue-600" title={`Μέγεθος ${typing.size}`}>{input.trim().toUpperCase().slice(typing.code.length)}</span>}
+                                                </div>
+                                            ) : null}
+                                            <input
+                                                ref={inputRef}
+                                                type="text"
+                                                value={input}
+                                                onChange={e => setInput(e.target.value.toUpperCase())}
+                                                onFocus={() => setIsTyping(true)}
+                                                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); enterTyped(); } }}
+                                                placeholder={isTyping ? 'Κωδικός' : 'Κωδικός ή πλήρης κωδ. (π.χ. SK005PAK)'}
+                                                aria-label="Κωδικός είδους"
+                                                autoComplete="off"
+                                                autoCapitalize="characters"
+                                                autoCorrect="off"
+                                                enterKeyHint="go"
+                                                spellCheck={false}
+                                                className={`relative z-10 w-full rounded-xl border border-slate-300 bg-white pl-3 font-mono font-bold ${isTyping ? 'h-14 pr-12 text-2xl' : 'h-12 pr-3 text-lg'} uppercase tracking-wide outline-hidden transition-colors placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-500 focus:border-laurel-500 focus:ring-3 focus:ring-laurel-500/15 ${input.trim() ? 'text-transparent caret-slate-900' : 'text-slate-900'}`}
+                                            />
+                                            {isTyping && input ? (
+                                                <button type="button" aria-label="Καθαρισμός κωδικού" onClick={() => { setInput(''); inputRef.current?.focus(); }} className="absolute inset-y-0 right-0 z-30 grid w-12 place-items-center text-slate-500">
+                                                    <X size={20} aria-hidden />
                                                 </button>
-                                            ))}
+                                            ) : null}
                                         </div>
-                                    )}
-                                </>
+                                        <IconButton icon={Camera} label="Σάρωση κωδικού" size="lg" bordered onClick={() => { inputRef.current?.blur(); setShowScanner(true); }} className={isTyping ? 'h-14! w-14!' : 'h-12! w-12!'} />
+                                    </div>
+                                </div>
                             )}
 
                             {/* Catalogue mode (seller only) */}
@@ -945,7 +1003,7 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
                                         <StatusPill tone="success" icon={Check} className="mt-1.5">{formatNumber(activeMasterLines)} προστέθηκαν</StatusPill>
                                     )}
                                 </div>
-                                <IconButton icon={X} label="Επιστροφή στην αναζήτηση" size="lg" bordered onClick={closeActiveMaster} />
+                                <IconButton icon={X} label="Επιστροφή στην αναζήτηση" size="lg" bordered onClick={() => { if (cameFromTypingRef.current) startTyping(); else closeActiveMaster(); }} />
                             </div>
 
                             {sizeMode && (
@@ -1026,6 +1084,10 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
 
                             {!resolvedVariant && (!activeMaster.variants || activeMaster.variants.length === 0) && (
                                 <Button variant="primary" size="lg" icon={Plus} onClick={() => handleAddItem(null)} className="w-full">Προσθήκη</Button>
+                            )}
+
+                            {cameFromTypingRef.current && activeMasterLines > 0 && !resolvedVariant && (
+                                <Button size="lg" icon={Hash} onClick={startTyping} className="w-full">Επόμενος κωδικός</Button>
                             )}
 
                             {!resolvedVariant && activeMaster.variants && activeMaster.variants.length > 0 && (

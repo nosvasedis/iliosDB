@@ -78,10 +78,12 @@ describe('label print settings persistence', () => {
     });
   });
 
-  it('keeps an explicit price preference even when the label format changes', () => {
+  it('keeps independent retail and standard price visibility', () => {
     const storage = new MemoryStorage();
     storage.setItem('batch_print_format', 'retail');
     storage.setItem('batch_print_show_price', 'true');
+    expect(readLabelPrintSettings(storage).showPrice).toBe(false);
+    storage.setItem('batch_print_retail_show_price', 'true');
     storage.setItem('batch_print_price_tier', 'retail');
 
     expect(readLabelPrintSettings(storage)).toEqual({

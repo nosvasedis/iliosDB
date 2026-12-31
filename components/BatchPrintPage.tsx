@@ -1,3 +1,4 @@
+import { priceVisibilityKey } from '../features/printing/labelPrintSettings';
 import ProductPhoto from './products/ProductPhoto';
 import { productTraitTest } from '../utils/skuTraits';
 import Spinner from './ui/Spinner';
@@ -186,7 +187,7 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
 
     // Persist changes
     useEffect(() => { localStorage.setItem('batch_print_format', labelFormat); }, [labelFormat]);
-    useEffect(() => { localStorage.setItem('batch_print_show_price', String(showPrice)); }, [showPrice]);
+    useEffect(() => { localStorage.setItem(priceVisibilityKey(labelFormat), String(showPrice)); }, [labelFormat, showPrice]);
     useEffect(() => { localStorage.setItem('batch_print_price_tier', priceTier); }, [priceTier]);
     useEffect(() => { localStorage.setItem(LABEL_PRINT_STORAGE_KEYS.codifiedPrice, String(codifiedPrice)); }, [codifiedPrice]);
     useEffect(() => { localStorage.setItem('batch_print_logs', JSON.stringify(actionLogs)); }, [actionLogs]);

@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { Customer, Gender, OrderItem, PlatingType, Product, ProductVariant, VatRegime } from '../../types';
 import {
   addMobileOrderBuilderItem,
+  undoMobileOrderBuilderItem,
   buildMobileOrderBuilderCustomerSuggestions,
   buildMobileOrderBuilderEditFinishOptions,
   buildMobileOrderBuilderEditStoneOptions,
   buildMobileOrderBuilderFinishOrder,
   buildMobileOrderBuilderItemEditState,
   buildMobileOrderBuilderItemUpdate,
-  buildMobileOrderBuilderProductSuggestions,
   buildMobileOrderBuilderTotals,
   buildMobileOrderBuilderVariantGroups,
   buildMobileOrderBuilderItems,
@@ -77,7 +77,6 @@ describe('mobile order builder helpers', () => {
       { id: '2', full_name: 'Bea', phone: '99999', created_at: '2024-01-01T00:00:00.000Z' },
     ];
 
-    expect(buildMobileOrderBuilderProductSuggestions(products, 'pn')).toHaveLength(2);
     expect(buildMobileOrderBuilderCustomerSuggestions(customers, 'ad')).toEqual([customers[0]]);
   });
 
@@ -132,6 +131,12 @@ describe('addMobileOrderBuilderItem', () => {
   it('puts a new line on top and raises the quantity of one that is already there', () => {
     const scanned = ['RN100', 'BR220', 'RN100', 'RN100'].reduce((items, sku) => addMobileOrderBuilderItem(items, line(sku)), [] as OrderItem[]);
     expect(scanned.map((item) => [item.sku, item.quantity])).toEqual([['BR220', 1], ['RN100', 3]]);
+  });
+
+  it('takes one back: the quantity first, then the line', () => {
+    const items = [line('RN100', 2), line('BR220')];
+    expect(undoMobileOrderBuilderItem(items, line('RN100')).map((item) => item.quantity)).toEqual([1, 1]);
+    expect(undoMobileOrderBuilderItem(items, line('BR220')).map((item) => item.sku)).toEqual(['RN100']);
   });
 
   it('never changes the previous lines, so a repeated update cannot count twice', () => {

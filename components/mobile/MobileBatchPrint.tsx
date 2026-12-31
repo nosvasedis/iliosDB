@@ -1,3 +1,4 @@
+import { priceVisibilityKey, readPriceVisibility } from '../../features/printing/labelPrintSettings';
 import { productTraitTest } from '../../utils/skuTraits';
 import { resolveSkuSizeInput, splitSkuSizeInput } from '../../utils/skuSizeInput';
 import { getSkuStoneLetterStyle } from '../../utils/skuColoring';
@@ -64,12 +65,7 @@ export default function MobileBatchPrint({ onPrintLabels, onPrintPhotoCatalog }:
     const [printFormat, setPrintFormat] = useState<'standard' | 'retail'>(() => {
         return (localStorage.getItem('batch_print_format') as 'standard' | 'retail') || 'standard';
     });
-    const [showPrice, setShowPrice] = useState(() => {
-        const saved = localStorage.getItem('batch_print_show_price');
-        if (saved !== null) return saved === 'true';
-        const format = (localStorage.getItem('batch_print_format') as 'standard' | 'retail') || 'standard';
-        return format === 'standard';
-    });
+    const [showPrice, setShowPrice] = useState(() => readPriceVisibility(printFormat));
     const [priceTier, setPriceTier] = useState<'wholesale' | 'retail'>(() => {
         return (localStorage.getItem('batch_print_price_tier') as 'wholesale' | 'retail') || 'wholesale';
     });
@@ -87,7 +83,7 @@ export default function MobileBatchPrint({ onPrintLabels, onPrintPhotoCatalog }:
     const inputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => { localStorage.setItem('batch_print_format', printFormat); }, [printFormat]);
-    useEffect(() => { localStorage.setItem('batch_print_show_price', String(showPrice)); }, [showPrice]);
+    useEffect(() => { localStorage.setItem(priceVisibilityKey(printFormat), String(showPrice)); }, [printFormat, showPrice]);
     useEffect(() => { localStorage.setItem('batch_print_price_tier', priceTier); }, [priceTier]);
     useEffect(() => { localStorage.setItem('batch_print_codified_price', String(codifiedPrice)); }, [codifiedPrice]);
 

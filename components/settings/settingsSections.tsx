@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
-import type { LabelPrintSettings } from '../../features/printing';
+import { readPriceVisibility, type LabelPrintSettings } from '../../features/printing/labelPrintSettings';
 import { APP_BUILD_ID } from '../../lib/appUpdates';
 import { getConnectionSummary } from '../../lib/supabase';
 import type { GlobalSettings } from '../../types';
@@ -92,7 +92,7 @@ export function LabelSettings({ settings, error, onChange, prefs, onPrefsChange 
                 />
                 <SettingRow
                     title="Ετικέτα λιανικής"
-                    description="Για πώληση λιανικής."
+                    description="Αριστερά μόνο QR. Δεξιά κωδικός, ήλιος και ILIOS KOSMIMA ή τιμή."
                     control={(
                         <LabelSize
                             name="Ετικέτα λιανικής"
@@ -117,11 +117,11 @@ export function LabelSettings({ settings, error, onChange, prefs, onPrefsChange 
                             label="Τύπος ετικέτας"
                             value={prefs.format}
                             options={[{ value: 'standard', label: 'Χονδρική' }, { value: 'retail', label: 'Λιανική' }]}
-                            onChange={format => onPrefsChange({ format })}
+                            onChange={format => onPrefsChange({ format, showPrice: readPriceVisibility(format) })}
                         />
                     )}
                 />
-                <ToggleRow title="Εμφάνιση τιμής" description="Τυπώνει την τιμή πάνω στην ετικέτα." checked={prefs.showPrice} onChange={showPrice => onPrefsChange({ showPrice })} />
+                <ToggleRow title="Εμφάνιση τιμής" description={prefs.format === 'retail' ? 'Η τιμή αντικαθιστά το ILIOS KOSMIMA. Αρχικά είναι κρυφή.' : 'Τυπώνει την τιμή πάνω στην ετικέτα.'} checked={prefs.showPrice} onChange={showPrice => onPrefsChange({ showPrice })} />
                 <SettingRow
                     title="Τιμή που τυπώνεται"
                     disabled={!prefs.showPrice}

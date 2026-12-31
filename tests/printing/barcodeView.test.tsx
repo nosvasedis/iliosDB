@@ -125,7 +125,7 @@ describe('BarcodeView', () => {
     expect(html).not.toContain('/ No53');
   });
 
-  it('preserves the existing standalone size treatment on retail labels', () => {
+  it('shows only the QR source, full code and selected amount on retail labels', () => {
     const html = renderToStaticMarkup(
       <BarcodeView
         product={makeProduct()}
@@ -140,7 +140,9 @@ describe('BarcodeView', () => {
     );
 
     expect(html).toContain('60,00\u00a0€');
-    expect(html).toContain('>53</div>');
+    expect(html).toContain('QR DM036H · DM036H');
+    expect(html).not.toContain('>53</div>');
+    expect(html).not.toContain('ILIOS KOSMIMA');
     expect(html).not.toContain('/ No53');
     expect(html).not.toContain('data-label-price-line="wholesale"');
   });

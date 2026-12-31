@@ -7,6 +7,7 @@ export type LabelPrintFormat = 'standard' | 'retail';
 export const LABEL_PRINT_STORAGE_KEYS = {
   format: 'batch_print_format',
   showPrice: 'batch_print_show_price',
+  retailShowPrice: 'batch_print_retail_show_price',
   priceTier: 'batch_print_price_tier',
   codifiedPrice: 'batch_print_codified_price',
 } as const;
@@ -44,12 +45,20 @@ function readStoredPriceTier(value: string | null): LabelPriceTier {
   return value === 'retail' ? 'retail' : 'wholesale';
 }
 
+export function priceVisibilityKey(format: LabelPrintFormat) {
+  return format === 'retail' ? LABEL_PRINT_STORAGE_KEYS.retailShowPrice : LABEL_PRINT_STORAGE_KEYS.showPrice;
+}
+
+export function readPriceVisibility(format: LabelPrintFormat, storage: StorageReader = getDefaultStorage()) {
+  const saved = storage.getItem(priceVisibilityKey(format));
+  return saved === null ? format === 'standard' : saved === 'true';
+}
+
 export function readLabelPrintSettings(storage: StorageReader = getDefaultStorage()): LabelPrintSettings {
   const format = readStoredFormat(storage.getItem(LABEL_PRINT_STORAGE_KEYS.format));
-  const savedShowPrice = storage.getItem(LABEL_PRINT_STORAGE_KEYS.showPrice);
   return {
     format,
-    showPrice: savedShowPrice !== null ? savedShowPrice === 'true' : format === 'standard',
+    showPrice: readPriceVisibility(format, storage),
     priceTier: readStoredPriceTier(storage.getItem(LABEL_PRINT_STORAGE_KEYS.priceTier)),
     codifiedPrice: storage.getItem(LABEL_PRINT_STORAGE_KEYS.codifiedPrice) === 'true',
   };

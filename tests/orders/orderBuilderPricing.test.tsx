@@ -124,6 +124,32 @@ describe('order builder pricing controls', () => {
             items: [expect.objectContaining({ sku: 'RN001', variant_suffix: 'P', size_info: '62' })],
         }), undefined);
     });
+
+    it('types several codes in a row on mobile: a longer code is never cut short and + adds without leaving the field', async () => {
+        const list = [{ ...products[0], sku: 'SK005', prefix: 'SK', variants: ['P', 'PAK'].map(suffix => ({ suffix, description: '', selling_price: 10 })) }] as Product[];
+        mount(<MobileOrderBuilder onBack={vi.fn()} initialOrder={{ ...order, items: [] }} products={list} />);
+        const input = () => document.body.querySelector<HTMLInputElement>('[aria-label="Κωδικός είδους"]')!;
+        const press = (label: string) => fireEvent.click(buttons().find(b => b.getAttribute('aria-label') === label || b.textContent?.startsWith(label))!);
+        const field = input();
+        fireEvent.focus(field);
+        expect(input()).toBe(field);
+        for (const value of ['SK005', 'SK005P', 'SK005PA', 'SK005PAK']) {
+            fireEvent.change(input(), { target: { value } });
+            expect(input().value).toBe(value);
+        }
+        press('Προσθήκη SK005PAK');
+        expect(input().value).toBe('');
+        expect(input()).toBe(field);
+        fireEvent.change(input(), { target: { value: 'SK005P' } });
+        fireEvent.keyDown(input(), { key: 'Enter' });
+        press('Προσθήκη');
+        expect(document.activeElement).toBe(input());
+        press('Τέλος');
+        await save();
+        expect(api.updateOrder).toHaveBeenCalledWith(expect.objectContaining({
+            items: [expect.objectContaining({ variant_suffix: 'P', quantity: 1 }), expect.objectContaining({ variant_suffix: 'PAK', quantity: 1 })],
+        }), undefined);
+    });
     it('applies desktop retail mode to existing and scanned lines, edits, recalculation and save', async () => {
         let builder: ReturnType<typeof useOrderState>;
         function Harness() {
