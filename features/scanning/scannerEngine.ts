@@ -61,7 +61,7 @@ export function computeObjectCoverCrop({
 }
 
 export function getAdaptiveDecodeInterval(durationMs: number): number {
-  return Math.round(clamp(durationMs * 1.35 + 35, 120, 350));
+  return Math.round(clamp(durationMs * 0.5 + 20, 40, 250));
 }
 
 export function isCurrentScannerSession(messageSessionId: number, activeSessionId: number): boolean {
@@ -130,6 +130,27 @@ export function getFrameDiagnostics(data: Uint8ClampedArray, width: number, heig
     brightness: Math.round(luminanceTotal / Math.max(1, samples)),
     sharpness: Math.round((edgeTotal / Math.max(1, samples)) * 10) / 10,
   };
+}
+
+/** Smallest side, in camera pixels, at which a label's code of 21 modules can be read. */
+const READABLE_CODE_PX = 34;
+
+/**
+ * What to say while nothing is read. It stays quiet at first and asks only for something that will help:
+ * to come closer when a code was found but is too small, never as a guess.
+ */
+export function getSearchGuidance({ missMs, brightness, sharpness, unreadSize }: {
+  missMs: number;
+  brightness: number;
+  sharpness: number;
+  /** Side of a code that was found but not read, in camera pixels. */
+  unreadSize: number | null;
+}): string {
+  if (missMs < 1500) return SCANNER_COPY.readyGuidance;
+  if (brightness < 58) return SCANNER_COPY.darkGuidance;
+  if (unreadSize !== null && unreadSize < READABLE_CODE_PX) return SCANNER_COPY.closerGuidance;
+  if (missMs > 3500 && sharpness < 5.5) return SCANNER_COPY.softGuidance;
+  return SCANNER_COPY.readyGuidance;
 }
 
 /** Contrast stretch that preserves hard QR edges while helping faded thermal prints. */
@@ -225,8 +246,10 @@ export interface ScanLockState {
   startedAt: number | null;
   lastSeenAt: number;
   hits: number;
-  /** Where the code was a moment ago, to tell a resting camera from one that is passing by. */
-  sample: { x: number; y: number; at: number } | null;
+  /** Where the code has just been, to tell a hand that trembles in place from a camera that is passing by. */
+  trail: ReadonlyArray<{ x: number; y: number; at: number }>;
+  /** Length of the running pass; shorter when the code has no neighbours. */
+  passMs: number;
   /** Code that was just accepted; it must leave the aim zone before it can be accepted again. */
   releaseText: string | null;
   releaseSeenAt: number;
@@ -239,8 +262,10 @@ export const SCAN_LOCK_TIMING = {
   minHits: 2,
   /** Decoders miss frames; a gap shorter than this keeps the code. Longer than the slowest decode and its pause. */
   graceMs: 700,
-  /** Two sightings closer together than this say nothing about movement. */
-  sampleMs: 80,
+  /** Sightings must span this long before they say anything about movement… */
+  trailMinMs: 100,
+  /** …and older ones than this no longer count. */
+  trailMaxMs: 450,
   /** Fastest drift that still counts as a resting hand, in code widths per second… */
   steadySizesPerSecond: 1,
   /** …and never stricter than this many pixels per second, for codes that look tiny on screen. */
@@ -249,12 +274,41 @@ export const SCAN_LOCK_TIMING = {
   releaseMs: 1200,
 } as const;
 
+/** With a single code in view there is no wrong label to read, so a trembling hand gets much more room. */
+export const SCAN_LOCK_TIMING_ALONE = {
+  ...SCAN_LOCK_TIMING,
+  passMs: 120,
+  steadySizesPerSecond: 2.2,
+  steadyMinPxPerSecond: 160,
+};
+
+type ScanLockTiming = { [Key in keyof typeof SCAN_LOCK_TIMING]: number };
+
+/**
+ * Net drift in pixels per second: the slope of a straight line through the sightings. Tremor swings
+ * back and forth and cancels out; a camera on its way to something else does not.
+ */
+export function measureDrift(trail: ScanLockState['trail']): number {
+  if (trail.length < 2) return 0;
+  const mean = (pick: (point: { x: number; y: number; at: number }) => number) =>
+    trail.reduce((total, point) => total + pick(point), 0) / trail.length;
+  const at = mean((point) => point.at);
+  const x = mean((point) => point.x);
+  const y = mean((point) => point.y);
+  const spread = trail.reduce((total, point) => total + (point.at - at) ** 2, 0);
+  if (!spread) return 0;
+  const slopeX = trail.reduce((total, point) => total + (point.at - at) * (point.x - x), 0) / spread;
+  const slopeY = trail.reduce((total, point) => total + (point.at - at) * (point.y - y), 0) / spread;
+  return Math.hypot(slopeX, slopeY) * 1000;
+}
+
 export const EMPTY_SCAN_LOCK: ScanLockState = {
   text: null,
   startedAt: null,
   lastSeenAt: 0,
   hits: 0,
-  sample: null,
+  trail: [],
+  passMs: SCAN_LOCK_TIMING.passMs,
   releaseText: null,
   releaseSeenAt: 0,
 };
@@ -265,7 +319,7 @@ export function dropScanLock(state: ScanLockState): ScanLockState {
 }
 
 /** Drops a lock whose code has not been seen within the grace window. */
-export function expireScanLock(state: ScanLockState, now: number, timing = SCAN_LOCK_TIMING): ScanLockState {
+export function expireScanLock(state: ScanLockState, now: number, timing: ScanLockTiming = SCAN_LOCK_TIMING): ScanLockState {
   let next = state;
   if (next.text && now - next.lastSeenAt > timing.graceMs) next = dropScanLock(next);
   if (next.releaseText && now - next.releaseSeenAt > timing.releaseMs) {
@@ -308,42 +362,46 @@ export function observeScanLock(
   previous: ScanLockState,
   text: string,
   now: number,
-  timing = SCAN_LOCK_TIMING,
+  timing: ScanLockTiming = SCAN_LOCK_TIMING,
   point?: { x: number; y: number; size: number },
 ): ScanLockState {
   const state = expireScanLock(previous, now, timing);
   if (state.releaseText === text) return { ...dropScanLock(state), releaseSeenAt: now };
 
-  const sample = point ? { x: point.x, y: point.y, at: now } : null;
+  const sighting = point ? [{ x: point.x, y: point.y, at: now }] : [];
   if (state.text !== text) {
-    return { ...state, text, startedAt: null, lastSeenAt: now, hits: 1, sample };
+    return { ...state, text, startedAt: null, lastSeenAt: now, hits: 1, trail: sighting };
   }
 
   const next = { ...state, lastSeenAt: now, hits: state.hits + 1 };
   if (state.startedAt !== null) return next;
 
-  if (point && state.sample) {
-    const elapsed = now - state.sample.at;
-    if (elapsed < timing.sampleMs) return next;
-    const speed = Math.hypot(point.x - state.sample.x, point.y - state.sample.y) / elapsed * 1000;
-    if (speed > Math.max(timing.steadyMinPxPerSecond, point.size * timing.steadySizesPerSecond)) {
-      return { ...next, sample };
+  // Difficult prints are read rarely, so the previous sighting always counts, however old.
+  const trail = [
+    ...state.trail.filter((seen, index) => index === state.trail.length - 1 || now - seen.at <= timing.trailMaxMs),
+    ...sighting,
+  ];
+  if (point && trail.length > 1) {
+    if (now - trail[0].at < timing.trailMinMs) return { ...next, trail };
+    if (measureDrift(trail) > Math.max(timing.steadyMinPxPerSecond, point.size * timing.steadySizesPerSecond)) {
+      return { ...next, trail };
     }
   }
-  return next.hits >= timing.minHits ? { ...next, sample, startedAt: now } : { ...next, sample };
+  return next.hits >= timing.minHits
+    ? { ...next, trail, startedAt: now, passMs: timing.passMs }
+    : { ...next, trail };
 }
 
-export function getScanLockProgress(state: ScanLockState, now: number, timing = SCAN_LOCK_TIMING): number {
+export function getScanLockProgress(state: ScanLockState, now: number): number {
   if (!state.text || state.startedAt === null) return 0;
-  return clamp((now - state.startedAt) / timing.passMs, 0, 1);
+  return clamp((now - state.startedAt) / state.passMs, 0, 1);
 }
 
 /** Hands over the code the moment its pass is complete, and blocks it until it leaves the aim zone. */
 export function takeCompletedScan(
   state: ScanLockState,
   now: number,
-  timing = SCAN_LOCK_TIMING,
 ): { state: ScanLockState; text: string | null } {
-  if (!state.text || getScanLockProgress(state, now, timing) < 1) return { state, text: null };
+  if (!state.text || getScanLockProgress(state, now) < 1) return { state, text: null };
   return { state: { ...EMPTY_SCAN_LOCK, releaseText: state.text, releaseSeenAt: now }, text: state.text };
 }

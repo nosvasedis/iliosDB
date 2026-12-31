@@ -21,7 +21,7 @@ public final class Main extends Activity {
     private final Map<String,Button> actions=new HashMap<>();
     private UsbManager usb;
     private TextView state,power,pair;
-    private Button start,check;
+    private Button start,check,darkness;
     private boolean busy;
     private int dp(int px){return Math.round(px*getResources().getDisplayMetrics().density);}
     private GradientDrawable shape(int color,int radius) {
@@ -67,6 +67,7 @@ public final class Main extends Activity {
             text(card,Wire.title(id),18,INK,true);
             info.put(id,text(card,"",14,MUTED,false));
             actions.put(id,button(card,"Έλεγχος USB",v->deviceAction(id)));
+            if(Wire.TSC.equals(id)) darkness=button(card,"Ένταση εκτύπωσης",v->darkness());
         }
         button(root,"Αντιγραφή διαγνωστικών USB",v->{
             String all=diagnostics();
@@ -104,6 +105,10 @@ public final class Main extends Activity {
             b.setText(!permit?"Άδεια USB":tested?"Απενεργοποίηση εκτυπωτή":"Δοκιμή ενός καρτελακίου");
             enable(b,valid && !Bridge.running && !busy);
         }
+        UsbDevice tsc=Usb.find(usb,Wire.TSC);
+        int level=Bridge.density(this);
+        darkness.setText("Ένταση εκτύπωσης · "+level);
+        enable(darkness,Usb.ready(usb,tsc) && !Bridge.running && !busy);
         state.setText(Bridge.status);
         Intent battery=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         if(battery!=null) {
@@ -157,8 +162,8 @@ public final class Main extends Activity {
             .setNegativeButton("Άκυρο",null).setPositiveButton("Εκτύπωση",(dialog,which)->sample(id,d)).show();
     }
     private String diagnostics() {
-        return "Ilios Print 0.6 · "+Build.MODEL+" · Android "+Build.VERSION.RELEASE+"\n"+Usb.describe(usb)+
-            "SATO next mode "+Bridge.mode(this,Wire.SATO)+"\nLast SATO attempt:\n"+(Usb.report.isEmpty()?"none":Usb.report);
+        return "Ilios Print 0.8 · "+Build.MODEL+" · Android "+Build.VERSION.RELEASE+"\n"+Usb.describe(usb)+
+            "TSC density "+Bridge.density(this)+"\nSATO next mode "+Bridge.mode(this,Wire.SATO)+"\nLast SATO attempt:\n"+(Usb.report.isEmpty()?"none":Usb.report);
     }
     private void nextMode() {
         int next=(Bridge.mode(this,Wire.SATO)+1)%Wire.MODES;
@@ -168,13 +173,50 @@ public final class Main extends Activity {
             .setMessage("Έλεγξε ότι είναι αναμμένος, ONLINE και με χαρτί. Η επόμενη δοκιμή θα χρησιμοποιήσει τον τρόπο αποστολής "+(next+1)+" από "+Wire.MODES+".\n\n"+diagnostics())
             .setPositiveButton("OK",null).show();
     }
+    private void darkness() {
+        if(busy || Bridge.running)return;
+        new AlertDialog.Builder(this).setTitle("Ένταση TSC")
+            .setMessage("Θα τυπωθούν 3 καρτελάκια: D4, D5 και D6, από το πιο αχνό στο πιο έντονο. Σκάναρέ τα και κράτα αυτό που διαβάζεται αμέσως.")
+            .setNegativeButton("Άκυρο",null).setNeutralButton("Επιλογή χωρίς εκτύπωση",(dialog,which)->chooseDarkness())
+            .setPositiveButton("Εκτύπωση 3",(dialog,which)->darknessTest()).show();
+    }
+    private void chooseDarkness() {
+        if(isDestroyed() || isFinishing())return;
+        String[] names=new String[8];
+        for(int i=0;i<names.length;i++) names[i]="D"+(i+1);
+        new AlertDialog.Builder(this).setTitle("Ποιο σκανάρεται καλύτερα;").setItems(names,(dialog,which)->{
+            Bridge.prefs(this).edit().putInt("density",which+1).apply();refresh();
+        }).setNegativeButton("Καμία αλλαγή",null).show();
+    }
+    private void darknessTest() {
+        UsbDevice d=Usb.find(usb,Wire.TSC);
+        if(d==null || busy || Bridge.running)return;
+        busy=true;refresh();
+        new Thread(()->{
+            String error=null;
+            try(Usb.Link link=new Usb.Link(usb,d,0)) {
+                for(int level:Wire.LEVELS) {
+                    byte[] data=new byte[5760];
+                    try(InputStream in=getAssets().open("tsc-d"+level+".bin")) {new java.io.DataInputStream(in).readFully(data);}
+                    link.write(Wire.encode(Wire.TSC,data,level));
+                }
+            } catch(Exception e) {error=e.getMessage();}
+            final String failed=error;
+            runOnUiThread(()->{
+                busy=false;
+                if(failed!=null) Bridge.status="Αποτυχία δοκιμής έντασης · "+failed;
+                refresh();
+                if(failed==null) chooseDarkness();
+            });
+        }).start();
+    }
     private void sample(String id,UsbDevice d) {
         busy=true;refresh();
         new Thread(()->{
             try(InputStream in=getAssets().open(id+".bin");Usb.Link link=new Usb.Link(usb,d,Bridge.mode(this,id))){
                 byte[] data=new byte[Wire.SATO.equals(id)?3600:5760];
                 new java.io.DataInputStream(in).readFully(data);
-                link.write(Wire.encode(id,data));
+                link.write(Wire.encode(id,data,Bridge.density(this)));
             } catch(Exception err) {
                 runOnUiThread(()->{busy=false;Bridge.status="Αποτυχία δοκιμής USB · "+err.getMessage();refresh();if(Wire.SATO.equals(id))nextMode();});return;
             }

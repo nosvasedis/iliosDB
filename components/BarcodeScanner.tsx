@@ -13,10 +13,13 @@ import {
     expireScanLock,
     getAdaptiveDecodeInterval,
     getScanLockProgress,
+    getSearchGuidance,
     isCurrentScannerSession,
     mapVideoPointToViewport,
     observeScanLock,
     pickLockedCandidate,
+    SCAN_LOCK_TIMING,
+    SCAN_LOCK_TIMING_ALONE,
     takeCompletedScan,
     type AimCandidate,
     type ScanLockState,
@@ -62,6 +65,22 @@ type VideoWithFrameCallback = HTMLVideoElement & {
     cancelVideoFrameCallback?: (handle: number) => void;
 };
 
+interface LensSettings {
+    zoom?: number;
+    torch?: boolean;
+    focusMode?: string;
+}
+
+/**
+ * Each request replaces the one before it, so asking only for the torch may give up the zoom.
+ * Everything already set is therefore sent again with every change, and kept only if it was accepted.
+ */
+async function adjustLens(track: MediaStreamTrack, current: { current: LensSettings }, change: LensSettings) {
+    const next = { ...current.current, ...change };
+    await track.applyConstraints({ advanced: [next as MediaTrackConstraintSet] });
+    current.current = next;
+}
+
 /** Maps decoder pixels of a captured crop back onto source-video pixels. */
 interface CaptureTransform {
     x: number;
@@ -78,6 +97,14 @@ const EMPTY_CAPABILITIES: ScannerCapabilities = {
 
 /** A code is read only when its centre is this close to the middle of the frame, as a share of the frame's side. */
 const AIM_RADIUS_RATIO = 0.34;
+/** Anywhere in the frame, when it is the only code in view. */
+const AIM_RADIUS_RATIO_ALONE = 0.5;
+/** Neighbouring labels seen this recently still ask for careful aim. */
+const NEIGHBOUR_MEMORY_MS = 2500;
+/** Lens zoom to start with. Small labels are read from a distance where the camera can still focus. */
+const START_LENS_ZOOM = 2;
+/** The same idea where the lens cannot zoom: the preview is enlarged instead. */
+const START_DIGITAL_ZOOM = 1.5;
 const ROUND_BUTTON = 'grid h-12 w-12 shrink-0 place-items-center rounded-full bg-black/55 text-white transition-colors outline-hidden focus-visible:ring-2 focus-visible:ring-white';
 const ZOOM_PRESETS = [1, 1.5, 2, 3];
 /** How long the tick stays up after a code is read. The next code can be read meanwhile. */
@@ -159,7 +186,10 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
     const lockRef = useRef<ScanLockState>(EMPTY_SCAN_LOCK);
     const lockingTextRef = useRef<string | null>(null);
     const offTargetUntilRef = useRef(0);
-    const digitalZoomRef = useRef(1.2);
+    const neighboursUntilRef = useRef(0);
+    /** When a code was last read, to tell a short gap from a search that needs advice. */
+    const lastCandidateAtRef = useRef(0);
+    const digitalZoomRef = useRef(START_DIGITAL_ZOOM);
     const audioContextRef = useRef<AudioContext | null>(null);
     const onScanRef = useRef(onScan);
     const onCloseRef = useRef(onClose);
@@ -178,7 +208,9 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
     const [guidance, setGuidance] = useState<string>(SCANNER_COPY.initialGuidance);
     const [capabilities, setCapabilities] = useState<ScannerCapabilities>(EMPTY_CAPABILITIES);
     const [torchOn, setTorchOn] = useState(false);
-    const [zoom, setZoom] = useState(1.2);
+    /** Everything asked of the lens so far. */
+    const lensRef = useRef<LensSettings>({});
+    const [zoom, setZoom] = useState(START_DIGITAL_ZOOM);
     const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
     const [activeCameraId, setActiveCameraId] = useState('');
     const [workerGeneration, setWorkerGeneration] = useState(0);
@@ -327,12 +359,16 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
      * one pass starts when the camera rests on it — sweeping the phone across a tray of
      * neighbouring labels never fires on the wrong piece.
      */
-    const handleLiveCandidates = useCallback((videoCandidates: QrCandidate[], now: number) => {
+    const handleLiveCandidates = useCallback((videoCandidates: QrCandidate[], now: number, unreadCount = 0) => {
         const video = videoRef.current;
         const viewport = viewportRef.current;
         const reticle = reticleRef.current;
         if (!video || !viewport || !reticle || !videoCandidates.length) return;
         if (now < pauseUntilRef.current || finishedRef.current || productPhotoOpenRef.current) return;
+
+        lastCandidateAtRef.current = now;
+        if (videoCandidates.length + unreadCount > 1) neighboursUntilRef.current = now + NEIGHBOUR_MEMORY_MS;
+        const alone = now > neighboursUntilRef.current;
 
         const viewportBounds = viewport.getBoundingClientRect();
         const reticleBounds = reticle.getBoundingClientRect();
@@ -350,7 +386,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
         const aim = {
             x: reticleBounds.left - viewportBounds.left + reticleBounds.width / 2,
             y: reticleBounds.top - viewportBounds.top + reticleBounds.height / 2,
-            radius: reticleBounds.width * AIM_RADIUS_RATIO,
+            radius: reticleBounds.width * (alone ? AIM_RADIUS_RATIO_ALONE : AIM_RADIUS_RATIO),
         };
         const aimed = pickLockedCandidate(candidates, aim, lockRef.current);
         if (!aimed) {
@@ -368,7 +404,13 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
             return;
         }
 
-        lockRef.current = observeScanLock(lockRef.current, aimed.text, now, undefined, aimed);
+        lockRef.current = observeScanLock(
+            lockRef.current,
+            aimed.text,
+            now,
+            alone ? SCAN_LOCK_TIMING_ALONE : SCAN_LOCK_TIMING,
+            aimed,
+        );
         if (!lockRef.current.text) return;
 
         const box = targetBoxRef.current;
@@ -455,7 +497,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
 
         const enhanced = holding
             ? enhancedHitRef.current
-            : now - startedAtRef.current >= 600 && attemptRef.current % 2 === 0;
+            : attemptRef.current % 2 === 0;
         const requestId = ++requestRef.current;
         captureTransformsRef.current.set(requestId, transform);
         workerInFlightRef.current = true;
@@ -562,14 +604,15 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
 
         if (nextCapabilities.continuousFocus) {
             try {
-                await track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] });
+                await adjustLens(track, lensRef, { focusMode: 'continuous' });
             } catch { /* Capability reports are advisory on some Android devices. */ }
         }
 
         if (zoomCapability) {
-            const startZoom = Math.min(zoomCapability.max, Math.max(zoomCapability.min, 1.2));
+            const startZoom = Math.min(zoomCapability.max, Math.max(zoomCapability.min, START_LENS_ZOOM));
             try {
-                await track.applyConstraints({ advanced: [{ zoom: startZoom } as MediaTrackConstraintSet] });
+                if (sessionId !== sessionRef.current) return;
+                await adjustLens(track, lensRef, { zoom: startZoom });
                 if (sessionId !== sessionRef.current) return;
                 setCapabilities(nextCapabilities);
                 setZoom(startZoom);
@@ -588,7 +631,8 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
         attemptRef.current = 0;
         captureTransformsRef.current.clear();
         setCapabilities(EMPTY_CAPABILITIES);
-        setZoom(1.2);
+        lensRef.current = {};
+        setZoom(START_DIGITAL_ZOOM);
         setErrorDetail('');
         setStatus('opening');
         setGuidance(SCANNER_COPY.startingGuidance);
@@ -666,6 +710,8 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
             // Read from the first frame; focus, zoom and torch are set up alongside.
             startedAtRef.current = performance.now();
             lastFrameAtRef.current = startedAtRef.current;
+            lastCandidateAtRef.current = startedAtRef.current;
+            neighboursUntilRef.current = 0;
             nextWorkerAttemptRef.current = startedAtRef.current;
             loopActiveRef.current = true;
             if (workerFailureRef.current && !nativeDetectorRef.current) {
@@ -789,13 +835,15 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
                 failPhoto(SCANNER_COPY.photoNotFound);
                 return;
             }
+            // Neighbours that are seen but not readable still mean the aim must be exact.
+            if (message.unread.length > 1) neighboursUntilRef.current = performance.now() + NEIGHBOUR_MEMORY_MS;
             if (message.candidates.length && transform) {
                 handleLiveCandidates(message.candidates.map((candidate) => ({
                     text: candidate.text,
                     x: transform.x + candidate.x / transform.scale,
                     y: transform.y + candidate.y / transform.scale,
                     size: candidate.size / transform.scale,
-                })), performance.now());
+                })), performance.now(), message.unread.length);
                 if (lockRef.current.text) {
                     // Read the held code again right away; the pass should not wait for the next turn.
                     enhancedHitRef.current = message.enhanced;
@@ -804,13 +852,13 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
                 return;
             }
             if (lockingTextRef.current) return;
-            if (message.brightness < 58) {
-                setGuidance(SCANNER_COPY.darkGuidance);
-            } else if (message.sharpness < 5.5) {
-                setGuidance(SCANNER_COPY.softGuidance);
-            } else if (performance.now() - startedAtRef.current > 1200) {
-                setGuidance(SCANNER_COPY.closerGuidance);
-            }
+            const largestUnread = message.unread.reduce((size, code) => Math.max(size, code.size), 0);
+            setGuidance(getSearchGuidance({
+                missMs: performance.now() - lastCandidateAtRef.current,
+                brightness: message.brightness,
+                sharpness: message.sharpness,
+                unreadSize: largestUnread && transform ? largestUnread / transform.scale : null,
+            }));
         };
         worker.onerror = () => recoverWorker(SCANNER_COPY.engineStopped);
 
@@ -926,7 +974,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
         if (!track || !capabilities.torch) return;
         const next = !torchOn;
         try {
-            await track.applyConstraints({ advanced: [{ torch: next } as MediaTrackConstraintSet] });
+            await adjustLens(track, lensRef, { torch: next });
             setTorchOn(next);
         } catch {
             setGuidance(SCANNER_COPY.torchFailure);
@@ -938,7 +986,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
         resetLock();
         if (!capabilities.zoom || !trackRef.current) return;
         try {
-            await trackRef.current.applyConstraints({ advanced: [{ zoom: value } as MediaTrackConstraintSet] });
+            await adjustLens(trackRef.current, lensRef, { zoom: value });
         } catch {
             setGuidance(SCANNER_COPY.zoomFailure);
         }
@@ -966,7 +1014,7 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
         const y = Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
         try {
             await trackRef.current.applyConstraints({
-                advanced: [{ focusMode: 'single-shot', pointsOfInterest: [{ x, y }] } as MediaTrackConstraintSet],
+                advanced: [{ ...lensRef.current, focusMode: 'single-shot', pointsOfInterest: [{ x, y }] } as MediaTrackConstraintSet],
             });
             setGuidance(SCANNER_COPY.focusingGuidance);
             // A single focus would stay at this distance; go back to following for the codes after it.
@@ -974,7 +1022,8 @@ export default function BarcodeScanner({ onScan, onClose, continuous = false, pr
                 const track = trackRef.current;
                 if (refocusTimerRef.current !== null) window.clearTimeout(refocusTimerRef.current);
                 refocusTimerRef.current = window.setTimeout(() => {
-                    void track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] })
+                    if (track.readyState !== 'live') return;
+                    void adjustLens(track, lensRef, { focusMode: 'continuous' })
                         .catch(() => undefined);
                 }, 2500);
             }

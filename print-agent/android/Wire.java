@@ -32,6 +32,19 @@ final class Wire {
         if (SATO.equals(id) && bits.length == 3600) return sato(bits);
         throw new IllegalArgumentException("Μη συμβατή σελίδα");
     }
+    /** Darkness levels of the test print. 0 leaves the printer's own setting alone. TSPL accepts 0 to 15. */
+    static final int[] LEVELS={4,5,6};
+    /** Chosen from the paper test on the TTP-244: between 4 and 6. */
+    static final int DENSITY=5;
+    static byte[] encode(String id,byte[] bits,int density) {
+        byte[] label=encode(id,bits);
+        if(!TSC.equals(id) || density==0) return label;
+        if(density<1 || density>15) throw new IllegalArgumentException("Μη έγκυρη ένταση");
+        ByteArrayOutputStream b=new ByteArrayOutputStream();
+        ascii(b,"DENSITY "+density+"\r\n");
+        b.write(label,0,label.length);
+        return b.toByteArray();
+    }
     static boolean dot(byte[] bits,int width,int x,int y) {
         return (bits[(y*width+x)/8] & (128 >> (x%8))) != 0;
     }

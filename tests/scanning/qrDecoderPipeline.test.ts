@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { prepareZXingModule, purgeZXingModule } from 'zxing-wasm/reader';
-import { decodeQrImage } from '../../features/scanning/qrDecoderPipeline';
+import { decodeQrImage, readQrFrame } from '../../features/scanning/qrDecoderPipeline';
 
 class TestImageData {
   data: Uint8ClampedArray;
@@ -142,5 +142,27 @@ describe('ZXing-C++ QR decoder pipeline', () => {
   ] as const)('decodes %s', async (_name, options) => {
     const result = await decodeQrImage(renderFixture('RN150P', options), true, false);
     expect(result).toBe('RN150P');
+  });
+
+  it('reads a small code from a distance and reports where it is in the original frame', async () => {
+    // Area-sampled at 1.7 camera pixels per module, as a label seen from further away.
+    const { modules } = QRCode.create('RN109PKR', { errorCorrectionLevel: 'H' });
+    const [side, pitch, left, top] = [240, 1.7, 96.3, 104.6];
+    const pixels = new Uint8ClampedArray(side * side * 4).fill(255);
+    for (let y = 0; y < side; y += 1) for (let x = 0; x < side; x += 1) {
+      let ink = 0;
+      for (let v = 0.1; v < 1; v += 0.2) for (let u = 0.1; u < 1; u += 0.2) {
+        const column = Math.floor((x + u - left) / pitch);
+        const row = Math.floor((y + v - top) / pitch);
+        if (row >= 0 && column >= 0 && row < 21 && column < 21 && modules.data[row * 21 + column]) ink += 1;
+      }
+      const value = 215 - ink / 25 * 170;
+      pixels.set([value, value, value, 255], (y * side + x) * 4);
+    }
+    const { candidates } = await readQrFrame(new ImageData(pixels, side, side), true, false);
+    expect(candidates.map((code) => code.text)).toEqual(['RN109PKR']);
+    expect(Math.abs(candidates[0].x - (left + 21 * pitch / 2))).toBeLessThan(2);
+    expect(Math.abs(candidates[0].y - (top + 21 * pitch / 2))).toBeLessThan(2);
+    expect(Math.abs(candidates[0].size - 21 * pitch)).toBeLessThan(4);
   });
 });

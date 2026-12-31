@@ -18,4 +18,11 @@ with sync_playwright() as p:
         pixels=b64decode(data)
         assert len(pixels)==length and any(pixels)
         (out/(model+'.bin')).write_bytes(pixels)
+    # The same QR with its darkness level as the visible code.
+    for level in (4,5,6):
+        data=page.evaluate("""level=>Thermal.thermalLabel({product:{sku:'TEST01'},format:'retail',quantity:1,showPrice:false,
+            labelOverrides:{displaySku:'D'+level}}).bits""",level)
+        pixels=b64decode(data)
+        assert len(pixels)==5760
+        (out/f'tsc-d{level}.bin').write_bytes(pixels)
     browser.close()

@@ -59,6 +59,8 @@ export type DecoderWorkerResponse =
       sessionId: number;
       requestId: number;
       candidates: QrCandidate[];
+      /** Codes that were found but could not be read. Their text is empty. */
+      unread: QrCandidate[];
       width: number;
       height: number;
       durationMs: number;

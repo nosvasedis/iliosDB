@@ -8,13 +8,16 @@ import {
   getAdaptiveDecodeInterval,
   getFrameDiagnostics,
   getScanLockProgress,
+  getSearchGuidance,
   isCurrentScannerSession,
   mapVideoPointToViewport,
   observeScanLock,
   pickAimedCandidate,
   pickLockedCandidate,
+  SCAN_LOCK_TIMING_ALONE,
   takeCompletedScan,
 } from '../../features/scanning/scannerEngine';
+import { SCANNER_COPY } from '../../features/scanning/scannerCopy';
 
 describe('scanner crop geometry', () => {
   it('maps the visible reticle through object-cover and adds 25% padding', () => {
@@ -61,10 +64,10 @@ describe('scanner crop geometry', () => {
 });
 
 describe('scanner scheduling and acceptance', () => {
-  it('adapts worker cadence within the 120–350 ms guardrails', () => {
-    expect(getAdaptiveDecodeInterval(20)).toBe(120);
-    expect(getAdaptiveDecodeInterval(100)).toBe(170);
-    expect(getAdaptiveDecodeInterval(500)).toBe(350);
+  it('adapts worker cadence within the 40–250 ms guardrails', () => {
+    expect(getAdaptiveDecodeInterval(20)).toBe(40);
+    expect(getAdaptiveDecodeInterval(100)).toBe(70);
+    expect(getAdaptiveDecodeInterval(500)).toBe(250);
   });
 
   it('rejects a decoder response from an obsolete camera session', () => {
@@ -172,6 +175,44 @@ describe('aim-and-hold scan gating', () => {
   it('starts over when the aim slides onto a different code', () => {
     const { accepted } = run(1_000, 2_000, (now) => ({ text: now < 1_200 ? 'BR220' : 'RN150P', x: 200 }));
     expect(accepted.map((item) => item.text)).toEqual(['RN150P']);
+  });
+
+  describe('with a single code in view', () => {
+    // A real shaking hand: about 8 swings a second, 60 px from end to end on a 100 px code.
+    const tremor = (now: number) => Math.sin(now / 1000 * 2 * Math.PI * 8.3) * 30;
+    const watch = (see: (now: number) => number, until = 3_000, step = 60) => {
+      let state = EMPTY_SCAN_LOCK;
+      for (let now = 1_000; now <= until; now += 20) {
+        state = expireScanLock(state, now);
+        if ((now - 1_000) % step === 0) {
+          state = observeScanLock(state, 'RN150P', now, SCAN_LOCK_TIMING_ALONE, { x: see(now), y: 200, size: 100 });
+        }
+        const taken = takeCompletedScan(state, now);
+        state = taken.state;
+        if (taken.text) return now - 1_000;
+      }
+      return null;
+    };
+
+    it.each([40, 60, 80, 100, 140, 180, 220, 260])('reads it at once from a trembling hand (a decode every %i ms)', (step) => {
+      const took = watch((now) => 200 + tremor(now), 3_000, step);
+      expect(took).not.toBeNull();
+      expect(took!).toBeLessThanOrEqual(900);
+    });
+
+    it('waits while the phone is sweeping, even when the hand trembles', () => {
+      expect(watch((now) => (now - 1_000) * 0.45 + tremor(now) / 3, 2_000)).toBeNull();
+    });
+  });
+
+  it('gives advice only when it helps', () => {
+    const clear = { brightness: 140, sharpness: 12, unreadSize: null };
+    expect(getSearchGuidance({ ...clear, missMs: 60_000 })).toBe(SCANNER_COPY.readyGuidance);
+    expect(getSearchGuidance({ ...clear, missMs: 800, brightness: 20, unreadSize: 20 })).toBe(SCANNER_COPY.readyGuidance);
+    expect(getSearchGuidance({ ...clear, missMs: 2_000, brightness: 20 })).toBe(SCANNER_COPY.darkGuidance);
+    expect(getSearchGuidance({ ...clear, missMs: 2_000, unreadSize: 25 })).toBe(SCANNER_COPY.closerGuidance);
+    expect(getSearchGuidance({ ...clear, missMs: 2_000, unreadSize: 120 })).toBe(SCANNER_COPY.readyGuidance);
+    expect(getSearchGuidance({ ...clear, missMs: 4_000, sharpness: 2 })).toBe(SCANNER_COPY.softGuidance);
   });
 
   it('does not flicker between labels that lie side by side', () => {

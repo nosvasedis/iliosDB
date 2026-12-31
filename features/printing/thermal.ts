@@ -93,11 +93,13 @@ export function retailBitmap(t: ReturnType<typeof buildLabelText>, preview = fal
     c.fillRect(0, 0, canvas.width, canvas.height);
     c.fillStyle = 'black';
     const leftStart = preview ? 288 : 263;
-    const right = preview ? 540 : 504;
-    drawQr(c, t.sourceSku, leftStart + 12, 9, 63);
+    const right = preview ? 536 : 511;
+    // The roll wanders up to 3 mm sideways in the printer. Seen on paper, the pane began anywhere from dot 252
+    // to 278, so the QR starts at 288: the label's edge must never cut its first column.
+    drawQr(c, t.sourceSku, leftStart + 25, 9, 63, 1);
     SUN_ROWS.forEach((row, y) => {
         for (let x = 0; x < row.length; x++) {
-            if (row[x] === '#') c.fillRect(leftStart + 89 + x, 8 + y, 1, 1);
+            if (row[x] === '#') c.fillRect(leftStart + 97 + x, 8 + y, 1, 1);
         }
     });
     c.textAlign = 'center';
@@ -110,18 +112,25 @@ export function retailBitmap(t: ReturnType<typeof buildLabelText>, preview = fal
         if (metrics.width > width * size / 9) throw Error('Πολύ μεγάλο κείμενο για την ετικέτα · ' + value);
         c.fillText(value, right, top + Math.round(metrics.actualBoundingBoxAscent), width);
     }
-    text(t.displaySku, 8, 133, 28, 0);
-    text(t.price || 'ILIOS KOSMIMA', 47, 130, t.price ? 17 : 15, t.price ? 1 : 0.9);
+    text(t.displaySku, 8, 126, 28, 0);
+    text(t.price || 'ILIOS KOSMIMA', 47, 126, t.price ? 17 : 15, t.price ? 1 : 0.9);
     return canvas;
 }
 
-function drawQr(c: CanvasRenderingContext2D, sourceSku: string, x: number, y: number, space: number) {
+// `inkGain` leaves that many dots white at the right and lower edge of every black area. The TTP-244 spreads
+// its ink into them; without it 60-80 of the 441 modules on real labels turned from white to black.
+function drawQr(c: CanvasRenderingContext2D, sourceSku: string, x: number, y: number, space: number, inkGain = 0) {
     const { modules } = QRCode.create(transliterateForBarcode(sourceSku), { errorCorrectionLevel: 'H' });
     const step = Math.floor(space / modules.size);
     if (step < 2) throw Error('Ο κωδικός είναι πολύ μεγάλος για ευανάγνωστο QR.');
     const offset = Math.floor((space - step * modules.size) / 2);
     modules.data.forEach((v, i) => {
-        if (v) c.fillRect(x + offset + i % modules.size * step, y + offset + Math.floor(i / modules.size) * step, step, step);
+        if (!v) return;
+        const col = i % modules.size;
+        const row = Math.floor(i / modules.size);
+        const inkRight = col + 1 < modules.size && modules.data[i + 1];
+        const inkBelow = row + 1 < modules.size && modules.data[i + modules.size];
+        c.fillRect(x + offset + col * step, y + offset + row * step, step - (inkRight ? 0 : inkGain), step - (inkBelow ? 0 : inkGain));
     });
 }
 

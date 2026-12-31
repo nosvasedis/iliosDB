@@ -11,7 +11,7 @@ function Invoke-AndroidTool {
     & $cmdPath @toolArgs
     if($LASTEXITCODE -ne 0){throw "Failed: $cmdPath ($LASTEXITCODE)"}
 }
-foreach($name in 'sato','tsc') { if(!(Test-Path "$out\assets\$name.bin")){throw 'Run python print-agent/android/assets.py first.'} }
+foreach($name in 'sato','tsc','tsc-d4','tsc-d5','tsc-d6') { if(!(Test-Path "$out\assets\$name.bin")){throw 'Run python print-agent/android/assets.py first.'} }
 $work=Join-Path $out ([guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Force "$work\classes" | Out-Null
 Invoke-AndroidTool "$bt\aapt2.exe" compile --dir "$PSScriptRoot\res" -o "$work\res.zip"

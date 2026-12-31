@@ -48,22 +48,25 @@ describe('USB labels', () => {
             expect(result.count).toBe(3);
             expect(atob(result.bits)).toHaveLength(5760);
             expect(rects.length).toBeGreaterThan(10);
-            expect(lines).toEqual([[504,18,133],[504,57,130]]);
+            expect(lines).toEqual([[511,18,126],[511,57,126]]);
             const left = rects.slice(1);
-            const qr = left.filter(([x]) => x < 352);
-            const sun = left.filter(([x]) => x >= 352);
+            const qr = left.filter(([x]) => x < 360);
+            const sun = left.filter(([x]) => x >= 360);
             expect(sun).toHaveLength(641);
             for (const [x,y,w,h] of sun) {
-                expect(w === 1 && h === 1 && x < 417 && y >= 8 && y < 72).toBe(true);
+                expect(w === 1 && h === 1 && x < 425 && y >= 8 && y < 72).toBe(true);
             }
-            expect(Math.min(...qr.map(([x]) => x))).toBe(275);
-            expect(Math.max(...qr.map(([x,,w]) => x+w))).toBe(338);
+            expect(Math.min(...qr.map(([x]) => x))).toBe(288);
+            expect(Math.max(...qr.map(([x,,w]) => x+w))).toBe(350);
             expect(Math.min(...qr.map(([,y]) => y))).toBe(9);
-            expect(Math.max(...qr.map(([,y,,h]) => y+h))).toBe(72);
+            expect(Math.max(...qr.map(([,y,,h]) => y+h))).toBe(71);
+            // Every black run gives up one dot to the ink spread: 7 modules of a finder are 20 dots, not 21.
+            const topRow = qr.filter(([,y]) => y === 9);
+            expect(topRow.slice(0,7).reduce((sum,[,,w]) => sum+w, 0)).toBe(20);
             rects.length = lines.length = 0;
             retailBitmap(buildLabelText(retail), true);
             expect(rects.slice(1)).toEqual(left.map(([x,y,w,h]) => [x+25,y,w,h]));
-            expect(lines).toEqual([[540,18,133],[540,57,130]]);
+            expect(lines).toEqual([[536,18,126],[536,57,126]]);
             const drawHidden = vi.spyOn(ctx, 'fillText');
             thermalLabel({...retail, labelOverrides:{price:'39 €',stone:'Ζιργκόν'}});
             expect(drawHidden.mock.calls.map(([value]) => value)).toEqual(['SK245X','ILIOS KOSMIMA']);

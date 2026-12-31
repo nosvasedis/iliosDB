@@ -60,6 +60,7 @@ public final class Bridge extends Service {
     }
     static boolean testPassed(Context c,String id) {return prefs(c).getBoolean("tested."+id,false);}
     static int mode(Context c,String id) {return prefs(c).getInt("mode."+id,0);}
+    static int density(Context c) {return prefs(c).getInt("density",Wire.DENSITY);}
     private UsbManager usb;
     private PowerManager.WakeLock wake;
     private Thread worker;
@@ -92,7 +93,7 @@ public final class Bridge extends Service {
             JSONObject page=pages.getJSONObject(i);
             int count=page.getInt("count");
             if(count<1 || count>500-total) throw new IOException();
-            byte[] packet=Wire.encode(model,Base64.decode(page.getString("bits"),Base64.DEFAULT));
+            byte[] packet=Wire.encode(model,Base64.decode(page.getString("bits"),Base64.DEFAULT),density(this));
             total+=count;
             for(int j=0;j<count;j++) packets.add(packet);
         }
