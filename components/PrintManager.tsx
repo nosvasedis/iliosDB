@@ -180,6 +180,20 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
                 const printContent = printContainerRef.current;
                 const iframe = iframeRef.current;
                 if (!printContent || !iframe) return;
+                // Treat a browser request as one batch: never print a warning as a label,
+                // or silently print a subset that would be duplicated on a corrected retry.
+                const retailCount = browserLabels.reduce((n, item) => n + (item.format === 'retail' ? item.quantity : 0), 0);
+                const rejectRetail = (sku?: string) => {
+                    showToast(`Δεν στάλθηκε καμία ετικέτα αυτής της εκτύπωσης. Ελέγξτε την ετικέτα λιανικής${sku ? ` (${sku})` : ''} και δοκιμάστε ξανά.`, 'warning');
+                    setBrowserQueue(queue => queue[0] === browserLabels ? queue.slice(1) : queue);
+                };
+                if (retailCount) {
+                    const invalid = printContent.querySelector<HTMLElement>('span[data-retail-print-sku]');
+                    if (invalid || printContent.querySelectorAll('img[data-retail-print-sku]').length !== retailCount) {
+                        rejectRetail(invalid?.dataset.retailPrintSku);
+                        return;
+                    }
+                }
                 const legalPagination = legalDocumentToPrint
                     ? printContent.querySelector<HTMLElement>('[data-legal-print-pagination-ready]')
                     : null;
@@ -316,6 +330,17 @@ export const PrintManager: React.FC<PrintManagerProps> = ({
                         try {
                             const win = iframe.contentWindow;
                             if (!win) { finish(true); return; }
+                            if (retailCount) {
+                                // onload can fire even when an image failed to decode in the iframe.
+                                const images = win.document.querySelectorAll<HTMLImageElement>('img[data-retail-print-sku]');
+                                const broken = Array.from(images).find(img => !img.complete || !img.naturalWidth);
+                                if (images.length !== retailCount || broken) {
+                                    dispose();
+                                    document.title = previousWindowTitle;
+                                    rejectRetail(broken?.dataset.retailPrintSku);
+                                    return;
+                                }
+                            }
                             win.focus();
                             win.print();
                         } catch { finish(true); return; }

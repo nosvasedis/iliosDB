@@ -9,7 +9,11 @@ vi.mock('../../components/UIProvider', () => ({ useUI: () => ({ showToast: warn,
 vi.mock('../../components/PrintContext', () => ({ usePrint: () => context.current }));
 vi.mock('../../components/OrderInvoiceView', () => ({ default: ({ order }: any) => <p>order {order.id}</p> }));
 vi.mock('../../components/OfferPrintView', () => ({ default: ({ offer }: any) => <p>offer {offer.id}</p> }));
-vi.mock('../../components/BarcodeView', () => ({ default: ({ product }: any) => <p>label {product.sku}</p> }));
+vi.mock('../../components/BarcodeView', async (importOriginal) => {
+  const { default: BarcodeView } = await importOriginal<typeof import('../../components/BarcodeView')>();
+  return { default: (props: React.ComponentProps<typeof BarcodeView>) => props.format === 'retail'
+    ? <BarcodeView {...props} /> : <p>label {props.product.sku}</p> };
+});
 vi.mock('../../components/ProformaPrintView', () => ({ default: ({ document }: any) => <p>proforma {document.id}</p> }));
 vi.mock('../../components/LegalDocumentPrintView', () => ({ default: ({ document }: any) => <p data-legal-print-pagination-ready="true">legal {document.id}</p> }));
 import { PrintManager } from '../../components/PrintManager';
@@ -40,7 +44,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 // Execute the actual iframe script with a stub print dialog; jsdom does not implement window.print.
-function mount(node: React.ReactElement, { slowFrame = false, failFirst = false } = {}) {
+function mount(node: React.ReactElement, { slowFrame = false, failFirst = false, brokenImage = '' } = {}) {
   const view = render(node);
   const dialogs: string[] = [];
   let loaded = () => {};
@@ -51,10 +55,22 @@ function mount(node: React.ReactElement, { slowFrame = false, failFirst = false 
     frame.write = (...text: string[]) => {
       const html = text.join('');
       const content = [...html.matchAll(/<p[^>]*>([^<]*)<\/p>/g)].map(match => match[1]).join(' + ');
-      printed.push(content);
+      // Model the copied retail images and their load result in jsdom (no image decoder).
+      const parsed = new DOMParser().parseFromString(html, 'text/html');
+      const images = Array.from(parsed.querySelectorAll<HTMLImageElement>('img[data-retail-print-sku]'));
+      if (images.length) {
+        const htmlEl = frame.appendChild(frame.createElement('html'));
+        htmlEl.appendChild(frame.createElement('body')).append(...images);
+      }
+      for (const img of images) {
+        Object.defineProperty(img, 'complete', { value: true });
+        Object.defineProperty(img, 'naturalWidth', { value: img.dataset.retailPrintSku === brokenImage ? 0 : 624 });
+      }
+      const payload = [...(content ? [content] : []), ...images.map(img => img.dataset.retailPrintSku)].join(' + ');
+      printed.push(payload);
       const record = () => {
         if (failFirst) { failFirst = false; throw new Error('dialog unavailable'); }
-        dialogs.push(content);
+        dialogs.push(payload);
       };
       target.focus = () => {};
       target.print = record;
@@ -228,6 +244,55 @@ it('never replays an interrupted frame when data and the iframe are remounted', 
   await wait(500);
   expect(dialogs).toEqual(['label B']);
   expect(printed).toEqual(['label A', 'label B']);
+});
+
+const retail = (sku: string, override?: string) => ({
+  product: { sku }, quantity: 1, format: 'retail', labelOverrides: override ? { displaySku: override } : undefined,
+});
+function canvasForLabels() {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    fillRect: () => {}, fillText: () => {},
+    measureText: (s: string) => ({ width: s.length * 8, actualBoundingBoxAscent: 10 }),
+  } as any);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,fixture');
+}
+
+it.each([
+  ['oversized QR', retail('R'.repeat(100)), 'R'.repeat(100)],
+  ['oversized display text', retail('QA004', 'W'.repeat(80)), 'QA004'],
+  ['missing code', retail(''), ''],
+] as const)('rejects the whole mixed batch before iframe write for %s; next job and corrected retry print once', async (_, bad, code) => {
+  canvasForLabels();
+  const { dialogs } = mount(<React.StrictMode><Host /></React.StrictMode>);
+  await change(() => set.setPrintItems([retail('QA001'), bad]));
+  await change(() => set.setPrintItems(label('NEXT')));
+  await wait(850);
+  expect(printed).toEqual([]);
+  expect(dialogs).toEqual([]);
+  expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Δεν στάλθηκε καμία ετικέτα'), 'warning');
+  if (code) expect(warn.mock.calls[0][0]).toContain(code);
+  await wait(1500);
+  await change(() => set.setPrintItems([{ ...retail('QA001'), quantity: 2 }, retail('QA004')]));
+  await wait(1500);
+  await focus();
+  await wait(65_000);
+  expect(dialogs).toEqual(['label NEXT', 'QA001 + QA001 + QA004']);
+  expect(printed).toEqual(dialogs);
+  expect(warn).toHaveBeenCalledTimes(1);
+});
+
+it('does not open a dialog for a retail image lost during iframe load, nor replay it after timeout', async () => {
+  canvasForLabels();
+  const { dialogs } = mount(<Host />, { brokenImage: 'QA002' });
+  await change(() => set.setPrintItems([retail('QA001'), retail('QA002')]));
+  await wait(1400); // No handoff: the title must not be left waiting for a focus/timeout.
+  expect(document.title).toBe('iliosDB');
+  await change(() => set.setPrintItems(label('NEXT')));
+  for (let i = 0; i < 4; i++) await wait(1000);
+  await wait(65_000);
+  expect(printed).toEqual(['QA001 + QA002', 'label NEXT']);
+  expect(dialogs).toEqual(['label NEXT']);
+  expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('QA002'), 'warning');
 });
 
 it('protects legal documents in inspection mode as well', async () => {

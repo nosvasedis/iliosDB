@@ -43,8 +43,8 @@ function RetailPreview({ label }: { label: ReturnType<typeof buildLabelText> }) 
     const description = `QR ${label.sourceSku} · ${label.displaySku} · ${label.price || 'ILIOS KOSMIMA'}`;
     if (typeof document === 'undefined') return <span role="img" aria-label={description} />;
     return url
-        ? <img src={url} alt={description} style={{ width: '100%', height: '100%', imageRendering: 'pixelated' }} />
-        : <span role="alert">Ελέγξτε τον κωδικό και το μήκος της ετικέτας.</span>;
+        ? <img data-retail-print-sku={label.sourceSku} src={url} alt={description} style={{ width: '100%', height: '100%', imageRendering: 'pixelated' }} />
+        : <span data-retail-print-sku={label.sourceSku} role="alert">Ελέγξτε τον κωδικό και το μήκος της ετικέτας.</span>;
 }
 
 const BarcodeView: React.FC<Props> = ({
