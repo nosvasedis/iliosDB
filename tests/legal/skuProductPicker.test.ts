@@ -5,7 +5,6 @@ import {
   allowsBareMasterSkuResolution,
   getCatalogSelectionPricing,
   isSkuProductSelectionInCatalog,
-  isLustreOnlyProduct,
   resolveTypedSkuColorParts,
   resolveTypedSkuSelection,
   searchSkuProductOptions,

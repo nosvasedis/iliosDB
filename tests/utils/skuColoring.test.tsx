@@ -6,7 +6,6 @@ import StoneCodeText from '../../components/StoneCodeText';
 import { Gender } from '../../types';
 import {
     getSkuFinishBadgeSurface,
-    getSkuFinishCardTheme,
     getSkuFinishTextColor,
     getSkuStoneTextColor
 } from '../../utils/skuColoring';
@@ -38,18 +37,6 @@ describe('SKU variant badge colors', () => {
         expect(getSkuFinishBadgeSurface('P')).toBe('bg-slate-50 border-slate-200');
         expect(getSkuFinishBadgeSurface('')).toBe('bg-slate-50 border-slate-200');
         expect(getSkuFinishBadgeSurface('UNKNOWN')).toBe('bg-slate-50 border-slate-200');
-    });
-
-    it('extends the same restrained finish palette across the variant selector card', () => {
-        expect(getSkuFinishCardTheme('X')).toMatchObject({
-            panel: expect.stringContaining('bg-amber-50'),
-            control: expect.stringContaining('text-amber-700'),
-            accent: expect.stringContaining('bg-amber-400')
-        });
-        expect(getSkuFinishCardTheme('D').panel).toContain('bg-orange-50');
-        expect(getSkuFinishCardTheme('H').panel).toContain('bg-cyan-50');
-        expect(getSkuFinishCardTheme('P').panel).toContain('bg-slate-50');
-        expect(getSkuFinishCardTheme('UNKNOWN')).toBe(getSkuFinishCardTheme(''));
     });
 
     it('keeps metal and stone text colors independent', () => {

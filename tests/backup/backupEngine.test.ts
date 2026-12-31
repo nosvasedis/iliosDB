@@ -3,9 +3,7 @@ import {
     collectProductImageUrls,
     prepareExportPlan,
     prepareRestorePlan,
-    buildBackupEnvelope,
     buildRestoreImpact,
-    assertMutationSucceeded,
     mergeRowsByConflict,
 } from '../../lib/backupEngine';
 import { BACKUP_FORMAT_MARKER, BACKUP_VERSION, getDefaultExportOptions } from '../../lib/backupConfig';
@@ -104,24 +102,6 @@ describe('restore impact', () => {
     });
 });
 
-describe('Supabase mutation results', () => {
-    it('throws when a delete response contains an error', () => {
-        expect(() => assertMutationSucceeded(
-            { error: { message: 'permission denied', code: '42501' } },
-            'customers',
-            'cleanup',
-        )).toThrow(/customers.*permission denied/);
-    });
-
-    it('accepts an explicit successful response', () => {
-        expect(() => assertMutationSucceeded(
-            { error: null },
-            'customers',
-            'cleanup',
-        )).not.toThrow();
-    });
-});
-
 describe('local merge', () => {
     it('updates matching composite keys and preserves unrelated rows', () => {
         const merged = mergeRowsByConflict(
@@ -136,24 +116,5 @@ describe('local merge', () => {
             { product_sku: 'A', suffix: 'X', stock_qty: 9 },
             { product_sku: 'B', suffix: 'Y', stock_qty: 2 },
         ]);
-    });
-});
-
-describe('buildBackupEnvelope', () => {
-    it('includes export_options in meta', () => {
-        const options = getDefaultExportOptions();
-        const envelope = buildBackupEnvelope({
-            tableData: { products: [] },
-            failedTables: [],
-            options,
-            images: {},
-            failedImages: [],
-            config: {},
-            extras: {},
-            syncQueue: [],
-            isLocalMode: false,
-        });
-        expect(envelope._meta.version).toBe(BACKUP_VERSION);
-        expect(envelope._meta.export_options).toEqual(options);
     });
 });

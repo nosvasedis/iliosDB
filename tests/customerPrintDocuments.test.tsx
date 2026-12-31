@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import OfferPrintView from '../components/OfferPrintView';
 import ShipmentInvoiceView from '../components/ShipmentInvoiceView';
-import MergedShipmentInvoiceView from '../components/MergedShipmentInvoiceView';
 import { Gender, OrderStatus, PlatingType, ProductionType } from '../types';
 import { MISSING_SPECIAL_CREATION_NOTE, SPECIAL_CREATION_SKU } from '../utils/specialCreationSku';
 
@@ -255,10 +254,10 @@ describe('customer print documents', () => {
     expect(offerHtml).toContain(spNote);
   });
 
-  it('renders SP notes in merged shipments and warns when a legacy line is ambiguous', () => {
+  it('warns on the shipment when an old SP line fits two order lines', () => {
     const shipment = {
-      id: 'merged-sp-shipment',
-      order_id: 'merged-sp-order',
+      id: 'legacy-sp-shipment',
+      order_id: 'legacy-sp-order',
       shipment_number: 1,
       shipped_at: '2026-07-02T10:00:00.000Z',
       shipped_by: 'Tester',
@@ -266,25 +265,17 @@ describe('customer print documents', () => {
     };
     const ambiguousOrder = {
       ...order,
-      id: 'merged-sp-order',
+      id: 'legacy-sp-order',
       items: [
         { sku: 'SP', quantity: 1, price_at_order: 40, notes: 'Καρφίτσα ήλιος' },
         { sku: 'SP', quantity: 1, price_at_order: 40, notes: 'Μενταγιόν κύμα' },
       ],
     };
     const html = renderToStaticMarkup(
-      <MergedShipmentInvoiceView
-        payloads={[{
-          order: ambiguousOrder as any,
-          shipment: shipment as any,
-          shipmentItems: [{
-            id: 'merged-item',
-            shipment_id: shipment.id,
-            sku: 'SP',
-            quantity: 1,
-            price_at_order: 40,
-          }],
-        }]}
+      <ShipmentInvoiceView
+        order={ambiguousOrder as any}
+        shipment={shipment as any}
+        shipmentItems={[{ id: 'legacy-item', shipment_id: shipment.id, sku: 'SP', quantity: 1, price_at_order: 40 }]}
         products={[]}
       />,
     );

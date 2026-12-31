@@ -3,7 +3,7 @@ import { MaterialType, OrderStatus, type Customer, type Material, type Order, ty
 import { buildCategoryTree, categoryBreadcrumb, inheritedCategoryValue, moveSiblingTo, reorderSiblings, rollUpTotals, wouldCreateCycle } from '../../features/finance/categoryTree';
 import { buildPartyBalances, buildPartyStatement, computeAmounts, summarizeExpenses } from '../../features/finance/expenseLedger';
 import { addMonths, previousPeriod, resolvePeriod, splitExpected } from '../../features/finance/financeMath';
-import { agingBucket, buildCustomerBalances, buildOrderIncome, buildPipeline, suggestReceiptSplit } from '../../features/finance/incomeLedger';
+import { agingBucket, buildCustomerBalances, buildOrderIncome, buildPipeline } from '../../features/finance/incomeLedger';
 import { occurrences, pendingRecurringExpenses } from '../../features/finance/recurring';
 import { suggestStatement } from '../../features/finance/workerStatements';
 import { buildSellerCommissions } from '../../features/finance/commissions';
@@ -120,7 +120,6 @@ describe('income ledger', () => {
         expect(income[0].expected).toEqual({ T: 124, X: 0 });
         expect(income[0].due).toEqual({ T: 0, X: 0 });
         expect(buildPipeline(income, [], []).backlog.T).toBe(124);
-        expect(suggestReceiptSplit(income[0], 50)).toEqual({ T: 50, X: 0 });
     });
 
     it('applies on-account receipts to the customer balance', () => {

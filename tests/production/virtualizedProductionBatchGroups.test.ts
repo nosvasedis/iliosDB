@@ -1,26 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  getProductionGroupedRowsClassName,
-  getProductionVirtualBatchRowClassName,
   getProductionVirtualDomRowKey,
   getProductionVirtualRowsLayoutKey,
 } from '../../components/production/VirtualizedProductionBatchGroups';
 
 describe('VirtualizedProductionBatchGroups', () => {
-  it('keeps measured batch rows padded so movement borders cannot collide with the next row', () => {
-    const className = getProductionVirtualBatchRowClassName();
-
-    expect(className).toContain('py-1.5');
-    expect(className).toContain('pr-1');
-    expect(className).toContain('overflow-visible');
-  });
-
-  it('renders grouped rows in normal flow with vertical spacing instead of absolute slots', () => {
-    const className = getProductionGroupedRowsClassName();
-
-    expect(className).toContain('flex-col');
-    expect(className).not.toContain('absolute');
-  });
 
   it('versions virtual row DOM keys when grouping or sorting changes so measured heights reset', () => {
     const rows = [

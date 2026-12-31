@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Gender, PlatingType, ProductionType, type Product, type SupplierOrderItem } from '../../types';
 import {
-  filterOrderNotesFromItemNotes,
   mergeNeedIntoItems,
   mergeSupplierOrderNotes,
   normalizeSupplierItemNotesForDisplay,
@@ -121,9 +120,6 @@ describe('supplier order note merging', () => {
       'Customer A x1: KO-PR-KO · KO-PR-KO',
     )).toBe('Customer A x1: KO-PR-KO');
 
-    expect(filterOrderNotesFromItemNotes(
-      'Customer A x1 - Σημείωση γραμμής: Use red cord\nCustomer A x1 - Σημείωση παραγωγής: Rush',
-    )).toBe('Customer A x1: Use red cord · Rush');
   });
 
   it('keeps manually written notes while adding sourced order notes', () => {

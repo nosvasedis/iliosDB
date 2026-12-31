@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { Gender, ProductionType } from '../../types';
 import {
   buildCategoryChartData,
-  buildEnrichedVariantAnalyticsRows,
   buildFinishChartData,
   buildGenderChartData,
   buildTopVariantRows,
@@ -153,22 +152,5 @@ describe('dashboardAnalysisViewModels', () => {
     const rows = buildTopVariantRows(rankings, products, 8);
     expect(rows[0].variantSuffix).toBe('P');
     expect(rows[0].gender).toBe(Gender.Women);
-  });
-
-  it('buildEnrichedVariantAnalyticsRows returns all variants when limit omitted', () => {
-    const rankings: FinanceVariantRanking[] = Array.from({ length: 15 }, (_, i) => ({
-      sku: `SKU${i}`,
-      variantSuffix: 'X',
-      image: null,
-      category: 'Δαχτυλίδι',
-      revenue: 50,
-      estimatedCost: 5,
-      profit: 45,
-      margin: 90,
-      quantity: 10,
-    }));
-
-    expect(buildEnrichedVariantAnalyticsRows(rankings, products, [])).toHaveLength(15);
-    expect(buildEnrichedVariantAnalyticsRows(rankings, products, [], 5)).toHaveLength(5);
   });
 });

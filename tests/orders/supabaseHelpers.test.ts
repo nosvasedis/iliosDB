@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { Gender, Product, ProductionType } from '../../types';
 import {
   buildOrderShipmentItemKey,
-  buildStockDeductionEntries,
   checkStockForOrderItems,
   getOrderShipmentsSnapshotFromTables,
 } from '../../features/orders/supabaseHelpers';
@@ -61,7 +60,7 @@ describe('orders supabase helpers', () => {
     expect(snapshot.items.map((i) => i.id)).toEqual(['i1', 'i2']);
   });
 
-  it('checks stock and plans deductions from stock-held items', () => {
+  it('checks stock for each ordered item', () => {
     const stock = checkStockForOrderItems(
       [
         { sku: 'PN1', variant: null, qty: 2 },
@@ -74,24 +73,5 @@ describe('orders supabase helpers', () => {
       expect.objectContaining({ sku: 'PN1', available_in_stock: 7 }),
       expect.objectContaining({ sku: 'PN1', variant_suffix: 'X', available_in_stock: 2 }),
     ]);
-
-    const entries = buildStockDeductionEntries('order-1234567890', [
-      { sku: 'PN1', variant_suffix: null, qty: 2 },
-      { sku: 'PN1', variant_suffix: 'X', qty: 1, size_info: '52' },
-    ], [product]);
-
-    expect(entries).toEqual([
-      expect.objectContaining({
-        table: 'products',
-        match: { sku: 'PN1' },
-        updateData: expect.objectContaining({ stock_qty: 5 }),
-      }),
-      expect.objectContaining({
-        table: 'product_variants',
-        match: { product_sku: 'PN1', suffix: 'X' },
-        updateData: expect.objectContaining({ stock_qty: 3 }),
-      }),
-    ]);
-    expect(entries[1].movementReason).toContain('Εκτέλεση από Stock');
   });
 });

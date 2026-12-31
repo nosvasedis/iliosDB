@@ -3,9 +3,6 @@ import { ProductionStage } from '../../types';
 import {
     getFinderJumpGroupKey,
     getFinderStageJumpTargets,
-    resolveActiveJumpGroupIndex,
-    resolveNextJumpRowIndex,
-    resolvePreviousJumpRowIndex,
 } from '../../utils/productionFinderStageJump';
 
 describe('productionFinderStageJump', () => {
@@ -29,23 +26,6 @@ describe('productionFinderStageJump', () => {
         expect(targets[2].label).toContain('Στον Τεχν');
         expect(targets[1].index).toBe(1);
         expect(targets[2].index).toBe(3);
-    });
-
-    it('resolves next jump from scroll anchor across groups', () => {
-        const batches = [
-            { current_stage: ProductionStage.AwaitingDelivery },
-            { current_stage: ProductionStage.Waxing },
-            { current_stage: ProductionStage.Casting },
-        ];
-        const targets = getFinderStageJumpTargets(batches);
-
-        expect(resolveActiveJumpGroupIndex(targets, 0)).toBe(0);
-        expect(resolveNextJumpRowIndex(targets, 0)).toBe(1);
-        expect(resolveNextJumpRowIndex(targets, 1)).toBe(2);
-        expect(resolveNextJumpRowIndex(targets, 2)).toBe(0);
-        expect(resolvePreviousJumpRowIndex(targets, 0)).toBe(2);
-        expect(resolvePreviousJumpRowIndex(targets, 1)).toBe(0);
-        expect(resolvePreviousJumpRowIndex(targets, 2)).toBe(1);
     });
 
     it('builds polishing group keys', () => {

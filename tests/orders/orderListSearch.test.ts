@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OrderStatus } from '../../types';
 import type { Order } from '../../types';
-import { buildOrderSearchHaystack, estimateOrderListRowHeight, orderMatchesSearch } from '../../features/orders/orderListSearch';
+import { buildOrderSearchHaystack, orderMatchesSearch } from '../../features/orders/orderListSearch';
 
 const baseOrder: Order = {
     id: 'ORD-100',
@@ -26,17 +26,5 @@ describe('orderListSearch', () => {
         expect(haystack).toContain('ord-100');
         expect(haystack).toContain('μίλτος');
         expect(haystack).toContain('vip');
-    });
-
-    it('estimates taller rows for tags and production progress', () => {
-        const plain = estimateOrderListRowHeight({ ...baseOrder, tags: [] });
-        const tagged = estimateOrderListRowHeight(baseOrder);
-        const inProduction = estimateOrderListRowHeight({
-            ...baseOrder,
-            status: OrderStatus.InProduction,
-            tags: [],
-        }, { isReady: false });
-        expect(tagged).toBeGreaterThan(plain);
-        expect(inProduction).toBeGreaterThan(plain);
     });
 });

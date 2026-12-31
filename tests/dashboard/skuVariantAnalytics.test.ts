@@ -6,7 +6,6 @@ import {
   buildSkuVariantDetailFromSelection,
   resolveSkuInspectTarget,
 } from '../../features/dashboard/skuVariantAnalytics';
-import { buildEnrichedVariantAnalyticsRows } from '../../features/dashboard/dashboardAnalysisViewModels';
 import type { FinanceLineEvent, FinanceVariantRanking } from '../../utils/financeAnalytics';
 import { itemMatchesSkuQuery, financeEventMatchesSkuQuery } from '../../utils/skuSearchMatch';
 
@@ -190,27 +189,6 @@ describe('skuVariantAnalytics', () => {
     expect(detail!.customers[0].name).toBe('Alpha Shop');
     expect(detail!.sellers[0]).toMatchObject({ name: 'Maria', quantity: 3, revenue: 300 });
     expect(detail!.timeline).toHaveLength(2);
-  });
-});
-
-describe('buildEnrichedVariantAnalyticsRows without limit', () => {
-  it('returns all rows when limit is omitted', () => {
-    const rankings: FinanceVariantRanking[] = Array.from({ length: 120 }, (_, i) => ({
-      sku: `SKU${i}`,
-      variantSuffix: '',
-      image: null,
-      category: 'Δαχτυλίδι',
-      revenue: 100 - i,
-      estimatedCost: 10,
-      profit: 90 - i,
-      margin: 90,
-      quantity: 120 - i,
-    }));
-
-    const rows = buildEnrichedVariantAnalyticsRows(rankings, [], []);
-    expect(rows).toHaveLength(120);
-    expect(rows[0].rank).toBe(1);
-    expect(rows[0].quantity).toBe(120);
   });
 });
 

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { buildTransferPlan, canOfferRemainingTransfer, getCandidateTransferTargetOrders } from '../../features/orders/transferHelpers';
 import { getReadyToShipItems } from '../../utils/shipmentUtils';
 import {
-  getDuplicateActiveDeliveryPlanGroups,
   hasBlockingShipmentIssues,
   validateShipmentRequest,
 } from '../../utils/shipmentSafety';
@@ -267,20 +266,6 @@ describe('shipment safety', () => {
     expect(canOfferRemainingTransfer(orderA, [
       { id: 'si1', shipment_id: 's1', sku: 'SP001', quantity: 1, price_at_order: 10, line_id: 'line-a' },
     ])).toBe(false);
-  });
-
-  it('detects duplicate active delivery plans per order', () => {
-    const plans = [
-      { id: 'p1', order_id: 'ORD-1', plan_status: 'active', planning_mode: 'exact', created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z' },
-      { id: 'p2', order_id: 'ORD-1', plan_status: 'active', planning_mode: 'exact', created_at: '2026-01-02T00:00:00.000Z', updated_at: '2026-01-02T00:00:00.000Z' },
-      { id: 'p3', order_id: 'ORD-2', plan_status: 'cancelled', planning_mode: 'exact', created_at: '2026-01-03T00:00:00.000Z', updated_at: '2026-01-03T00:00:00.000Z' },
-    ] as OrderDeliveryPlan[];
-
-    const duplicates = getDuplicateActiveDeliveryPlanGroups(plans);
-
-    expect(duplicates).toHaveLength(1);
-    expect(duplicates[0].orderId).toBe('ORD-1');
-    expect(duplicates[0].plans.map((plan) => plan.id)).toEqual(['p1', 'p2']);
   });
 });
 

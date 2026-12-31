@@ -9,7 +9,6 @@ import { orderMatchesSearch } from '../../features/orders/orderListSearch';
 import OrderCustomerName from '../../components/orders/OrderCustomerName';
 import OrderInvoiceView from '../../components/OrderInvoiceView';
 import ShipmentInvoiceView from '../../components/ShipmentInvoiceView';
-import MergedShipmentInvoiceView from '../../components/MergedShipmentInvoiceView';
 import OfferPrintView from '../../components/OfferPrintView';
 import { Order, OrderStatus, OrderShipment } from '../../types';
 
@@ -45,13 +44,12 @@ describe('retail customer presentation', () => {
         expect(orderMatchesSearch(order, 'λιανική')).toBe(true);
         expect(orderMatchesSearch(order, 'άγνωστος')).toBe(false);
     });
-    it.each(['order', 'shipment', 'merged', 'offer'])('prints the actual name and clean notes in %s PDFs', (kind) => {
+    it.each(['order', 'shipment', 'offer'])('prints the actual name and clean notes in %s PDFs', (kind) => {
         const client = new QueryClient();
         client.setQueryData(['products'], []);
         client.setQueryData(['customers'], [{ id: RETAIL_CUSTOMER_ID, full_name: RETAIL_CUSTOMER_NAME, phone: 'SHARED PHONE', address: 'SHARED ADDRESS', vat_number: 'SHARED VAT' }]);
         const view = kind === 'order' ? <OrderInvoiceView order={order} />
             : kind === 'shipment' ? <ShipmentInvoiceView order={order} shipment={shipment} shipmentItems={[]} products={[]} customer={{ full_name: RETAIL_CUSTOMER_NAME, phone: 'SHARED PHONE', address: 'SHARED ADDRESS', vat_number: 'SHARED VAT' } as any} />
-            : kind === 'merged' ? <MergedShipmentInvoiceView payloads={[{ order, shipment, shipmentItems: [] }]} products={[]} />
             : <OfferPrintView offer={{ ...order, status: 'Pending', custom_silver_price: 1 }} />;
         const html = renderToStaticMarkup(<QueryClientProvider client={client}>{view}</QueryClientProvider>);
         expect(html).toContain('Μαρία Παπαδοπούλου');

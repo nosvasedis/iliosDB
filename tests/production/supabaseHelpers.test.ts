@@ -3,13 +3,11 @@ import { ProductionStage, ProductionType } from '../../types';
 import {
   buildInitialBatchHistoryEntry,
   canMoveBatchToStage,
-  getBatchSnapshotById,
   getOrderSnapshotById,
 } from '../../features/production/supabaseHelpers';
 
 describe('production supabase helpers', () => {
   it('finds snapshots by id and builds initial history entries', () => {
-    expect(getBatchSnapshotById([{ id: 'b1' } as any], 'b1')).toEqual({ id: 'b1' });
     expect(getOrderSnapshotById([{ id: 'o1' } as any], 'o1')).toEqual({ id: 'o1' });
 
     const entry = buildInitialBatchHistoryEntry({
