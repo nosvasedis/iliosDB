@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="gr.iliosdb.print"
-    android:versionCode="8" android:versionName="0.8">
+    android:versionCode="9" android:versionName="0.9">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-feature android:name="android.hardware.usb.host" android:required="true"/>
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -7,15 +7,32 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- Lets the connected-device service start before a printer is plugged in, on Android 14 and later. -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <application android:allowBackup="false" android:usesCleartextTraffic="false"
         android:label="Ilios Print" android:icon="@drawable/ic_print"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <activity android:name=".Main" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name=".Main" android:exported="true" android:windowSoftInputMode="adjustResize"
+            android:launchMode="singleTask" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Android opens the app and grants USB access as soon as a printer is plugged in. -->
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"/>
+            </intent-filter>
+            <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/printers"/>
         </activity>
+        <receiver android:name=".Boot" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
         <service android:name=".Bridge" android:exported="false" android:foregroundServiceType="connectedDevice"/>
     </application>
 </manifest>

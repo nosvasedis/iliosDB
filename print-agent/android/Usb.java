@@ -3,6 +3,7 @@ package gr.iliosdb.print;
 import android.hardware.usb.*;
 import android.os.SystemClock;
 import java.util.*;
+import java.util.concurrent.locks.ReentrantLock;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
@@ -65,6 +66,8 @@ final class Usb {
     static boolean ready(UsbManager usb,UsbDevice d) {
         return d!=null && port(d)!=null && usb.hasPermission(d);
     }
+    /** One transfer at a time: a test print waits for the job that is being sent, and the other way round. */
+    private static final ReentrantLock LINE=new ReentrantLock();
     static final class Link implements AutoCloseable {
         private final UsbDeviceConnection device;
         private final UsbInterface face;
@@ -73,16 +76,19 @@ final class Usb {
         private final StringBuilder log=new StringBuilder();
         private void note(String line) {log.append(line).append('\n');report=log.toString();}
         Link(UsbManager usb,UsbDevice d,int mode) throws IOException {
-            report="";
-            if(!ready(usb,d)) throw new IOException("Λείπει η συσκευή ή η άδεια USB");
-            face=port(d,mode); out=output(face); adapter=Wire.SATO.equals(id(d));
-            device=usb.openDevice(d);
-            if(device==null) throw new IOException("Αδυναμία σύνδεσης USB");
-            if(!device.claimInterface(face,true)) {
-                device.close(); throw new IOException("Η θύρα USB είναι απασχολημένη");
-            }
-            if(adapter) try {prepare(mode);}
-            catch(IOException | RuntimeException e) {device.releaseInterface(face);device.close();throw e;}
+            LINE.lock();
+            try {
+                report="";
+                if(!ready(usb,d)) throw new IOException("Λείπει η συσκευή ή η άδεια USB");
+                face=port(d,mode); out=output(face); adapter=Wire.SATO.equals(id(d));
+                device=usb.openDevice(d);
+                if(device==null) throw new IOException("Αδυναμία σύνδεσης USB");
+                if(!device.claimInterface(face,true)) {
+                    device.close(); throw new IOException("Η θύρα USB είναι απασχολημένη");
+                }
+                if(adapter) try {prepare(mode);}
+                catch(IOException | RuntimeException e) {device.releaseInterface(face);device.close();throw e;}
+            } catch(IOException | RuntimeException e) {LINE.unlock();throw e;}
         }
         // The parallel adapter needs its alternate setting selected, as Linux usblp does.
         // The remaining requests only collect diagnostics and are allowed to fail.
@@ -120,8 +126,10 @@ final class Usb {
         }
         public void close() {
             // Releasing the interface returns it to alternate setting 0. Let the adapter empty its buffer first.
-            if(adapter) {SystemClock.sleep(2000);status("after");}
-            try { device.releaseInterface(face); } finally {device.close();}
+            try {
+                if(adapter) {SystemClock.sleep(2000);status("after");}
+                try { device.releaseInterface(face); } finally {device.close();}
+            } finally {LINE.unlock();}
         }
     }
 }
