@@ -48,12 +48,18 @@ describe('USB labels', () => {
             expect(result.count).toBe(3);
             expect(atob(result.bits)).toHaveLength(5760);
             expect(rects.length).toBeGreaterThan(10);
-            expect(lines).toEqual([[504,23,133],[504,74,130]]);
+            expect(lines).toEqual([[504,18,133],[504,69,130]]);
             for (const [x,y,w,h] of rects.slice(1)) {
-                expect((x >= 316 && x+w <= 379) || (x >= 490 && x+w <= 518)).toBe(true);
-                expect(y).toBeGreaterThanOrEqual(14);
-                expect(y+h).toBeLessThanOrEqual(77);
+                expect((x >= 316 && x+w <= 379) || (x >= 490 && x+w <= 519)).toBe(true);
+                expect(y).toBeGreaterThanOrEqual(9);
+                expect(y+h).toBeLessThanOrEqual(72);
             }
+            const sun = rects.slice(1).filter(([x]) => x >= 490);
+            expect(sun).toHaveLength(167);
+            expect(new Set(sun.map(([,y]) => y)).size).toBe(26);
+            expect(sun.some(([x,y]) => x === 504 && y === 43)).toBe(false);
+            expect(Math.min(...sun.map(([,y]) => y))).toBe(31);
+            expect(Math.min(...rects.slice(1).map(([,y]) => y))).toBe(9);
             const drawHidden = vi.spyOn(ctx, 'fillText');
             thermalLabel({...retail, labelOverrides:{price:'39 €',stone:'Ζιργκόν'}});
             expect(drawHidden.mock.calls.map(([value]) => value)).toEqual(['SK245X','ILIOS KOSMIMA']);

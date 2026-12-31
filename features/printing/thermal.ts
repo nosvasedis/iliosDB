@@ -14,34 +14,39 @@ export function routeLabels(items: PrintLabelItem[]): ThermalModel | undefined {
     if (items.every(i => i.format !== 'retail')) return 'sato';
 }
 
-// Monochrome 28 x 25 dot sun from the approved Ilios wordmark, available offline.
+// Printer glyph traced from περιγραμμα ηλιου.png on the 203 dpi grid.
+// Keep the spiral and ray interiors open when the ribbon spreads.
 const SUN_ROWS = [
-    0b0000000000010000000000000000,
-    0b0000000000011000000000000000,
-    0b0000000000011000000000000000,
-    0b0000000000011000000001000000,
-    0b0000000000011000000111000000,
-    0b0000000000011100111110000000,
-    0b0000000000011110111100000000,
-    0b0000000000111111111000000000,
-    0b0111100000111111111000000000,
-    0b0001111111111110111001000000,
-    0b0000111111111111111111000000,
-    0b0000011111110000111110100000,
-    0b0000000111110110010111111000,
-    0b0000011111100100110111111111,
-    0b0000000011110111101111011111,
-    0b0000000111110011001100000000,
-    0b0000000111111100111110000000,
-    0b0000011111111111111111000000,
-    0b0001111111111111111110000000,
-    0b0111000001001111001111000000,
-    0b0000000000001111100111000000,
-    0b0000000000001110000011000000,
-    0b0000000000001100000001100000,
-    0b0000000000011000000000000000,
-    0b0000000000001000000000000000
+    '........#...........#........',
+    '.........##........##........',
+    '.........#.#.......#.#.......',
+    '..........#.#.....#..#.......',
+    '..........#.#....#..#........',
+    '..........#..##..#..#........',
+    '..........#..#.#.#.#.........',
+    '.......##..#....#..#.#.......',
+    '.........##..###..#.#.....###',
+    '..#####....##...##....####.#.',
+    '##.....####.......#.##....#..',
+    '..##......#..###..#....###...',
+    '....######..#...#..####......',
+    '........#.#.#..#...#.........',
+    '.......#..#..##...#.###......',
+    '......#....#.....#.....#.....',
+    '........##..#####..####......',
+    '.......#..#.......#...##.....',
+    '......#..#.#.##.#..###..#....',
+    '.....#.##.#..#..#.#...#..#...',
+    '....###..#...#..#..##..##.#..',
+    '...#......#..#..#....#...##..',
+    '.............#.#.............',
+    '.............#.#.............',
+    '.............##..............',
+    '..............#..............',
 ];
+
+// Five dots higher on both panes after checking the printed stock.
+const RETAIL_RAISE = 5;
 
 // The driver exposes 72 mm of the 78 mm stock. Use calibrated coordinates
 // on USB, and physical pane centres without the feed correction on screen.
@@ -55,9 +60,9 @@ export function retailBitmap(t: ReturnType<typeof buildLabelText>, preview = fal
     c.fillStyle = 'black';
     const left = preview ? 372 : 347;
     const right = preview ? 540 : 504;
-    const feed = preview ? 0 : 1;
+    const feed = (preview ? 0 : 1) - RETAIL_RAISE;
     // Raise just the QR by two printer dots (0.25 mm) after the paper test.
-    drawQr(c, t.sourceSku, left - 31, preview ? 10 : 14, 63);
+    drawQr(c, t.sourceSku, left - 31, (preview ? 10 : 14) - RETAIL_RAISE, 63);
     c.textAlign = 'center';
     c.textBaseline = 'alphabetic';
     function text(value: string, top: number, width: number, size: number, spacing: number) {
@@ -70,8 +75,8 @@ export function retailBitmap(t: ReturnType<typeof buildLabelText>, preview = fal
     }
     text(t.displaySku, 12, 133, 28, 0);
     SUN_ROWS.forEach((row, y) => {
-        for (let x = 0; x < 28; x++) {
-            if (row & (1 << (27 - x))) c.fillRect(right - 14 + x, 35 + feed + y, 1, 1);
+        for (let x = 0; x < row.length; x++) {
+            if (row[x] === '#') c.fillRect(right - 14 + x, 35 + feed + y, 1, 1);
         }
     });
     text(t.price || 'ILIOS KOSMIMA', 63, 130, t.price ? 17 : 15, t.price ? 1 : 0.9);
