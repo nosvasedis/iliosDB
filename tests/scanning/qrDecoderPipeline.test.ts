@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import QRCode from 'qrcode';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { prepareZXingModule, purgeZXingModule } from 'zxing-wasm/reader';
@@ -123,7 +123,7 @@ function renderFixture(text: string, options: FixtureOptions = {}): ImageData {
 describe('ZXing-C++ QR decoder pipeline', () => {
   beforeAll(async () => {
     Object.defineProperty(globalThis, 'ImageData', { value: TestImageData, configurable: true });
-    const wasmPath = fileURLToPath(new URL('../../node_modules/zxing-wasm/dist/reader/zxing_reader.wasm', import.meta.url));
+    const wasmPath = createRequire(import.meta.url).resolve('zxing-wasm/reader/zxing_reader.wasm');
     await prepareZXingModule({
       overrides: { wasmBinary: new Uint8Array(readFileSync(wasmPath)) },
       fireImmediately: true,

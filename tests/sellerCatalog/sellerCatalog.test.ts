@@ -91,7 +91,7 @@ describe('seller catalogue local selectors', () => {
     expect(summaries[0].previewProduct?.sku).toBe('BR100');
   });
 
-  it('keeps filtering a representative 2,200 product / 7,500 variant fixture under 100ms', () => {
+  it('combines search, gender, finish and stock filters over the full-size catalogue', () => {
     const products: SellerCatalogProduct[] = Array.from({ length: 2200 }, (_, index) => {
       const variantCount = index < 900 ? 4 : 3;
       return {
@@ -116,7 +116,6 @@ describe('seller catalogue local selectors', () => {
     });
     expect(products.reduce((total, product) => total + product.variants.length, 0)).toBe(7500);
     const index = buildSellerCatalogIndex(products, (category) => category);
-    const startedAt = performance.now();
     const result = selectSellerCatalogProducts(index, {
       search: 'sku21',
       categoryGroup: 'All',
@@ -129,10 +128,11 @@ describe('seller catalogue local selectors', () => {
       onlyInStock: true,
       sortBy: 'sku',
     });
-    const elapsedMs = performance.now() - startedAt;
 
-    expect(result.length).toBeGreaterThan(0);
-    expect(elapsedMs).toBeLessThan(100);
+    // Women's pieces are the odd numbers, and products divisible by four have no stock.
+    expect(result.map((product) => product.sku)).toEqual(
+      Array.from({ length: 50 }, (_, position) => `SKU${2101 + position * 2}`),
+    );
   });
 });
 

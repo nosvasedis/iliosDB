@@ -14,6 +14,7 @@ vi.mock('../../lib/supabase', () => ({
   api: {}, CLOUDFLARE_WORKER_URL: '', AUTH_KEY_SECRET: '', RETAIL_CUSTOMER_ID: 'retail', RETAIL_CUSTOMER_NAME: 'Λιανική',
 }));
 vi.mock('../../lib/gemini', () => ({ extractSkusFromImage: vi.fn() }));
+vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '' }));
 vi.mock('pdfjs-dist', () => ({ GlobalWorkerOptions: {}, getDocument: vi.fn() }));
 vi.mock('../../components/BarcodeScanner', () => ({ default: () => null }));
 vi.mock('../../components/BarcodeView', () => ({ default: ({ size }: { size?: string }) => <span data-barcode-size={size ?? ''} /> }));

@@ -1,6 +1,4 @@
-/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
-import { configDefaults } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { randomUUID } from 'node:crypto';
 
@@ -21,12 +19,6 @@ export default defineConfig({
       this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ buildId }) });
     },
   }],
-  // Claude session worktrees live under .claude/; their test copies are not this checkout's tests.
-  test: {
-    exclude: [...configDefaults.exclude, '.claude/**'],
-    // Each PGlite suite boots its own WASM Postgres; more workers time out or run out of memory.
-    maxWorkers: 4,
-  },
   build: {
     rollupOptions: {
       output: {
