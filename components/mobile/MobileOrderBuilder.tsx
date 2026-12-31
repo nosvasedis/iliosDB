@@ -260,7 +260,12 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
         initialOrder?.seller_commission_percent ?? (isSeller ? profile?.commission_percent : undefined)
     );
 
-    const [showDraftBanner, setShowDraftBanner] = useState(false);
+    // Read while the screen opens, before the autosave below writes; it waits here until it is answered.
+    const [pendingDraft, setPendingDraft] = useState(() => {
+        const raw = initialOrder ? null : sessionStorage.getItem(DRAFT_KEY);
+        const draft = raw ? parseMobileOrderBuilderDraft(raw) : null;
+        return draft && (draft.items.length > 0 || draft.customerName) ? draft : null;
+    });
     const [cartExpanded, setCartExpanded] = useState(true);
     const [editingIndex, setEditingIndex] = useState<number | null>(null);
     const [editFinish, setEditFinish] = useState('');
@@ -389,18 +394,15 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
     };
 
     // ── Autosave draft to sessionStorage (new orders only) ──────────────────
-    useEffect(() => {
-        if (initialOrder) return; // editing existing — no draft logic
-        const raw = sessionStorage.getItem(DRAFT_KEY);
-        const draft = raw ? parseMobileOrderBuilderDraft(raw) : null;
-        if (draft && (draft.items.length > 0 || draft.customerName)) setShowDraftBanner(true);
-    }, []);
-
-    const restoreDraft = useCallback(() => {
-        const raw = sessionStorage.getItem(DRAFT_KEY);
-        if (!raw) return;
-        const draft = parseMobileOrderBuilderDraft(raw);
+    const restoreDraft = async () => {
+        const draft = pendingDraft;
         if (!draft) return;
+        if ((items.length > 0 || customerName) && await confirm({
+            title: 'Συνέχεια προηγούμενης παραγγελίας',
+            message: 'Όσα έχετε βάλει τώρα θα αντικατασταθούν από την προηγούμενη παραγγελία.',
+            confirmText: 'Αντικατάσταση',
+            cancelText: 'Ακύρωση',
+        }) !== true) return;
         const hydrated = hydrateMobileOrderBuilderDraft(draft, products);
         const parsedDraftNotes = extractRetailClientFromNotes(hydrated.orderNotes || '');
         setCustomerName(hydrated.customerName);
@@ -412,26 +414,24 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
         setDiscountPercent(hydrated.discountPercent);
         setOrderNotes(parsedDraftNotes.cleanNotes || '');
         setRetailClientLabel(draft.retailClientLabel !== undefined ? draft.retailClientLabel : parsedDraftNotes.retailClientLabel);
-        setShowDraftBanner(false);
-    }, [products, startPriceMode]);
+        setPendingDraft(null);
+    };
 
-    const discardDraft = useCallback(() => {
-        sessionStorage.removeItem(DRAFT_KEY);
-        setShowDraftBanner(false);
-    }, []);
+    // The autosave clears or keeps the storage, according to what is on the screen.
+    const discardDraft = () => setPendingDraft(null);
 
     // Persist draft on every change (new orders only)
     // Strip product_details to avoid QuotaExceededError (base64 image_url can be huge)
     useEffect(() => {
         if (initialOrder) return;
-        if (items.length === 0 && !customerName) { sessionStorage.removeItem(DRAFT_KEY); return; }
+        if (items.length === 0 && !customerName) { if (!pendingDraft) sessionStorage.removeItem(DRAFT_KEY); return; }
         try {
             sessionStorage.setItem(DRAFT_KEY, serializeMobileOrderBuilderDraft({ customerName, customerPhone, customerId, items, vatRate, discountPercent, orderNotes, retailClientLabel, priceMode }));
         } catch (e) {
             // QuotaExceededError — silently skip; autosave is best-effort
             console.warn('Draft autosave skipped (storage full):', e);
         }
-    }, [customerName, customerPhone, customerId, items, vatRate, discountPercent, orderNotes, retailClientLabel, priceMode, initialOrder]);
+    }, [customerName, customerPhone, customerId, items, vatRate, discountPercent, orderNotes, retailClientLabel, priceMode, initialOrder, pendingDraft]);
 
     const handleUseInternalCustomer = () => {
         setCustomerId(INTERNAL_CUSTOMER_ID);
@@ -734,7 +734,7 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
     };
 
     const handleBackNav = async () => {
-        if (items.length === 0 && !customerName) { sessionStorage.removeItem(DRAFT_KEY); onBack(); return; }
+        if (items.length === 0 && !customerName) { onBack(); return; }
         const choice = await confirm({
             title: 'Αποχώρηση από παραγγελία',
             message: 'Θέλετε να αποθηκεύσετε την παραγγελία πριν φύγετε;',
@@ -777,7 +777,7 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
                 </h1>
             </div>
 
-            {showDraftBanner && (
+            {pendingDraft && (
                 <div role="status" className="z-10 flex shrink-0 items-center gap-2 border-b border-amber-200 bg-amber-50 py-1.5 pl-4 pr-2">
                     <AlertCircle size={18} className="shrink-0 text-amber-700" aria-hidden />
                     <span className="min-w-0 flex-1 text-sm font-medium leading-tight text-amber-900">Βρέθηκε μη αποθηκευμένη παραγγελία. Συνέχεια;</span>

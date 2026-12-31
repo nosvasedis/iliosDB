@@ -7,7 +7,8 @@ import { OrderStatus, type Order, type Product } from '../../types';
 import { useOrderState } from '../../hooks/useOrderState';
 import MobileOrderBuilder from '../../components/mobile/MobileOrderBuilder';
 
-vi.mock('../../components/UIProvider', () => ({ useUI: () => ({ showToast: vi.fn(), confirm: vi.fn() }) }));
+const ui = vi.hoisted(() => ({ showToast: vi.fn(), confirm: vi.fn() }));
+vi.mock('../../components/UIProvider', () => ({ useUI: () => ui }));
 vi.mock('../../components/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' }, profile: { id: 'u1', role: 'seller' } }) }));
 vi.mock('../../hooks/api/useCollections', () => ({ useCollections: () => ({ data: [] }) }));
 vi.mock('../../hooks/api/useOrders', () => ({ useCustomers: () => ({ data: [] }) }));
@@ -87,17 +88,49 @@ describe('prices a new order starts with', () => {
         expect(builder.state.priceMode).toBe('retail');
     });
 
-    it('does the same with a mobile draft', () => {
-        const restore = (items: unknown[]) => {
-            mobile('retail');
-            sessionStorage.setItem('seller_order_draft', JSON.stringify({ customerName: 'Α', items, priceMode: 'wholesale' }));
-            fireEvent.click(screen.getByRole('button', { name: 'Ναι' }));
-        };
-        for (const items of [[item('wholesale')], []]) {
-            sessionStorage.setItem('seller_order_draft', JSON.stringify({ customerName: 'Α', items, priceMode: 'wholesale' }));
-            restore(items);
-            expect(priceSwitch().checked).toBe(items.length === 0);
+    describe('mobile draft', () => {
+        const KEY = 'seller_order_draft';
+        const store = (items: unknown[]) => sessionStorage.setItem(KEY, JSON.stringify({ customerName: 'Πελάτης Α', items, priceMode: 'wholesale' }));
+        const answer = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
+        const customer = () => Array.from(document.body.querySelectorAll('input')).some(input => input.value === 'Πελάτης Α') || document.body.textContent!.includes('Πελάτης Α');
+
+        it('comes back with its customer, items and prices, and an empty one follows the start', async () => {
+            for (const items of [[item('wholesale')], []]) {
+                store(items);
+                mobile('retail');
+                await answer('Ναι');
+                expect(customer()).toBe(true);
+                expect(document.body.textContent!.includes('BDA001')).toBe(items.length > 0);
+                expect(priceSwitch().checked).toBe(items.length === 0);
+                expect(screen.queryByRole('button', { name: 'Ναι' })).toBeNull();
+                expect(JSON.parse(sessionStorage.getItem(KEY)!)).toMatchObject({ customerName: 'Πελάτης Α', priceMode: items.length ? 'wholesale' : 'retail' });
+                cleanup();
+            }
+        });
+
+        it('stays until it is answered, even when the screen closes, and goes with «Όχι»', async () => {
+            store([item('wholesale')]);
+            mobile();
+            await answer('Αποχώρηση από την παραγγελία');
             cleanup();
-        }
+            mobile();
+            await answer('Όχι');
+            expect(sessionStorage.getItem(KEY)).toBeNull();
+            expect(screen.queryByRole('button', { name: 'Ναι' })).toBeNull();
+        });
+
+        it('asks before it replaces an order that has begun', async () => {
+            store([item('wholesale')]);
+            mobile();
+            const input = Array.from(document.body.querySelectorAll('input')).find(i => /πελάτη/i.test(i.placeholder))!;
+            fireEvent.change(input, { target: { value: 'Άλλος' } });
+            ui.confirm.mockResolvedValueOnce(false);
+            await answer('Ναι');
+            expect(customer()).toBe(false);
+            ui.confirm.mockResolvedValueOnce(true);
+            await answer('Ναι');
+            expect(customer()).toBe(true);
+            expect(ui.confirm).toHaveBeenCalledTimes(2);
+        });
     });
 });
