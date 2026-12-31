@@ -168,5 +168,7 @@ export function buildLabelText({
   return {
     ...defaults,
     ...overrides,
+    // A previous manual price must never leak onto a hidden-price retail tag.
+    ...(format === 'retail' && !showPrice ? { price: '' } : {}),
   };
 }

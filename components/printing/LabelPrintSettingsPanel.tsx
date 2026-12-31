@@ -1,6 +1,6 @@
 import React from 'react';
 import { LabelPriceTier } from '../../features/printing/labelText';
-import { LabelPrintFormat } from '../../features/printing/labelPrintSettings';
+import { LabelPrintFormat, readPriceVisibility } from '../../features/printing/labelPrintSettings';
 
 interface LabelPrintSettingsPanelProps {
   format: LabelPrintFormat;
@@ -58,6 +58,11 @@ const LabelPrintSettingsPanel: React.FC<LabelPrintSettingsPanelProps> = ({
   onCodifiedPriceChange,
   layout = 'stack',
 }) => {
+  const changeFormat = (next: LabelPrintFormat) => {
+    if (next === format) return;
+    onFormatChange(next);
+    onShowPriceChange(readPriceVisibility(next));
+  };
   const canCodify = Boolean(onCodifiedPriceChange);
 
   if (layout === 'toolbar') {
@@ -66,14 +71,14 @@ const LabelPrintSettingsPanel: React.FC<LabelPrintSettingsPanelProps> = ({
       <div className="flex flex-1 flex-nowrap items-center gap-3 whitespace-nowrap">
         <label className="flex shrink-0 items-center gap-2 text-xs font-medium text-slate-600" title="Διαστάσεις και διάταξη της ετικέτας">
           Μορφή
-          <select aria-label="Μορφή ετικέτας" value={format} onChange={e => onFormatChange(e.target.value as LabelPrintFormat)} className={selectClass}>
+          <select aria-label="Μορφή ετικέτας" value={format} onChange={e => changeFormat(e.target.value as LabelPrintFormat)} className={selectClass}>
             <option value="standard">Χονδρική</option>
             <option value="retail">Λιανική</option>
           </select>
         </label>
         <label className="flex shrink-0 cursor-pointer items-center gap-2 border-l border-slate-200 pl-3 text-xs font-medium text-slate-600" title="Εμφάνιση τιμής στην εκτυπωμένη ετικέτα">
           <input type="checkbox" checked={showPrice} onChange={e => onShowPriceChange(e.target.checked)} className="h-4 w-4 accent-ink" />
-          Με τιμή
+          {format === 'retail' ? 'Τιμή αντί ILIOS KOSMIMA' : 'Με τιμή'}
         </label>
         <select aria-label="Τιμή ετικέτας" title="Τιμή ετικέτας: χονδρική ή λιανική ×3" disabled={!showPrice} value={priceTier} onChange={e => onPriceTierChange(e.target.value as LabelPriceTier)} className={selectClass}>
           <option value="wholesale">Χονδρική</option>
@@ -96,13 +101,13 @@ const LabelPrintSettingsPanel: React.FC<LabelPrintSettingsPanelProps> = ({
     <Choice<LabelPrintFormat>
       label="Μορφή ετικέτας"
       value={format}
-      onChange={onFormatChange}
+      onChange={changeFormat}
       options={[{ value: 'standard', label: 'Χονδρική' }, { value: 'retail', label: 'Λιανική' }]}
     />
   );
   const showPriceChoice = (
     <Choice
-      label="Εμφάνιση τιμής"
+      label={format === 'retail' ? 'Τιμή αντί ILIOS KOSMIMA' : 'Εμφάνιση τιμής'}
       value={showPrice ? 'yes' : 'no'}
       onChange={(next) => onShowPriceChange(next === 'yes')}
       options={[{ value: 'yes', label: 'Ναι' }, { value: 'no', label: 'Όχι' }]}

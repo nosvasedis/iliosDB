@@ -95,10 +95,12 @@ const LabelPreviewEditModal: React.FC<LabelPreviewEditModalProps> = ({
 
           <div className="space-y-4 border-slate-200 p-5 lg:border-l">
             <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-medium leading-relaxed text-amber-900">
-              Αλλάζει μόνο η εμφάνιση αυτής της ετικέτας, όχι το προϊόν. Ό,τι αφήσετε κενό δεν τυπώνεται.
+              Αλλάζει μόνο η εμφάνιση αυτής της ετικέτας. {format === 'retail' ? 'Το QR κρατά τον αρχικό κωδικό. Χωρίς τιμή εμφανίζεται το ILIOS KOSMIMA.' : 'Ό,τι αφήσετε κενό δεν τυπώνεται.'}
             </p>
 
-            {LABEL_TEXT_OVERRIDE_FIELDS.map(([field, label]) => (
+            {LABEL_TEXT_OVERRIDE_FIELDS.filter(([field]) =>
+              format !== 'retail' || field === 'displaySku' || (field === 'price' && showPrice)
+            ).map(([field, label]) => (
               <Field key={field} label={label}>
                 <input
                   type="text"

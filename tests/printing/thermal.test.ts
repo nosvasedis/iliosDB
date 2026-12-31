@@ -37,7 +37,7 @@ describe('USB labels', () => {
             translate: vi.fn(),
             fillRect: (...args:number[]) => rects.push(args),
             fillText: (_:string,...args:number[]) => lines.push(args),
-            measureText: () => ({width:40}),
+            measureText: () => ({width:40, actualBoundingBoxAscent:10}),
             getImageData: (_x:number,_y:number,w:number,h:number) => ({data:new Uint8ClampedArray(w*h*4).fill(255)}),
             putImageData: vi.fn(),
         };
@@ -48,18 +48,16 @@ describe('USB labels', () => {
             expect(result.count).toBe(3);
             expect(atob(result.bits)).toHaveLength(5760);
             expect(rects.length).toBeGreaterThan(10);
-            expect(lines.map(([x,y]) => [x,y])).toEqual([[376,35],[376,62],[504,29],[504,49],[504,69]]);
+            expect(lines).toEqual([[504,23,133],[504,74,130]]);
             for (const [x,y,w,h] of rects.slice(1)) {
-                expect(x).toBeGreaterThanOrEqual(273);
-                expect(x+w).toBeLessThanOrEqual(337);
-                expect(y).toBeGreaterThanOrEqual(16);
-                expect(y+h).toBeLessThanOrEqual(79);
+                expect((x >= 316 && x+w <= 379) || (x >= 490 && x+w <= 518)).toBe(true);
+                expect(y).toBeGreaterThanOrEqual(14);
+                expect(y+h).toBeLessThanOrEqual(77);
             }
-            for (const [x,,w] of lines) {
-                expect(x-w/2).toBeGreaterThanOrEqual(342);
-                expect(x+w/2 <= 410 || x-w/2 >= 448).toBe(true);
-                expect(x+w/2).toBeLessThanOrEqual(72*8);
-            }
+            const drawHidden = vi.spyOn(ctx, 'fillText');
+            thermalLabel({...retail, labelOverrides:{price:'39 €',stone:'Ζιργκόν'}});
+            expect(drawHidden.mock.calls.map(([value]) => value)).toEqual(['SK245X','ILIOS KOSMIMA']);
+            drawHidden.mockRestore();
             for (const [sku, suffix, selling_price, price] of [
                 ['RN193', 'AX', 60.9, '160909'],
                 ['RN034', 'PTY', 47.7, '147709'],
@@ -68,9 +66,7 @@ describe('USB labels', () => {
                 draw.mockClear();
                 thermalLabel({...retail, product:{sku, selling_price} as Product,
                     variant:{suffix} as NonNullable<PrintLabelItem['variant']>, showPrice:true, codifiedPrice:true});
-                expect(draw).toHaveBeenCalledWith(sku, 376, 35, 68);
-                expect(draw).toHaveBeenCalledWith(suffix, 376, 62, 68);
-                expect(draw).toHaveBeenCalledWith(price, 504, expect.any(Number), 112);
+                expect(draw.mock.calls.map(([value]) => value)).toEqual([sku+suffix,price]);
                 draw.mockRestore();
             }
             expect(atob(thermalLabel(item).bits)).toHaveLength(3600);

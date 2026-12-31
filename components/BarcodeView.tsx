@@ -3,7 +3,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { Product, ProductVariant } from '../types';
 import { INITIAL_SETTINGS } from '../constants';
 import { transliterateForBarcode } from '../utils/pricingEngine';
-import { fitRetailStoneLabelText, getRetailLabelMetrics, RETAIL_TAIL_GUIDE_WIDTH_MM } from '../utils/retailLabelLayout';
+import { retailBitmap } from '../features/printing/thermal';
 import { getSizingInfo } from '../utils/sizing';
 import {
     getStandardLabelPriceMaxWidthMm,
@@ -14,7 +14,6 @@ import {
 } from '../utils/standardLabelLayout';
 import {
     buildLabelText,
-    retailSkuRows,
     composeStandardLabelPriceLine,
     formatStandardLabelSize,
     LabelTextOverrides,
@@ -33,6 +32,19 @@ interface Props {
     priceTier?: 'wholesale' | 'retail';
     codifiedPrice?: boolean;
     labelOverrides?: LabelTextOverrides;
+}
+
+function RetailPreview({ label }: { label: ReturnType<typeof buildLabelText> }) {
+    const url = useMemo(() => {
+        if (!label.sourceSku || typeof document === 'undefined') return '';
+        try { return retailBitmap(label, true).toDataURL(); }
+        catch { return ''; }
+    }, [label]);
+    const description = `QR ${label.sourceSku} · ${label.displaySku} · ${label.price || 'ILIOS KOSMIMA'}`;
+    if (typeof document === 'undefined') return <span role="img" aria-label={description} />;
+    return url
+        ? <img src={url} alt={description} style={{ width: '100%', height: '100%', imageRendering: 'pixelated' }} />
+        : <span role="alert">Ελέγξτε τον κωδικό και το μήκος της ετικέτας.</span>;
 }
 
 const BarcodeView: React.FC<Props> = ({
@@ -71,6 +83,7 @@ const BarcodeView: React.FC<Props> = ({
     }), [product, variant, format, size, showPrice, priceTier, codifiedPrice, labelOverrides, settings]);
 
     useEffect(() => {
+        if (format === 'retail') return;
         let cancelled = false;
         if (labelText.sourceSku) {
             const valueToEncode = transliterateForBarcode(labelText.sourceSku);
@@ -87,7 +100,7 @@ const BarcodeView: React.FC<Props> = ({
             setQrDataUrl('');
         }
         return () => { cancelled = true; };
-    }, [labelText.sourceSku]);
+    }, [labelText.sourceSku, format]);
 
     // FONT CALCULATIONS (in mm)
     // Sku font size slightly increased from 0.15/0.14/3.8 to 0.16/0.15/4.0
@@ -151,122 +164,9 @@ const BarcodeView: React.FC<Props> = ({
     }
 
     if (format === 'retail') {
-        const retailMetrics = getRetailLabelMetrics({
-            labelWidthMm: activeWidth,
-            labelHeightMm: activeHeight,
-            hasStone: Boolean(labelText.stone),
-            showPrice: Boolean(labelText.price),
-            hasSize: Boolean(labelText.size),
-        });
-        const stoneFit = labelText.stone
-            ? fitRetailStoneLabelText(labelText.stone, retailMetrics.rightColumnMaxWidthMm, retailMetrics.stoneMaxHeightMm)
-            : null;
-
-        const skuRows = retailSkuRows(labelText);
-        
         return (
-            <div className="label-container" style={{ ...containerStyle, position: 'relative', padding: 0 }}>
-                {/* Screen-only guide for the non-printable tail (0–35 mm) */}
-                <div
-                    className="print:hidden border-r border-dashed border-slate-300 bg-slate-50 flex items-center justify-center"
-                    style={{ position: 'absolute', left: 0, top: 0, width: `${RETAIL_TAIL_GUIDE_WIDTH_MM}mm`, height: '100%', pointerEvents: 'none' }}
-                >
-                    <span className="text-[8px] text-slate-400 font-bold uppercase -rotate-90">Κατάληξη</span>
-                </div>
-
-                {/* Left pane: QR + SKU */}
-                <div style={{
-                    position: 'absolute',
-                    left: `${retailMetrics.leftPaneStartMm}mm`,
-                    top: 0,
-                    width: `${retailMetrics.leftPaneWidthMm}mm`,
-                    height: '100%',
-                    display: 'flex',
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'flex-start',
-                    boxSizing: 'border-box',
-                    overflow: 'hidden',
-                }}>
-                    <div style={{ flexShrink: 0, marginRight: '0.5mm', height: '100%', display: 'flex', alignItems: 'center' }}>
-                        {qrDataUrl && (
-                            <img
-                                src={qrDataUrl}
-                                style={{
-                                    height: `${retailMetrics.qrSizeMm}mm`,
-                                    width: `${retailMetrics.qrSizeMm}mm`,
-                                    display: 'block',
-                                    imageRendering: 'pixelated',
-                                    marginTop: `${retailMetrics.qrMarginTopMm}mm`,
-                                }}
-                                alt="QR"
-                            />
-                        )}
-                    </div>
-                    <div style={{ width: '10.5mm', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5mm', fontFamily: '"Arial Black", Arial, sans-serif' }}>
-                        {skuRows.map((row, i) => (
-                            <span key={i} className="font-black block leading-none whitespace-nowrap" style={{ fontSize: `${Math.min(i ? 2.875 : 3.25, 13 / row.length)}mm` }}>
-                                {row}
-                            </span>
-                        ))}
-                    </div>
-                </div>
-
-                {/* Right pane: stone + ILIOS + price — always starts at 57 mm */}
-                <div style={{
-                    position: 'absolute',
-                    left: `${retailMetrics.rightPaneStartMm}mm`,
-                    top: 0,
-                    width: `${retailMetrics.rightPaneWidthMm}mm`,
-                    height: '100%',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'flex-start',
-                    justifyContent: 'center',
-                    boxSizing: 'border-box',
-                    overflow: 'visible',
-                }}>
-                    <div style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'flex-start',
-                        width: `${retailMetrics.rightColumnMaxWidthMm}mm`,
-                        maxWidth: `${retailMetrics.rightColumnMaxWidthMm}mm`,
-                    }}>
-                        {labelText.stone && stoneFit && (
-                            <div
-                                style={{
-                                    fontWeight: 'bold',
-                                    lineHeight: stoneFit.lineHeight,
-                                    fontSize: `${stoneFit.fontSize}mm`,
-                                    whiteSpace: stoneFit.allowWrap ? 'normal' : 'nowrap',
-                                    wordBreak: 'normal',
-                                    width: `${retailMetrics.rightColumnMaxWidthMm}mm`,
-                                    maxWidth: `${retailMetrics.rightColumnMaxWidthMm}mm`,
-                                    marginTop: `${retailMetrics.blockGapMm}mm`,
-                                    boxSizing: 'border-box',
-                                }}
-                            >
-                                {labelText.stone}
-                            </div>
-                        )}
-                        {labelText.brand && (
-                            <div className="font-black tracking-wider text-black uppercase leading-none" style={{ fontSize: `${retailMetrics.brandFontMm}mm`, marginTop: `${retailMetrics.blockGapMm}mm` }}>
-                                {labelText.brand}
-                            </div>
-                        )}
-                        {labelText.price && (
-                            <div className="font-black text-black leading-none" style={{ fontSize: `${retailMetrics.priceFontMm}mm`, marginTop: `${retailMetrics.blockGapMm}mm`, whiteSpace: 'nowrap' }}>
-                                {labelText.price}
-                            </div>
-                        )}
-                        {labelText.size && (
-                            <div className="px-1 rounded-[1px] text-[1.8mm] font-bold leading-none border border-black text-black" style={{ marginTop: `${retailMetrics.blockGapMm}mm` }}>
-                                {labelText.size}
-                            </div>
-                        )}
-                    </div>
-                </div>
+            <div className="label-container" style={containerStyle}>
+                <RetailPreview label={labelText} />
             </div>
         );
     }
