@@ -19,7 +19,7 @@ import { useViewport } from '../shell/viewport';
 import { useUI } from '../UIProvider';
 import { dialNumber } from './ContactList';
 import SellerProductView from './SellerProductView';
-import { PriceModeSwitch, useSellerPrices } from './priceMode';
+import { PriceModeSwitch, usePriceMode } from '../catalog/priceMode';
 import { openSellerOrders, quietCustomers } from './sellerHome';
 import { isSellerOrder } from './sellerOrderScope';
 
@@ -45,7 +45,7 @@ export default function SellerDashboard({ products = NONE, onNavigate, onCreateO
     const { user, profile } = useAuth();
     const { showToast } = useUI();
     const { hasRail } = useViewport();
-    const { multiplier } = useSellerPrices();
+    const { multiplier } = usePriceMode();
     const { data: orders } = useOrdersList();
     const { data: customers } = useCustomers();
 

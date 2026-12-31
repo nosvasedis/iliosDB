@@ -21,7 +21,7 @@ import {
 } from '../../features/sellerCatalog/types';
 import SellerProductGrid from './SellerProductGrid';
 import SellerProductView from './SellerProductView';
-import { useSellerPrices } from './priceMode';
+import { usePriceMode } from '../catalog/priceMode';
 import CatalogHeader, { useCatalogDensity, useCatalogSections } from '../catalog/CatalogHeader';
 import { VariantDot } from '../catalog/VariantDot';
 import { ActiveChip, CatalogEmpty, FilterSection, FilterSheet, FilterToggle, QuickFilter, getCategoryGroup, optionClass } from '../catalog/catalogUi';
@@ -60,7 +60,7 @@ const DEFAULT_FACETS: FacetFilters = {
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function SellerCatalog({ products, collections }: Props) {
     const { showToast } = useUI();
-    const prices = useSellerPrices();
+    const prices = usePriceMode();
 
     const [search, setSearch] = useState('');
     const [group, setGroup] = useState('All');

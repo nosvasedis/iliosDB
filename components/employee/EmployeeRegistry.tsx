@@ -10,11 +10,12 @@ import { useUI } from '../UIProvider';
 import BarcodeScanner from '../BarcodeScanner';
 import IliosLoader from '../ui/IliosLoader';
 import CatalogHeader, { useCatalogDensity, useCatalogSections } from '../catalog/CatalogHeader';
+import { usePriceMode } from '../catalog/priceMode';
 import CatalogProductGrid from '../catalog/CatalogProductGrid';
 import { VariantDot } from '../catalog/VariantDot';
 import { ActiveChip, CatalogEmpty, FilterSection, FilterSheet, FilterToggle, QuickFilter, optionClass } from '../catalog/catalogUi';
 import EmployeeProductDetails from './EmployeeProductDetails';
-import { getStoreCatalogIndex, PlatingFilter, selectStoreCatalog, STORE_RETAIL_MULTIPLIER, StonesFilter, StoreCatalogFilters } from './storeCatalog';
+import { getStoreCatalogIndex, PlatingFilter, selectStoreCatalog, StonesFilter, StoreCatalogFilters } from './storeCatalog';
 
 interface Props {
     setPrintItems?: (items: { product: Product; variant?: ProductVariant; quantity: number, format?: 'standard' | 'simple' | 'retail' }[]) => void;
@@ -37,6 +38,7 @@ export default function EmployeeRegistry({ setPrintItems }: Props) {
     const { data: materials } = useMaterials();
     const { data: collections } = useCollections();
     const { showToast } = useUI();
+    const prices = usePriceMode();
 
     const [search, setSearch] = useState('');
     const [group, setGroup] = useState('All');
@@ -54,7 +56,7 @@ export default function EmployeeRegistry({ setPrintItems }: Props) {
     const index = useMemo(() => getStoreCatalogIndex(products || EMPTY, materials || []), [products, materials]);
     const filters = useDeferredValue(useMemo<StoreCatalogFilters>(() => ({ ...facets, search, group }), [facets, search, group]));
     const all = useMemo(() => index.entries.map((entry) => entry.product), [index]);
-    const matching = useMemo(() => selectStoreCatalog(index, { ...filters, gender: 'All', group: 'All' }, collections || []), [index, filters, collections]);
+    const matching = useMemo(() => selectStoreCatalog(index, { ...filters, gender: 'All', group: 'All' }, collections || [], prices.multiplier), [index, filters, collections, prices.multiplier]);
     const { products: filtered, sections } = useCatalogSections({
         all, matching, gender: facets.gender, group, applied: { gender: filters.gender, group: filters.group },
         onGender: (gender) => setFacet('gender', gender), onGroup: setGroup,
@@ -62,8 +64,8 @@ export default function EmployeeRegistry({ setPrintItems }: Props) {
     const query = useMemo(() => focusQuery(filters.search, { inStock: filters.onlyInStock, finish: PLATING_DOT[filters.plating] || null }), [filters]);
     const resetKey = JSON.stringify(filters);
     const elsewhere = useMemo(
-        () => (filtered.length > 0 ? 0 : selectStoreCatalog(index, { ...DEFAULT_FACETS, search: filters.search, group: 'All' }).length),
-        [filtered, index, filters.search],
+        () => (filtered.length > 0 ? 0 : selectStoreCatalog(index, { ...DEFAULT_FACETS, search: filters.search, group: 'All' }, [], prices.multiplier).length),
+        [filtered, index, filters.search, prices.multiplier],
     );
 
     const activeCount = [facets.theme !== 'all', facets.stones !== 'all', facets.plating !== 'all', facets.onlyInStock].filter(Boolean).length;
@@ -105,14 +107,14 @@ export default function EmployeeRegistry({ setPrintItems }: Props) {
                     products={filtered}
                     allProducts={all}
                     resetKey={resetKey}
-                    priceMultiplier={STORE_RETAIL_MULTIPLIER}
+                    priceMultiplier={prices.multiplier}
                     query={query}
                     dense={dense}
                     header={({ folded }) => (
                         <CatalogHeader
                             title="Προϊόντα & Τιμές"
                             count={filtered.length}
-                            note="τιμές λιανικής"
+                            note={prices.note}
                             search={search}
                             onSearch={setSearch}
                             onScan={() => setShowScanner(true)}

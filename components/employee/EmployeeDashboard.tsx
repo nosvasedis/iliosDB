@@ -12,12 +12,14 @@ import { useRepairData } from '../../hooks/api/useRepairs';
 import { findProductByScannedCode } from '../../utils/pricingEngine';
 import BarcodeScanner from '../BarcodeScanner';
 import { LookupResults, NewestStrip } from '../catalog/ProductLookup';
+import { PriceModeSwitch, usePriceMode } from '../catalog/priceMode';
 import HomeHeader from '../shell/HomeHeader';
+import { useViewport } from '../shell/viewport';
 import EmptyState from '../ui/EmptyState';
 import type { Tone } from '../ui/kit';
 import { useUI } from '../UIProvider';
 import EmployeeProductDetails from './EmployeeProductDetails';
-import { getStoreCatalogIndex, STORE_RETAIL_MULTIPLIER } from './storeCatalog';
+import { getStoreCatalogIndex } from './storeCatalog';
 import { buildStoreTasks, findStoreMatches, newestStoreProducts, type StoreMatch } from './storeHome';
 
 interface Props {
@@ -35,6 +37,8 @@ const DOT: Record<Tone, string> = {
 /** The counter: look up a piece without leaving the page, then what waits for us today. */
 export default function EmployeeDashboard({ onNavigate, setPrintItems }: Props) {
     const { showToast } = useUI();
+    const { hasRail } = useViewport();
+    const { multiplier } = usePriceMode();
     const productsQuery = useProducts();
     const { data: materials } = useMaterials();
     const { data: customers } = useCustomers();
@@ -50,7 +54,7 @@ export default function EmployeeDashboard({ onNavigate, setPrintItems }: Props) 
 
     const products = productsQuery.data ?? NO_PRODUCTS;
     const index = useMemo(() => getStoreCatalogIndex(products, materials || []), [products, materials]);
-    const { matches, total } = useMemo(() => findStoreMatches(index, deferredQuery), [index, deferredQuery]);
+    const { matches, total } = useMemo(() => findStoreMatches(index, deferredQuery, multiplier), [index, deferredQuery, multiplier]);
     const newest = useMemo(() => newestStoreProducts(index), [index]);
 
     const tasks = useMemo(() => {
@@ -103,17 +107,18 @@ export default function EmployeeDashboard({ onNavigate, setPrintItems }: Props) 
                 ) : null}
             </section>
 
-            <NewestStrip items={newest} priceMultiplier={STORE_RETAIL_MULTIPLIER} onOpen={openMatch} />
+            <NewestStrip items={newest} priceMultiplier={multiplier} onOpen={openMatch} />
         </div>
     );
 
     return (
         <div className="flex h-full min-h-0 flex-col bg-slate-50">
-            <HomeHeader search={query} onSearch={setQuery} onScan={() => setScanning(true)} />
+            <HomeHeader search={query} onSearch={setQuery} onScan={() => setScanning(true)} actions={hasRail ? <PriceModeSwitch /> : undefined} />
+            {hasRail ? null : <div className="shrink-0 px-3 pb-4 min-[400px]:px-4"><PriceModeSwitch className="w-full" /></div>}
             <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 <div className="px-3 pb-8 min-[400px]:px-4 lg:px-1">
                     {deferredQuery.trim()
-                        ? <LookupResults matches={matches} total={total} loading={productsQuery.isLoading} priceMultiplier={STORE_RETAIL_MULTIPLIER} onOpen={openMatch} onShowAll={() => onNavigate('registry')} />
+                        ? <LookupResults matches={matches} total={total} loading={productsQuery.isLoading} priceMultiplier={multiplier} onOpen={openMatch} onShowAll={() => onNavigate('registry')} />
                         : today}
                 </div>
             </div>

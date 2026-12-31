@@ -20,7 +20,7 @@ describe('redesigned store photo wiring', () => {
     it('preserves the mapped image through catalog indexing and filtering into the card', () => {
         const filtered = selectStoreCatalog(getStoreCatalogIndex(products, []), {
             search: 'BDA002', group: 'All', gender: 'All', stones: 'all', plating: 'all', onlyInStock: false, sortBy: 'sku',
-        });
+        }, [], 3);
         const html = renderToStaticMarkup(<CatalogProductCard product={filtered[0]} density="compact" priority onOpen={() => {}} />);
         expect(html).toContain('src="https://ilios-image-handler.iliosdb.workers.dev/BDA002.jpg"');
         expect(html).toContain('loading="eager"');

@@ -12,8 +12,7 @@ import IliosLoader from '../ui/IliosLoader';
 import { useSellerCatalog } from '../../features/sellerCatalog/useSellerCatalog';
 import { ViewportProvider, useViewport } from '../shell/viewport';
 import { sellerNavSections } from '../../surfaces/navConfig';
-import type { OrderPriceMode } from '../../utils/orderPricing';
-import { PriceModeGate, SellerPriceProvider, useSellerPrices } from './priceMode';
+import { PriceModeSession, usePriceMode } from '../catalog/priceMode';
 
 // Heavy, rarely-first screens load on demand so the seller shell opens fast on weak phones.
 const loadMobileOrderBuilder = () => import('../mobile/MobileOrderBuilder');
@@ -50,7 +49,7 @@ const hiddenPageStyle: React.CSSProperties = {
 
 function SellerWorkspace({ connectivity }: { connectivity: ShellConnectivity }) {
   const { isDesktop } = useViewport();
-  const { mode: priceMode } = useSellerPrices();
+  const { mode: priceMode } = usePriceMode();
   const [activePage, setActivePage] = useState<SellerPage>('dashboard');
   const [visited, setVisited] = useState<ReadonlySet<SellerPage>>(() => new Set<SellerPage>(['dashboard']));
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
@@ -171,14 +170,11 @@ function SellerWorkspace({ connectivity }: { connectivity: ShellConnectivity }) 
 }
 
 export default function SellerApp({ connectivity }: { connectivity: ShellConnectivity }) {
-  // In memory on purpose: closing the app or signing out forgets it, and the next opening asks again.
-  const [priceMode, setPriceMode] = useState<OrderPriceMode | null>(null);
-  if (!priceMode) return <PriceModeGate onChoose={setPriceMode} />;
   return (
-    <ViewportProvider>
-      <SellerPriceProvider mode={priceMode} setMode={setPriceMode}>
+    <PriceModeSession withOrders>
+      <ViewportProvider>
         <SellerWorkspace connectivity={connectivity} />
-      </SellerPriceProvider>
-    </ViewportProvider>
+      </ViewportProvider>
+    </PriceModeSession>
   );
 }

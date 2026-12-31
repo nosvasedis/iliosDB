@@ -3,11 +3,7 @@ import { isVisibleProductCatalogRow } from '../../features/products/catalogVisib
 import { Gender, Material, MaterialType, PlatingType, Product, ProductVariant } from '../../types';
 import { matchCatalogVariant, parseCatalogQuery } from '../../features/catalog/catalogSearch';
 import { getVariantComponents } from '../../utils/pricingEngine';
-import { RETAIL_MULTIPLIER } from '../../utils/orderPricing';
 import { getCategoryGroup, skuCollator } from '../catalog/catalogUi';
-
-/** The shop sells at retail: three times the wholesale price. */
-export const STORE_RETAIL_MULTIPLIER = RETAIL_MULTIPLIER;
 
 const FINISH_ORDER = ['', 'P', 'X', 'D', 'H'];
 
@@ -98,11 +94,11 @@ export function getStoreCatalogIndex(products: readonly Product[], materials: re
     return index;
 }
 
-export function selectStoreCatalog(index: StoreCatalogIndex, f: StoreCatalogFilters, collections: readonly { id: number; name: string }[] = []): Product[] {
+export function selectStoreCatalog(index: StoreCatalogIndex, f: StoreCatalogFilters, collections: readonly { id: number; name: string }[], priceMultiplier: number): Product[] {
     const query = parseCatalogQuery(f.search);
     const religiousIds = getReligiousCollectionIds(collections);
     const out = index.entries.filter((e) => {
-        if (matchCatalogVariant(e.product, query, STORE_RETAIL_MULTIPLIER) < 0) return false;
+        if (matchCatalogVariant(e.product, query, priceMultiplier) < 0) return false;
         if (f.group !== 'All' && e.group !== f.group) return false;
         if (f.theme && f.theme !== 'all' && getProductTheme(e.product, religiousIds) !== f.theme) return false;
         if (f.gender !== 'All' && e.product.gender !== f.gender) return false;

@@ -6,6 +6,7 @@ import { Product, ProductVariant } from '../../types';
 import type { EmployeePage } from '../../surfaces/pageIds';
 import { employeeNavItems, employeeNavSections } from '../../surfaces/navConfig';
 import IliosLoader from '../ui/IliosLoader';
+import { PriceModeSession } from '../catalog/priceMode';
 import AppShell, { type ShellConnectivity } from '../shell/AppShell';
 import { ViewportProvider } from '../shell/viewport';
 
@@ -106,8 +107,10 @@ function StoreWorkspace({ setPrintItems, connectivity }: Props) {
 
 export default function EmployeeApp(props: Props) {
     return (
-        <ViewportProvider>
-            <StoreWorkspace {...props} />
-        </ViewportProvider>
+        <PriceModeSession>
+            <ViewportProvider>
+                <StoreWorkspace {...props} />
+            </ViewportProvider>
+        </PriceModeSession>
     );
 }

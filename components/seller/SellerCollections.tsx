@@ -14,7 +14,7 @@ import { CatalogEmpty } from '../catalog/catalogUi';
 import CollectionGallery from '../catalog/CollectionGallery';
 import { IconButton } from '../ui/kit';
 import SellerProductGrid from './SellerProductGrid';
-import { useSellerPrices } from './priceMode';
+import { usePriceMode } from '../catalog/priceMode';
 
 interface Props {
     products: SellerCatalogProduct[];
@@ -25,7 +25,7 @@ interface Props {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function SellerCollections({ products, collections, onAddToOrder }: Props) {
-    const prices = useSellerPrices();
+    const prices = usePriceMode();
     const summaries = useMemo(
         () => buildSellerCollectionSummaries(collections, products),
         [collections, products],

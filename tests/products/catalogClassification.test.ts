@@ -116,7 +116,7 @@ describe('catalogue classifications', () => {
     const sellerProducts = legal.map(row => ({ ...row, available_qty: 0, variants: [], created_at: '2026-11-03' }));
     const index = buildSellerCatalogIndex(sellerProducts, getProductCategoryRoot);
     expect(selectSellerCatalogProducts(index, { search: '', categoryGroup: 'All', gender: 'All', collection: 'All', finish: null, stone: null, stoneMode: 'All', productionType: 'All', onlyInStock: false, sortBy: 'sku' }).map(row => row.sku)).toEqual(['DA1']);
-    expect(selectStoreCatalog(getStoreCatalogIndex(legal, []), { search: '', group: 'All', gender: 'All', stones: 'all', plating: 'all', onlyInStock: false, sortBy: 'sku' }).map(row => row.sku)).toEqual(['DA1']);
+    expect(selectStoreCatalog(getStoreCatalogIndex(legal, []), { search: '', group: 'All', gender: 'All', stones: 'all', plating: 'all', onlyInStock: false, sortBy: 'sku' }, [], 1).map(row => row.sku)).toEqual(['DA1']);
     expect(getLegalDocumentCatalogProducts(legal).filter(row => row.sku === '000')).toHaveLength(1);
   });
 });

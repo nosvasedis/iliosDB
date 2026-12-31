@@ -7,7 +7,7 @@ import type { Tone } from '../ui/kit';
 import { formatNumber } from '../../utils/numberFormat';
 import { formatCurrency } from '../../utils/pricingEngine';
 import { findProducts, newestProducts, type ProductMatch } from '../../features/catalog/codeLookup';
-import { STORE_RETAIL_MULTIPLIER, type StoreCatalogIndex } from './storeCatalog';
+import type { StoreCatalogIndex } from './storeCatalog';
 
 export interface StoreTask {
     id: string;
@@ -68,9 +68,9 @@ export function buildStoreTasks({ accounts, repairs, batches, customerName }: St
 
 export type StoreMatch = ProductMatch<Product>;
 
-/** Price and stock from what is typed at the counter; limits like «έως 50» mean retail prices. */
-export const findStoreMatches = (index: StoreCatalogIndex, query: string, limit = 8) =>
-    findProducts(index.entries.map((entry) => entry.product), query, { priceMultiplier: STORE_RETAIL_MULTIPLIER, limit });
+/** Price and stock from what is typed at the counter; limits like «έως 50» mean the prices on screen. */
+export const findStoreMatches = (index: StoreCatalogIndex, query: string, priceMultiplier: number, limit = 8) =>
+    findProducts(index.entries.map((entry) => entry.product), query, { priceMultiplier, limit });
 
 export const newestStoreProducts = (index: StoreCatalogIndex, limit = 6): StoreMatch[] =>
     newestProducts(index.entries.map((entry) => entry.product), limit);

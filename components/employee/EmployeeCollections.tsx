@@ -8,10 +8,11 @@ import IliosLoader from '../ui/IliosLoader';
 import { IconButton } from '../ui/kit';
 import CatalogHeader, { useCatalogDensity } from '../catalog/CatalogHeader';
 import CollectionGallery from '../catalog/CollectionGallery';
+import { usePriceMode } from '../catalog/priceMode';
 import CatalogProductGrid from '../catalog/CatalogProductGrid';
 import { CatalogEmpty, skuCollator } from '../catalog/catalogUi';
 import EmployeeProductDetails from './EmployeeProductDetails';
-import { sortStoreVariants, STORE_RETAIL_MULTIPLIER } from './storeCatalog';
+import { sortStoreVariants } from './storeCatalog';
 
 interface Props {
     setPrintItems?: (items: { product: Product; variant?: ProductVariant; quantity: number, format?: 'standard' | 'simple' | 'retail' }[]) => void;
@@ -26,6 +27,7 @@ export default function EmployeeCollections({ setPrintItems }: Props) {
     const { data: collections, isLoading: loadingCol } = useCollections();
     const { data: products, isLoading: loadingProd } = useProducts();
 
+    const prices = usePriceMode();
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
     const deferredSearch = useDeferredValue(searchTerm.trim());
@@ -53,8 +55,8 @@ export default function EmployeeCollections({ setPrintItems }: Props) {
 
     const selected = selectedId == null ? null : summaries.find((s) => s.collection.id === selectedId) ?? null;
     const filteredProducts = useMemo(
-        () => (selected ? selected.products.filter((product) => matchCatalogVariant(product, query, STORE_RETAIL_MULTIPLIER) >= 0) : []),
-        [selected, query],
+        () => (selected ? selected.products.filter((product) => matchCatalogVariant(product, query, prices.multiplier) >= 0) : []),
+        [selected, query, prices.multiplier],
     );
 
     if ((loadingCol && !collections) || (loadingProd && !products)) return <IliosLoader shape="cards" withHeader variant="section" detail="Συλλογές" className="h-full" />;
@@ -68,7 +70,7 @@ export default function EmployeeCollections({ setPrintItems }: Props) {
                     products={filteredProducts}
                     allProducts={products}
                     resetKey={`${collection.id}:${deferredSearch}`}
-                    priceMultiplier={STORE_RETAIL_MULTIPLIER}
+                    priceMultiplier={prices.multiplier}
                     query={query}
                     dense={dense}
                     header={({ folded }) => (
@@ -77,7 +79,7 @@ export default function EmployeeCollections({ setPrintItems }: Props) {
                             title={collection.name}
                             description={collection.description}
                             count={filteredProducts.length}
-                            note="τιμές λιανικής"
+                            note={prices.note}
                             search={searchTerm}
                             onSearch={setSearchTerm}
                             placeholder="Αναζήτηση στη συλλογή…"
@@ -104,7 +106,7 @@ export default function EmployeeCollections({ setPrintItems }: Props) {
                 count: pieces.length,
                 photos: pieces.flatMap((piece) => piece.image_url || []).slice(0, 3),
             }))}
-            note="τιμές λιανικής"
+            note={prices.note}
             onSelect={setSelectedId}
         />
     );

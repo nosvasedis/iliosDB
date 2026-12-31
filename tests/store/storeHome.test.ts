@@ -21,14 +21,14 @@ describe('store counter lookup', () => {
     const index = getStoreCatalogIndex(catalogue, []);
 
     it('puts the exact code first and sums the stock of its variants', () => {
-        const { matches, total } = findStoreMatches(index, 'br020');
+        const { matches, total } = findStoreMatches(index, 'br020', 3);
         expect(total).toBe(3);
         expect(matches.map((m) => m.product.sku)).toEqual(['BR020', 'BR0201', 'XBR020']);
         expect(matches[0]).toMatchObject({ variant: null, stock: 3, price: 20, from: true });
     });
 
     it('answers with the one variant the code names', () => {
-        const { matches } = findStoreMatches(index, 'BR020PCO');
+        const { matches } = findStoreMatches(index, 'BR020PCO', 3);
         expect(matches).toHaveLength(1);
         expect(matches[0]).toMatchObject({ stock: 2, price: 30, from: false });
         expect(matches[0].variant?.suffix).toBe('PCO');
@@ -36,12 +36,12 @@ describe('store counter lookup', () => {
 
     it('keeps the product when several codes fit, and finds nothing for an empty query', () => {
         const two = getStoreCatalogIndex([...catalogue, product('ZBR020P')], []);
-        expect(findStoreMatches(two, 'BR020P').matches[0]).toMatchObject({ variant: null, stock: 3 });
-        expect(findStoreMatches(index, '  ')).toEqual({ matches: [], total: 0 });
+        expect(findStoreMatches(two, 'BR020P', 3).matches[0]).toMatchObject({ variant: null, stock: 3 });
+        expect(findStoreMatches(index, '  ', 3)).toEqual({ matches: [], total: 0 });
     });
 
     it('lists every variant with its own price when one code is left', () => {
-        const { matches } = findStoreMatches(index, 'BR020P');
+        const { matches } = findStoreMatches(index, 'BR020P', 3);
         expect(matches.map((m) => [m.variant?.suffix, m.price, m.stock])).toEqual([['PMAX', 20, 1], ['PCO', 30, 2]]);
     });
 

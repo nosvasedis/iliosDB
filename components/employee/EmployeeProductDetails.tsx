@@ -4,7 +4,7 @@ import type { Product, ProductVariant } from '../../types';
 import { formatNumber } from '../../utils/numberFormat';
 import CatalogProductView from '../catalog/CatalogProductView';
 import { Button } from '../ui/kit';
-import { STORE_RETAIL_MULTIPLIER } from './storeCatalog';
+import { usePriceMode } from '../catalog/priceMode';
 
 export type StorePrintItem = { product: Product; variant?: ProductVariant; quantity: number; format?: 'standard' | 'simple' | 'retail' };
 
@@ -19,17 +19,18 @@ interface Props {
     setPrintItems?: (items: StorePrintItem[]) => void;
 }
 
-/** An opened piece for the store: retail prices, and the labels of the chosen variant. */
+/** An opened piece for the store: the chosen prices, and the labels of the chosen variant. */
 export default function EmployeeProductDetails({ setPrintItems, ...view }: Props) {
     const { product } = view;
+    const { multiplier, label } = usePriceMode();
     const print = (variant: ProductVariant | null, format: 'standard' | 'retail') => {
         setPrintItems?.([{ product, variant: variant || undefined, quantity: 1, format }]);
     };
     return (
         <CatalogProductView<Product, ProductVariant>
             {...view}
-            priceLabel="Λιανική"
-            priceMultiplier={STORE_RETAIL_MULTIPLIER}
+            priceLabel={label}
+            priceMultiplier={multiplier}
             facts={product.sample_qty ? <p className="mt-0.5 text-xs tabular-nums text-slate-500">{formatNumber(product.sample_qty)} στο δειγματολόγιο</p> : null}
             actions={setPrintItems ? (variant) => (
                 <>

@@ -3,7 +3,7 @@ import { ShoppingBag } from 'lucide-react';
 import type { SellerCatalogProduct } from '../../features/sellerCatalog/types';
 import CatalogProductView from '../catalog/CatalogProductView';
 import { Button } from '../ui/kit';
-import { useSellerPrices } from './priceMode';
+import { usePriceMode } from '../catalog/priceMode';
 
 interface Props {
     product: SellerCatalogProduct;
@@ -18,7 +18,7 @@ interface Props {
 
 /** An opened piece for the seller, at the prices chosen for this visit. */
 export default function SellerProductView({ onAddToOrder, ...view }: Props) {
-    const { multiplier, label } = useSellerPrices();
+    const { multiplier, label } = usePriceMode();
     return (
         <CatalogProductView
             {...view}
