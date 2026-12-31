@@ -2,7 +2,8 @@ import { isLocalMode } from '../../lib/supabase';
 import { appUpdates } from '../../lib/appUpdates';
 import type { PricingSettings } from '../../utils/pricingRules';
 import type { PrintLabelItem } from './printTypes';
-import { labelsRpc, LabelsError } from './stations';
+import type { RetailRoll } from './retailRolls';
+import { currentRetailRoll, labelsRpc, LabelsError } from './stations';
 import { routeLabels, thermalLabel, type ThermalModel } from './thermal';
 
 /** The database takes up to this many labels in one submission. */
@@ -64,6 +65,7 @@ interface Running extends PrintJob {
 export interface LabelPrinterDependencies {
     rpc: typeof labelsRpc;
     render: typeof thermalLabel;
+    roll: () => Promise<RetailRoll>;
     local: () => boolean;
     newVersion: () => Promise<boolean>;
     hold: (id: object, busy: boolean) => void;
@@ -141,10 +143,15 @@ export function createLabelPrinter(deps: LabelPrinterDependencies) {
         // The browser draws the dots, so a tab left open can still have an older layout.
         if (job.model === 'tsc' && job.total > 1 && !job.versionAccepted && await deps.newVersion()) throw new Stop({ kind: 'outdated' });
 
+        let roll: RetailRoll | undefined;
+        if (job.model === 'tsc') {
+            // Guessing the roll would ruin the whole batch.
+            try { roll = await deps.roll(); } catch { throw new Stop({ kind: 'connection' }); }
+        }
         const rendered: { item: PrintLabelItem; bits: string }[] = [];
         const faulty: { code: string; reason: string }[] = [];
         for (const item of job.items) {
-            try { rendered.push({ item, bits: deps.render(item, job.settings).bits }); }
+            try { rendered.push({ item, bits: deps.render(item, job.settings, roll).bits }); }
             catch (error) { faulty.push({ code: codeOf(item), reason: error instanceof Error ? error.message : 'Δεν σχεδιάστηκε η ετικέτα.' }); }
         }
         if (faulty.length) {
@@ -303,6 +310,7 @@ export function createLabelPrinter(deps: LabelPrinterDependencies) {
 export const labelPrinter = createLabelPrinter({
     rpc: labelsRpc,
     render: thermalLabel,
+    roll: currentRetailRoll,
     local: () => isLocalMode,
     newVersion: async () => { await appUpdates.check(true); return !!appUpdates.getSnapshot().availableBuildId; },
     hold: (id, busy) => appUpdates.setBlocker(id, busy ? { label: 'Εκτύπωση ετικετών', busy } : undefined),

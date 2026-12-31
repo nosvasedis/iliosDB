@@ -50,6 +50,14 @@ describe('pricing policy persistence', () => {
     await api.updateSettings({ ...INITIAL_SETTINGS, pricing_rules: { casting_rate: 0.3 } });
     expect(mocks.update.mock.calls[0][0]).not.toHaveProperty('wholesale_pricing_method');
   });
+  it('sends the label roll only when this device changed it', async () => {
+    mocks.single.mockResolvedValue({ data: { pricing_rules: { casting_rate: 0.3 } }, error: null });
+    const changed = { ...INITIAL_SETTINGS, pricing_rules: { casting_rate: 0.3 } };
+    await api.updateSettings(changed);
+    expect(mocks.update.mock.calls[0][0]).not.toHaveProperty('retail_label_roll');
+    await api.updateSettings({ ...changed, retail_label_roll: 1 });
+    expect(mocks.update.mock.calls[1][0]).toMatchObject({ retail_label_roll: 1 });
+  });
   it('rejects an unconfirmed or offline method change without caching it', async () => {
     const settings = { ...INITIAL_SETTINGS, pricing_rules: { casting_rate: 0.2 }, wholesale_pricing_method: 'cost_multiplier' as const };
     mocks.single.mockResolvedValue({ data: { wholesale_pricing_method: 'ilios_formula' }, error: null });

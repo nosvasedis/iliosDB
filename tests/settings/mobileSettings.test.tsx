@@ -68,6 +68,19 @@ describe('phone settings', () => {
     expect(localStorage.getItem(LABEL_PRINT_STORAGE_KEYS.format)).toBe('retail');
   });
 
+  it('shows both retail rolls and saves the chosen one', async () => {
+    await mount();
+    fireEvent.click(tab('Ετικέτες'));
+    expect(await screen.findByText(/Λιανική · Ρολό 2 · 69/)).toBeTruthy();
+    const old = screen.getByRole('radio', { name: /Ρολό 1, Παλιό ρολό, Ουρά αριστερά/ });
+    expect(screen.getByRole('radio', { name: /Ρολό 2, Νέο ρολό, Ουρά δεξιά/ }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(old);
+    expect(old.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Αποθήκευση' }));
+    expect(await screen.findByText(/Λιανική · Ρολό 1 · 78/)).toBeTruthy();
+    expect(mocks.updateSettings).toHaveBeenCalledExactlyOnceWith({ ...saved, retail_label_roll: 1 });
+  });
+
   it('opens the section that needs a correction instead of saving', async () => {
     await mount();
     fireEvent.click(tab('Ετικέτες'));

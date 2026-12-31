@@ -48,25 +48,41 @@ describe('USB labels', () => {
             expect(result.count).toBe(3);
             expect(atob(result.bits)).toHaveLength(5760);
             expect(rects.length).toBeGreaterThan(10);
-            expect(lines).toEqual([[511,18,126],[511,57,126]]);
+            expect(lines).toEqual([[236,18,120],[236,57,120]]);
             const left = rects.slice(1);
-            const qr = left.filter(([x]) => x < 360);
-            const sun = left.filter(([x]) => x >= 360);
-            expect(sun).toHaveLength(641);
+            const qr = left.filter(([x]) => x < 102);
+            const sun = left.filter(([x]) => x >= 102);
+            expect(sun).toHaveLength(257);
             for (const [x,y,w,h] of sun) {
-                expect(w === 1 && h === 1 && x < 425 && y >= 8 && y < 72).toBe(true);
+                expect(w === 1 && h === 1 && x < 142 && y >= 21 && y < 60).toBe(true);
             }
-            expect(Math.min(...qr.map(([x]) => x))).toBe(288);
-            expect(Math.max(...qr.map(([x,,w]) => x+w))).toBe(350);
+            expect(Math.min(...qr.map(([x]) => x))).toBe(28);
+            expect(Math.max(...qr.map(([x,,w]) => x+w))).toBe(90);
             expect(Math.min(...qr.map(([,y]) => y))).toBe(9);
             expect(Math.max(...qr.map(([,y,,h]) => y+h))).toBe(71);
             // Every black run gives up one dot to the ink spread: 7 modules of a finder are 20 dots, not 21.
             const topRow = qr.filter(([,y]) => y === 9);
             expect(topRow.slice(0,7).reduce((sum,[,,w]) => sum+w, 0)).toBe(20);
+            // The panes of the 69 mm stock as measured on paper, in dots: nothing on the fold or the tail.
+            const [firstPane, secondPane] = [[10, 160], [160, 312]];
+            for (const [x,,w] of left) expect(x >= firstPane[0] + 8 && x + w <= firstPane[1] - 8).toBe(true);
+            for (const [x,,width] of lines) expect(x - width / 2 >= secondPane[0] + 8 && x + width / 2 <= secondPane[1] - 8).toBe(true);
             rects.length = lines.length = 0;
-            retailBitmap(buildLabelText(retail), true);
-            expect(rects.slice(1)).toEqual(left.map(([x,y,w,h]) => [x+25,y,w,h]));
-            expect(lines).toEqual([[536,18,126],[536,57,126]]);
+            retailBitmap(buildLabelText(retail), 2, true);
+            expect(rects.slice(1)).toEqual(left);
+            expect(lines).toEqual([[236,18,120],[236,57,120]]);
+            // The old roll, as approved before the new one came: panes on the right, larger sun, tail on the left.
+            rects.length = lines.length = 0;
+            expect(atob(thermalLabel(retail, undefined, 1).bits)).toHaveLength(5760);
+            const oldInk = rects.slice(1);
+            const oldQr = oldInk.filter(([x]) => x < 360), oldSun = oldInk.filter(([x]) => x >= 360);
+            expect([Math.min(...oldQr.map(([x]) => x)), Math.max(...oldQr.map(([x,,w]) => x+w))]).toEqual([288, 350]);
+            expect([Math.min(...oldSun.map(([,y]) => y)), Math.max(...oldSun.map(([,y]) => y))]).toEqual([8, 71]);
+            expect(Math.max(...oldSun.map(([x]) => x))).toBeLessThan(425);
+            expect(lines).toEqual([[511,18,126],[511,57,126]]);
+            // Ilios Print tells the rolls apart by dot 200.
+            expect(Math.min(...left.map(([x]) => x))).toBeLessThan(200);
+            expect(Math.min(...oldInk.map(([x]) => x))).toBeGreaterThan(200);
             const drawHidden = vi.spyOn(ctx, 'fillText');
             thermalLabel({...retail, labelOverrides:{price:'39 €',stone:'Ζιργκόν'}});
             expect(drawHidden.mock.calls.map(([value]) => value)).toEqual(['SK245X','ILIOS KOSMIMA']);

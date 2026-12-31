@@ -228,6 +228,8 @@ export interface GlobalSettings {
   barcode_height_mm: number;
   retail_barcode_width_mm: number; // New
   retail_barcode_height_mm: number; // New
+  /** Which roll is in the retail printer: 1 has its tail on the left, 2 on the right. */
+  retail_label_roll?: 1 | 2;
   last_calc_silver_price: number; // Historical anchor for last mass update
   pricing_rules?: Partial<PricingRules>;
   /** Missing in legacy or offline records, which use the Ilios Formula. */

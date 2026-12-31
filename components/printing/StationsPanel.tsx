@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Printer } from 'lucide-react';
 import { labelsRpc, type StationStatus } from '../../features/printing/stations';
+import { RETAIL_ROLLS, readRetailRoll } from '../../features/printing/retailRolls';
 import { labelPrinter } from '../../features/printing/labelPrinter';
 import { printerNames, type ThermalModel } from '../../features/printing/thermal';
+import { useSettings } from '../../hooks/api/useSettings';
 import type { Product } from '../../types';
 import { formatCount } from '../../utils/numberFormat';
 import { useUI } from '../UIProvider';
@@ -20,6 +22,7 @@ const SUMMARY = 'cursor-pointer max-md:py-3 text-sm font-semibold text-slate-800
 
 export default function StationsPanel() {
     const { confirm, showToast } = useUI();
+    const roll = readRetailRoll(useSettings().data?.retail_label_roll);
     const [status, setStatus] = useState<StationStatus>();
     const [stale, setStale] = useState(false);
     const [name, setName] = useState('');
@@ -69,7 +72,7 @@ export default function StationsPanel() {
                         <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">{printerNames[model]}
                             <StatusPill tone={p.online ? 'success' : 'neutral'}>{p.online ? 'Σε σύνδεση' : 'Εκτός σύνδεσης'}</StatusPill>
                         </p>
-                        <p className="mt-0.5 text-sm text-slate-500">{retail ? 'Λιανική · 78 × 10 mm · εκτύπωση έως 72 mm' : 'Χονδρική · 30 × 15 mm'} · {p.enabled ? 'Αυτόματη εκτύπωση' : 'Από τον browser'}</p>
+                        <p className="mt-0.5 text-sm text-slate-500">{retail ? `Λιανική · Ρολό ${roll} · ${RETAIL_ROLLS[roll].size}` : 'Χονδρική · 30 × 15 mm'} · {p.enabled ? 'Αυτόματη εκτύπωση' : 'Από τον browser'}</p>
                     </div>
                     {admin && <div className="flex flex-wrap gap-2">
                         <Button variant="quiet" disabled={busy} onClick={() => change('toggle', { model, enabled: !p.enabled }, p.enabled ? 'Οι ετικέτες θα τυπώνονται από τον browser.' : 'Η αυτόματη εκτύπωση ενεργοποιήθηκε.')}>{p.enabled ? 'Χρήση browser' : 'Αυτόματη εκτύπωση'}</Button>

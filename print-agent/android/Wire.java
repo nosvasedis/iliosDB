@@ -48,8 +48,20 @@ final class Wire {
     static boolean dot(byte[] bits,int width,int x,int y) {
         return (bits[(y*width+x)/8] & (128 >> (x%8))) != 0;
     }
+    /**
+     * The iliosDB draws each roll differently, so the label itself says which one is in the printer. Roll 2 has its
+     * panes on the left of the page and roll 1 (tail on the left, plain 10 mm labels 3 mm apart) from dot 288 on.
+     */
+    private static final int ROLL_2_BEFORE=200;
+    /** On roll 2 each 10 mm label is cut inside a white frame of 14 mm, and the frames are 2 mm apart. */
+    private static final int INSET=(14*8-80)/2;
+    /**
+     * With this page size the TTP-244 prints its first line 26 dots into the frame: six labels on paper
+     * measured 23 to 31. The value belongs to the SIZE and GAP below; measure again if they change.
+     */
+    private static final int START=26;
     // The Windows TSC driver emits a 180 degree rotated negative bitmap with DIRECTION 0.
-    // Preserve the printer's own media sensor and gap calibration.
+    // The printer finds each frame by its gap; the image starts where the label starts inside the frame.
     private static byte[] tsc(byte[] bits) {
         int left=576,top=80,right=-1,bottom=-1;
         for(int y=0;y<80;y++) for(int x=0;x<576;x++) if(dot(bits,576,x,y)) {
@@ -58,9 +70,10 @@ final class Wire {
         }
         if(right<0) throw new IllegalArgumentException("Κενή ετικέτα");
         int bytes=(right-left+8)/8;
+        boolean second=left<ROLL_2_BEFORE;
         ByteArrayOutputStream b=new ByteArrayOutputStream();
-        ascii(b,"SIZE 72 mm, 10 mm\r\nDIRECTION 0,0\r\nREFERENCE 0,0\r\nOFFSET 0 mm\r\nSET PEEL OFF\r\nSET CUTTER OFF\r\nSET TEAR ON\r\nCLS\r\n");
-        ascii(b,"BITMAP "+(575-right)+","+(79-bottom)+","+bytes+","+(bottom-top+1)+",1,");
+        ascii(b,(second ? "SIZE 72 mm, 14 mm\r\nGAP 2 mm, 0 mm" : "SIZE 72 mm, 10 mm\r\nGAP 3 mm, 0 mm")+"\r\nDIRECTION 0,0\r\nREFERENCE 0,0\r\nOFFSET 0 mm\r\nSET PEEL OFF\r\nSET CUTTER OFF\r\nSET TEAR ON\r\nCLS\r\n");
+        ascii(b,"BITMAP "+(575-right)+","+Math.max(0,(second ? INSET-START : 0)+79-bottom)+","+bytes+","+(bottom-top+1)+",1,");
         for(int y=bottom;y>=top;y--) for(int col=0;col<bytes;col++) {
             int value=255;
             for(int j=0;j<8;j++){

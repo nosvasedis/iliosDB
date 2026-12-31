@@ -5,6 +5,7 @@ import { requestAppRestart, protectOperation, withProtectedWrites } from './appU
 import { withCustomerPhones } from '../features/customers/customerPhones';
 import { INTERNAL_CUSTOMER_ID, INTERNAL_CUSTOMER_NAME, isReservedCustomerName, isSystemCustomerId, RETAIL_CUSTOMER_ID, RETAIL_CUSTOMER_NAME } from '../utils/retailConstants';
 import { pricingRulesMatch, validatePricingRules, getWholesaleMethod } from '../utils/pricingRules';
+import { readRetailRoll } from '../features/printing/retailRolls';
 
 import { createClient } from '@supabase/supabase-js';
 import { CalendarDayEvent, GlobalSettings, Material, Product, Mold, ProductVariant, RecipeItem, Gender, PlatingType, Collection, Order, OrderItem, ProductionBatch, OrderStatus, ProductionStage, Customer, Warehouse, Supplier, BatchType, MaterialType, PriceSnapshot, PriceSnapshotItem, ProductionType, Offer, SupplierOrder, AuditLog, VatRegime, OrderDeliveryPlan, OrderDeliveryReminder, OrderShipment, OrderShipmentItem, BatchStageHistoryEntry, SyncOfflineResult, LegalSettings, LegalSystemItem, LegalEnvironment, LegalNumberingSequence, LegalCarrier, LegalDocument, LegalDocumentLine, LegalTransmission, LegalDeliveryEvent, AadeProxyResult, AadeCredentialStatus, AadeCredentialSavePayload, AadeRegistryCredentialSavePayload, AadeVatRegistryResult, PublicVatLookupResult, LegalRegistryConnectionStatus, ProformaDocument, ProformaDocumentLine, LegalSyncParams, LegalSyncRun, AadeDocumentType, LegalExternalItemAlias, LegalOrderLinkMode, LegalOrderLineAllocation } from '../types';
@@ -460,6 +461,7 @@ function mergeGlobalSettingsFromDb(
         barcode_height_mm: readSettingsNumber(data.barcode_height_mm, local?.barcode_height_mm, INITIAL_SETTINGS.barcode_height_mm),
         retail_barcode_width_mm: readSettingsNumber(data.retail_barcode_width_mm, local?.retail_barcode_width_mm, INITIAL_SETTINGS.retail_barcode_width_mm),
         retail_barcode_height_mm: readSettingsNumber(data.retail_barcode_height_mm, local?.retail_barcode_height_mm, INITIAL_SETTINGS.retail_barcode_height_mm),
+        retail_label_roll: readRetailRoll(data.retail_label_roll ?? local?.retail_label_roll),
         last_calc_silver_price: Number(data.last_calc_silver_price ?? local?.last_calc_silver_price ?? 1.00),
     };
 }
@@ -2230,6 +2232,8 @@ const apiMethods = {
         // Legacy device-only field; the table has no such column.
         delete payload.local_image_storage;
         const cached = await offlineDb.getTable('global_settings');
+        // A device that never touched the roll must not undo a change made on another one.
+        if (!isLocalMode && readRetailRoll(cached?.[0]?.retail_label_roll) === readRetailRoll(settings.retail_label_roll)) delete payload.retail_label_roll;
         const pricingChanged = !pricingRulesMatch(cached?.[0]?.pricing_rules, settings.pricing_rules);
         const cachedMethod = getWholesaleMethod(cached?.[0]);
         const method = getWholesaleMethod(settings);

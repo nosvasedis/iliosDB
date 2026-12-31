@@ -219,7 +219,7 @@ public final class Main extends Activity {
             .setNegativeButton("Άκυρο",null).setPositiveButton("Εκτύπωση",(dialog,which)->sample(id,d)).show();
     }
     private String diagnostics() {
-        return "Ilios Print 0.9 · "+Build.MODEL+" · Android "+Build.VERSION.RELEASE+"\n"+Usb.describe(usb)+
+        return "Ilios Print 0.12 · "+Build.MODEL+" · Android "+Build.VERSION.RELEASE+"\n"+Usb.describe(usb)+
             "Auto "+Bridge.auto(this)+" · running "+Bridge.running+" · paired "+Bridge.paired(this)+" · paused "+Bridge.paused+"\nTSC density "+Bridge.density(this)+"\nSATO next mode "+Bridge.mode(this,Wire.SATO)+"\nLast SATO attempt:\n"+(Usb.report.isEmpty()?"none":Usb.report);
     }
     private void nextMode() {

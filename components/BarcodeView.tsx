@@ -1,9 +1,11 @@
 import type { PricingSettings } from '../utils/pricingRules';
+import type { GlobalSettings } from '../types';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Product, ProductVariant } from '../types';
 import { INITIAL_SETTINGS } from '../constants';
 import { transliterateForBarcode } from '../utils/pricingEngine';
 import { retailBitmap } from '../features/printing/thermal';
+import { readRetailRoll, type RetailRoll } from '../features/printing/retailRolls';
 import { getSizingInfo } from '../utils/sizing';
 import {
     getStandardLabelPriceMaxWidthMm,
@@ -21,7 +23,7 @@ import {
 import { buildLabelQrSvgDataUrl } from '../features/printing/qrCodeImage';
 
 interface Props {
-    settings?: PricingSettings;
+    settings?: PricingSettings & Pick<GlobalSettings, 'retail_label_roll'>;
     product: Product;
     variant?: ProductVariant;
     width: number;
@@ -34,16 +36,16 @@ interface Props {
     labelOverrides?: LabelTextOverrides;
 }
 
-function RetailPreview({ label }: { label: ReturnType<typeof buildLabelText> }) {
+function RetailPreview({ label, roll }: { label: ReturnType<typeof buildLabelText>; roll: RetailRoll }) {
     const url = useMemo(() => {
         if (!label.sourceSku || typeof document === 'undefined') return '';
-        try { return retailBitmap(label, true).toDataURL(); }
+        try { return retailBitmap(label, roll, true).toDataURL(); }
         catch { return ''; }
-    }, [label]);
+    }, [label, roll]);
     const description = `QR ${label.sourceSku} · ${label.displaySku} · ${label.price || 'ILIOS KOSMIMA'}`;
     if (typeof document === 'undefined') return <span role="img" aria-label={description} />;
     return url
-        ? <img data-retail-print-sku={label.sourceSku} src={url} alt={description} style={{ width: '100%', height: '100%', imageRendering: 'pixelated' }} />
+        ? <img data-retail-print-sku={label.sourceSku} src={url} alt={description} style={{ width: '100%', height: '100%', objectFit: roll === 2 ? 'contain' : undefined, objectPosition: 'left', imageRendering: 'pixelated' }} />
         : <span data-retail-print-sku={label.sourceSku} role="alert">Ελέγξτε τον κωδικό και το μήκος της ετικέτας.</span>;
 }
 
@@ -166,7 +168,7 @@ const BarcodeView: React.FC<Props> = ({
     if (format === 'retail') {
         return (
             <div className="label-container" style={containerStyle}>
-                <RetailPreview label={labelText} />
+                <RetailPreview label={labelText} roll={readRetailRoll(settings?.retail_label_roll)} />
             </div>
         );
     }

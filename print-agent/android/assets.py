@@ -25,4 +25,7 @@ with sync_playwright() as p:
         pixels=b64decode(data)
         assert len(pixels)==5760
         (out/f'tsc-d{level}.bin').write_bytes(pixels)
+    # The old roll is only checked by tests/Packets.java; it is not part of the app.
+    data=page.evaluate("""()=>Thermal.thermalLabel({product:{sku:'TEST01'},format:'retail',quantity:1,showPrice:false},undefined,1).bits""")
+    (out.parent/'tsc-roll1.bin').write_bytes(b64decode(data))
     browser.close()

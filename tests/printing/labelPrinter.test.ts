@@ -20,7 +20,7 @@ function setup(rpc: (action: string, args: any) => unknown, extra: Partial<Label
             if (item.product.sku.startsWith('LONG')) throw Error('Πολύ μεγάλο κείμενο');
             return { bits: item.product.sku, count: item.quantity } as any;
         }),
-        local: () => false, newVersion: async () => false,
+        roll: async () => 2, local: () => false, newVersion: async () => false,
         hold: (id, busy) => { if (busy) held.add(id); else held.delete(id); },
         sleep: async ms => { clock += ms; await new Promise(resolve => setImmediate(resolve)); },
         now: () => clock, uuid: () => `id-${++ids}`, ...extra,
@@ -48,6 +48,32 @@ describe('label printer', () => {
         await t.settle(j => j?.phase === 'done');
         expect(t.submits().map(s => s.id)).toHaveLength(2);
         expect(new Set(t.submits().map(s => s.id)).size).toBe(2);
+    });
+
+    it('draws retail labels for the roll that is in the printer, and never guesses it', async () => {
+        const answer = (action: string) => action === 'status' ? online : action === 'receipt' ? 'spooled' : null;
+        const render = vi.fn(item => ({ bits: item.product.sku, count: item.quantity }) as any);
+        const old = setup(answer, { roll: async () => 1, render });
+        old.printer.start([label('A')]);
+        await old.settle(j => j?.phase === 'done');
+        expect(render).toHaveBeenCalledExactlyOnceWith(expect.anything(), undefined, 1);
+
+        let down = true;
+        const roll = vi.fn(async () => { if (down) throw dropped(); return 2 as const; });
+        const t = setup(answer, { roll });
+        t.printer.start([label('A')]);
+        const job = await t.problem('connection');
+        expect(t.submits()).toHaveLength(0);
+        down = false;
+        t.printer.proceed(job.id);
+        await t.settle(j => j?.phase === 'done');
+        expect(t.submits()).toHaveLength(1);
+
+        const wholesale = setup(answer, { roll });
+        roll.mockClear();
+        wholesale.printer.start([{ ...label('A'), format: 'standard' }]);
+        await wholesale.settle(j => j?.phase === 'done');
+        expect(roll).not.toHaveBeenCalled();
     });
 
     it('two prints at once do not disturb each other', async () => {

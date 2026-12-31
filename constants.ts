@@ -19,6 +19,7 @@ export const INITIAL_SETTINGS: GlobalSettings = {
   barcode_height_mm: 30,
   retail_barcode_width_mm: 72, // Updated to 7.2cm
   retail_barcode_height_mm: 10, // Updated to 1cm
+  retail_label_roll: 2,
   last_calc_silver_price: 0.82,
   wholesale_pricing_method: 'ilios_formula',
 };

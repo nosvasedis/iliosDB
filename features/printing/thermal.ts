@@ -4,6 +4,7 @@ import type { PricingSettings } from '../../utils/pricingRules';
 import { transliterateForBarcode } from '../../utils/pricingEngine';
 import { getSizingInfo } from '../../utils/sizing';
 import type { PrintLabelItem } from './printTypes';
+import { RETAIL_ROLLS, type RetailRoll } from './retailRolls';
 
 export type ThermalModel = 'sato' | 'tsc';
 export const printerNames = { sato: 'SATO CX400', tsc: 'TSC TTP-244' };
@@ -14,106 +15,36 @@ export function routeLabels(items: PrintLabelItem[]): ThermalModel | undefined {
     if (items.every(i => i.format !== 'retail')) return 'sato';
 }
 
-// Exact 65 x 64 dot mask from the approved TTP-244 samples. Keep it at 1:1.
-const SUN_ROWS = [
-    '.............................................#...................',
-    '.................##..........................##..................',
-    '..................##.........................##..................',
-    '...................##........................##..................',
-    '...................#.#......................#.#..................',
-    '....................#.#.....................#.#..................',
-    '....................#..#...................#..#..................',
-    '....................#..#..................#..#...................',
-    '....................#...#...............##...#...................',
-    '....................#...#..............#.....#...................',
-    '....................#....#.....#......#.....#....................',
-    '...................##....#.....##.....#.....#....................',
-    '....................#....##.....##...#.....#.....................',
-    '....................#.....##....#.#..#.....#.....................',
-    '.....................#......##..#.#..#....#......................',
-    '.....................#.......##.#.#..#....#......................',
-    '......................#.......###..#.#....#......................',
-    '.......................#.......##.#..#.....#...#.................',
-    '..................###...#......##.#.#......#...##................',
-    '................###..##.##.....##.#.#......#..###................',
-    '..................##...#.#.....##.#.#......#.###.................',
-    '....................#...###.....####......###..#.................',
-    '.....................##..##.......#......###..#.....#...........#',
-    '..................#########..#######....###..##..#######.....####',
-    '.....########...##.....###.##.......#..###..##.##.......########.',
-    '..###........###.........##....##....#.#####..#..............#...',
-    '#######..................##..######...#.######.............##....',
-    '#......##................#..##....##..#.###..........#..###......',
-    '.........#..............#..##..###.#...#.#.........#####.........',
-    '..........#........#....#..#..#..##.#..#.##.......#..............',
-    '...........##############..#.#..#####..#.##......#...............',
-    '.................########.##.#.#####..##.##.....#................',
-    '...............##.....###..#.#..###...#.########.................',
-    '..............##....#####..#..#......##.#######..................',
-    '..............########..#..#...#....##.####....######............',
-    '.............##....#.....#..#...####...###.#......##.............',
-    '..................#......##..#.......######.######...............',
-    '..................#.......#...##########...#.....................',
-    '.................#.......####....#...##.....##...................',
-    '.................#......###.##########........###................',
-    '.................#.....###.##.....####..........##...............',
-    '................#.....###..##.....##.##...........#..............',
-    '..............##......##...##.....##..##...........#.............',
-    '.............#.......#.#..##......##..####.........#.............',
-    '............#.......#..#.#..#.....#.#..#..#####.....#............',
-    '...........#.......#...#.#..#.....#.#..#......##....#............',
-    '..........#......##....##...#......#.#.#.......##...#............',
-    '.........#..#####......##....#.....#..###.......##...#...........',
-    '.........###............#....##....#...###........#...#..........',
-    '........###...................#....#...............##..#.........',
-    '........##....................#....#.................#####.......',
-    '.......##.....................#....#...................####......',
-    '.......#.....................#.....#.............................',
-    '.............................#....#..............................',
-    '.............................##..##..............................',
-    '.............................#...#...............................',
-    '.............................#..#................................',
-    '..............................#.#................................',
-    '..............................#.#................................',
-    '..............................##.................................',
-    '..............................###................................',
-    '...............................##................................',
-    '...............................##................................',
-    '................................#................................',
-];
-
-// The 72 mm driver page offsets each pane differently from the full 78 mm stock.
-// All positions within the two 21 mm panes are shared by preview and print.
-export function retailBitmap(t: ReturnType<typeof buildLabelText>, preview = false) {
+/** The same dots for print and preview; only the paper around them can differ. */
+export function retailBitmap(t: ReturnType<typeof buildLabelText>, rollId: RetailRoll, preview = false) {
+    const roll = RETAIL_ROLLS[rollId];
+    const shift = preview ? roll.preview.shift : 0;
     const canvas = document.createElement('canvas');
-    canvas.width = preview ? 624 : 576;
+    canvas.width = preview ? roll.preview.width : 576;
     canvas.height = 80;
     const c = canvas.getContext('2d')!;
     c.fillStyle = 'white';
     c.fillRect(0, 0, canvas.width, canvas.height);
     c.fillStyle = 'black';
-    const leftStart = preview ? 288 : 263;
-    const right = preview ? 536 : 511;
-    // The roll wanders up to 3 mm sideways in the printer. Seen on paper, the pane began anywhere from dot 252
-    // to 278, so the QR starts at 288: the label's edge must never cut its first column.
-    drawQr(c, t.sourceSku, leftStart + 25, 9, 63, 1);
-    SUN_ROWS.forEach((row, y) => {
+    drawQr(c, t.sourceSku, roll.qr + shift, 9, 63, 1);
+    roll.sun.rows.forEach((row, y) => {
         for (let x = 0; x < row.length; x++) {
-            if (row[x] === '#') c.fillRect(leftStart + 97 + x, 8 + y, 1, 1);
+            if (row[x] === '#') c.fillRect(roll.sun.x + shift + x, roll.sun.y + y, 1, 1);
         }
     });
     c.textAlign = 'center';
     c.textBaseline = 'alphabetic';
-    function text(value: string, top: number, width: number, size: number, spacing: number) {
+    function text(value: string, top: number, size: number, spacing: number) {
         if (!value) return;
         c.font = 'bold ' + size + 'px Arial, sans-serif';
         c.letterSpacing = spacing + 'px';
         const metrics = c.measureText(value);
-        if (metrics.width > width * size / 9) throw Error('Πολύ μεγάλο κείμενο για την ετικέτα · ' + value);
-        c.fillText(value, right, top + Math.round(metrics.actualBoundingBoxAscent), width);
+        if (metrics.width > roll.textWidth * size / 9) throw Error('Πολύ μεγάλο κείμενο για την ετικέτα · ' + value);
+        c.fillText(value, roll.text + shift, top + Math.round(metrics.actualBoundingBoxAscent), roll.textWidth);
     }
-    text(t.displaySku, 8, 126, 28, 0);
-    text(t.price || 'ILIOS KOSMIMA', 47, 126, t.price ? 17 : 15, t.price ? 1 : 0.9);
+    text(t.displaySku, 8, 28, 0);
+    if (t.price) text(t.price, 47, 17, 1);
+    else text('ILIOS KOSMIMA', 47, roll.name.size, roll.name.spacing);
     return canvas;
 }
 
@@ -134,10 +65,10 @@ function drawQr(c: CanvasRenderingContext2D, sourceSku: string, x: number, y: nu
     });
 }
 
-export function thermalLabel(item: PrintLabelItem, settings?: PricingSettings) {
+export function thermalLabel(item: PrintLabelItem, settings?: PricingSettings, roll: RetailRoll = 2) {
     const t = buildLabelText({ ...item, settings, overrides: item.labelOverrides });
     const retail = item.format === 'retail';
-    const canvas = retail ? retailBitmap(t) : document.createElement('canvas');
+    const canvas = retail ? retailBitmap(t, roll) : document.createElement('canvas');
     if (!retail) {
         canvas.width = 240;
         canvas.height = 120;

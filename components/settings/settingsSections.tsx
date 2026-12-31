@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { readPriceVisibility, type LabelPrintSettings } from '../../features/printing/labelPrintSettings';
+import { readRetailRoll } from '../../features/printing/retailRolls';
 import { APP_BUILD_ID } from '../../lib/appUpdates';
 import { getConnectionSummary } from '../../lib/supabase';
 import type { GlobalSettings } from '../../types';
 import { formatNumber } from '../../utils/numberFormat';
 import { formatDecimal } from '../../utils/pricingEngine';
+import RetailRollPicker from '../printing/RetailRollPicker';
 import { IconButton } from '../ui/kit';
 import { InfoRow, isPositive, NumberField, Segmented, SettingRow, SettingsSection, ToggleRow } from './settingsUi';
 
@@ -76,6 +78,12 @@ export function LabelSettings({ settings, error, onChange, prefs, onPrefsChange 
 }) {
     return (
         <>
+            <SettingsSection
+                title="Ρολό λιανικής"
+                description="Διάλεξε το ρολό που είναι τώρα στον TSC και πάτησε «Αποθήκευση». Ισχύει για όλες τις συσκευές. Μετά από αλλαγή ρολού πάτησε μία φορά το FEED του εκτυπωτή."
+            >
+                <RetailRollPicker value={readRetailRoll(settings.retail_label_roll)} onChange={retail_label_roll => onChange({ retail_label_roll })} />
+            </SettingsSection>
             <SettingsSection title="Διαστάσεις ετικετών">
                 <SettingRow
                     title="Ετικέτα χονδρικής"

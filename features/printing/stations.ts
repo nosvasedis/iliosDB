@@ -1,4 +1,5 @@
 import { supabase } from '../../lib/supabase';
+import { readRetailRoll, type RetailRoll } from './retailRolls';
 import type { ThermalModel } from './thermal';
 
 export type StationStatus = {
@@ -10,6 +11,14 @@ export type StationStatus = {
 /** `refused`: the database answered no. Otherwise the request may or may not have arrived. */
 export class LabelsError extends Error {
     constructor(message: string, readonly refused: boolean, readonly code = '') { super(message); }
+}
+
+/** The roll that is in the printer now. Asked before every print: another device may have changed it. */
+export async function currentRetailRoll(): Promise<RetailRoll> {
+    const { data, error } = await supabase.from('global_settings').select('retail_label_roll').eq('id', 1)
+        .abortSignal(AbortSignal.timeout(12000)).single();
+    if (error) throw new LabelsError(error.message, false, error.code);
+    return readRetailRoll(data.retail_label_roll);
 }
 
 export async function labelsRpc<T = StationStatus>(action: string, args = {}): Promise<T> {
