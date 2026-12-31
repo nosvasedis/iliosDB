@@ -129,13 +129,29 @@ describe('orders and stock', () => {
     expect((await app.refused("select save_order_with_inventory_v1($1::jsonb, 'o2')", [JSON.stringify(order([item(1)], { id: 'O2', seller_id: USERS.otherSeller }))])).code).toBe('42501');
   });
 
-  // KNOWN GAP: the function checks only the seller id inside the submitted order, not who owns the stored one.
-  // When the database refuses this, the test reports it: change `it.fails` to `it`.
-  it.fails('refuses a seller who overwrites the order of another seller', async () => {
+  it('refuses a seller who touches an order that is not theirs, through the function or directly', async () => {
     await app.as('seller');
     await saveOrder(order([item(1)], { seller_id: USERS.seller }), 'o1');
+    await saveOrder(order([item(2)], { seller_id: USERS.seller }), 'o1-edit');
+    await app.as('admin');
+    await saveOrder(order([item(1)], { id: 'SHOP' }), 'o2');
+
     await app.as('otherSeller');
-    await app.refused("select save_order_with_inventory_v1($1::jsonb, 'o3')", [JSON.stringify(order([item(9)], { seller_id: USERS.otherSeller }))]);
+    for (const [id, key] of [['O1', 'o3'], ['O1', 'o1'], ['SHOP', 'o4']]) {
+      const refusal = await app.refused('select save_order_with_inventory_v1($1::jsonb, $2)', [JSON.stringify(order([item(9)], { id, seller_id: USERS.otherSeller })), key]);
+      expect(refusal.code).toBe('42501');
+    }
+    expect(await app.rows("update orders set notes = 'x' returning id")).toEqual([]);
+    expect(await app.rows('delete from orders returning id')).toEqual([]);
+    await app.refused(`insert into orders(id, seller_id) values ('O9', '${USERS.seller}')`);
+
+    await app.as('seller');
+    expect(await app.rows("update orders set notes = 'x' returning id")).toEqual([{ id: 'O1' }]);
+    await app.refused(`update orders set seller_id = '${USERS.otherSeller}' where id = 'O1'`);
+    await app.as('admin');
+    expect((await app.rows("update orders set notes = 'y' returning id")).length).toBe(2);
+    await saveOrder(order([item(3)], { seller_id: USERS.otherSeller }), 'o5');
+    expect(await app.value("select seller_id from orders where id = 'O1'")).toBe(USERS.otherSeller);
   });
 
   it('ships ready pieces, takes them from the reservation and gives them back on undo', async () => {
