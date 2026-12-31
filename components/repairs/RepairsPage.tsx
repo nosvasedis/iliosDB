@@ -97,6 +97,8 @@ export default function RepairsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const { customerName, customerById, liveRepairBatch } = ctl;
+  // Ο πλασιέ βλέπει ποσά μόνο αφού ανοίξει κάτι, ποτέ στη λίστα.
+  const showDue = !ctl.isSeller;
   const items = useMemo(() => ctl.data?.repairItems || [], [ctl.data?.repairItems]);
   const found = useMemo(() => items.filter((item) => matchesSearch(
     [item.code, customerName(item.customer_id), customerCaption(customerById.get(item.customer_id)).phone, item.product_sku ? `${item.product_sku}${item.variant_suffix || ''}` : '', item.description, item.source_order_id],
@@ -143,7 +145,7 @@ export default function RepairsPage() {
   const searching = Boolean(query.trim());
 
   const closedRow = (item: RepairItem) => {
-    const due = repairOutstanding(ctl.chargeByRepairId.get(item.id));
+    const due = showDue ? repairOutstanding(ctl.chargeByRepairId.get(item.id)) : 0;
     return (
       <RepairRow key={item.id} ctl={ctl} item={item} onOpen={() => setSelectedId(item.id)} tail={(
         <>
@@ -161,7 +163,7 @@ export default function RepairsPage() {
           icon={Wrench}
           title="Επισκευές"
           subtitle={open.length > 0 && !searching
-            ? `${formatGreekNumber(open.length)} στον πάγκο${late > 0 ? `, ${formatGreekNumber(late)} πάνω από ${REPAIR_LATE_DAYS} ημέρες` : ''}${outstanding > 0 ? `. Ανείσπρακτα ${formatGreekMoney(outstanding)}` : ''}.`
+            ? `${formatGreekNumber(open.length)} στον πάγκο${late > 0 ? `, ${formatGreekNumber(late)} πάνω από ${REPAIR_LATE_DAYS} ημέρες` : ''}${showDue && outstanding > 0 ? `. Ανείσπρακτα ${formatGreekMoney(outstanding)}` : ''}.`
             : 'Κοσμήματα πελατών που φτιάχνουμε και επιστρέφουμε.'}
           tail={<HeaderPrimaryButton icon={Plus} onClick={startNew}>Νέα παραλαβή</HeaderPrimaryButton>}
         />

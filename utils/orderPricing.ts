@@ -3,10 +3,13 @@ import { isSpecialCreationSku } from './specialCreationSku';
 
 export type OrderPriceMode = 'wholesale' | 'retail';
 
+/** Retail is three times the wholesale price, in the store, in orders and in the seller's catalogue. */
+export const RETAIL_MULTIPLIER = 3;
+
 export function getOrderCatalogPrice(product: Product, suffix?: string, mode: OrderPriceMode = 'wholesale'): number {
     const variant = product.variants?.find(v => v.suffix === suffix);
     const wholesale = variant?.selling_price || product.selling_price || 0;
-    return Math.round(wholesale * (mode === 'retail' ? 3 : 1) * 100) / 100;
+    return Math.round(wholesale * (mode === 'retail' ? RETAIL_MULTIPLIER : 1) * 100) / 100;
 }
 
 export function getOrderPriceMode(items: OrderItem[]): OrderPriceMode {

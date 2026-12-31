@@ -4,7 +4,7 @@ import { isRepairClosed, repairOutstanding } from './board';
 
 type NoteItem = Pick<RepairItem, 'id' | 'customer_id' | 'status' | 'is_archived'>;
 
-export function buildRepairNotes(items: NoteItem[], charges: Map<string, RepairCharge>): CustomerNotes {
+export function buildRepairNotes(items: NoteItem[], charges: Map<string, RepairCharge>, { showDue = true } = {}): CustomerNotes {
   const totals = new Map<string, { open: number; ready: number; due: number }>();
   for (const item of items) {
     if (item.is_archived) continue;
@@ -18,7 +18,7 @@ export function buildRepairNotes(items: NoteItem[], charges: Map<string, RepairC
     const chips: CustomerNote['chips'] = [];
     if (open > 0) chips.push({ tone: 'info', text: `${formatGreekNumber(open)} ${open === 1 ? 'ανοιχτή επισκευή' : 'ανοιχτές επισκευές'}` });
     if (ready > 0) chips.push({ tone: 'success', text: `${formatGreekNumber(ready)} προς παράδοση` });
-    if (due > 0) chips.push({ tone: 'warning', text: `οφείλει ${formatGreekMoney(due)}` });
+    if (showDue && due > 0) chips.push({ tone: 'warning', text: `οφείλει ${formatGreekMoney(due)}` });
     return [customerId, { weight: open, chips }];
   }));
 }

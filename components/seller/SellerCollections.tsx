@@ -14,6 +14,7 @@ import { CatalogEmpty } from '../catalog/catalogUi';
 import CollectionGallery from '../catalog/CollectionGallery';
 import { IconButton } from '../ui/kit';
 import SellerProductGrid from './SellerProductGrid';
+import { useSellerPrices } from './priceMode';
 
 interface Props {
     products: SellerCatalogProduct[];
@@ -24,6 +25,7 @@ interface Props {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function SellerCollections({ products, collections, onAddToOrder }: Props) {
+    const prices = useSellerPrices();
     const summaries = useMemo(
         () => buildSellerCollectionSummaries(collections, products),
         [collections, products],
@@ -40,8 +42,8 @@ export default function SellerCollections({ products, collections, onAddToOrder 
     );
 
     const filteredProducts = useMemo(
-        () => (selected ? filterSellerCollectionProducts(selected.products, deferredSearch) : []),
-        [selected, deferredSearch],
+        () => (selected ? filterSellerCollectionProducts(selected.products, deferredSearch, prices.multiplier) : []),
+        [selected, deferredSearch, prices.multiplier],
     );
 
     // ── Collection Products View ───────────────────────────────────────────────
@@ -63,7 +65,7 @@ export default function SellerCollections({ products, collections, onAddToOrder 
                             title={collection.name}
                             description={collection.description}
                             count={filteredProducts.length}
-                            note="τιμές χονδρικής"
+                            note={prices.note}
                             search={searchTerm}
                             onSearch={setSearchTerm}
                             placeholder="Αναζήτηση στη συλλογή…"

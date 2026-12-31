@@ -51,7 +51,7 @@ export function useConsignmentController(options: { loadOrders?: boolean } = {})
   }, [attempt]);
 
   const consignmentBundles = useMemo<ConsignmentBundle[]>(() => bundleConsignments(data), [data]);
-  const customerNotes = useMemo(() => buildConsignmentNotes(consignmentBundles), [consignmentBundles]);
+  const customerNotes = useMemo(() => buildConsignmentNotes(consignmentBundles, { showDue: !environment.isSeller }), [consignmentBundles, environment.isSeller]);
 
   const existingOrderLineIds = useMemo(
     () => new Set<string | null>((data?.consignmentLines || []).map((line) => line.order_line_id || null).filter(Boolean)),

@@ -26,7 +26,7 @@ const NO_ORDERS: Order[] = [];
 /** `loadPurchases`: τι έχει αγοράσει ο πελάτης, μόνο όσο είναι ανοιχτή η παραλαβή. */
 export function useRepairController(options: { loadPurchases?: boolean } = {}) {
   const environment = useRecordEnvironment();
-  const { attempt, confirm, showToast, isStore, profile } = environment;
+  const { attempt, confirm, showToast, isStore, isSeller, profile } = environment;
   const queryClient = useQueryClient();
   const actions = useRepairActions();
   const loadPurchases = options.loadPurchases ?? false;
@@ -52,7 +52,7 @@ export function useRepairController(options: { loadPurchases?: boolean } = {}) {
     productionBatches,
   ), [data?.repairCycles, productionBatches]);
 
-  const customerNotes = useMemo(() => buildRepairNotes(data?.repairItems || [], chargeByRepairId), [chargeByRepairId, data?.repairItems]);
+  const customerNotes = useMemo(() => buildRepairNotes(data?.repairItems || [], chargeByRepairId, { showDue: !isSeller }), [chargeByRepairId, data?.repairItems, isSeller]);
 
   const createRepairIntake = useCallback(
     (input: RepairIntakeInput) => safeAction(() => actions.createRepairIntake.mutateAsync(input), input.items.length > 1 ? `Παραλήφθηκαν ${input.items.length} τεμάχια και μπήκαν στην Παραγωγή.` : 'Η επισκευή παραλήφθηκε και μπήκε στην Παραγωγή.'),

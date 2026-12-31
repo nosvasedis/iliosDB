@@ -102,6 +102,17 @@ describe('οθόνη Παρακαταθηκών', () => {
     fireEvent.click(screen.getByRole('button', { name: /Χρυσοχοείο Παπαδόπουλου.*2 τεμ/ }));
     expect(screen.getByRole('region', { name: 'Δελτίο ΠΑΡ-000001' })).toBeTruthy();
   });
+
+  it('στον πλασιέ δεν φαίνεται κανένα ποσό μέχρι να ανοίξει τον πελάτη, ούτε σε μεγάλη οθόνη', () => {
+    width(true);
+    mocks.controller = controller({ isSeller: true, isAdmin: false, canSeeCost: false });
+    render(<ConsignmentsPage />);
+    expect(document.body.textContent).not.toContain('€');
+    fireEvent.click(screen.getByRole('button', { name: /Κομμάτια έξω/ }));
+    expect(document.body.textContent).not.toContain('€');
+    fireEvent.click(screen.getByRole('button', { name: /Χρυσοχοείο Παπαδόπουλου.*2 τεμ/ }));
+    expect(screen.getByRole('region', { name: 'Δελτίο ΠΑΡ-000001' }).textContent).toContain('€');
+  });
 });
 
 describe('νέα Παρακαταθήκη', () => {

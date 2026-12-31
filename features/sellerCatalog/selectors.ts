@@ -116,12 +116,14 @@ export function selectSellerCatalogProducts(
   index: SellerCatalogIndex,
   filters: SellerCatalogFilters,
   collections: readonly SellerCatalogCollection[] = [],
+  /** «έως 50» means the prices on screen. */
+  priceMultiplier = 1,
 ): SellerCatalogProduct[] {
   const query = parseCatalogQuery(filters.search);
   const religiousIds = getReligiousCollectionIds(collections);
   const entries = index.entries.filter((entry) => {
     const product = entry.product;
-    return matchCatalogVariant(product, query) >= 0
+    return matchCatalogVariant(product, query, priceMultiplier) >= 0
       && matchesProductCategory(product.category, filters.categoryGroup)
       && (filters.gender === 'All' || product.gender === filters.gender)
       && matchesProductCollection(product, filters.collection)
@@ -173,7 +175,8 @@ export function buildSellerCollectionSummaries(
 export function filterSellerCollectionProducts(
   products: readonly SellerCatalogProduct[],
   search: string,
+  priceMultiplier = 1,
 ): SellerCatalogProduct[] {
   const query = parseCatalogQuery(search);
-  return products.filter((product) => matchCatalogVariant(product, query) >= 0);
+  return products.filter((product) => matchCatalogVariant(product, query, priceMultiplier) >= 0);
 }

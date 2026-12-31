@@ -15,7 +15,8 @@ export default function RepairTicket({ ctl, item, onOpen, onRework }: { ctl: Rep
   const action = repairActionFor(ctl, item);
   const meta = action && REPAIR_ACTION_META[action].onTicket ? REPAIR_ACTION_META[action] : null;
   const product = item.product_sku ? ctl.productBySku.get(item.product_sku) : undefined;
-  const outstanding = repairOutstanding(ctl.chargeByRepairId.get(item.id));
+  // Ο πλασιέ βλέπει το ποσό μόνο μέσα στην επισκευή.
+  const outstanding = ctl.isSeller ? 0 : repairOutstanding(ctl.chargeByRepairId.get(item.id));
   const name = ctl.customerName(item.customer_id);
   const { phone } = customerCaption(ctl.customerById.get(item.customer_id));
   const days = repairDays(item);

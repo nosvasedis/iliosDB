@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dialNumber } from '../../components/seller/ContactList';
-import { openSellerOrders, quietCustomers, sellerMonthNet } from '../../components/seller/sellerHome';
+import { openSellerOrders, quietCustomers } from '../../components/seller/sellerHome';
 import { OrderStatus } from '../../types';
 import { RETAIL_CUSTOMER_ID } from '../../utils/retailConstants';
 
@@ -17,13 +17,6 @@ describe('seller home', () => {
       order('5', 'a', '2026-12-05', OrderStatus.Ready), order('6', 'a', '2026-12-06', OrderStatus.Cancelled),
     ]);
     expect(list.map((o) => o.id)).toEqual(['3', '5', '4', '1']);
-  });
-
-  it('counts this month net of VAT, without cancelled orders', () => {
-    expect(sellerMonthNet([
-      order('1', 'a', '2026-12-02', OrderStatus.Pending), order('2', 'a', '2026-12-03', OrderStatus.Ready, 100, 0),
-      order('3', 'a', '2026-12-03', OrderStatus.Cancelled), order('4', 'a', '2026-11-30', OrderStatus.Ready),
-    ], now)).toBeCloseTo(200);
   });
 
   it('suggests own customers quiet for three months, best first, never one who just ordered through someone else', () => {

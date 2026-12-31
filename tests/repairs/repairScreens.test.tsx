@@ -71,6 +71,19 @@ describe('οθόνη Επισκευών', () => {
     expect(screen.getByRole('dialog').textContent).toContain('Σπασμένο κούμπωμα');
   });
 
+  it('δείχνει στον πλασιέ τι οφείλεται μόνο μέσα στην επισκευή', () => {
+    const chargeByRepairId = new Map([['r1', { repair_item_id: 'r1', charge_type: 'chargeable', amount: 30, paid_amount: 0 }]]);
+    mocks.controller = controller({ chargeByRepairId });
+    const { unmount } = render(<RepairsPage />);
+    expect(document.body.textContent).toContain('να πληρώσει');
+    unmount();
+    mocks.controller = controller({ chargeByRepairId, isSeller: true, isAdmin: false, canSeeCost: false });
+    render(<RepairsPage />);
+    expect(document.body.textContent).not.toContain('€');
+    fireEvent.click(screen.getByRole('button', { name: /Κόσμημα Ιωάννου · ΕΠ-000001/ }));
+    expect(screen.getByRole('dialog').textContent).toContain('30,00');
+  });
+
   it('η διαδρομή δείχνει μόνο το βήμα που διαλέξατε, και ξαναπατώντας όλα', () => {
     render(<RepairsPage />);
     fireEvent.click(screen.getByRole('button', { name: 'Έλεγχος: 0' }));

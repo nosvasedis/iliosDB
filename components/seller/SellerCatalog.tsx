@@ -21,6 +21,7 @@ import {
 } from '../../features/sellerCatalog/types';
 import SellerProductGrid from './SellerProductGrid';
 import SellerProductView from './SellerProductView';
+import { useSellerPrices } from './priceMode';
 import CatalogHeader, { useCatalogDensity, useCatalogSections } from '../catalog/CatalogHeader';
 import { VariantDot } from '../catalog/VariantDot';
 import { ActiveChip, CatalogEmpty, FilterSection, FilterSheet, FilterToggle, QuickFilter, getCategoryGroup, optionClass } from '../catalog/catalogUi';
@@ -59,6 +60,7 @@ const DEFAULT_FACETS: FacetFilters = {
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function SellerCatalog({ products, collections }: Props) {
     const { showToast } = useUI();
+    const prices = useSellerPrices();
 
     const [search, setSearch] = useState('');
     const [group, setGroup] = useState('All');
@@ -85,7 +87,7 @@ export default function SellerCatalog({ products, collections }: Props) {
         categoryGroup: group,
     }), [facets, search, group]));
 
-    const matching = useMemo(() => selectSellerCatalogProducts(catalogIndex, { ...filters, gender: 'All', categoryGroup: 'All' }, collections), [catalogIndex, filters, collections]);
+    const matching = useMemo(() => selectSellerCatalogProducts(catalogIndex, { ...filters, gender: 'All', categoryGroup: 'All' }, collections, prices.multiplier), [catalogIndex, filters, collections, prices.multiplier]);
     const { products: filteredProducts, sections } = useCatalogSections({
         all, matching, gender: facets.gender, group, applied: { gender: filters.gender, group: filters.categoryGroup },
         onGender: (gender) => setFacet('gender', gender), onGroup: setGroup,
@@ -117,8 +119,8 @@ export default function SellerCatalog({ products, collections }: Props) {
     const stoneName = (code: string) => catalogIndex.availableStones.find((s) => s.code === code)?.name ?? code;
 
     const elsewhere = useMemo(
-        () => (filteredProducts.length > 0 ? 0 : selectSellerCatalogProducts(catalogIndex, { ...DEFAULT_FACETS, search: filters.search, categoryGroup: 'All' }).length),
-        [filteredProducts, catalogIndex, filters.search],
+        () => (filteredProducts.length > 0 ? 0 : selectSellerCatalogProducts(catalogIndex, { ...DEFAULT_FACETS, search: filters.search, categoryGroup: 'All' }, [], prices.multiplier).length),
+        [filteredProducts, catalogIndex, filters.search, prices.multiplier],
     );
 
     const quick = (
@@ -151,7 +153,7 @@ export default function SellerCatalog({ products, collections }: Props) {
                     <CatalogHeader
                         title="Κατάλογος"
                         count={filteredProducts.length}
-                        note="τιμές χονδρικής"
+                        note={prices.note}
                         search={search}
                         onSearch={setSearch}
                         onScan={() => setShowScanner(true)}

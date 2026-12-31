@@ -1,6 +1,6 @@
 import OrderCustomerName from '../orders/OrderCustomerName';
 import { getOrderCustomerName } from '../../utils/orderCustomer';
-import { formatNumber } from '../../utils/numberFormat';
+import { formatCount, formatNumber } from '../../utils/numberFormat';
 
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -124,7 +124,7 @@ const OrderSheet: React.FC<{ order: Order; onClose: () => void; onEdit: (o: Orde
     );
 };
 
-// ─── Order row ────────────────────────────────────────────────────────────────
+// ─── Order row: no amounts, they wait inside the order ────────────────────────────────────────────────────────────────
 const SellerOrderRow = React.memo<{ order: Order; onOpen: (id: string) => void }>(({ order, onOpen }) => (
     <button
         type="button"
@@ -138,10 +138,7 @@ const SellerOrderRow = React.memo<{ order: Order; onOpen: (id: string) => void }
                 <span className="font-mono">{orderCode(order)}</span> · {dateFormatter.format(new Date(order.created_at))} · {itemsLabel(order.item_count ?? order.items.length)}
             </span>
         </span>
-        <span className="flex shrink-0 flex-col items-end gap-1 lg:flex-row-reverse lg:items-center lg:gap-5">
-            <span className="text-right text-[15px] font-semibold tabular-nums text-slate-900 lg:w-28 lg:text-sm">{formatCurrency(netValueOf(order))}</span>
-            <OrderStatusPill status={order.status} />
-        </span>
+        <OrderStatusPill status={order.status} />
         <ChevronRight size={17} className="hidden shrink-0 text-slate-400 sm:block" aria-hidden />
     </button>
 ));
@@ -236,7 +233,7 @@ export default function SellerOrders({ onCreate, onEdit, openOrderId }: Props) {
                             <section key={month.label} aria-label={month.label}>
                                 <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
                                     <h2 className="font-display text-base font-bold text-slate-900 first-letter:uppercase">{month.label}</h2>
-                                    <span className="text-sm tabular-nums text-slate-500">{formatCurrency(month.orders.reduce((sum, order) => sum + (order.status === OrderStatus.Cancelled ? 0 : netValueOf(order)), 0))} καθαρά</span>
+                                    <span className="text-sm tabular-nums text-slate-500">{formatCount(month.orders.length, 'παραγγελία', 'παραγγελίες')}</span>
                                 </div>
                                 <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white">
                                     {month.orders.map((order) => <SellerOrderRow key={order.id} order={order} onOpen={setOpenId} />)}

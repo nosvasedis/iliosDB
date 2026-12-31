@@ -3,6 +3,7 @@ import type { SellerCatalogProduct } from '../../features/sellerCatalog/types';
 import type { CatalogQuery } from '../../features/catalog/catalogSearch';
 import CatalogProductGrid from '../catalog/CatalogProductGrid';
 import SellerProductView from './SellerProductView';
+import { useSellerPrices } from './priceMode';
 
 interface Props {
     products: SellerCatalogProduct[];
@@ -18,10 +19,12 @@ interface Props {
 /** Catalogue grid with the seller's product view behind each card. */
 export default function SellerProductGrid({ allProducts, ...grid }: Props) {
     const all = allProducts ?? grid.products;
+    const { multiplier } = useSellerPrices();
     return (
         <CatalogProductGrid
             {...grid}
             allProducts={all}
+            priceMultiplier={multiplier}
             renderProduct={({ show, close, ...opened }) => (
                 <SellerProductView {...opened} products={all} onSelectProduct={show} onClose={close} onStep={opened.step} onAddToOrder={grid.onAddToOrder} />
             )}

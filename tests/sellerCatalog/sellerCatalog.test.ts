@@ -61,6 +61,14 @@ describe('seller catalogue snapshot mapper', () => {
 });
 
 describe('seller catalogue local selectors', () => {
+  it('reads a price in the search at the prices on screen', () => {
+    const snapshot = parseSellerCatalogRpcSnapshot(rawSnapshot());
+    const index = buildSellerCatalogIndex(snapshot.products, (category) => category);
+    const filters = { search: 'έως 50', categoryGroup: 'All', gender: 'All', collection: 'All', finish: null, stone: null, stoneMode: 'All', productionType: 'All', onlyInStock: false, sortBy: 'sku' } as const;
+    expect(selectSellerCatalogProducts(index, filters)).toHaveLength(1);
+    expect(selectSellerCatalogProducts(index, filters, [], 3)).toHaveLength(0);
+  });
+
   it('indexes variant search, inventory, filters, and collection summaries once', () => {
     const snapshot = parseSellerCatalogRpcSnapshot(rawSnapshot());
     const index = buildSellerCatalogIndex(snapshot.products, (category) => category);

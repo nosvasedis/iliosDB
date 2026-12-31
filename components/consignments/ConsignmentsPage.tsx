@@ -51,16 +51,16 @@ function AccountRow({ ctl, account, share, active, onSelect }: { ctl: Consignmen
       {active && <span className="absolute inset-y-0 left-0 w-1 bg-laurel-500" aria-hidden />}
       <span className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 truncate text-sm font-semibold text-slate-900">{name}</span>
-        <span className={`shrink-0 text-sm font-semibold tabular-nums ${quiet ? 'text-slate-400' : 'text-slate-900'}`}>{formatGreekMoney(account.value)}</span>
+        {!ctl.isSeller && <span className={`shrink-0 text-sm font-semibold tabular-nums ${quiet ? 'text-slate-400' : 'text-slate-900'}`}>{formatGreekMoney(account.value)}</span>}
       </span>
       <span className="mt-0.5 flex items-baseline justify-between gap-3 text-xs text-slate-500">
         <span className="min-w-0 truncate">{town || 'Χωρίς περιοχή'}</span>
         <span className="shrink-0 tabular-nums">{formatGreekNumber(account.pieces)} τεμ.</span>
       </span>
-      {share > 0 && <span className="mt-2 block h-1 overflow-hidden rounded-full bg-slate-100" aria-hidden><span className="block h-full rounded-full bg-violet-600" style={{ width: `${share}%` }} /></span>}
+      {share > 0 && !ctl.isSeller && <span className="mt-2 block h-1 overflow-hidden rounded-full bg-slate-100" aria-hidden><span className="block h-full rounded-full bg-violet-600" style={{ width: `${share}%` }} /></span>}
       <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
         {account.pieces > 0 && <ReviewDate date={account.nextReview} overdue={account.overdue} dueSoon={account.dueSoon} />}
-        {account.due > 0 && <span className="text-xs font-semibold tabular-nums text-red-700">οφείλει {formatGreekMoney(account.due)}</span>}
+        {account.due > 0 && !ctl.isSeller && <span className="text-xs font-semibold tabular-nums text-red-700">οφείλει {formatGreekMoney(account.due)}</span>}
         {account.waitingHandoff > 0 && <span className="text-xs font-medium text-sky-800">{account.waitingHandoff === 1 ? 'δελτίο προς παράδοση' : `${account.waitingHandoff} δελτία προς παράδοση`}</span>}
         {account.returnsToCheck > 0 && <span className="text-xs font-medium text-sky-800">επιστροφή για έλεγχο</span>}
       </span>
@@ -77,7 +77,7 @@ function PlacedPieceRow({ ctl, piece, onOpen }: { ctl: ConsignmentController; pi
         <div className="min-w-0">
           <SkuCode size="lg" sku={piece.sku} suffix={piece.variantSuffix} gender={product?.gender} />
           <div className="mt-0.5"><VariantTags suffix={piece.variantSuffix} gender={product?.gender} product={product} /></div>
-          <div className="mt-1 text-xs tabular-nums text-slate-500">{formatGreekMoney(piece.value)}</div>
+          {!ctl.isSeller && <div className="mt-1 text-xs tabular-nums text-slate-500">{formatGreekMoney(piece.value)}</div>}
         </div>
         <ul className="divide-y divide-slate-100">
           {piece.holders.map((holder) => {
@@ -112,6 +112,8 @@ export default function ConsignmentsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const { consignmentBundles: bundles, customerName, customerById } = ctl;
+  // Ο πλασιέ βλέπει ποσά μόνο αφού ανοίξει τον πελάτη: ούτε στη λίστα ούτε με αυτόματο άνοιγμα του πρώτου.
+  const showAmounts = !ctl.isSeller;
   const accounts = useMemo(() => sortAccounts(buildConsignmentAccounts(bundles)), [bundles]);
   const found = useMemo(() => accounts.filter((account) => {
     const { town, phone } = customerCaption(customerById.get(account.customerId));
@@ -122,7 +124,7 @@ export default function ConsignmentsPage() {
   const maxValue = Math.max(0, ...listed.map((account) => account.value));
 
   const chosen = listed.find((account) => account.customerId === selectedId);
-  const shownAccount = chosen ?? (sideBySide ? listed[0] : undefined);
+  const shownAccount = chosen ?? (sideBySide && showAmounts ? listed[0] : undefined);
 
   const totals = useMemo(() => ({
     value: accounts.reduce((sum, account) => sum + account.value, 0),
@@ -162,7 +164,7 @@ export default function ConsignmentsPage() {
           icon={HandHeart}
           title="Παρακαταθήκες"
           subtitle={totals.pieces > 0
-            ? `${formatGreekNumber(totals.pieces)} ${totals.pieces === 1 ? 'τεμάχιο' : 'τεμάχια'} σε ${formatGreekNumber(totals.holders)} ${totals.holders === 1 ? 'πελάτη' : 'πελάτες'}, αξίας ${formatGreekMoney(totals.value)}${totals.due > 0 ? `. Οφείλονται ${formatGreekMoney(totals.due)}` : ''}.`
+            ? `${formatGreekNumber(totals.pieces)} ${totals.pieces === 1 ? 'τεμάχιο' : 'τεμάχια'} σε ${formatGreekNumber(totals.holders)} ${totals.holders === 1 ? 'πελάτη' : 'πελάτες'}${showAmounts ? `, αξίας ${formatGreekMoney(totals.value)}${totals.due > 0 ? `. Οφείλονται ${formatGreekMoney(totals.due)}` : ''}` : ''}.`
             : 'Τι κρατά κάθε πελάτης και τι οφείλει.'}
           tail={(
             <>
@@ -206,6 +208,7 @@ export default function ConsignmentsPage() {
                   {!query.trim() && (
                     <div className="ilios-no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3 lg:mx-0 lg:flex-wrap lg:px-0">
                       {FILTERS.map(({ value, label, dot }) => {
+                        if (value === 'due' && !showAmounts) return null;
                         const count = accounts.filter((account) => accountMatches(account, value)).length;
                         if (count === 0 && value !== 'open' && value !== filter) return null;
                         return <FilterChip key={value} active={filter === value} dot={dot} count={count} onClick={() => setFilter(value)} className="max-lg:h-10">{label}</FilterChip>;
@@ -229,6 +232,9 @@ export default function ConsignmentsPage() {
                 </div>
                 {sideBySide && shownAccount && (
                   <CustomerAccount key={shownAccount.customerId} ctl={ctl} account={shownAccount} onNew={() => setForm({ customerId: shownAccount.customerId })} onEdit={setEditingId} />
+                )}
+                {sideBySide && !shownAccount && listed.length > 0 && (
+                  <EmptyRecords icon={<Users size={26} />} title="Διαλέξτε πελάτη" text="Εδώ θα δείτε τι κρατά, τι πούλησε και τι οφείλει." />
                 )}
               </div>
             ) : (

@@ -3,10 +3,11 @@ import { isVisibleProductCatalogRow } from '../../features/products/catalogVisib
 import { Gender, Material, MaterialType, PlatingType, Product, ProductVariant } from '../../types';
 import { matchCatalogVariant, parseCatalogQuery } from '../../features/catalog/catalogSearch';
 import { getVariantComponents } from '../../utils/pricingEngine';
+import { RETAIL_MULTIPLIER } from '../../utils/orderPricing';
 import { getCategoryGroup, skuCollator } from '../catalog/catalogUi';
 
 /** The shop sells at retail: three times the wholesale price. */
-export const STORE_RETAIL_MULTIPLIER = 3;
+export const STORE_RETAIL_MULTIPLIER = RETAIL_MULTIPLIER;
 
 const FINISH_ORDER = ['', 'P', 'X', 'D', 'H'];
 

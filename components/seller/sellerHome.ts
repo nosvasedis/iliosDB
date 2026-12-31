@@ -12,11 +12,6 @@ export const openSellerOrders = (orders: readonly Order[]) => orders
     .filter((order) => OPEN_RANK[order.status] !== undefined && !order.is_archived)
     .sort((a, b) => OPEN_RANK[a.status]! - OPEN_RANK[b.status]! || a.created_at.localeCompare(b.created_at));
 
-export function sellerMonthNet(orders: readonly Order[], now: Date): number {
-    const from = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-    return orders.reduce((sum, order) => (order.status !== OrderStatus.Cancelled && new Date(order.created_at).getTime() >= from ? sum + netValueOf(order) : sum), 0);
-}
-
 export interface QuietCustomer { customer: Customer; lastOrder: string; months: number; net: number }
 
 const QUIET_DAYS = 90;

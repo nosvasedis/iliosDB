@@ -1,0 +1,91 @@
+import React, { createContext, useCallback, useContext, useMemo } from 'react';
+import { ArrowLeftRight, ChevronRight, Store, Tag, type LucideIcon } from 'lucide-react';
+import { RETAIL_MULTIPLIER, type OrderPriceMode } from '../../utils/orderPricing';
+import { useUI } from '../UIProvider';
+import BrandMark from '../ui/BrandMark';
+
+/**
+ * Which prices the seller's catalogue shows. Only what is displayed changes: what an order charges is
+ * decided in the order itself. Never stored, so that every opening of the app asks again.
+ */
+const LABELS: Record<OrderPriceMode, { short: string; note: string; choice: string; hint: string; icon: LucideIcon }> = {
+    wholesale: { short: 'Χονδρική', note: 'τιμές χονδρικής', choice: 'Τιμές χονδρικής', hint: 'Οι τιμές για τα καταστήματα', icon: Tag },
+    retail: { short: 'Λιανική', note: 'τιμές λιανικής', choice: 'Τιμές λιανικής', hint: 'Οι τιμές για τον τελικό πελάτη', icon: Store },
+};
+
+interface SellerPrices {
+    mode: OrderPriceMode;
+    multiplier: number;
+    label: string;
+    note: string;
+    setMode: (mode: OrderPriceMode) => void;
+}
+
+const SellerPriceContext = createContext<SellerPrices | null>(null);
+
+export function SellerPriceProvider({ mode, setMode, children }: { mode: OrderPriceMode; setMode: (mode: OrderPriceMode) => void; children: React.ReactNode }) {
+    const value = useMemo<SellerPrices>(() => ({
+        mode, setMode, multiplier: mode === 'retail' ? RETAIL_MULTIPLIER : 1, label: LABELS[mode].short, note: LABELS[mode].note,
+    }), [mode, setMode]);
+    return <SellerPriceContext.Provider value={value}>{children}</SellerPriceContext.Provider>;
+}
+
+/** Throws without a provider: guessing here could show wholesale prices to the wrong person. */
+export function useSellerPrices(): SellerPrices {
+    const prices = useContext(SellerPriceContext);
+    if (!prices) throw new Error('useSellerPrices must be used within SellerPriceProvider');
+    return prices;
+}
+
+/** The first screen of every visit; no price is on screen before it is answered. */
+export function PriceModeGate({ onChoose }: { onChoose: (mode: OrderPriceMode) => void }) {
+    return (
+        <main className="flex h-dvh flex-col items-center overflow-y-auto bg-slate-50 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] pt-[max(1.5rem,env(safe-area-inset-top,0px))] font-sans text-ink">
+            <div className="my-auto w-full max-w-md">
+                <BrandMark size={56} />
+                <h1 className="mt-5 font-display text-2xl font-bold leading-tight text-slate-900">Ποιες τιμές να φαίνονται;</h1>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">Ισχύει μέχρι να κλείσετε την εφαρμογή. Αλλάζει όποτε θέλετε από την Αρχική.</p>
+                <div className="mt-6 space-y-3">
+                    {(['wholesale', 'retail'] as const).map((mode) => {
+                        const { icon: Icon, choice, hint } = LABELS[mode];
+                        return (
+                            <button key={mode} type="button" onClick={() => onChoose(mode)} className="flex min-h-20 w-full items-center gap-4 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left outline-hidden transition-colors hover:border-laurel-500 hover:bg-laurel-50 active:bg-laurel-50 focus-visible:ring-2 focus-visible:ring-laurel-600">
+                                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-laurel-100 text-laurel-700"><Icon size={20} aria-hidden /></span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="block text-base font-semibold text-slate-900">{choice}</span>
+                                    <span className="mt-0.5 block text-sm text-slate-500">{hint}</span>
+                                </span>
+                                <ChevronRight size={18} className="shrink-0 text-slate-400" aria-hidden />
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+        </main>
+    );
+}
+
+/** On the home page: says which prices are on and changes them, after a question. */
+export function PriceModeSwitch({ className = '' }: { className?: string }) {
+    const { mode, note, setMode } = useSellerPrices();
+    const { confirm, showToast } = useUI();
+    const next: OrderPriceMode = mode === 'retail' ? 'wholesale' : 'retail';
+    const change = useCallback(async () => {
+        const yes = await confirm({
+            title: 'Αλλαγή τιμών',
+            message: `Τώρα φαίνονται ${LABELS[mode].note}. Θέλετε να φαίνονται ${LABELS[next].note};`,
+            confirmText: LABELS[next].choice,
+            cancelText: 'Ακύρωση',
+        });
+        if (yes !== true) return;
+        setMode(next);
+        showToast(`Φαίνονται ${LABELS[next].note}.`, 'success');
+    }, [confirm, mode, next, setMode, showToast]);
+    return (
+        <button type="button" onClick={() => void change()} title={`Αλλαγή σε ${LABELS[next].note}`} className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 outline-hidden transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-laurel-600 lg:min-h-10 ${className}`}>
+            <span className="first-letter:uppercase">{note}</span>
+            <ArrowLeftRight size={16} className="text-laurel-700" aria-hidden />
+            <span className="sr-only">Αλλαγή</span>
+        </button>
+    );
+}
