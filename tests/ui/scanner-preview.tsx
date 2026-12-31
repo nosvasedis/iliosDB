@@ -51,7 +51,10 @@ const product = (sku: string, category: string, extra: Partial<Product> = {}) =>
   sku, prefix: sku.slice(0, 2), category, description: category, image_url: null, collections: [], is_component: false,
   variants: [], selling_price: 40, active_price: 10, draft_price: 10, gender: 'Women', recipe: [], molds: [], ...extra,
 } as unknown as Product);
-const products = [product('RN150', 'Δαχτυλίδι', { image_url: '/logo.png' }), product('BR220', 'Βραχιόλι'), product('DA050', 'Σκουλαρίκια'), product('PN100', 'Μενταγιόν', { variants: [{ suffix: '', description: 'Λουστρέ' }] as Product['variants'] }), product('PN200', 'Μενταγιόν', { variants: [{ suffix: 'P', description: 'Πατίνα' }] as Product['variants'] }), product('PN300', 'Μενταγιόν', { variants: [{ suffix: 'P', description: 'Πατίνα' }, { suffix: 'X', description: 'Επίχρυσο' }] as Product['variants'] }), product('ST900', 'Εξάρτημα', { is_component: true })];
+const products = [
+  ...['SK005', 'SK006', 'SK010', 'SK012', 'SK015', 'SK021', 'SK050', 'SK051', 'SK102'].map((sku, i) => product(sku, 'Σκουλαρίκια', { image_url: i % 3 ? '/logo.png' : null, variants: ['', 'P', 'PAK', 'X', 'XLR', 'DLA'].slice(0, 6 - i % 4).map((suffix) => ({ suffix, description: '', selling_price: 38 + i })) as Product['variants'] })),
+  product('DA012', 'Δαχτυλίδι', { variants: [{ suffix: 'P', description: '', selling_price: 45 }, { suffix: 'XLR', description: '', selling_price: 52 }] as Product['variants'] }),
+  product('RN150', 'Δαχτυλίδι', { image_url: '/logo.png' }), product('BR220', 'Βραχιόλι'), product('DA050', 'Σκουλαρίκια'), product('PN100', 'Μενταγιόν', { variants: [{ suffix: '', description: 'Λουστρέ' }] as Product['variants'] }), product('PN200', 'Μενταγιόν', { variants: [{ suffix: 'P', description: 'Πατίνα' }] as Product['variants'] }), product('PN300', 'Μενταγιόν', { variants: [{ suffix: 'P', description: 'Πατίνα' }, { suffix: 'X', description: 'Επίχρυσο' }] as Product['variants'] }), product('ST900', 'Εξάρτημα', { is_component: true })];
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, enabled: false } } });
 const auth = { user: { id: 'u1' }, profile: { id: 'u1', role: 'admin', full_name: 'Δοκιμαστικός χρήστης' }, signOut: () => undefined } as any;

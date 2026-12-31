@@ -234,6 +234,7 @@
 @layer base {
   .ilios-card-enter { animation: ilios-card-enter 420ms var(--ease-settle) backwards; }
   .ilios-value-in { display: inline-block; animation: ilios-value-in 220ms var(--ease-settle); }
+  .ilios-veil-soft { animation: ilios-veil-in 160ms ease; }
   .ilios-panel-in { animation: ilios-value-in 320ms var(--ease-settle); }
   .ilios-photo-in { animation: ilios-photo-in 260ms ease-out; }
   .ilios-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 240ms var(--ease-settle), opacity 180ms ease; }

@@ -1,4 +1,3 @@
-import { productTraitTest } from '../../utils/skuTraits';
 import { Customer, Order, OrderItem, Product, ProductVariant, VatRegime } from '../../types';
 import { normalizedIncludes } from '../../utils/greekSearch';
 import { getVariantComponents } from '../../utils/pricingEngine';
@@ -34,6 +33,14 @@ export function addMobileOrderBuilderItem(items: OrderItem[], added: OrderItem):
   const index = items.findIndex((item) => getOrderItemMatchKey(item) === key);
   if (index < 0) return [added, ...items];
   return items.map((item, position) => position === index ? { ...item, quantity: item.quantity + added.quantity } : item);
+}
+
+/** Takes back what {@link addMobileOrderBuilderItem} added. */
+export function undoMobileOrderBuilderItem(items: OrderItem[], added: OrderItem): OrderItem[] {
+  const key = getOrderItemMatchKey(added);
+  return items
+    .map((item) => getOrderItemMatchKey(item) === key ? { ...item, quantity: item.quantity - added.quantity } : item)
+    .filter((item) => item.quantity > 0);
 }
 
 export function buildMobileOrderBuilderItems(
@@ -99,17 +106,6 @@ export function buildMobileOrderBuilderEditStoneOptions(
   editFinish: string,
 ) {
   return editVariantsByFinish[editFinish] || [];
-}
-
-export function buildMobileOrderBuilderProductSuggestions(products: Product[], term: string) {
-  const normalizedTerm = term.trim().toUpperCase();
-  if (normalizedTerm.length < 2) return [];
-  if (isSpecialCreationSku(normalizedTerm)) return [];
-
-  const sellable = products.filter((product) => !product.is_component);
-  const byCode = sellable.filter((product) => product.sku.startsWith(normalizedTerm) || (normalizedTerm.length >= 3 && product.sku.includes(normalizedTerm)));
-  const hasTraits = byCode.length === 0 ? productTraitTest(normalizedTerm) : null;
-  return (hasTraits ? sellable.filter(hasTraits) : byCode).slice(0, 10);
 }
 
 export function buildMobileOrderBuilderCustomerSuggestions(customers: Customer[] | undefined, customerName: string) {
