@@ -55,7 +55,12 @@ describe('USB labels', () => {
                 expect(y+h).toBeLessThanOrEqual(72);
             }
             const sun = rects.slice(1).filter(([x]) => x >= 490);
-            expect(sun).toHaveLength(167);
+            expect(sun).toHaveLength(138);
+            const dots = new Set(sun.map(([x, y]) => x + ',' + y));
+            for (const [x, y] of sun) {
+                // A solid 2 x 2 patch would thicken the hairline on the ribbon.
+                expect(dots.has((x+1)+','+y) && dots.has(x+','+(y+1)) && dots.has((x+1)+','+(y+1))).toBe(false);
+            }
             expect(new Set(sun.map(([,y]) => y)).size).toBe(26);
             expect(sun.some(([x,y]) => x === 504 && y === 43)).toBe(false);
             expect(Math.min(...sun.map(([,y]) => y))).toBe(31);
