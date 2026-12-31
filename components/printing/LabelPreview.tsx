@@ -1,4 +1,6 @@
-import React, { useId, useMemo } from 'react';
+import React, { useId, useMemo, useState } from 'react';
+import BarcodeView from '../BarcodeView';
+import { INITIAL_SETTINGS } from '../../constants';
 import { buildLabelText } from '../../features/printing/labelText';
 import type { PrintLabelItem } from '../../features/printing/printTypes';
 import { readRetailRoll, type RetailRoll } from '../../features/printing/retailRolls';
@@ -48,8 +50,34 @@ type Props = Omit<PrintLabelItem, 'quantity' | 'format'> & {
     className?: string;
 };
 
-/** A label as it comes out of the printer: the same dots that are sent to it, on the shape of the real paper. */
-export default function LabelPreview({ format, settings, roll: rollProp, className, product, variant, size, showPrice, priceTier, codifiedPrice, labelOverrides }: Props) {
+/** Station availability is resolved at print time. This disclosure previews the fallback;
+ * it never selects a printer, queries a station or submits a job. */
+export default function LabelPreview(props: Props) {
+    return props.format === 'standard' ? <StandardPreview {...props} /> : <ThermalPreview {...props} />;
+}
+
+function StandardPreview(props: Props) {
+    const [expanded, setExpanded] = useState(false);
+    const id = useId();
+    const { settings, className, roll: _roll, ...label } = props;
+    return (
+        <div className={`flex min-w-0 w-full flex-col items-center ${className ?? 'max-w-64'}`}>
+            <ThermalPreview {...props} />
+            <button type="button" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(open => !open)}
+                className="mt-1 rounded px-2 py-1 text-xs font-medium text-slate-700 underline underline-offset-2 focus-visible:outline-2 print:hidden">
+                Προεπισκόπηση μέσω browser
+            </button>
+            <div id={id} hidden={!expanded} data-browser-label-preview="" className="max-w-full overflow-x-auto print:hidden">
+                {expanded && <BarcodeView {...label} settings={settings}
+                    width={settings?.barcode_width_mm ?? INITIAL_SETTINGS.barcode_width_mm}
+                    height={settings?.barcode_height_mm ?? INITIAL_SETTINGS.barcode_height_mm} />}
+            </div>
+        </div>
+    );
+}
+
+/** The dots sent to the thermal station, on the shape of the real paper. */
+function ThermalPreview({ format, settings, roll: rollProp, className, product, variant, size, showPrice, priceTier, codifiedPrice, labelOverrides }: Props) {
     const clip = useId();
     const roll = rollProp ?? readRetailRoll(settings?.retail_label_roll);
     const paper = format === 'retail' ? RETAIL[roll] : SATO;

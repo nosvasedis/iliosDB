@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React, { useState } from 'react';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,11 +12,13 @@ vi.mock('../../components/OrderInvoiceView', () => ({ default: ({ order }: any) 
 vi.mock('../../components/OfferPrintView', () => ({ default: ({ offer }: any) => <p>offer {offer.id}</p> }));
 vi.mock('../../components/BarcodeView', async (importOriginal) => {
   const { default: BarcodeView } = await importOriginal<typeof import('../../components/BarcodeView')>();
-  return { default: (props: React.ComponentProps<typeof BarcodeView>) => props.format === 'retail'
+  return { default: (props: React.ComponentProps<typeof BarcodeView>) => props.format !== 'simple'
     ? <BarcodeView {...props} /> : <p>label {props.product.sku}</p> };
 });
 vi.mock('../../components/ProformaPrintView', () => ({ default: ({ document }: any) => <p>proforma {document.id}</p> }));
 vi.mock('../../components/LegalDocumentPrintView', () => ({ default: ({ document }: any) => <p data-legal-print-pagination-ready={String(!document.stillPaginating)}>legal {document.id}</p> }));
+import LabelPreview from '../../components/printing/LabelPreview';
+import { INITIAL_SETTINGS } from '../../constants';
 import { PrintManager } from '../../components/PrintManager';
 import LegalOnlyPrintManager from '../../components/LegalOnlyPrintManager';
 import { PRINT_PRINTER_TOP_SAFE_INSET } from '../../utils/printPageStyles';
@@ -254,7 +256,8 @@ const retail = (sku: string, override?: string) => ({
 });
 function canvasForLabels() {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-    fillRect: () => {}, fillText: () => {},
+    fillRect: () => {}, fillText: () => {}, translate: () => {}, putImageData: () => {},
+    getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     measureText: (s: string) => ({ width: s.length * 8, actualBoundingBoxAscent: 10 }),
   } as any);
   vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,fixture');
@@ -353,4 +356,36 @@ describe.each([{ manager: 'full app', legalOnly: false }, { manager: 'legal page
 it('ships the bank logo of the legal documents as a real WebP image', () => {
   const logo = readFileSync('public/nbg-logo-black.webp');
   expect([logo.subarray(0, 4), logo.subarray(8, 12)].map(String)).toEqual(['RIFF', 'WEBP']);
+});
+
+it('shows the same standard label as the actual browser handoff without starting a print from the preview', async () => {
+  canvasForLabels();
+  const settings = { ...INITIAL_SETTINGS, barcode_width_mm: 56, barcode_height_mm: 24 };
+  const sku = 'RN150';
+  const item = { product: { sku, prefix: 'RN', selling_price: 32 }, variant: { suffix: 'P', description: 'Πατίνα' },
+    format: 'standard' as const, size: '53', showPrice: true, priceTier: 'wholesale' as const,
+    codifiedPrice: true, labelOverrides: { displaySku: 'ΔΕΙΓΜΑ', price: '140309' }, quantity: 1 };
+  const { dialogs } = mount(<><Host /><LabelPreview {...item as any} settings={settings} /></>);
+  expect(document.querySelector('svg[data-label-preview=standard] image')).not.toBeNull();
+  expect(document.querySelector('[data-browser-label-preview] .label-container')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Προεπισκόπηση μέσω browser' }));
+  await change(() => {});
+  const preview = document.querySelector<HTMLElement>('[data-browser-label-preview] .label-container')!;
+  expect(preview.style.width).toBe('56mm');
+  expect(preview.style.height).toBe('24mm');
+  expect(preview.textContent).toContain('ΔΕΙΓΜΑ');
+  expect(preview.textContent).toContain('140309');
+  expect(preview.textContent).toContain('No53');
+  const qr = preview.querySelector('img')?.src;
+  expect(qr).toMatch(/^data:image\/svg\+xml/);
+  expect(dialogs).toEqual([]);
+  await change(() => set.setSettings(settings));
+  await change(() => set.setPrintItems([item]));
+  await wait(1500);
+  expect(dialogs).toHaveLength(1);
+  const handedOff = new DOMParser().parseFromString(lastHtml, 'text/html').querySelector('.label-container');
+  expect(handedOff?.outerHTML).toBe(preview.outerHTML);
+  fireEvent.click(screen.getByRole('button', { name: 'Προεπισκόπηση μέσω browser' }));
+  expect(document.querySelector('[data-browser-label-preview] .label-container')).toBeNull();
+  expect(dialogs).toHaveLength(1);
 });
