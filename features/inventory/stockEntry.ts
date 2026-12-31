@@ -159,12 +159,6 @@ export function planConsignmentDraws(
   });
 }
 
-export function describeConsignmentDraw(plan: ConsignmentDrawPlan): string {
-  if (plan.direct === 0) return 'Όλα από αποθήκη';
-  if (plan.fromStock === 0) return 'Νέα καταχώριση (δεν υπάρχουν στην αποθήκη)';
-  return `${plan.fromStock} από αποθήκη · ${plan.direct} νέα καταχώριση`;
-}
-
 export interface StockEntryLineDraft {
   productSku: string;
   variantSuffix: string;

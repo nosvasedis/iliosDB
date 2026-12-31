@@ -13,13 +13,6 @@ export function variantHasMetalFinish(suffix: string, gender?: Product['gender']
   return METAL_FINISH_CODES.includes(finish.code as typeof METAL_FINISH_CODES[number]);
 }
 
-/** Product has only λουστρέ-family variants (no P/X/D/H metal finishes), per Μητρώο Κωδικών. */
-export function isLustreOnlyProduct(product: Product): boolean {
-  const variants = product.variants || [];
-  if (!variants.length) return true;
-  return variants.every((variant) => !variantHasMetalFinish(variant.suffix, product.gender));
-}
-
 /**
  * A bare SKU is selectable when it is itself a real catalog variant (explicit
  * empty suffix / λουστρέ), or when the product has only one possible choice.

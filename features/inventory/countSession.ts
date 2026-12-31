@@ -812,12 +812,6 @@ export function parseInventoryCountSessionDraft(
   };
 }
 
-export function estimateInventoryCountDraftBytes(
-  session: InventoryCountSessionDraft,
-): number {
-  return new TextEncoder().encode(serializeInventoryCountSessionDraft(session)).byteLength;
-}
-
 function validateTargetedBalance(balance: InventoryPostingBalance): void {
   if (
     !Number.isFinite(balance.onHand)

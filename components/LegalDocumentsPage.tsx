@@ -12,7 +12,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Archive,
-  ArrowRight,
   BadgeCheck,
   Briefcase,
   Building2,
@@ -47,11 +46,10 @@ import {
   XCircle,
   type LucideIcon,
 } from 'lucide-react';
-import { AadeVatRegistryResult, Customer, Material, Product, LegalArchiveLineMatch, LegalArchiveRecord, LegalCarrier, LegalDocument, LegalDocumentKind, LegalDocumentLine, LegalEnvironment, LegalExternalItemAlias, LegalNumberingAlignmentPreview, LegalNumberingSequence, LegalOrderLineAllocation, LegalOrderLinkMode, LegalPartyAddress, LegalRegistryConnectionStatus, LegalSettings, ProformaDocument, ProformaDocumentLine } from '../types';
+import { AadeVatRegistryResult, Customer, Material, Product, LegalArchiveLineMatch, LegalArchiveRecord, LegalCarrier, LegalDocument, LegalDocumentKind, LegalDocumentLine, LegalEnvironment, LegalExternalItemAlias, LegalNumberingSequence, LegalOrderLineAllocation, LegalOrderLinkMode, LegalPartyAddress, LegalRegistryConnectionStatus, LegalSettings, ProformaDocument, ProformaDocumentLine } from '../types';
 import DesktopPageHeader from './DesktopPageHeader';
-import { DIALOG, DialogFooter, DialogHeader, MetricStrip, OVERLAY, PageTabs, StatusPill, TABLE_HEAD, TABLE_ROW, type Tone as KitTone } from './ui/kit';
+import { MetricStrip, PageTabs, StatusPill, TABLE_HEAD, TABLE_ROW, type Tone as KitTone } from './ui/kit';
 import EmptyState from './ui/EmptyState';
-import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import SkuProductPicker, { SkuProductSelection } from './legal/SkuProductPicker';
 import SystemItemsSettings from './legal/SystemItemsSettings';
 import EnvironmentSwitch from './legal/EnvironmentSwitch';
@@ -712,179 +710,6 @@ const SettingsGroup = ({
   </div>
 );
 
-type NumberingAlignmentStatus = 'loading' | 'ready' | 'applying';
-
-interface NumberingAlignmentModalProps {
-  isOpen: boolean;
-  status: NumberingAlignmentStatus;
-  preview: LegalNumberingAlignmentPreview | null;
-  error: string | null;
-  onClose: () => void;
-  onRetry: () => void;
-  onApply: () => void;
-}
-
-/** One foldable group of series in the numbering check. */
-const SeriesGroup = ({ title, count, open, children }: { title: string; count: number; open?: boolean; children: React.ReactNode }) => (
-  <details className="group border-t border-slate-200 last:border-b" open={open}>
-    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-slate-900 [&::-webkit-details-marker]:hidden">
-      <ChevronRight size={16} className="shrink-0 text-slate-400 transition-transform group-open:rotate-90" aria-hidden />
-      {title} <span className="font-medium tabular-nums text-slate-500">{formatNumber(count)}</span>
-    </summary>
-    <div className="space-y-3 pb-4 pl-6 text-sm text-slate-900">{children}</div>
-  </details>
-);
-
-const NumberingAlignmentModal = ({
-  isOpen,
-  status,
-  preview,
-  error,
-  onClose,
-  onRetry,
-  onApply,
-}: NumberingAlignmentModalProps) => {
-  const isBusy = status === 'loading' || status === 'applying';
-  useEscapeToClose(onClose, !isOpen || isBusy);
-  if (!isOpen) return null;
-
-  const hasChanges = !!preview?.changes.length;
-  const generatedAt = preview?.generated_at
-    ? new Date(preview.generated_at).toLocaleString('el-GR')
-    : null;
-  const describe = (entry: LegalNumberingAlignmentPreview['changes'][number]) =>
-    `${getLegalDocumentKindLabel(entry.document_kind, entry.aade_document_type)} · σειρά «${entry.series}» · τύπος ${entry.aade_document_type}`;
-
-  return (
-    <div
-      className={`fixed inset-0 z-260 flex items-center justify-center p-3 print:hidden sm:p-6 ${OVERLAY}`}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="numbering-alignment-title"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !isBusy) onClose();
-      }}
-    >
-      <section className={`w-full max-w-3xl ${DIALOG}`}>
-        <DialogHeader
-          icon={Hash}
-          titleId="numbering-alignment-title"
-          title="Ευθυγράμμιση αρίθμησης με το Αρχείο"
-          description="Έλεγχος των ενεργών σειρών απέναντι στα παραστατικά που έχουν ήδη καταχωρηθεί."
-          onClose={onClose}
-          closeDisabled={isBusy}
-        />
-
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">
-          {status === 'loading' && (
-            <div className="flex min-h-64 flex-col items-center justify-center gap-3 text-center" role="status">
-              <Spinner size={28} className="text-slate-500" />
-              <div>
-                <div className="font-semibold text-slate-900">Έλεγχος τρέχουσας αρίθμησης</div>
-                <div className="mt-1 text-sm text-slate-500">Δεν γίνεται καμία αλλαγή σε αυτό το στάδιο.</div>
-              </div>
-            </div>
-          )}
-
-          {status !== 'loading' && error && (
-            <Notice tone="red" icon={AlertTriangle} role="alert" title="Ο έλεγχος δεν ολοκληρώθηκε" className="mb-5">{error}</Notice>
-          )}
-
-          {status !== 'loading' && preview && (
-            <div className="space-y-5">
-              <Notice
-                tone={hasChanges ? 'amber' : 'emerald'}
-                icon={hasChanges ? AlertTriangle : CheckCircle2}
-                title={hasChanges
-                  ? `${formatNumber(preview.changes.length)} ${preview.changes.length === 1 ? 'σειρά χρειάζεται' : 'σειρές χρειάζονται'} ενημέρωση`
-                  : 'Η αρίθμηση είναι ήδη ασφαλής'}
-              >
-                {hasChanges
-                  ? 'Το «Επόμενο» θα αυξηθεί μόνο όπου το Αρχείο έχει ήδη μεγαλύτερο Α/Α. Δεν μειώνεται ποτέ.'
-                  : 'Καμία ενεργή σειρά δεν βρίσκεται πίσω από το τρέχον Αρχείο.'}
-                {generatedAt && <div className="mt-1 text-xs">Έλεγχος: {generatedAt}</div>}
-              </Notice>
-
-              {hasChanges && (
-                <section>
-                  <h3 className="mb-2 text-sm font-semibold text-slate-900">Προτεινόμενες αλλαγές</h3>
-                  <ul className="divide-y divide-slate-100 border-y border-slate-200">
-                    {preview.changes.map((entry) => (
-                      <li key={entry.sequence_id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium text-slate-900">{describe(entry)}</div>
-                          <div className="mt-0.5 text-xs text-slate-500">
-                            Μέγιστος Α/Α Αρχείου: {entry.max_aa ?? '—'} · {formatNumber(entry.document_count)} εγγραφές
-                          </div>
-                        </div>
-                        <dl className="flex shrink-0 items-end gap-3 tabular-nums">
-                          <div className="sm:text-right">
-                            <dt className="text-xs text-slate-500">Τώρα</dt>
-                            <dd className="text-lg font-medium text-slate-600">{entry.current_next_aa}</dd>
-                          </div>
-                          <ArrowRight size={16} className="mb-1.5 text-slate-400" aria-hidden />
-                          <div className="sm:text-right">
-                            <dt className="text-xs text-slate-500">Νέο επόμενο</dt>
-                            <dd className="text-lg font-semibold text-amber-700">{entry.proposed_next_aa}</dd>
-                          </div>
-                        </dl>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-
-              <div>
-                <SeriesGroup title="Ήδη ασφαλείς" count={preview.already_safe.length} open={!hasChanges}>
-                  {preview.already_safe.length ? preview.already_safe.map((entry) => (
-                    <div key={entry.sequence_id}>
-                      {describe(entry)}
-                      <div className="text-xs text-slate-500">Επόμενο {entry.current_next_aa} · μέγιστος Α/Α {entry.max_aa ?? '—'}</div>
-                    </div>
-                  )) : <div className="text-slate-500">Καμία σειρά με υπάρχον ιστορικό.</div>}
-                </SeriesGroup>
-                <SeriesGroup title="Νέες σειρές" count={preview.new_namespaces.length}>
-                  {preview.new_namespaces.length ? preview.new_namespaces.map((entry) => (
-                    <div key={entry.sequence_id}>
-                      {describe(entry)}
-                      <div className="text-xs text-slate-500">Ξεκινά ανεξάρτητα από επόμενο {entry.current_next_aa}.</div>
-                    </div>
-                  )) : <div className="text-slate-500">Καμία.</div>}
-                </SeriesGroup>
-                <SeriesGroup title="Ιστορικές σειρές" count={preview.historical_series.length}>
-                  {preview.historical_series.length ? preview.historical_series.map((entry) => (
-                    <div key={`${entry.active_sequence_id}-${entry.series_key}`}>
-                      {getLegalDocumentKindLabel(entry.document_kind, entry.aade_document_type)} · σειρά «{entry.series}»
-                      <div className="text-xs text-slate-500">
-                        {formatNumber(entry.document_count)} εγγραφές · μέγιστος Α/Α {entry.max_aa ?? '—'} · δεν επηρεάζει τη σειρά «{entry.active_series}»
-                      </div>
-                    </div>
-                  )) : <div className="text-slate-500">Καμία.</div>}
-                </SeriesGroup>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <DialogFooter>
-          <ActionButton variant="secondary" onClick={onClose} disabled={isBusy}>Κλείσιμο</ActionButton>
-          {status !== 'loading' && error && (
-            <ActionButton variant="secondary" onClick={onRetry} disabled={isBusy}>
-              <RefreshCw size={16} /> Νέος έλεγχος
-            </ActionButton>
-          )}
-          {preview && hasChanges && !error && (
-            <ActionButton onClick={onApply} disabled={isBusy}>
-              {status === 'applying' ? <Spinner size={16} /> : <ShieldCheck size={16} />}
-              {status === 'applying' ? 'Εφαρμογή…' : 'Εφαρμογή ασφαλών αλλαγών'}
-            </ActionButton>
-          )}
-        </DialogFooter>
-      </section>
-    </div>
-  );
-};
-
 export default function LegalDocumentsPage({
   products: suppliedProducts,
   materials = [],
@@ -934,12 +759,6 @@ export default function LegalDocumentsPage({
     createdDocument: LegalDocument | null;
     error: string | null;
   }>({ proforma: null, lines: [], step: 'preview', createdDocument: null, error: null });
-  const [numberingAlignmentModal, setNumberingAlignmentModal] = useState<{
-    isOpen: boolean;
-    status: NumberingAlignmentStatus;
-    preview: LegalNumberingAlignmentPreview | null;
-    error: string | null;
-  }>({ isOpen: false, status: 'ready', preview: null, error: null });
   const [syncDraft, setSyncDraft] = useState({
     dateFrom: today(),
     dateTo: today(),
@@ -973,7 +792,6 @@ export default function LegalDocumentsPage({
   const [inspectionPinDraft, setInspectionPinDraft] = useState('');
   const [inspectionPinConfirm, setInspectionPinConfirm] = useState('');
   const settingsSecretClickRef = useRef({ count: 0, timer: null as ReturnType<typeof setTimeout> | null });
-  const numberingAlignmentRequestRef = useRef(0);
   const archivePublicVatLookupCacheRef = useRef(
     new Map<string, Promise<AadeVatRegistryResult>>(),
   );
@@ -2031,64 +1849,6 @@ export default function LegalDocumentsPage({
   const handleOpenConvertedInvoice = () => {
     closeConvertModal();
     setActiveTab('new');
-  };
-
-  const promptLegalNumberingAlignment = async (options?: { silentIfUpToDate?: boolean }) => {
-    const requestId = ++numberingAlignmentRequestRef.current;
-    if (!options?.silentIfUpToDate) {
-      setNumberingAlignmentModal({ isOpen: true, status: 'loading', preview: null, error: null });
-    }
-
-    try {
-      const preview = await legalRepository.previewNumberingAlignment();
-      if (requestId !== numberingAlignmentRequestRef.current) return;
-      if (!preview.changes.length && options?.silentIfUpToDate) return;
-      setNumberingAlignmentModal({ isOpen: true, status: 'ready', preview, error: null });
-    } catch (error: any) {
-      if (requestId !== numberingAlignmentRequestRef.current) return;
-      const message = error?.message || 'Δεν ολοκληρώθηκε ο έλεγχος της τρέχουσας αρίθμησης.';
-      if (options?.silentIfUpToDate) {
-        showToast(message, 'error');
-        return;
-      }
-      setNumberingAlignmentModal({ isOpen: true, status: 'ready', preview: null, error: message });
-    }
-  };
-
-  const closeLegalNumberingAlignment = () => {
-    if (numberingAlignmentModal.status === 'applying') return;
-    numberingAlignmentRequestRef.current += 1;
-    setNumberingAlignmentModal({ isOpen: false, status: 'ready', preview: null, error: null });
-  };
-
-  const applyLegalNumberingAlignment = async () => {
-    const preview = numberingAlignmentModal.preview;
-    if (!preview?.changes.length || numberingAlignmentModal.status === 'applying') return;
-
-    setNumberingAlignmentModal((current) => ({ ...current, status: 'applying', error: null }));
-    try {
-      const result = await legalRepository.applyNumberingAlignment(preview.preview_token);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: legalKeys.documents() }),
-        queryClient.invalidateQueries({ queryKey: legalKeys.sequences() }),
-      ]);
-      numberingAlignmentRequestRef.current += 1;
-      setNumberingAlignmentModal({ isOpen: false, status: 'ready', preview: null, error: null });
-      showToast(
-        result.applied.length
-          ? `Η αρίθμηση ενημερώθηκε με τα τρέχοντα δεδομένα: ${result.applied
-              .map((item) => `${item.series} ${item.old_next_aa} → ${item.new_next_aa}`)
-              .join(', ')}.`
-          : 'Δεν χρειάστηκε αλλαγή. Η βάση επανέλεγξε την αρίθμηση.',
-        result.applied.length ? 'success' : 'info',
-      );
-    } catch (error: any) {
-      setNumberingAlignmentModal((current) => ({
-        ...current,
-        status: 'ready',
-        error: error?.message || 'Δεν εφαρμόστηκε η ευθυγράμμιση αρίθμησης. Εκτελέστε νέο έλεγχο.',
-      }));
-    }
   };
 
   const handleSyncTransmitted = async () => {
@@ -4785,15 +4545,6 @@ export default function LegalDocumentsPage({
         onClose={closeConvertModal}
         onOpenInvoice={handleOpenConvertedInvoice}
         money={money}
-      />
-      <NumberingAlignmentModal
-        isOpen={numberingAlignmentModal.isOpen}
-        status={numberingAlignmentModal.status}
-        preview={numberingAlignmentModal.preview}
-        error={numberingAlignmentModal.error}
-        onClose={closeLegalNumberingAlignment}
-        onRetry={() => void promptLegalNumberingAlignment()}
-        onApply={() => void applyLegalNumberingAlignment()}
       />
     </div>
   );

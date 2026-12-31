@@ -1290,52 +1290,6 @@ export interface LegalNumberingSequence {
   updated_at?: string;
 }
 
-export interface LegalNumberingAlignmentEntry {
-  sequence_id: string;
-  document_kind: LegalDocumentKind;
-  aade_document_type: AadeIssuableDocumentType;
-  series: string;
-  series_key: string;
-  current_next_aa: number;
-  max_aa?: number | null;
-  proposed_next_aa: number;
-  document_count: number;
-}
-
-export interface LegalNumberingHistoricalSeries {
-  active_sequence_id: string;
-  document_kind: LegalDocumentKind;
-  aade_document_type: AadeIssuableDocumentType;
-  active_series: string;
-  series: string;
-  series_key: string;
-  document_count: number;
-  max_aa?: number | null;
-  status_counts: Partial<Record<LegalDocumentStatus, number>>;
-  is_no_series_namespace: boolean;
-}
-
-export interface LegalNumberingAlignmentPreview {
-  preview_token: string;
-  generated_at: string;
-  changes: LegalNumberingAlignmentEntry[];
-  already_safe: LegalNumberingAlignmentEntry[];
-  new_namespaces: LegalNumberingAlignmentEntry[];
-  historical_series: LegalNumberingHistoricalSeries[];
-}
-
-export interface LegalNumberingAlignmentAppliedEntry {
-  sequence_id: string;
-  series: string;
-  old_next_aa: number;
-  new_next_aa: number;
-}
-
-export interface LegalNumberingAlignmentResult {
-  applied: LegalNumberingAlignmentAppliedEntry[];
-  preview: LegalNumberingAlignmentPreview;
-}
-
 export interface LegalCarrier {
   id: string;
   name: string;

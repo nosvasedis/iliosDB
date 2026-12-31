@@ -87,9 +87,6 @@ export const getSkuFinishTextColor = (finishCode: string): string =>
 export const getSkuFinishBadgeSurface = (finishCode: string): string =>
     SKU_FINISH_BADGE_SURFACES[finishCode] || SKU_FINISH_BADGE_SURFACES[''];
 
-export const getSkuFinishCardTheme = (finishCode: string): SkuFinishCardTheme =>
-    SKU_FINISH_CARD_THEMES[finishCode] || SKU_FINISH_CARD_THEMES[''];
-
 export const getSkuStoneTextColor = (stoneCode: string): string =>
     SKU_STONE_TEXT_COLORS[stoneCode] || 'text-emerald-500';
 

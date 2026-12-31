@@ -8,8 +8,6 @@ import {
   LegalDocument,
   LegalDocumentLine,
   LegalNumberingSequence,
-  LegalNumberingAlignmentPreview,
-  LegalNumberingAlignmentResult,
   LegalSettings,
   LegalTransmission,
   AadeCredentialSavePayload,
@@ -47,10 +45,6 @@ export const legalRepository = withProtectedWrites({
     api.lookupAfm(vatNumber),
   getSequences: (): Promise<LegalNumberingSequence[]> => api.getLegalNumberingSequences(),
   saveSequence: (sequence: LegalNumberingSequence): Promise<void> => api.saveLegalNumberingSequence(sequence),
-  previewNumberingAlignment: (): Promise<LegalNumberingAlignmentPreview> =>
-    api.previewLegalNumberingAlignment(),
-  applyNumberingAlignment: (expectedPreviewToken: string): Promise<LegalNumberingAlignmentResult> =>
-    api.applyLegalNumberingAlignment(expectedPreviewToken),
   getCarriers: (): Promise<LegalCarrier[]> => api.getLegalCarriers(),
   saveCarrier: (carrier: LegalCarrier): Promise<void> => api.saveLegalCarrier(carrier),
   getDocumentLinks: (sinceDate: string) => api.getLegalDocumentLinks(sinceDate),

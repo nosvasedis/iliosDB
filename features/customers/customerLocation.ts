@@ -722,9 +722,3 @@ export function matchesCategory(entry: Pick<CustomerDirectoryEntry, 'activity' |
   return true;
 }
 
-/** «Ενεργοί (Κορυφαίοι, Βασικοί) + Σε ύφεση». */
-export function categorySelectionLabel(selection: CategorySelection): string {
-  return selection.activities.map(activity => (activity === 'active' && selection.tiers.length
-    ? `${ACTIVITY_META.active.plural} (${selection.tiers.map(t => TIER_META[t].plural).join(', ')})`
-    : ACTIVITY_META[activity].plural)).join(' + ');
-}

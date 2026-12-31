@@ -343,26 +343,6 @@ export async function invalidateAndRefetchAfterShipmentChange(
     ]);
 }
 
-/**
- * Realtime does not replay database changes missed while the browser was asleep,
- * disconnected, or restoring persisted cache. On channel readiness, refetch only
- * active high-signal queries so visible order/production/catalog surfaces catch up
- * without polling or waking every cached query.
- */
-export function refetchRealtimeActiveQueries(queryClient: QueryClient): Promise<void> {
-    return refetchRealtimeDomains(queryClient, [
-        'products',
-        'collections',
-        'orders',
-        'production',
-        'deliveries',
-        'resources',
-        'inventory',
-        'consignments',
-        'repairs',
-    ]);
-}
-
 function refetchActiveRealtimeDomain(
     queryClient: QueryClient,
     domain: RealtimeInvalidationDomain,

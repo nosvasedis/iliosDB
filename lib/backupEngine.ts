@@ -2,10 +2,7 @@
 import {
     BackupEnvelope,
     BackupExportOptions,
-    BackupMeta,
     BackupRestoreOptions,
-    BACKUP_FORMAT_MARKER,
-    BACKUP_VERSION,
     ProgressCallback,
     resolveExportTables,
     resolveRestoreTables,
@@ -159,48 +156,6 @@ export async function patchLocalProductImages(
     return updated;
 }
 
-export interface BuildEnvelopeParams {
-    tableData: Record<string, any[]>;
-    failedTables: string[];
-    options: BackupExportOptions;
-    images: Record<string, string>;
-    failedImages: string[];
-    config: Record<string, string>;
-    extras: Record<string, unknown>;
-    syncQueue: any[];
-    isLocalMode: boolean;
-}
-
-export function buildBackupEnvelope(params: BuildEnvelopeParams): BackupEnvelope {
-    const { tableData, failedTables, options, images, failedImages, config, extras, syncQueue, isLocalMode } = params;
-    const tableCounts: Record<string, number> = {};
-    for (const [key, arr] of Object.entries(tableData)) {
-        tableCounts[key] = arr.length;
-    }
-
-    const meta: BackupMeta = {
-        version: BACKUP_VERSION,
-        format: BACKUP_FORMAT_MARKER,
-        created_at: new Date().toISOString(),
-        table_counts: tableCounts,
-        image_count: Object.keys(images).length,
-        failed_images: failedImages,
-        failed_tables: failedTables,
-        total_tables: Object.keys(tableData).length,
-        is_local_mode: isLocalMode,
-        export_options: options,
-    };
-
-    const envelope: BackupEnvelope = { _meta: meta, tables: tableData };
-
-    if (options.includeConfig && Object.keys(config).length > 0) envelope._config = config;
-    if (options.includeImages && Object.keys(images).length > 0) envelope._images = images;
-    if (options.includeSyncQueue && syncQueue.length > 0) envelope._sync_queue = syncQueue;
-    if (options.includeLocalExtras && Object.keys(extras).length > 0) envelope._extras = extras;
-
-    return envelope;
-}
-
 export function prepareExportPlan(options: BackupExportOptions) {
     const tables = resolveExportTables(options);
     const includeImages = options.includeImages && tables.includes('products');
@@ -276,18 +231,6 @@ export function buildRestoreImpact(
             ? BACKUP_TABLE_REGISTRY.map((entry) => entry.table).filter((table) => target.has(table))
             : [],
     };
-}
-
-export function assertMutationSucceeded(
-    result: { error?: { message?: string; code?: string } | null } | null | undefined,
-    table: string,
-    operation: string,
-): void {
-    if (!result) throw new Error(`${table}: ${operation} returned no result`);
-    if (result.error) {
-        const code = result.error.code ? ` (${result.error.code})` : '';
-        throw new Error(`${table}: ${operation} failed${code}: ${result.error.message ?? 'unknown error'}`);
-    }
 }
 
 export function mergeRowsByConflict<T extends Record<string, any>>(

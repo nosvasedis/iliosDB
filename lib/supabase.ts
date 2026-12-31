@@ -7,7 +7,7 @@ import { INTERNAL_CUSTOMER_ID, INTERNAL_CUSTOMER_NAME, isReservedCustomerName, i
 import { pricingRulesMatch, validatePricingRules, getWholesaleMethod } from '../utils/pricingRules';
 
 import { createClient } from '@supabase/supabase-js';
-import { CalendarDayEvent, GlobalSettings, Material, Product, Mold, ProductVariant, RecipeItem, Gender, PlatingType, Collection, Order, OrderItem, ProductionBatch, OrderStatus, ProductionStage, Customer, Warehouse, Supplier, BatchType, MaterialType, PriceSnapshot, PriceSnapshotItem, ProductionType, Offer, SupplierOrder, AuditLog, VatRegime, OrderDeliveryPlan, OrderDeliveryReminder, OrderShipment, OrderShipmentItem, BatchStageHistoryEntry, SyncOfflineResult, LegalSettings, LegalSystemItem, LegalEnvironment, LegalNumberingSequence, LegalNumberingAlignmentPreview, LegalNumberingAlignmentResult, LegalCarrier, LegalDocument, LegalDocumentLine, LegalTransmission, LegalDeliveryEvent, AadeProxyResult, AadeCredentialStatus, AadeCredentialSavePayload, AadeRegistryCredentialSavePayload, AadeVatRegistryResult, PublicVatLookupResult, LegalRegistryConnectionStatus, ProformaDocument, ProformaDocumentLine, LegalSyncParams, LegalSyncRun, AadeDocumentType, LegalExternalItemAlias, LegalOrderLinkMode, LegalOrderLineAllocation } from '../types';
+import { CalendarDayEvent, GlobalSettings, Material, Product, Mold, ProductVariant, RecipeItem, Gender, PlatingType, Collection, Order, OrderItem, ProductionBatch, OrderStatus, ProductionStage, Customer, Warehouse, Supplier, BatchType, MaterialType, PriceSnapshot, PriceSnapshotItem, ProductionType, Offer, SupplierOrder, AuditLog, VatRegime, OrderDeliveryPlan, OrderDeliveryReminder, OrderShipment, OrderShipmentItem, BatchStageHistoryEntry, SyncOfflineResult, LegalSettings, LegalSystemItem, LegalEnvironment, LegalNumberingSequence, LegalCarrier, LegalDocument, LegalDocumentLine, LegalTransmission, LegalDeliveryEvent, AadeProxyResult, AadeCredentialStatus, AadeCredentialSavePayload, AadeRegistryCredentialSavePayload, AadeVatRegistryResult, PublicVatLookupResult, LegalRegistryConnectionStatus, ProformaDocument, ProformaDocumentLine, LegalSyncParams, LegalSyncRun, AadeDocumentType, LegalExternalItemAlias, LegalOrderLinkMode, LegalOrderLineAllocation } from '../types';
 import { INITIAL_SETTINGS, MOCK_MATERIALS, requiresAssemblyStage, requiresSettingStage } from '../constants';
 import { getVariantComponents } from '../utils/pricingEngine';
 import { variantStoneNeedsSetting, ZIRCON_CODES } from '../features/products/multicolorStones';
@@ -428,22 +428,6 @@ async function fetchWithTimeout(query: any, timeoutMs: number = 3000, signal?: A
         throw err;
     } finally {
         if (timer) clearTimeout(timer);
-    }
-}
-
-/** Exported for unit tests — races a thenable against a timeout and aborts via AbortController. */
-export async function fetchWithTimeoutAndAbort(
-    start: (signal: AbortSignal) => Promise<any>,
-    timeoutMs: number,
-): Promise<any> {
-    const controller = new AbortController();
-    try {
-        return await fetchWithTimeout(start(controller.signal), timeoutMs, controller.signal);
-    } catch (err) {
-        if (!controller.signal.aborted) {
-            controller.abort();
-        }
-        throw err;
     }
 }
 
@@ -1542,30 +1526,6 @@ const apiMethods = {
             ...sequence,
             updated_at: new Date().toISOString(),
         }, { onConflict: 'id', noSelect: true });
-    },
-
-    previewLegalNumberingAlignment: async (): Promise<LegalNumberingAlignmentPreview> => {
-        if (isLocalMode || !navigator.onLine) {
-            throw new Error('Η ευθυγράμμιση απαιτεί ζωντανή σύνδεση με το Supabase.');
-        }
-        assertInspectionRpcAllowed('preview_legal_numbering_alignment');
-        const { data, error } = await supabase.rpc('preview_legal_numbering_alignment');
-        if (error) throw new Error(error.message || 'Δεν δημιουργήθηκε η προεπισκόπηση αρίθμησης.');
-        return data as LegalNumberingAlignmentPreview;
-    },
-
-    applyLegalNumberingAlignment: async (
-        expectedPreviewToken: string,
-    ): Promise<LegalNumberingAlignmentResult> => {
-        if (isLocalMode || !navigator.onLine) {
-            throw new Error('Η ευθυγράμμιση απαιτεί ζωντανή σύνδεση με το Supabase.');
-        }
-        assertInspectionRpcAllowed('apply_legal_numbering_alignment');
-        const { data, error } = await supabase.rpc('apply_legal_numbering_alignment', {
-            p_expected_preview_token: expectedPreviewToken,
-        });
-        if (error) throw new Error(error.message || 'Δεν εφαρμόστηκε η ευθυγράμμιση αρίθμησης.');
-        return data as LegalNumberingAlignmentResult;
     },
 
     getLegalCarriers: async (): Promise<LegalCarrier[]> => {

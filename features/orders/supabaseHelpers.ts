@@ -6,16 +6,6 @@ export interface OrderShipmentsSnapshot {
   items: OrderShipmentItem[];
 }
 
-export interface StockDeductionEntry {
-  table: 'products' | 'product_variants';
-  match: Record<string, string>;
-  updateData: Record<string, unknown>;
-  movementReason: string;
-  sku: string;
-  variantSuffix?: string | null;
-  qty: number;
-}
-
 export function buildOrderShipmentItemKey(
   sku: string,
   variantSuffix?: string | null,
@@ -98,64 +88,3 @@ export function checkStockForOrderItems(
   });
 }
 
-export function buildStockDeductionEntries(
-  orderId: string,
-  items: { sku: string; variant_suffix: string | null; qty: number; size_info?: string | null; cord_color?: string | null; enamel_color?: string | null }[],
-  allProducts: Product[]
-): StockDeductionEntry[] {
-  const movementReason = `Εκτέλεση από Stock — Παραγγελία #${orderId.slice(0, 12)}`;
-
-  const entries: StockDeductionEntry[] = [];
-  items.forEach((item) => {
-    if (item.qty <= 0) return [];
-    const product = allProducts.find((p) => p.sku === item.sku);
-    if (!product) return;
-
-    const variant = item.variant_suffix ? product.variants?.find((v) => v.suffix === item.variant_suffix) : null;
-
-    if (variant) {
-      const updateData: Record<string, unknown> = {
-        stock_qty: Math.max(0, (variant.stock_qty || 0) - item.qty),
-      };
-
-      if (item.size_info && variant.stock_by_size && typeof variant.stock_by_size === 'object') {
-        const newBySize = { ...variant.stock_by_size };
-        newBySize[item.size_info] = Math.max(0, (newBySize[item.size_info] || 0) - item.qty);
-        updateData.stock_by_size = newBySize;
-      }
-
-      entries.push({
-        table: 'product_variants',
-        match: { product_sku: item.sku, suffix: item.variant_suffix || '' },
-        updateData,
-        movementReason,
-        sku: item.sku,
-        variantSuffix: item.variant_suffix,
-        qty: item.qty,
-      });
-      return;
-    }
-
-    const updateData: Record<string, unknown> = {
-      stock_qty: Math.max(0, (product.stock_qty || 0) - item.qty),
-    };
-
-    if (item.size_info && (product as any).stock_by_size && typeof (product as any).stock_by_size === 'object') {
-      const newBySize = { ...(product as any).stock_by_size };
-      newBySize[item.size_info] = Math.max(0, (newBySize[item.size_info] || 0) - item.qty);
-      updateData.stock_by_size = newBySize;
-    }
-
-    entries.push({
-      table: 'products',
-      match: { sku: item.sku },
-      updateData,
-      movementReason,
-      sku: item.sku,
-      variantSuffix: item.variant_suffix,
-      qty: item.qty,
-    });
-  });
-
-  return entries;
-}

@@ -19,7 +19,6 @@ import {
   splitExpected,
   type BillingSplit,
 } from './financeMath';
-import { splitReceipt } from './receiptAllocation';
 import type {
   FinanceBilling,
   FinanceCustomerTerms,
@@ -356,6 +355,3 @@ export function buildPipeline(
   return { backlog: pair(backlogT, backlogX), backlogOrders, offers: pair(offerT, offerX), offerCount: pending.length };
 }
 
-/** Splits an amount the user is collecting into Τ/Χ the way the order is agreed. */
-export const suggestReceiptSplit = (income: OrderIncome, amount: number): MoneyPair =>
-  splitReceipt(income.remaining, amount, income.split.tPercent >= 50);

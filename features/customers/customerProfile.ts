@@ -298,14 +298,6 @@ export function seasonLabel(season: CustomerProfile['season']): string | null {
   return `${MONTH_SHORT[open - 1]} – ${MONTH_SHORT[close - 1]}`;
 }
 
-/** Whether a seasonal shop is open in the given month (1-12); wraps over the new year. */
-export function isOpenInMonth(season: CustomerProfile['season'], monthNumber: number): boolean {
-  if (!season || season.mode !== 'seasonal') return true;
-  const open = season.open_month ?? 4;
-  const close = season.close_month ?? 10;
-  return open <= close ? monthNumber >= open && monthNumber <= close : monthNumber >= open || monthNumber <= close;
-}
-
 export function isExclusivityActive(ex: CustomerExclusivity | null | undefined, now = Date.now()): ex is CustomerExclusivity {
   if (!ex?.enabled) return false;
   if (!ex.until) return true;

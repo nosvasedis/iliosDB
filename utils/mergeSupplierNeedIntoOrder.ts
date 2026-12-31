@@ -135,9 +135,6 @@ export function normalizeSupplierItemNotesForDisplay(notes: string | undefined):
     return lines.length ? lines.join('\n') : undefined;
 }
 
-/** @deprecated Use normalizeSupplierItemNotesForDisplay */
-export const filterOrderNotesFromItemNotes = normalizeSupplierItemNotesForDisplay;
-
 function noteLinesFromRequirements(
     requirements?: { customer: string; quantity?: number; orderNote?: string; itemNote?: string; productionNote?: string }[]
 ): string[] {

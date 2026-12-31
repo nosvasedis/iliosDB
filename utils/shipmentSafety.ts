@@ -1,4 +1,4 @@
-import { Order, OrderDeliveryPlan, OrderShipmentItem, ProductionBatch, ProductionStage } from '../types';
+import { Order, OrderShipmentItem, ProductionBatch, ProductionStage } from '../types';
 import { buildItemIdentityKey, ItemIdentityLike } from './itemIdentity';
 import { getShippedQuantitiesForOrderLines } from './shipmentUtils';
 import {
@@ -247,30 +247,5 @@ export function validateReadyMatchesRemainingForTransfer(
   }
 
   return issues;
-}
-
-export function getDuplicateActiveDeliveryPlanGroups(
-  plans: OrderDeliveryPlan[],
-): Array<{ orderId: string; plans: OrderDeliveryPlan[] }> {
-  const groups = new Map<string, OrderDeliveryPlan[]>();
-  plans
-    .filter((plan) => plan.plan_status === 'active')
-    .forEach((plan) => {
-      const existing = groups.get(plan.order_id);
-      if (existing) existing.push(plan);
-      else groups.set(plan.order_id, [plan]);
-    });
-
-  return Array.from(groups.entries())
-    .filter(([, orderPlans]) => orderPlans.length > 1)
-    .map(([orderId, orderPlans]) => ({
-      orderId,
-      plans: [...orderPlans].sort((a, b) => {
-        const at = new Date(a.target_at || a.created_at).getTime();
-        const bt = new Date(b.target_at || b.created_at).getTime();
-        if (at !== bt) return at - bt;
-        return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-      }),
-    }));
 }
 

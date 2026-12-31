@@ -2,10 +2,6 @@ import { BatchStageHistoryEntry, Order, ProductionBatch, ProductionStage } from 
 import { requiresAssemblyStage, requiresSettingStage } from '../../constants';
 import { isSpecialCreationSku } from '../../utils/specialCreationSku';
 
-export function getBatchSnapshotById(batches: ProductionBatch[], batchId: string): ProductionBatch | null {
-  return batches.find((batch) => batch.id === batchId) || null;
-}
-
 export function getOrderSnapshotById(orders: Order[], orderId: string): Order | null {
   return orders.find((order) => order.id === orderId) || null;
 }

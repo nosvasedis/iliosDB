@@ -163,24 +163,6 @@ export function getPreviousJumpTarget(
     return targets[resolvePreviousJumpGroupIndex(targets, anchorRowIndex)];
 }
 
-/** Row index to scroll to for the next stage jump. */
-export function resolveNextJumpRowIndex(
-    targets: FinderStageJumpTarget[],
-    anchorRowIndex: number,
-): number {
-    if (targets.length === 0) return 0;
-    return targets[resolveNextJumpGroupIndex(targets, anchorRowIndex)].index;
-}
-
-/** Row index to scroll to for the previous stage jump. */
-export function resolvePreviousJumpRowIndex(
-    targets: FinderStageJumpTarget[],
-    anchorRowIndex: number,
-): number {
-    if (targets.length === 0) return 0;
-    return targets[resolvePreviousJumpGroupIndex(targets, anchorRowIndex)].index;
-}
-
 /**
  * Within-stage sort for Τεχνίτης: Αναμονή Αποστολής rows before Στον Τεχνίτη.
  * Call from finder batch compare after stage order is equal.

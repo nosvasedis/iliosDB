@@ -1,6 +1,5 @@
 import { getProductCategoryRoot } from '../../utils/productCategories';
-import { getUnassignedCollectionGroup } from '../../utils/productCollectionScopes';
-import { Gender, Product, Collection } from '../../types';
+import { Gender, Product } from '../../types';
 import {
   FinanceCollectionRanking,
   FinanceLineEvent,
@@ -131,49 +130,6 @@ export type EnrichedVariantAnalyticsRow = DashboardVariantRow & {
 };
 
 export type VariantAnalyticsSort = 'quantity' | 'revenue' | 'profit' | 'margin';
-
-export function buildEnrichedVariantAnalyticsRows(
-  topVariants: FinanceVariantRanking[],
-  products: Product[],
-  collections: Collection[],
-  limit?: number,
-): EnrichedVariantAnalyticsRow[] {
-  const bySku = productMap(products);
-  const collectionById = new Map(collections.map((c) => [c.id, c.name]));
-  const sorted = [...topVariants]
-    .sort((a, b) => b.quantity - a.quantity)
-    .slice(0, limit ?? undefined);
-  const topQty = sorted[0]?.quantity ?? 1;
-  const totalQty = sorted.reduce((sum, row) => sum + row.quantity, 0);
-
-  return sorted.map((row, index) => {
-    const product = bySku.get(row.sku);
-    const gender = product?.gender;
-    const suffix = (row.variantSuffix || '').toUpperCase();
-    const { finish, stone } = getVariantComponents(suffix, gender, product);
-    const collectionLabel =
-      (product?.collections || [])
-        .map((id) => collectionById.get(id))
-        .filter(Boolean)
-        .join(' · ') || getUnassignedCollectionGroup(product || { category: row.category }).name;
-
-    return {
-      ...row,
-      variantSuffix: suffix,
-      gender,
-      rank: index + 1,
-      finishCode: finish.code,
-      finishName: finish.name || 'Λουστρέ',
-      stoneCode: stone.code,
-      stoneName: stone.name || '—',
-      collectionLabel,
-      quantityShare: totalQty > 0 ? (row.quantity / totalQty) * 100 : 0,
-      peakShare: topQty > 0 ? (row.quantity / topQty) * 100 : 0,
-      avgUnitRevenue: row.quantity > 0 ? row.revenue / row.quantity : 0,
-      fullSku: row.sku + suffix,
-    };
-  });
-}
 
 export function filterAndSortEnrichedVariants(
   rows: EnrichedVariantAnalyticsRow[],
