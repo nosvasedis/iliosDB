@@ -5,13 +5,17 @@ import android.content.*;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.usb.*;
+import android.net.Uri;
 import android.os.*;
+import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
 import org.json.JSONObject;
 import java.io.InputStream;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 
 public final class Main extends Activity {
     private static final int INK=0xff103a3d, MUTED=0xff496564, GOLD=0xffffc65e;
@@ -21,8 +25,18 @@ public final class Main extends Activity {
     private final Map<String,Button> actions=new HashMap<>();
     private UsbManager usb;
     private TextView state,power,pair;
-    private Button start,check,darkness;
-    private boolean busy;
+    private Button start,check,darkness,battery,otg;
+    private boolean busy,verifying;
+    private long attachedAt,nextTry;
+    private final Set<String> asked=new HashSet<>();
+    private final BroadcastReceiver plugs=new BroadcastReceiver() {
+        @Override public void onReceive(Context c,Intent i) {
+            UsbDevice d=i.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+            if(UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(i.getAction())) attachedAt=SystemClock.elapsedRealtime();
+            if(UsbManager.ACTION_USB_DEVICE_DETACHED.equals(i.getAction()) && d!=null) asked.remove(d.getDeviceName());
+            changed();
+        }
+    };
     private int dp(int px){return Math.round(px*getResources().getDisplayMetrics().density);}
     private GradientDrawable shape(int color,int radius) {
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
@@ -60,6 +74,11 @@ public final class Main extends Activity {
         state=text(header,"",16,Color.WHITE,false);
         power=text(header,"",13,0xffbcdfd8,false);
         start=button(header,"Έναρξη σταθμού",v->toggle());start.setBackground(shape(GOLD,12));
+        battery=button(header,"Να μη σταματά στο παρασκήνιο",v->{
+            try {startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName())));}
+            catch(ActivityNotFoundException e) {startActivity(new Intent(Settings.ACTION_SETTINGS));}
+        });
+        otg=button(header,"Δεν βλέπει εκτυπωτή; Άνοιξε ρυθμίσεις OTG",v->startActivity(new Intent(Settings.ACTION_SETTINGS)));
         text(root,"1   Σύνδεση και δοκιμή",18,INK,true);
         text(root,"Ενεργοποίησε OTG στις Ρυθμίσεις και σύνδεσε USB. Κάθε δοκιμή χρησιμοποιεί ένα καρτελάκι.",14,MUTED,false);
         for(String id:Bridge.models) {
@@ -83,66 +102,106 @@ public final class Main extends Activity {
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Ilios Print",code));
             Toast.makeText(this,"Αντιγράφηκε",Toast.LENGTH_SHORT).show();
         });
-        check=button(panel,"Έλεγχος σύζευξης",v->verify(false));
+        check=button(panel,"Έλεγχος σύζευξης",v->verify(false,true));
         pair=text(panel,"",14,MUTED,false);
-        text(root,"3   Πάτησε Έναρξη σταθμού",18,INK,true);
-        text(root,"Άφησε ενεργά Wi-Fi και OTG. Ο σταθμός παραλαμβάνει μόνο εργασίες των εκτυπωτών που επιβεβαίωσες. Αν αποσυνδεθούν όλοι, ξεκίνησέ τον ξανά.",14,MUTED,false);
+        text(root,"3   Αυτόματη λειτουργία",18,INK,true);
+        text(root,"Άφησε ενεργά Wi-Fi και OTG. Μόλις συνδέσεις εκτυπωτή που έχεις επιβεβαιώσει, ο σταθμός ξεκινά μόνος του. Αν το Android ρωτήσει, διάλεξε να ανοίγει πάντα το Ilios Print. Αν πατήσεις Διακοπή, μένει κλειστός μέχρι να πατήσεις Έναρξη.",14,MUTED,false);
         setContentView(scroll);
+        IntentFilter filter=new IntentFilter(PERMIT);
+        filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
+        if(Build.VERSION.SDK_INT>=33) registerReceiver(plugs,filter,Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(plugs,filter);
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},5);
     }
+    @Override protected void onDestroy() {unregisterReceiver(plugs);super.onDestroy();}
+    @Override protected void onNewIntent(Intent i) {super.onNewIntent(i);setIntent(i);changed();}
+    @Override public void onWindowFocusChanged(boolean focus) {super.onWindowFocusChanged(focus);if(focus) changed();}
+    private void changed() {Bridge.poke();refresh();advance();}
+    /** Does the next step alone: asks for USB access, then starts the station. */
+    private void advance() {
+        if(!hasWindowFocus() || busy) return;
+        long now=SystemClock.elapsedRealtime();
+        // Android may be showing its own question for a printer that was just plugged in.
+        if(now-attachedAt>1200 || attachedAt==0) for(String id:Bridge.models) {
+            UsbDevice d=Usb.find(usb,id);
+            if(d!=null && Usb.port(d)!=null && !usb.hasPermission(d) && asked.add(d.getDeviceName())) {permit(d);return;}
+        }
+        if(verifying || now<nextTry) return;
+        int step=Flow.next(Bridge.auto(this),Bridge.anyTested(this),Bridge.running,false,Bridge.paired(this));
+        if(step==Flow.NOTHING) return;
+        nextTry=now+Flow.RETRY;
+        if(step==Flow.LAUNCH) launch(); else verify(true,false);
+    }
+    private void permit(UsbDevice d) {
+        Intent i=new Intent(PERMIT).setPackage(getPackageName());
+        usb.requestPermission(d,PendingIntent.getBroadcast(this,d.getDeviceId(),i,PendingIntent.FLAG_IMMUTABLE));
+    }
+    private void launch() {
+        try {startForegroundService(new Intent(this,Bridge.class));}
+        catch(RuntimeException e) {Bridge.status="Άνοιξε ξανά την εφαρμογή και έλεγξε τις άδειες USB";}
+    }
     private void refresh() {
-        boolean any=false;
+        boolean seen=false;
         for(String id:Bridge.models) {
             UsbDevice d=Usb.find(usb,id);
             boolean valid=d!=null && Usb.port(d)!=null;
             boolean permit=valid && usb.hasPermission(d);
             boolean tested=Bridge.testPassed(this,id);
-            any|=permit && tested;
+            boolean paused=Bridge.running && Bridge.paused.contains(id);
+            seen|=d!=null;
             info.get(id).setText(d==null?"Δεν ανιχνεύθηκε":!valid?"Δεν βρέθηκε θύρα εκτυπωτή":!permit?"Απαιτείται άδεια USB":
+                paused?"Σταμάτησε μετά από σφάλμα · Έλεγξε χαρτί και ιστορικό":
                 tested?"Έτοιμος · Επιβεβαιωμένη δοκιμή":"Συνδεδεμένος · Χρειάζεται δοκιμή");
             Button b=actions.get(id);
-            b.setText(!permit?"Άδεια USB":tested?"Απενεργοποίηση εκτυπωτή":"Δοκιμή ενός καρτελακίου");
-            enable(b,valid && !Bridge.running && !busy);
+            b.setText(!permit?"Άδεια USB":paused?"Συνέχεια εκτυπώσεων":tested?"Απενεργοποίηση εκτυπωτή":"Δοκιμή ενός καρτελακίου");
+            enable(b,valid && !busy);
         }
         UsbDevice tsc=Usb.find(usb,Wire.TSC);
         int level=Bridge.density(this);
         darkness.setText("Ένταση εκτύπωσης · "+level);
-        enable(darkness,Usb.ready(usb,tsc) && !Bridge.running && !busy);
+        enable(darkness,Usb.ready(usb,tsc) && !busy);
+        otg.setVisibility(seen?View.GONE:View.VISIBLE);
+        battery.setVisibility(getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())?View.GONE:View.VISIBLE);
         state.setText(Bridge.status);
-        Intent battery=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if(battery!=null) {
-            int s=battery.getIntExtra(BatteryManager.EXTRA_STATUS,0);
-            power.setText("Μπαταρία "+battery.getIntExtra(BatteryManager.EXTRA_LEVEL,0)+"% · "+
+        Intent charge=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if(charge!=null) {
+            int s=charge.getIntExtra(BatteryManager.EXTRA_STATUS,0);
+            power.setText("Μπαταρία "+charge.getIntExtra(BatteryManager.EXTRA_LEVEL,0)+"% · "+
                 (s==BatteryManager.BATTERY_STATUS_CHARGING?"Φορτίζει":s==BatteryManager.BATTERY_STATUS_FULL?"Πλήρης":"Δεν φορτίζει"));
         }
         start.setText(Bridge.running?"Διακοπή σταθμού":"Έναρξη σταθμού");
-        enable(start,!busy && (Bridge.running || any));enable(check,!busy && !Bridge.running);
+        enable(start,!busy && !verifying && (Bridge.running || Bridge.anyTested(this)));enable(check,!busy && !verifying);
     }
     private void enable(Button b,boolean on) {b.setEnabled(on);b.setAlpha(on?1f:0.5f);}
-    private final Runnable tick=new Runnable(){ public void run(){refresh();timer.postDelayed(this,1500);} };
+    private final Runnable tick=new Runnable(){ public void run(){refresh();advance();timer.postDelayed(this,1000);} };
     @Override public void onResume(){super.onResume();tick.run();}
     @Override public void onPause(){timer.removeCallbacks(tick);super.onPause();}
     private void toggle() {
-        if(Bridge.running) stopService(new Intent(this,Bridge.class));
-        else verify(true);
+        boolean on=!Bridge.running;
+        Bridge.auto(this,on);
+        if(!on) {stopService(new Intent(this,Bridge.class));return;}
+        nextTry=SystemClock.elapsedRealtime()+Flow.RETRY;
+        if(Bridge.paired(this)) launch(); else verify(true,true);
     }
-    private void verify(boolean launch) {
-        busy=true;pair.setText("Σύνδεση…");refresh();
+    private void verify(boolean launch,boolean aloud) {
+        if(verifying) return;
+        verifying=true;if(aloud) pair.setText("Σύνδεση…");refresh();
         new Thread(()->{
-            boolean ok=false;
+            String problem=null;
             try {
                 JSONObject profiles=Bridge.rpc(this,"profiles",new JSONObject());
-                ok=profiles.has(Wire.TSC)&&profiles.has(Wire.SATO);
-            } catch(Exception ignored){}
-            final boolean paired=ok;
+                if(!profiles.has(Wire.TSC) || !profiles.has(Wire.SATO)) problem="Μη αναμενόμενη απάντηση από το iliosDB";
+                Bridge.paired(this,problem==null);
+            } catch(Bridge.Refused e) {problem="Δεν έχει γίνει σύζευξη · Πρόσθεσε τον κωδικό στο iliosDB";Bridge.paired(this,false);}
+            catch(Exception e) {problem="Χωρίς σύνδεση · Έλεγξε το Wi-Fi";}
+            final String failed=problem;
             runOnUiThread(()->{
-                busy=false;if(isDestroyed() || isFinishing())return;
-                pair.setText(paired?"Επιβεβαιωμένη σύζευξη":"Έλεγξε Wi-Fi και κωδικό σταθμού");
-                if(!paired && launch) Bridge.status="Δεν επιβεβαιώθηκε η σύζευξη";
-                if(paired && launch && !Bridge.running) {
-                    try {startForegroundService(new Intent(this,Bridge.class));}
-                    catch(RuntimeException e) {Bridge.status="Άνοιξε ξανά την εφαρμογή και έλεγξε τις άδειες USB";}
+                verifying=false;if(isDestroyed() || isFinishing())return;
+                pair.setText(failed==null?"Επιβεβαιωμένη σύζευξη":failed);
+                if(launch && !Bridge.running) {
+                    if(failed!=null) Bridge.status=failed;
+                    else if(Bridge.auto(this)) launch();
                 }
                 refresh();
             });
@@ -150,20 +209,18 @@ public final class Main extends Activity {
     }
     private void deviceAction(String id) {
         UsbDevice d=Usb.find(usb,id);
-        if(d==null || busy || Bridge.running)return;
-        if(!usb.hasPermission(d)){
-            Intent i=new Intent(PERMIT).setPackage(getPackageName());
-            usb.requestPermission(d,PendingIntent.getBroadcast(this,d.getDeviceId(),i,PendingIntent.FLAG_IMMUTABLE));return;
-        }
-        if(Bridge.testPassed(this,id)) {Bridge.prefs(this).edit().remove("tested."+id).apply();refresh();return;}
+        if(d==null || busy)return;
+        if(!usb.hasPermission(d)){permit(d);return;}
+        if(Bridge.running && Bridge.paused.contains(id)) {Bridge.resume(id);refresh();return;}
+        if(Bridge.testPassed(this,id)) {Bridge.prefs(this).edit().remove("tested."+id).apply();changed();return;}
         new AlertDialog.Builder(this).setTitle(Wire.title(id)).setMessage(
             (Wire.SATO.equals(id)?"Έλεγξε ότι στον αντάπτορα είναι συνδεδεμένος ο SATO CX400. ":"")+
             "Να τυπωθεί μία ετικέτα TEST01 χωρίς σύνδεση με το DB;")
             .setNegativeButton("Άκυρο",null).setPositiveButton("Εκτύπωση",(dialog,which)->sample(id,d)).show();
     }
     private String diagnostics() {
-        return "Ilios Print 0.8 · "+Build.MODEL+" · Android "+Build.VERSION.RELEASE+"\n"+Usb.describe(usb)+
-            "TSC density "+Bridge.density(this)+"\nSATO next mode "+Bridge.mode(this,Wire.SATO)+"\nLast SATO attempt:\n"+(Usb.report.isEmpty()?"none":Usb.report);
+        return "Ilios Print 0.9 · "+Build.MODEL+" · Android "+Build.VERSION.RELEASE+"\n"+Usb.describe(usb)+
+            "Auto "+Bridge.auto(this)+" · running "+Bridge.running+" · paired "+Bridge.paired(this)+" · paused "+Bridge.paused+"\nTSC density "+Bridge.density(this)+"\nSATO next mode "+Bridge.mode(this,Wire.SATO)+"\nLast SATO attempt:\n"+(Usb.report.isEmpty()?"none":Usb.report);
     }
     private void nextMode() {
         int next=(Bridge.mode(this,Wire.SATO)+1)%Wire.MODES;
@@ -174,7 +231,7 @@ public final class Main extends Activity {
             .setPositiveButton("OK",null).show();
     }
     private void darkness() {
-        if(busy || Bridge.running)return;
+        if(busy)return;
         new AlertDialog.Builder(this).setTitle("Ένταση TSC")
             .setMessage("Θα τυπωθούν 3 καρτελάκια: D4, D5 και D6, από το πιο αχνό στο πιο έντονο. Σκάναρέ τα και κράτα αυτό που διαβάζεται αμέσως.")
             .setNegativeButton("Άκυρο",null).setNeutralButton("Επιλογή χωρίς εκτύπωση",(dialog,which)->chooseDarkness())
@@ -190,7 +247,7 @@ public final class Main extends Activity {
     }
     private void darknessTest() {
         UsbDevice d=Usb.find(usb,Wire.TSC);
-        if(d==null || busy || Bridge.running)return;
+        if(d==null || busy)return;
         busy=true;refresh();
         new Thread(()->{
             String error=null;
@@ -225,7 +282,7 @@ public final class Main extends Activity {
                 AlertDialog.Builder ask=new AlertDialog.Builder(this).setTitle("Βγήκε σωστά το TEST01;")
                     .setMessage("Έλεγξε θέση, QR και τροφοδοσία. Ενεργοποίηση μόνο αν το καρτελάκι βγήκε σωστά.")
                     .setNegativeButton("Όχι, βγήκε λάθος",null).setPositiveButton("Ναι, ενεργοποίηση",(dialog,which)->{
-                        Bridge.prefs(this).edit().putBoolean("tested."+id,true).apply();refresh();
+                        Bridge.prefs(this).edit().putBoolean("tested."+id,true).apply();nextTry=0;changed();
                     });
                 if(Wire.SATO.equals(id)) ask.setNeutralButton("Δεν βγήκε τίποτα",(dialog,which)->nextMode());
                 ask.show();
