@@ -5,8 +5,8 @@ import { useUI } from '../UIProvider';
 import BrandMark from '../ui/BrandMark';
 
 /**
- * Which prices the seller's catalogue shows. Only what is displayed changes: what an order charges is
- * decided in the order itself. Never stored, so that every opening of the app asks again.
+ * Which prices the seller's catalogue shows, and the ones a new order starts with. Orders that exist keep
+ * theirs, and each order has its own switch. Never stored, so that every opening of the app asks again.
  */
 const LABELS: Record<OrderPriceMode, { short: string; note: string; choice: string; hint: string; icon: LucideIcon }> = {
     wholesale: { short: 'Χονδρική', note: 'τιμές χονδρικής', choice: 'Τιμές χονδρικής', hint: 'Οι τιμές για τα καταστήματα', icon: Tag },
@@ -44,7 +44,7 @@ export function PriceModeGate({ onChoose }: { onChoose: (mode: OrderPriceMode) =
             <div className="my-auto w-full max-w-md">
                 <BrandMark size={56} />
                 <h1 className="mt-5 font-display text-2xl font-bold leading-tight text-slate-900">Ποιες τιμές να φαίνονται;</h1>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">Ισχύει μέχρι να κλείσετε την εφαρμογή. Αλλάζει όποτε θέλετε από την Αρχική.</p>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">Ισχύει μέχρι να κλείσετε την εφαρμογή, και για τις νέες παραγγελίες. Αλλάζει όποτε θέλετε από την Αρχική.</p>
                 <div className="mt-6 space-y-3">
                     {(['wholesale', 'retail'] as const).map((mode) => {
                         const { icon: Icon, choice, hint } = LABELS[mode];
@@ -73,7 +73,7 @@ export function PriceModeSwitch({ className = '' }: { className?: string }) {
     const change = useCallback(async () => {
         const yes = await confirm({
             title: 'Αλλαγή τιμών',
-            message: `Τώρα φαίνονται ${LABELS[mode].note}. Θέλετε να φαίνονται ${LABELS[next].note};`,
+            message: `Τώρα φαίνονται ${LABELS[mode].note}. Θέλετε να φαίνονται ${LABELS[next].note}; Με αυτές θα ξεκινούν και οι νέες παραγγελίες.`,
             confirmText: LABELS[next].choice,
             cancelText: 'Ακύρωση',
         });

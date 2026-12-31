@@ -10,6 +10,7 @@ import DesktopPageHeader from './DesktopPageHeader';
 import IliosLoader from './ui/IliosLoader';
 import { IconButton, SegmentedControl } from './ui/kit';
 import { formatNumber } from '../utils/numberFormat';
+import type { OrderPriceMode } from '../utils/orderPricing';
 
 const LAYOUTS = [
     { value: 'entry' as const, label: 'Καταχώρηση', icon: Columns3 },
@@ -22,10 +23,11 @@ interface Props {
     products: Product[];
     customers: Customer[];
     collections?: Collection[];
+    startPriceMode?: OrderPriceMode;
 }
 
-export default function DesktopOrderBuilder({ onBack, initialOrder, products, customers, collections }: Props) {
-    const orderState = useOrderState({ initialOrder, products, customers, collections, onBack });
+export default function DesktopOrderBuilder({ onBack, initialOrder, products, customers, collections, startPriceMode }: Props) {
+    const orderState = useOrderState({ initialOrder, products, customers, collections, onBack, startPriceMode });
     const { state, actions } = orderState;
     const [isItemsExpanded, setIsItemsExpanded] = useState(false);
 

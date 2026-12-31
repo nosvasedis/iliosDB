@@ -87,6 +87,8 @@ interface Props {
     products: Product[];
     /** When true (e.g. from SellerApp), always set seller_id/seller_name on save regardless of profile.role */
     attachSeller?: boolean;
+    /** Prices a new order starts with. An order that exists, or a draft with items, keeps its own. */
+    startPriceMode?: OrderPriceMode;
 }
 
 /** 44px high with 16px text, so that iOS does not zoom in on focus. */
@@ -208,7 +210,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ products, collections, 
 const DRAFT_KEY = 'seller_order_draft';
 
 // ─── Main Component ───────────────────────────────────────────────────────────
-export default function MobileOrderBuilder({ onBack, initialOrder, products, attachSeller = false }: Props) {
+export default function MobileOrderBuilder({ onBack, initialOrder, products, attachSeller = false, startPriceMode }: Props) {
     const { showToast, confirm } = useUI();
     const { user, profile } = useAuth();
     const queryClient = useQueryClient();
@@ -231,7 +233,7 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
     const [customerPhone, setCustomerPhone] = useState(initialOrder?.customer_phone || '');
     const [customerId, setCustomerId] = useState<string | null>(initialOrder?.customer_id || (initialIsRetailCustomer ? RETAIL_CUSTOMER_ID : null));
     const [items, setItems] = useState<OrderItem[]>(() => buildMobileOrderBuilderItems(initialOrder?.items || [], products));
-    const [priceMode, setPriceMode] = useState<OrderPriceMode>(() => getOrderPriceMode(initialOrder?.items || []));
+    const [priceMode, setPriceMode] = useState<OrderPriceMode>(() => initialOrder ? getOrderPriceMode(initialOrder.items || []) : startPriceMode ?? 'wholesale');
     const handlePriceModeChange = (mode: OrderPriceMode) => {
         setPriceMode(mode);
         setItems(prev => setOrderItemsPriceMode(prev, products, mode));
@@ -386,13 +388,13 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
         setCustomerPhone(hydrated.customerPhone);
         setCustomerId(hydrated.customerId);
         setItems(hydrated.items);
-        setPriceMode(hydrated.priceMode);
+        setPriceMode((hydrated.items.length === 0 && startPriceMode) || hydrated.priceMode);
         setVatRate(hydrated.vatRate);
         setDiscountPercent(hydrated.discountPercent);
         setOrderNotes(parsedDraftNotes.cleanNotes || '');
         setRetailClientLabel(draft.retailClientLabel !== undefined ? draft.retailClientLabel : parsedDraftNotes.retailClientLabel);
         setShowDraftBanner(false);
-    }, [products]);
+    }, [products, startPriceMode]);
 
     const discardDraft = useCallback(() => {
         sessionStorage.removeItem(DRAFT_KEY);

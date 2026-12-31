@@ -81,9 +81,11 @@ interface UseOrderStateProps {
     customers: Customer[];
     collections?: Collection[];
     onBack: () => void;
+    /** Prices a new order starts with. An order that exists, or a draft with items, keeps its own. */
+    startPriceMode?: OrderPriceMode;
 }
 
-export function useOrderState({ initialOrder, products, customers, collections, onBack }: UseOrderStateProps) {
+export function useOrderState({ initialOrder, products, customers, collections, onBack, startPriceMode }: UseOrderStateProps) {
     const { showToast, confirm } = useUI();
     const { profile } = useAuth();
     const queryClient = useQueryClient();
@@ -113,7 +115,7 @@ export function useOrderState({ initialOrder, products, customers, collections, 
             };
         });
     });
-    const [priceMode, setPriceMode] = useState<OrderPriceMode>(() => getOrderPriceMode(initialOrder?.items || []));
+    const [priceMode, setPriceMode] = useState<OrderPriceMode>(() => initialOrder ? getOrderPriceMode(initialOrder.items || []) : startPriceMode ?? 'wholesale');
     const handlePriceModeChange = (mode: OrderPriceMode) => {
         setPriceMode(mode);
         setSelectedItems(prev => setOrderItemsPriceMode(prev, products, mode));
@@ -213,7 +215,7 @@ export function useOrderState({ initialOrder, products, customers, collections, 
                             };
                         }));
                         setSelectedItems(syncedItems);
-                        setPriceMode(draft.priceMode || getOrderPriceMode(syncedItems));
+                        setPriceMode((syncedItems.length === 0 && startPriceMode) || draft.priceMode || getOrderPriceMode(syncedItems));
                         setTags(draft.tags || []);
                         showToast('Ανακτήθηκε πρόχειρη παραγγελία.', 'info');
                     }

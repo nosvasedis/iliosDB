@@ -4,15 +4,17 @@ import IliosLoader from '../ui/IliosLoader';
 import { useCustomers } from '../../hooks/api/useOrders';
 import { useCollections } from '../../hooks/api/useCollections';
 import { Order, Product } from '../../types';
+import type { OrderPriceMode } from '../../utils/orderPricing';
 
 interface Props {
     onBack: () => void;
     initialOrder: Order | null;
     products: Product[];
+    startPriceMode?: OrderPriceMode;
 }
 
 /** The admin desktop order builder, fed with customers/collections only once it opens. */
-export default function DesktopOrderBuilderPanel({ onBack, initialOrder, products }: Props) {
+export default function DesktopOrderBuilderPanel({ onBack, initialOrder, products, startPriceMode }: Props) {
     const { data: customers, isLoading } = useCustomers();
     const { data: collections } = useCollections();
 
@@ -27,6 +29,7 @@ export default function DesktopOrderBuilderPanel({ onBack, initialOrder, product
                     products={products}
                     customers={customers || []}
                     collections={collections || []}
+                    startPriceMode={startPriceMode}
                 />
             )}
         </div>

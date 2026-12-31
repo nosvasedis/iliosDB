@@ -16,6 +16,13 @@ vi.mock('../../hooks/api/useOrders', () => ({
   useOrderDetail: () => ({ data: { items: [] } }),
 }));
 
+vi.mock('../../hooks/api/useCollections', () => ({ useCollections: () => ({ data: [] }) }));
+vi.mock('../../features/products', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../features/products')>();
+  return { ...actual, productsRepository: { ...actual.productsRepository, getProducts: async () => data.catalog.products } };
+});
+vi.mock('../../components/customers/OrderTerritoryAlert', () => ({ default: () => null }));
+
 const connectivity = { isOnline: true, isSyncing: false, pendingCount: 0, triggerSync: () => undefined };
 const open = () => render(<QueryClientProvider client={new QueryClient()}><UIProvider><SellerApp connectivity={connectivity} /></UIProvider></QueryClientProvider>);
 const choose = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }));
@@ -66,6 +73,18 @@ describe('εφαρμογή πλασιέ', () => {
     expect(product).toContain('Λιανική');
     expect(product).toContain('63,00');
   });
+
+  it.each([['κινητό', false], ['desktop', true]])('η νέα παραγγελία ξεκινά με τις τιμές που βλέπει ο πλασιές (%s)', async (_name, desktop) => {
+    window.matchMedia = ((media: string) => ({ matches: desktop, media, addEventListener() {}, removeEventListener() {} })) as any;
+    for (const [choice, retail] of [[/^Τιμές λιανικής/, true], [/^Τιμές χονδρικής/, false]] as const) {
+      const app = open();
+      choose(choice);
+      fireEvent.click(screen.getAllByRole('button', { name: /^Νέα( παραγγελία)?$/ })[0]);
+      const toggle = await screen.findByRole('switch', {}, { timeout: 15000 }) as HTMLInputElement;
+      expect(toggle.checked).toBe(retail);
+      app.unmount();
+    }
+  }, 40000);
 
   it('δεν δείχνει ποσά δίπλα σε πελάτες στην Αρχική και στις παραγγελίες· μόνο μέσα στην παραγγελία', () => {
     data.catalog = { products: [], collections: [] };

@@ -13,7 +13,7 @@ import { useSellerCatalog } from '../../features/sellerCatalog/useSellerCatalog'
 import { ViewportProvider, useViewport } from '../shell/viewport';
 import { sellerNavSections } from '../../surfaces/navConfig';
 import type { OrderPriceMode } from '../../utils/orderPricing';
-import { PriceModeGate, SellerPriceProvider } from './priceMode';
+import { PriceModeGate, SellerPriceProvider, useSellerPrices } from './priceMode';
 
 // Heavy, rarely-first screens load on demand so the seller shell opens fast on weak phones.
 const loadMobileOrderBuilder = () => import('../mobile/MobileOrderBuilder');
@@ -50,6 +50,7 @@ const hiddenPageStyle: React.CSSProperties = {
 
 function SellerWorkspace({ connectivity }: { connectivity: ShellConnectivity }) {
   const { isDesktop } = useViewport();
+  const { mode: priceMode } = useSellerPrices();
   const [activePage, setActivePage] = useState<SellerPage>('dashboard');
   const [visited, setVisited] = useState<ReadonlySet<SellerPage>>(() => new Set<SellerPage>(['dashboard']));
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
@@ -115,10 +116,10 @@ function SellerWorkspace({ connectivity }: { connectivity: ShellConnectivity }) 
       case 'order-builder':
         if (productsLoading || !products) return loadingView;
         return isDesktop ? (
-          <DesktopOrderBuilderPanel onBack={handleOrderBack} initialOrder={editingOrder} products={products} />
+          <DesktopOrderBuilderPanel onBack={handleOrderBack} initialOrder={editingOrder} products={products} startPriceMode={priceMode} />
         ) : (
           <div className="h-full bg-white">
-            <MobileOrderBuilder onBack={handleOrderBack} initialOrder={editingOrder} products={products} attachSeller={true} />
+            <MobileOrderBuilder onBack={handleOrderBack} initialOrder={editingOrder} products={products} attachSeller={true} startPriceMode={priceMode} />
           </div>
         );
       case 'catalog':
