@@ -4,7 +4,6 @@ import type { InventoryAvailability } from '../../features/inventory';
 import {
   buildStockEntryPostingLines,
   countConsolidationWarnings,
-  describeConsignmentDraw,
   parseStockEntryInput,
   planConsignmentDraw,
   planConsignmentDraws,
@@ -96,7 +95,6 @@ describe('consignment draw plan (mirrors the handoff RPC)', () => {
   it('never blocks when the warehouse is empty', () => {
     const plan = planConsignmentDraw({ productSku: 'RN001', variantSuffix: 'P', quantity: 2 }, [], CENTRAL);
     expect(plan).toEqual({ fromStock: 0, direct: 2, sources: [] });
-    expect(describeConsignmentDraw(plan)).toContain('Νέα καταχώριση');
   });
 
   it('accounts for earlier lines competing for the same stock', () => {

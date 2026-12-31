@@ -50,8 +50,6 @@ import {
   isValidGreekVatNumber,
   validateLegalDocument,
   vatRateToAadeCategory,
-  buildLegalNumberingAlignmentPlan,
-  formatLegalNumberingAlignmentMessage,
   getDocumentKindFromAadeType,
   getLegalDocumentCatalogProducts,
   getLegalDocumentDeletePrompt,
@@ -1337,32 +1335,6 @@ describe('legal document helpers', () => {
     expect(parseLegalDocumentAa('')).toBeNull();
   });
 
-  it('proposes numbering alignment only when archive max exceeds next_aa', () => {
-    const sequences: LegalNumberingSequence[] = [{
-      id: 'seq-1',
-      document_kind: 'invoice',
-      aade_document_type: '1.1',
-      series: 'ΤΙΜ',
-      next_aa: 3,
-      is_active: true,
-    }];
-    const documents = [
-      { id: '1', document_kind: 'invoice', aade_document_type: '1.1', series: 'TIM', aa: '412', status: 'issued' },
-      { id: '2', document_kind: 'invoice', aade_document_type: '1.1', series: 'ΤΙΜ', aa: '2', status: 'issued' },
-      { id: '3', document_kind: 'invoice', aade_document_type: '1.1', series: 'ΤΙΜ', aa: '3', status: 'cancelled' },
-    ] as LegalDocument[];
-
-    const plan = buildLegalNumberingAlignmentPlan(documents, sequences);
-    expect(plan.proposals).toHaveLength(1);
-    expect(plan.proposals[0]).toMatchObject({
-      maxIssuedAa: 412,
-      proposedNextAa: 413,
-      currentNextAa: 3,
-      documentCount: 3,
-    });
-    expect(formatLegalNumberingAlignmentMessage(plan)).toContain('413');
-  });
-
   it('warns strongly before deleting issued legal documents', () => {
     const prompt = getLegalDocumentDeletePrompt({
       id: 'doc-1',
@@ -1374,22 +1346,6 @@ describe('legal document helpers', () => {
     expect(prompt.isDestructive).toBe(true);
     expect(prompt.message).toContain('ΔΕΝ ακυρώνει');
     expect(prompt.message).toContain('400001964689732');
-  });
-
-  it('skips alignment when next_aa is already ahead of archive', () => {
-    const sequences: LegalNumberingSequence[] = [{
-      id: 'seq-1',
-      document_kind: 'invoice',
-      aade_document_type: '1.1',
-      series: 'ΤΙΜ',
-      next_aa: 500,
-      is_active: true,
-    }];
-    const documents = [
-      { id: '1', document_kind: 'invoice', series: 'ΤΙΜ', aa: '412', status: 'issued' },
-    ] as LegalDocument[];
-
-    expect(buildLegalNumberingAlignmentPlan(documents, sequences).proposals).toHaveLength(0);
   });
 
   it('parses VIES-style Greek addresses into structured legal fields', () => {

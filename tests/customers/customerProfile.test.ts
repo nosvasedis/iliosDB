@@ -3,7 +3,6 @@ import {
   cleanCustomerProfile,
   internationalPhoneDigits,
   isExclusivityActive,
-  isOpenInMonth,
   normalizeSocialUrl,
   readCustomerProfile,
   seasonLabel,
@@ -66,8 +65,6 @@ describe('profile reading and cleaning', () => {
 
   it('handles seasons that wrap the new year and exclusivity end dates', () => {
     expect(seasonLabel({ mode: 'seasonal', open_month: 11, close_month: 2 })).toBe('Νοε – Φεβ');
-    expect(isOpenInMonth({ mode: 'seasonal', open_month: 11, close_month: 2 }, 1)).toBe(true);
-    expect(isOpenInMonth({ mode: 'seasonal', open_month: 4, close_month: 10 }, 12)).toBe(false);
     const now = new Date('2026-10-16T12:00:00').getTime();
     expect(isExclusivityActive({ enabled: true, radius_km: 1, scopes: [], until: '2026-10-15' }, now)).toBe(false);
     expect(isExclusivityActive({ enabled: true, radius_km: 1, scopes: [], until: '2026-10-16' }, now)).toBe(true);

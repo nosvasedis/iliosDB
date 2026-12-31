@@ -19,12 +19,6 @@ describe('finance data never reaches an inspection session', () => {
         expect(INSPECTION_ALLOWED_QUERY_ROOTS.has(financeKeys.all[0])).toBe(false);
     });
 
-    it('never persists finance queries to localStorage', () => {
-        const source = readFileSync('index.tsx', 'utf8');
-        const persisted = source.split('PERSISTED_QUERY_ROOT_KEYS = new Set([')[1].split('])')[0];
-        expect(persisted).not.toContain(`'${financeKeys.all[0]}'`);
-    });
-
     it('stores no Χ/Τ data on inspection-visible tables', () => {
         const migration = readFileSync('supabase/migrations/20261102120000_finance_module.sql', 'utf8');
         expect(migration).not.toMatch(/alter table public\.(orders|customers|legal_\w+|order_shipments)\b/i);

@@ -1,3 +1,6 @@
+import { ALL_BACKUP_TABLE_NAMES } from '../../lib/backupConfig';
+import { INSPECTION_ALLOWED_QUERY_ROOTS, INSPECTION_ALLOWED_TABLES, INSPECTION_REALTIME_TABLES } from '../../lib/inspectionAllowedTables';
+import { getRealtimeInvalidationDomainsForTable } from '../../lib/queryInvalidation';
 import { describe, expect, it } from 'vitest';
 import type {
   Customer,
@@ -19,14 +22,11 @@ import {
   createDefaultLegalArchiveFilters,
   filterLegalArchiveRecords,
   getLegalArchiveStats,
-  isAadeGeneratedFimRetailRevenueDocument,
   normalizeExternalItemCode,
   resolveLegalCounterpartIdentity,
   resolveLegalArchiveDateRange,
 } from '../../features/legal/archive';
 import {
-  buildLegalNumberingAlignmentPlan,
-  formatLegalNumberingAlignmentMessage,
   parseTransmittedDocumentsXml,
 } from '../../utils/legalDocuments';
 
@@ -169,10 +169,6 @@ describe('legal archive intelligence', () => {
       aade_document_type: '1.1',
       series: 'TIM',
     });
-
-    expect(isAadeGeneratedFimRetailRevenueDocument(fimXmlDocument)).toBe(true);
-    expect(isAadeGeneratedFimRetailRevenueDocument(fimLegacySeriesDocument)).toBe(true);
-    expect(isAadeGeneratedFimRetailRevenueDocument(ordinaryRetailDocument)).toBe(false);
 
     const records = buildRecords({
       documents: [
@@ -710,77 +706,10 @@ describe('legal archive intelligence', () => {
   });
 });
 
-describe('legal numbering alignment namespaces', () => {
-  it('treats historical series 0 as an informational no-series namespace separate from ΠΙΣ', () => {
-    const sequences: LegalNumberingSequence[] = [{
-      id: 'credit-sequence',
-      document_kind: 'credit',
-      aade_document_type: '5.2',
-      series: 'ΠΙΣ',
-      next_aa: 1,
-      is_active: true,
-    }];
-    const documents = [
-      legalDocument({ id: 'credit-0', document_kind: 'credit', aade_document_type: '5.2', series: '0', aa: '1' }),
-    ];
-    const plan = buildLegalNumberingAlignmentPlan(documents, sequences);
-    expect(plan.proposals).toHaveLength(0);
-    expect(plan.warnings).toEqual([]);
-    expect(plan.notices.join(' ')).toContain('χωρίς σειρά');
-    expect(formatLegalNumberingAlignmentMessage(plan)).toContain('Δεν απαιτείται αλλαγή');
-  });
-
-  it('aligns historical series 0 when the explicitly active ERP series is also 0', () => {
-    const sequences: LegalNumberingSequence[] = [{
-      id: 'credit-sequence',
-      document_kind: 'credit',
-      aade_document_type: '5.2',
-      series: '0',
-      next_aa: 1,
-      is_active: true,
-    }];
-    const documents = [
-      legalDocument({ id: 'credit-0', document_kind: 'credit', aade_document_type: '5.2', series: '0', aa: '7' }),
-    ];
-    expect(buildLegalNumberingAlignmentPlan(documents, sequences).proposals[0]).toMatchObject({
-      maxIssuedAa: 7,
-      proposedNextAa: 8,
-    });
-  });
-
-  it('aligns ΠΙΣ only from ΠΙΣ documents while reporting series 0 separately', () => {
-    const sequences: LegalNumberingSequence[] = [{
-      id: 'credit-sequence',
-      document_kind: 'credit',
-      aade_document_type: '5.2',
-      series: 'ΠΙΣ',
-      next_aa: 2,
-      is_active: true,
-    }];
-    const documents = [
-      legalDocument({ id: 'credit-pis', document_kind: 'credit', aade_document_type: '5.2', series: 'PIS', aa: '5' }),
-      legalDocument({ id: 'credit-0', document_kind: 'credit', aade_document_type: '5.2', series: '0', aa: '99' }),
-    ];
-    const plan = buildLegalNumberingAlignmentPlan(documents, sequences);
-    expect(plan.proposals[0]).toMatchObject({ maxIssuedAa: 5, proposedNextAa: 6 });
-    expect(plan.notices.join(' ')).toContain('σειράς «0»');
-  });
-
-  it('ignores malformed AA values and never lowers an existing next number', () => {
-    const sequences: LegalNumberingSequence[] = [{
-      id: 'credit-sequence',
-      document_kind: 'credit',
-      aade_document_type: '5.2',
-      series: 'ΠΙΣ',
-      next_aa: 50,
-      is_active: true,
-    }];
-    const documents = [
-      legalDocument({ id: 'credit-valid', document_kind: 'credit', aade_document_type: '5.2', series: 'PIS', aa: '12' }),
-      legalDocument({ id: 'credit-malformed', document_kind: 'credit', aade_document_type: '5.2', series: 'ΠΙΣ', aa: 'AA-999' }),
-    ];
-    const plan = buildLegalNumberingAlignmentPlan(documents, sequences);
-    expect(plan.proposals).toEqual([]);
-    expect(plan.alreadyAligned[0]).toMatchObject({ nextAa: 50, documentCount: 2 });
-  });
+it('registers learned product matches for backup, offline inspection and live updates', () => {
+  expect(ALL_BACKUP_TABLE_NAMES).toContain('legal_external_item_aliases');
+  expect(INSPECTION_ALLOWED_TABLES.has('legal_external_item_aliases')).toBe(true);
+  expect(INSPECTION_ALLOWED_QUERY_ROOTS.has('legal_external_item_aliases')).toBe(true);
+  expect(INSPECTION_REALTIME_TABLES).toContain('legal_external_item_aliases');
+  expect(getRealtimeInvalidationDomainsForTable('legal_external_item_aliases')).toContain('legal');
 });

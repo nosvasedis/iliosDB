@@ -59,6 +59,25 @@ const guardedFiles = [
   'components/legal/legalPrintShared.tsx',
 ];
 
+const inventoryFiles = [
+  'components/inventory/InventoryWorkspace.tsx',
+  'components/inventory/InventoryStockList.tsx',
+  'components/inventory/InventoryItemDrawer.tsx',
+  'components/inventory/InventoryAdminDialogs.tsx',
+  'components/inventory/StockEntryDialog.tsx',
+  'components/inventory/ui/StockControls.tsx',
+  'components/inventory/InventoryPostingDialog.tsx',
+  'components/inventory/InventoryCountSessionDialog.tsx',
+  'components/inventory/InventoryAvailabilityNote.tsx',
+  'components/suppliers/SupplierReceiptModal.tsx',
+  'components/mobile/MobileProductDetails.tsx',
+  'components/mobile/MobileDashboard.tsx',
+  'components/employee/EmployeeRegistry.tsx',
+  'components/mobile/MobileRegistry.tsx',
+  'components/ProductRegistry.tsx',
+  'components/PriceListPage.tsx',
+];
+
 describe('ελληνική παρουσίαση Παρακαταθηκών και Επισκευών', () => {
   it('έχει ελληνική ετικέτα για κάθε δηλωμένη κατάσταση', () => {
     for (const dictionary of dictionaries) {
@@ -78,6 +97,21 @@ describe('ελληνική παρουσίαση Παρακαταθηκών κα�
 
     for (const literal of forbiddenVisibleLiterals) {
       expect(source, `Βρέθηκε μη εγκεκριμένη ορατή ετικέτα ${literal}`).not.toContain(literal);
+    }
+  });
+
+  it('κρατά την Αποθήκη και το Αρχείο παραστατικών χωρίς αγγλικές ετικέτες', () => {
+    const read = (file: string) => readFileSync(resolve(process.cwd(), file), 'utf8');
+    const inventory = inventoryFiles.map(read).join('\n');
+    for (const literal of ['No results', 'Add warehouse', 'No Image', 'Start session', 'Submit batch']) {
+      expect(inventory, `Βρέθηκε αγγλική ετικέτα ${literal}`).not.toContain(literal);
+    }
+    expect(inventory).not.toMatch(/["']Scan Stock["']|\|\|\s*["']User["']/);
+
+    const archive = read('components/legal/LegalArchiveWorkspace.tsx');
+    for (const literal of ['Ποιότητα match', 'Όλα τα matches', 'Πλήρη matches', 'Μερικά matches', 'Χωρίς match', 'guessing', 'μαθημένο alias', 'χωρίς itemCode', 'χωρίς SKU', 'Proforma']) {
+      expect(archive, `Βρέθηκε αγγλική ετικέτα ${literal}`).not.toContain(`'${literal}'`);
+      expect(archive, `Βρέθηκε αγγλική ετικέτα ${literal}`).not.toContain(`>${literal}<`);
     }
   });
 });

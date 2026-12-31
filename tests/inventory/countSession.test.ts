@@ -8,7 +8,6 @@ import {
   buildInventoryCountBatches,
   calculateInventoryCountProgress,
   createInventoryCountSessionDraft,
-  estimateInventoryCountDraftBytes,
   finalizeInventoryCountSession,
   markInventoryCountBatchFailed,
   markInventoryCountBatchSubmitting,
@@ -368,7 +367,7 @@ describe('Συνεδρία Απογραφής', () => {
 
     expect(restored.entryOrder).toHaveLength(7_100);
     expect(calculateInventoryCountProgress(restored).counted).toBe(7_100);
-    expect(estimateInventoryCountDraftBytes(session)).toBeLessThan(2_000_000);
+    expect(new TextEncoder().encode(serialized).length).toBeLessThan(2_000_000);
   });
 
   it('rejects corrupt persisted data with one safe Greek message', () => {

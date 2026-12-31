@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OrderStatus, type Customer, type Order } from '../../types';
-import { buildCustomerDirectory, categorySelectionLabel, matchesCategory } from '../../features/customers/customerLocation';
+import { buildCustomerDirectory, matchesCategory } from '../../features/customers/customerLocation';
 import CustomerCard from '../../components/customers/CustomerCard';
 import CustomerListView from '../../components/customers/CustomerListView';
 import CustomerCategoryFilter from '../../components/customers/CustomerCategoryFilter';
@@ -82,7 +82,6 @@ describe('customer category presentation', () => {
     expect(matchesCategory(top, sel)).toBe(false);
     expect(matchesCategory({ activity: 'none', tier: null }, sel)).toBe(false);
     expect(matchesCategory({ activity: 'none', tier: null }, { activities: [], tiers: [] })).toBe(true);
-    expect(categorySelectionLabel(sel)).toBe('Ενεργοί (Βασικοί) + Σε ύφεση');
   });
 
   it('excludes the system customer from category counts', () => {
