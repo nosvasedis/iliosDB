@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import React, { useState } from 'react';
 import { act, cleanup, render } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { context, warn } = vi.hoisted(() => ({ context: { current: {} as any }, warn: vi.fn() }));
 vi.mock('../../lib/supabase', () => ({ supabase: {}, isLocalMode: true, api: {}, CLOUDFLARE_WORKER_URL: '', AUTH_KEY_SECRET: '', RETAIL_CUSTOMER_ID: 'r', RETAIL_CUSTOMER_NAME: 'Λιανική' }));
@@ -15,9 +16,10 @@ vi.mock('../../components/BarcodeView', async (importOriginal) => {
     ? <BarcodeView {...props} /> : <p>label {props.product.sku}</p> };
 });
 vi.mock('../../components/ProformaPrintView', () => ({ default: ({ document }: any) => <p>proforma {document.id}</p> }));
-vi.mock('../../components/LegalDocumentPrintView', () => ({ default: ({ document }: any) => <p data-legal-print-pagination-ready="true">legal {document.id}</p> }));
+vi.mock('../../components/LegalDocumentPrintView', () => ({ default: ({ document }: any) => <p data-legal-print-pagination-ready={String(!document.stillPaginating)}>legal {document.id}</p> }));
 import { PrintManager } from '../../components/PrintManager';
 import LegalOnlyPrintManager from '../../components/LegalOnlyPrintManager';
+import { PRINT_PRINTER_TOP_SAFE_INSET } from '../../utils/printPageStyles';
 
 const names = ['OrderToPrint', 'OrdersToPrint', 'RemainingOrderToPrint', 'ShipmentToPrint', 'ShipmentsToPrint', 'OfferToPrint', 'SupplierOrderToPrint', 'AggregatedPrintData', 'PreparationPrintData', 'TechnicianPrintData', 'AssemblyPrintData', 'PriceListPrintData', 'AnalyticsPrintData', 'SkuSalesPrintData', 'OrderAnalyticsData', 'PhotoCatalogPrintData', 'StageBatchPrintData', 'LegalDocumentToPrint', 'ProformaToPrint'];
 let set: Record<string, (value: any) => void>;
@@ -36,6 +38,7 @@ function Host({ legalOnly }: { legalOnly?: boolean }) {
 }
 
 let printed: string[];
+let lastHtml: string;
 beforeEach(() => {
   warn.mockClear();
   vi.useFakeTimers();
@@ -53,7 +56,7 @@ function mount(node: React.ReactElement, { slowFrame = false, failFirst = false,
     const target = element.contentWindow!;
     const frame = target.document;
     frame.write = (...text: string[]) => {
-      const html = text.join('');
+      const html = lastHtml = text.join('');
       const content = [...html.matchAll(/<p[^>]*>([^<]*)<\/p>/g)].map(match => match[1]).join(' + ');
       // Model the copied retail images and their load result in jsdom (no image decoder).
       const parsed = new DOMParser().parseFromString(html, 'text/html');
@@ -304,4 +307,50 @@ it('protects legal documents in inspection mode as well', async () => {
   await wait(3000);
   expect(printed).toEqual(['legal A', 'proforma B']);
   expect(state.proformaToPrint).toMatchObject({ document: { id: 'B' } });
+});
+
+describe.each([{ manager: 'full app', legalOnly: false }, { manager: 'legal pages', legalOnly: true }])('legal documents from the $manager', ({ legalOnly }) => {
+  const legal = (extra = {}) => ({ document: { id: 'LEGAL-01', stillPaginating: false, ...extra }, lines: [] });
+
+  it('are measured off-screen, where the browser still lays them out', async () => {
+    const { container } = render(<Host legalOnly={legalOnly} />);
+    const sheet = container.querySelector<HTMLElement>('.print-view')!;
+    expect(sheet.style.display).not.toBe('none');
+    expect(sheet.style.visibility).toBe('hidden');
+    expect(parseInt(sheet.style.left, 10)).toBeLessThan(-10_000);
+  });
+
+  it('print only after their pages are ready, and never half-paginated', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mount(<Host legalOnly={legalOnly} />);
+    await change(() => set.setLegalDocumentToPrint(legal({ stillPaginating: true })));
+    await wait(3000);
+    expect(printed).toEqual([]);
+    await change(() => set.setLegalDocumentToPrint(legal()));
+    await wait(1000);
+    expect(printed).toEqual(['legal LEGAL-01']);
+
+    await change(() => set.setLegalDocumentToPrint(legal({ id: 'LEGAL-02', stillPaginating: true })));
+    await wait(10_000);
+    expect(printed).toEqual(['legal LEGAL-01']);
+    expect(state.legalDocumentToPrint).toBeNull();
+  });
+
+  it('fill A4 sheets without margins, while other documents keep the page margin', async () => {
+    mount(<Host legalOnly={legalOnly} />);
+    await change(() => set.setLegalDocumentToPrint(legal()));
+    await wait(1000);
+    expect(lastHtml).toMatch(/@page\s*\{\s*size: A4; margin: 0 !important;/);
+    expect(lastHtml).not.toContain(PRINT_PRINTER_TOP_SAFE_INSET);
+    await focus();
+    await change(() => set.setProformaToPrint({ document: { id: 'PROFORMA-1' }, lines: [] }));
+    await wait(1500);
+    expect(printed.at(-1)).toBe('proforma PROFORMA-1');
+    expect(lastHtml).toContain(PRINT_PRINTER_TOP_SAFE_INSET);
+  });
+});
+
+it('ships the bank logo of the legal documents as a real WebP image', () => {
+  const logo = readFileSync('public/nbg-logo-black.webp');
+  expect([logo.subarray(0, 4), logo.subarray(8, 12)].map(String)).toEqual(['RIFF', 'WEBP']);
 });

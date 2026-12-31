@@ -10,7 +10,7 @@ import { sbzFixture } from './sbzFixture';
 
 const mocks = vi.hoisted(() => ({
   loadLegalCatalog: vi.fn(), mutateAsync: vi.fn(), showToast: vi.fn(), confirm: vi.fn(),
-  getDocumentLines: vi.fn(), legalDocuments: vi.fn(), legalSettings: vi.fn(), sbzStatus: vi.fn(), submitDocument: vi.fn(),
+  getDocumentLines: vi.fn(), legalDocuments: vi.fn(), legalSettings: vi.fn(), sbzStatus: vi.fn(), submitDocument: vi.fn(), saveSettings: vi.fn(), saveEnvironment: vi.fn(),
   profile: { id: 'owner', role: 'admin', full_name: 'Owner', is_approved: true },
   emptyQuery: { data: [], isLoading: false, isError: false, isPending: false, refetch: vi.fn() },
   pickerProps: vi.fn(),
@@ -33,6 +33,8 @@ vi.mock('../../hooks/api/useLegalDocuments', async (importOriginal) => {
     useLegalDocuments: () => ({ ...mocks.emptyQuery, data: mocks.legalDocuments() }),
     useLegalSettings: () => ({ data: mocks.legalSettings() }),
     useSubmitLegalDocument: () => ({ ...mocks.emptyQuery, mutateAsync: mocks.submitDocument }),
+    useSaveLegalSettings: () => ({ ...mocks.emptyQuery, mutateAsync: mocks.saveSettings }),
+    useSaveLegalEnvironment: () => ({ ...mocks.emptyQuery, mutateAsync: mocks.saveEnvironment }),
     useAadeCredentialStatus: () => ({ data: undefined }),
   };
 });
@@ -55,6 +57,18 @@ function deferred<T>() {
   let reject!: (reason: unknown) => void;
   const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
+}
+
+function rejectedDelivery() {
+  const { document, lines } = sbzFixture();
+  const issueDate = toAthensIsoDate(new Date());
+  const rejected: LegalDocument = {
+    ...document, document_kind: 'delivery_note', aade_document_type: '9.3', status: 'failed', provider_state: 'rejected',
+    last_error: 'Παλιά απόρριψη', issue_date: issueDate,
+    delivery: { dispatch_date: issueDate, dispatch_time: '12:00', move_purpose: 1, dispatch_method: 'Ίδια μέσα',
+      loading_address: document.issuer.address, delivery_address: document.counterpart.address, vehicle_number: 'ABC123' },
+  };
+  return { document, lines, rejected };
 }
 
 describe('legal document page catalog loading', () => {
@@ -88,6 +102,8 @@ describe('legal document page catalog loading', () => {
     mocks.legalSettings.mockReset();
     mocks.sbzStatus.mockReset();
     mocks.submitDocument.mockReset();
+    mocks.saveSettings.mockReset().mockResolvedValue(undefined);
+    mocks.saveEnvironment.mockReset().mockResolvedValue(undefined);
     client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     localStorage.clear();
     sessionStorage.clear();
@@ -161,14 +177,7 @@ describe('legal document page catalog loading', () => {
   });
 
   it('shows the accepted SBZ result as soon as a retry succeeds, with the old rejection still in the archive', async () => {
-    const { document, lines } = sbzFixture();
-    const issueDate = toAthensIsoDate(new Date());
-    const rejected: LegalDocument = {
-      ...document, document_kind: 'delivery_note', aade_document_type: '9.3', status: 'failed', provider_state: 'rejected',
-      last_error: 'Παλιά απόρριψη', issue_date: issueDate,
-      delivery: { dispatch_date: issueDate, dispatch_time: '12:00', move_purpose: 1, dispatch_method: 'Ίδια μέσα',
-        loading_address: document.issuer.address, delivery_address: document.counterpart.address, vehicle_number: 'ABC123' },
-    };
+    const { document, lines, rejected } = rejectedDelivery();
     const response = deferred<LegalDocument>();
     mocks.loadLegalCatalog.mockResolvedValue(catalog());
     mocks.legalDocuments.mockReturnValue([rejected]);
@@ -199,6 +208,48 @@ describe('legal document page catalog loading', () => {
     expect(text()).toContain('4000000000123');
     expect(text()).not.toContain('Ο πάροχος δεν δέχθηκε το παραστατικό');
     expect(text()).not.toContain('Παλιά απόρριψη');
+  });
+
+  it('switches the issuing environment only after a confirmation, and saves it on its own', async () => {
+    client.setQueryData(['legal_catalog', 'owner'], catalog());
+    mocks.loadLegalCatalog.mockResolvedValue(catalog());
+    mocks.legalSettings.mockReturnValue({ ...DEFAULT_LEGAL_SETTINGS, environment: 'dev' });
+    await mount();
+    await settle(() => { fireEvent.click(view!.getByRole('button', { name: 'Ρυθμίσεις' })); });
+    const production = () => view!.getByRole('radio', { name: /Παραγωγή/ });
+
+    mocks.confirm.mockResolvedValueOnce(false);
+    await settle(() => { fireEvent.click(production()); });
+    expect(mocks.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ isDestructive: true }));
+    expect(mocks.saveEnvironment).not.toHaveBeenCalled();
+
+    mocks.confirm.mockResolvedValueOnce(true);
+    await settle(() => { fireEvent.click(production()); });
+    expect(mocks.saveEnvironment.mock.calls).toEqual([['prod']]);
+    expect(mocks.saveSettings).not.toHaveBeenCalled();
+
+    // The server still says «dev»: the general form must send that, not what the screen last chose.
+    await click('Αποθήκευση ρυθμίσεων');
+    expect(mocks.saveSettings).toHaveBeenCalledTimes(1);
+    expect(mocks.saveSettings.mock.calls[0][0].environment).toBe('dev');
+  });
+
+  it('sends nothing to the provider while the connection of the chosen environment is not ready', async () => {
+    const { document, lines, rejected } = rejectedDelivery();
+    mocks.loadLegalCatalog.mockResolvedValue(catalog());
+    mocks.legalDocuments.mockReturnValue([rejected]);
+    mocks.legalSettings.mockReturnValue({ ...DEFAULT_LEGAL_SETTINGS, issuer: document.issuer, environment: 'dev' });
+    mocks.getDocumentLines.mockResolvedValue(lines);
+    mocks.sbzStatus.mockReturnValue({ dev: { ready: false }, prod: { ready: true } });
+    mocks.confirm.mockResolvedValue(true);
+    await mount();
+    await click(document.counterpart.name!);
+    await click('Νέα αποστολή μέσω SBZ');
+    const dialog = view!.queryByRole('dialog');
+    const issue = dialog && Array.from(dialog.querySelectorAll('button')).find((node) => /^Έκδοση/.test((node.textContent ?? '').trim()));
+    if (issue) await settle(() => { fireEvent.click(issue); });
+    expect(mocks.submitDocument).not.toHaveBeenCalled();
+    expect(mocks.showToast).toHaveBeenCalledWith(expect.stringContaining('Η σύνδεση SBZ χρειάζεται ρύθμιση'), 'warning');
   });
 
   it('says so when the server fails, and one press tries again', async () => {
