@@ -226,8 +226,8 @@ export function buildMobileOrderBuilderItemEditState(
   };
 }
 
-export function serializeMobileOrderBuilderDraft(draft: MobileOrderBuilderDraftState) {
-  return JSON.stringify({
+function slimDraft(draft: MobileOrderBuilderDraftState) {
+  return {
     customerName: draft.customerName,
     customerPhone: draft.customerPhone,
     customerId: draft.customerId,
@@ -237,7 +237,12 @@ export function serializeMobileOrderBuilderDraft(draft: MobileOrderBuilderDraftS
     orderNotes: draft.orderNotes,
     retailClientLabel: draft.retailClientLabel,
     priceMode: draft.priceMode,
-  });
+  };
+}
+
+export function serializeMobileOrderBuilderDraft(draft: MobileOrderBuilderDraftState, working?: MobileOrderBuilderDraftState | null, awaitingLegacy = false) {
+  // One setItem replaces the entire pair or neither, including on quota failure.
+  return JSON.stringify({ ...slimDraft(draft), ...(working && { working: slimDraft(working) }), ...(awaitingLegacy && { awaitingLegacy: true }) });
 }
 
 export function parseMobileOrderBuilderDraft(raw: string): MobileOrderBuilderDraftState | null {
@@ -257,6 +262,35 @@ export function parseMobileOrderBuilderDraft(raw: string): MobileOrderBuilderDra
     };
   } catch {
     return null;
+  }
+}
+
+export const LEGACY_MOBILE_DRAFT_KEY = 'seller_order_draft';
+export const mobileDraftKey = (owner: string) => `${LEGACY_MOBILE_DRAFT_KEY}:${owner}`;
+
+export function readMobileDraftSession(owner: string | null) {
+  const empty = { pending: null, working: null, legacy: null } as {
+    pending: MobileOrderBuilderDraftState | null;
+    working: MobileOrderBuilderDraftState | null;
+    legacy: string | null;
+  };
+  if (!owner) return empty;
+  try {
+    const own = sessionStorage.getItem(mobileDraftKey(owner));
+    const stored = own ? JSON.parse(own) : null;
+    // A legacy draft has no owner. Do not copy it to a login or remove it until
+    // someone explicitly answers. Only that login's B may reopen automatically.
+    const legacy = own === null || stored?.awaitingLegacy === true
+      ? sessionStorage.getItem(LEGACY_MOBILE_DRAFT_KEY) : null;
+    const raw = legacy ?? own;
+    if (!raw) return empty;
+    const pending = parseMobileOrderBuilderDraft(raw);
+    if (!pending || (!pending.customerName && !pending.items.length)) return empty;
+    const working = legacy && own ? parseMobileOrderBuilderDraft(own)
+      : stored?.working ? parseMobileOrderBuilderDraft(JSON.stringify(stored.working)) : null;
+    return { pending, working, legacy };
+  } catch {
+    return empty;
   }
 }
 

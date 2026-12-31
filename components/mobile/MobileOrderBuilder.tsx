@@ -74,7 +74,9 @@ import {
     buildMobileOrderBuilderTotals,
     buildMobileOrderBuilderVariantGroups,
     hydrateMobileOrderBuilderDraft,
-    parseMobileOrderBuilderDraft,
+    readMobileDraftSession,
+    mobileDraftKey,
+    LEGACY_MOBILE_DRAFT_KEY,
     serializeMobileOrderBuilderDraft,
 } from '../../features/orders/mobileOrderBuilderHelpers';
 import { MOBILE_HEADER_SURFACE } from './MobileScreenHeader';
@@ -210,11 +212,14 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ products, collections, 
     );
 };
 
-// ─── Draft persistence helpers ────────────────────────────────────────────────
-const DRAFT_KEY = 'seller_order_draft';
-
 // ─── Main Component ───────────────────────────────────────────────────────────
-export default function MobileOrderBuilder({ onBack, initialOrder, products, attachSeller = false, startPriceMode }: Props) {
+export default function MobileOrderBuilder(props: Props) {
+    const { user, profile } = useAuth();
+    const owner = user?.id || profile?.id || null;
+    return <MobileOrderEditor key={JSON.stringify([owner, props.initialOrder?.id])} owner={owner} {...props} />;
+}
+
+function MobileOrderEditor({ owner, onBack, initialOrder, products, attachSeller = false, startPriceMode }: Props & { owner: string | null }) {
     const { showToast, confirm } = useUI();
     const { user, profile } = useAuth();
     const queryClient = useQueryClient();
@@ -232,21 +237,25 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
     const initialRetailNotes = extractRetailClientFromNotes(initialOrder?.notes);
     const initialIsRetailCustomer = !!initialOrder && isRetailCustomerOrder(initialOrder);
 
+    const [opened] = useState(() => readMobileDraftSession(initialOrder ? null : owner));
+    const [pendingDraft, setPendingDraft] = useState(opened.pending);
+    const working = opened.working;
+    const workingNotes = working ? extractRetailClientFromNotes(working.orderNotes || '') : null;
     // ── Order State ──────────────────────────────────────────────────────────
-    const [customerName, setCustomerName] = useState(initialIsRetailCustomer ? RETAIL_CUSTOMER_NAME : (initialOrder?.customer_name || ''));
-    const [customerPhone, setCustomerPhone] = useState(initialOrder?.customer_phone || '');
-    const [customerId, setCustomerId] = useState<string | null>(initialOrder?.customer_id || (initialIsRetailCustomer ? RETAIL_CUSTOMER_ID : null));
-    const [items, setItems] = useState<OrderItem[]>(() => buildMobileOrderBuilderItems(initialOrder?.items || [], products));
-    const [priceMode, setPriceMode] = useState<OrderPriceMode>(() => initialOrder ? getOrderPriceMode(initialOrder.items || []) : startPriceMode ?? 'wholesale');
+    const [customerName, setCustomerName] = useState(working?.customerName ?? (initialIsRetailCustomer ? RETAIL_CUSTOMER_NAME : (initialOrder?.customer_name || '')));
+    const [customerPhone, setCustomerPhone] = useState(working?.customerPhone ?? (initialOrder?.customer_phone || ''));
+    const [customerId, setCustomerId] = useState<string | null>(working?.customerId ?? (initialOrder?.customer_id || (initialIsRetailCustomer ? RETAIL_CUSTOMER_ID : null)));
+    const [items, setItems] = useState<OrderItem[]>(() => buildMobileOrderBuilderItems(working?.items ?? initialOrder?.items ?? [], products));
+    const [priceMode, setPriceMode] = useState<OrderPriceMode>(() => working?.priceMode ?? (initialOrder ? getOrderPriceMode(initialOrder.items || []) : startPriceMode ?? 'wholesale'));
     const handlePriceModeChange = (mode: OrderPriceMode) => {
         setPriceMode(mode);
         setItems(prev => setOrderItemsPriceMode(prev, products, mode));
     };
-    const [vatRate, setVatRate] = useState<number>(initialOrder?.vat_rate !== undefined ? initialOrder.vat_rate : VatRegime.Standard);
-    const [discountPercent, setDiscountPercent] = useState<number>(initialOrder?.discount_percent || 0);
+    const [vatRate, setVatRate] = useState<number>(working?.vatRate ?? initialOrder?.vat_rate ?? VatRegime.Standard);
+    const [discountPercent, setDiscountPercent] = useState<number>(working?.discountPercent ?? (initialOrder?.discount_percent || 0));
     const [isSaving, setIsSaving] = useState(false);
-    const [orderNotes, setOrderNotes] = useState(initialRetailNotes.cleanNotes || '');
-    const [retailClientLabel, setRetailClientLabel] = useState(initialOrder && isRetailCustomerOrder(initialOrder) ? getRetailClientName(initialOrder) : '');
+    const [orderNotes, setOrderNotes] = useState(workingNotes?.cleanNotes ?? (initialRetailNotes.cleanNotes || ''));
+    const [retailClientLabel, setRetailClientLabel] = useState(working?.retailClientLabel ?? workingNotes?.retailClientLabel ?? (initialOrder && isRetailCustomerOrder(initialOrder) ? getRetailClientName(initialOrder) : ''));
 
     // ── Seller / Πλασιέ State ──────────────────────────────────────────────
     const isAdmin = profile?.role === 'admin';
@@ -260,12 +269,6 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
         initialOrder?.seller_commission_percent ?? (isSeller ? profile?.commission_percent : undefined)
     );
 
-    // Read while the screen opens, before the autosave below writes; it waits here until it is answered.
-    const [pendingDraft, setPendingDraft] = useState(() => {
-        const raw = initialOrder ? null : sessionStorage.getItem(DRAFT_KEY);
-        const draft = raw ? parseMobileOrderBuilderDraft(raw) : null;
-        return draft && (draft.items.length > 0 || draft.customerName) ? draft : null;
-    });
     const [cartExpanded, setCartExpanded] = useState(true);
     const [editingIndex, setEditingIndex] = useState<number | null>(null);
     const [editFinish, setEditFinish] = useState('');
@@ -420,18 +423,36 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
     // The autosave clears or keeps the storage, according to what is on the screen.
     const discardDraft = () => setPendingDraft(null);
 
-    // Persist draft on every change (new orders only)
-    // Strip product_details to avoid QuotaExceededError (base64 image_url can be huge)
-    useEffect(() => {
-        if (initialOrder) return;
-        if (items.length === 0 && !customerName) { if (!pendingDraft) sessionStorage.removeItem(DRAFT_KEY); return; }
+    const writeDraft = useCallback((value: string | null, resolveLegacy = false) => {
+        if (initialOrder || !owner) return;
         try {
-            sessionStorage.setItem(DRAFT_KEY, serializeMobileOrderBuilderDraft({ customerName, customerPhone, customerId, items, vatRate, discountPercent, orderNotes, retailClientLabel, priceMode }));
+            const key = mobileDraftKey(owner);
+            if (value === null) sessionStorage.removeItem(key);
+            else sessionStorage.setItem(key, value);
+            // Migrate only the exact old snapshot, and only after the new write succeeded.
+            if (resolveLegacy && opened.legacy !== null && sessionStorage.getItem(LEGACY_MOBILE_DRAFT_KEY) === opened.legacy) {
+                sessionStorage.removeItem(LEGACY_MOBILE_DRAFT_KEY);
+            }
         } catch (e) {
-            // QuotaExceededError — silently skip; autosave is best-effort
-            console.warn('Draft autosave skipped (storage full):', e);
+            console.warn('Draft autosave skipped:', e);
         }
-    }, [customerName, customerPhone, customerId, items, vatRate, discountPercent, orderNotes, retailClientLabel, priceMode, initialOrder, pendingDraft]);
+    }, [initialOrder, owner, opened]);
+
+    useEffect(() => {
+        if (initialOrder || !owner) return;
+        const active = items.length || customerName
+            ? { customerName, customerPhone, customerId, items, vatRate, discountPercent, orderNotes, retailClientLabel, priceMode }
+            : null;
+        if (opened.legacy && pendingDraft) {
+            writeDraft(active ? serializeMobileOrderBuilderDraft(active, null, true) : null);
+        } else {
+            writeDraft(pendingDraft ? serializeMobileOrderBuilderDraft(pendingDraft, active)
+                : active ? serializeMobileOrderBuilderDraft(active) : null, !pendingDraft);
+        }
+    }, [customerName, customerPhone, customerId, items, vatRate, discountPercent, orderNotes, retailClientLabel, priceMode, initialOrder, owner, pendingDraft, opened, writeDraft]);
+
+    // Saving/discarding the visible order resolves B only; A is still waiting for its own answer.
+    const finishActiveDraft = useCallback(() => writeDraft(!opened.legacy && pendingDraft ? serializeMobileOrderBuilderDraft(pendingDraft) : null), [opened, pendingDraft, writeDraft]);
 
     const handleUseInternalCustomer = () => {
         setCustomerId(INTERNAL_CUSTOMER_ID);
@@ -691,9 +712,9 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
         }
         await invalidateAndRefetchAfterOrderMutation(queryClient);
         await queryClient.refetchQueries({ queryKey: ['customers'], type: 'active' });
-        sessionStorage.removeItem(DRAFT_KEY);
+        finishActiveDraft();
         onBack();
-    }, [initialOrder, items, grandTotal, discountPercent, orderNotes, retailClientLabel, attachSeller, isSeller, profile?.id, profile?.full_name, user?.id, user?.email, queryClient, onBack, confirm, mobSelectedSellerId, mobSelectedSellerName, mobSellerCommissionPercent]);
+    }, [initialOrder, items, grandTotal, discountPercent, orderNotes, retailClientLabel, attachSeller, isSeller, profile?.id, profile?.full_name, user?.id, user?.email, queryClient, onBack, confirm, finishActiveDraft, mobSelectedSellerId, mobSelectedSellerName, mobSellerCommissionPercent]);
 
     const handleSaveOrder = async () => {
         if (findSpecialCreationItemsMissingNotes(items).length > 0) {
@@ -745,7 +766,7 @@ export default function MobileOrderBuilder({ onBack, initialOrder, products, att
         if (choice === true) {
             await handleSaveOrder();
         } else if (choice === false) {
-            sessionStorage.removeItem(DRAFT_KEY);
+            finishActiveDraft();
             onBack();
         }
         // if null/undefined (dialog dismissed) — stay
