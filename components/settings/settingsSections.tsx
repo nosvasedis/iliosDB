@@ -92,7 +92,7 @@ export function LabelSettings({ settings, error, onChange, prefs, onPrefsChange 
                 />
                 <SettingRow
                     title="Ετικέτα λιανικής"
-                    description="Αριστερά μόνο QR. Δεξιά κωδικός, ήλιος και ILIOS KOSMIMA ή τιμή."
+                    description="Αριστερά QR και ήλιος. Δεξιά ο κωδικός και από κάτω ILIOS KOSMIMA ή τιμή."
                     control={(
                         <LabelSize
                             name="Ετικέτα λιανικής"

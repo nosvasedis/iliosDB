@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { routeLabels, thermalLabel } from '../../features/printing/thermal';
+import { retailBitmap, routeLabels, thermalLabel } from '../../features/printing/thermal';
 import { buildLabelText, retailSkuRows } from '../../features/printing/labelText';
 import type { PrintLabelItem } from '../../features/printing/printTypes';
 import type { Product } from '../../types';
@@ -48,23 +48,22 @@ describe('USB labels', () => {
             expect(result.count).toBe(3);
             expect(atob(result.bits)).toHaveLength(5760);
             expect(rects.length).toBeGreaterThan(10);
-            expect(lines).toEqual([[504,18,133],[504,69,130]]);
-            for (const [x,y,w,h] of rects.slice(1)) {
-                expect((x >= 316 && x+w <= 379) || (x >= 490 && x+w <= 519)).toBe(true);
-                expect(y).toBeGreaterThanOrEqual(9);
-                expect(y+h).toBeLessThanOrEqual(72);
+            expect(lines).toEqual([[504,18,133],[504,57,130]]);
+            const left = rects.slice(1);
+            const qr = left.filter(([x]) => x < 352);
+            const sun = left.filter(([x]) => x >= 352);
+            expect(sun).toHaveLength(641);
+            for (const [x,y,w,h] of sun) {
+                expect(w === 1 && h === 1 && x < 417 && y >= 8 && y < 72).toBe(true);
             }
-            const sun = rects.slice(1).filter(([x]) => x >= 490);
-            expect(sun).toHaveLength(138);
-            const dots = new Set(sun.map(([x, y]) => x + ',' + y));
-            for (const [x, y] of sun) {
-                // A solid 2 x 2 patch would thicken the hairline on the ribbon.
-                expect(dots.has((x+1)+','+y) && dots.has(x+','+(y+1)) && dots.has((x+1)+','+(y+1))).toBe(false);
-            }
-            expect(new Set(sun.map(([,y]) => y)).size).toBe(26);
-            expect(sun.some(([x,y]) => x === 504 && y === 43)).toBe(false);
-            expect(Math.min(...sun.map(([,y]) => y))).toBe(31);
-            expect(Math.min(...rects.slice(1).map(([,y]) => y))).toBe(9);
+            expect(Math.min(...qr.map(([x]) => x))).toBe(275);
+            expect(Math.max(...qr.map(([x,,w]) => x+w))).toBe(338);
+            expect(Math.min(...qr.map(([,y]) => y))).toBe(9);
+            expect(Math.max(...qr.map(([,y,,h]) => y+h))).toBe(72);
+            rects.length = lines.length = 0;
+            retailBitmap(buildLabelText(retail), true);
+            expect(rects.slice(1)).toEqual(left.map(([x,y,w,h]) => [x+25,y,w,h]));
+            expect(lines).toEqual([[540,18,133],[540,57,130]]);
             const drawHidden = vi.spyOn(ctx, 'fillText');
             thermalLabel({...retail, labelOverrides:{price:'39 €',stone:'Ζιργκόν'}});
             expect(drawHidden.mock.calls.map(([value]) => value)).toEqual(['SK245X','ILIOS KOSMIMA']);
