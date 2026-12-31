@@ -1,9 +1,8 @@
-import type { PricingSettings } from '../../utils/pricingRules';
 import React, { useId } from 'react';
 import { createPortal } from 'react-dom';
 import { RotateCcw, Save, Tag } from 'lucide-react';
-import { Product, ProductVariant } from '../../types';
-import BarcodeView from '../BarcodeView';
+import { GlobalSettings, Product, ProductVariant } from '../../types';
+import LabelPreview from './LabelPreview';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { Button, DIALOG, DialogFooter, DialogHeader, Field, INPUT, OVERLAY } from '../ui/kit';
 import {
@@ -17,7 +16,7 @@ import {
 } from '../../features/printing/labelPrintSettings';
 
 interface LabelPreviewEditModalProps {
-    settings?: PricingSettings;
+    settings?: GlobalSettings;
   product: Product;
   variant?: ProductVariant;
   size?: string;
@@ -25,8 +24,6 @@ interface LabelPreviewEditModalProps {
   showPrice: boolean;
   priceTier: LabelPriceTier;
   codifiedPrice?: boolean;
-  width: number;
-  height: number;
   overrides: LabelTextOverrides;
   onChangeField: (field: keyof LabelTextOverrides, value: string) => void;
   onReset: () => void;
@@ -42,8 +39,6 @@ const LabelPreviewEditModal: React.FC<LabelPreviewEditModalProps> = ({
   showPrice,
   priceTier,
   codifiedPrice = false,
-  width,
-  height,
   overrides,
   onChangeField,
   onReset,
@@ -75,22 +70,19 @@ const LabelPreviewEditModal: React.FC<LabelPreviewEditModalProps> = ({
         />
 
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="flex min-h-[260px] items-center justify-center overflow-auto bg-slate-100 p-6">
-            <div className="border border-slate-300 bg-white">
-              <BarcodeView
-                settings={settings}
-                product={product}
-                variant={variant}
-                width={width}
-                height={height}
-                format={format}
-                size={size}
-                showPrice={showPrice}
-                priceTier={priceTier}
-                codifiedPrice={codifiedPrice}
-                labelOverrides={overrides}
-              />
-            </div>
+          <div className="flex min-h-[260px] items-center justify-center overflow-auto bg-slate-200 p-6">
+            <LabelPreview
+              settings={settings}
+              product={product}
+              variant={variant}
+              format={format}
+              size={size}
+              showPrice={showPrice}
+              priceTier={priceTier}
+              codifiedPrice={codifiedPrice}
+              labelOverrides={overrides}
+              className={format === 'retail' ? 'max-w-2xl' : 'max-w-sm'}
+            />
           </div>
 
           <div className="space-y-4 border-slate-200 p-5 lg:border-l">

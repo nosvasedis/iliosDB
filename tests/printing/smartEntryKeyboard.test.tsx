@@ -17,7 +17,7 @@ vi.mock('../../lib/gemini', () => ({ extractSkusFromImage: vi.fn() }));
 vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '' }));
 vi.mock('pdfjs-dist', () => ({ GlobalWorkerOptions: {}, getDocument: vi.fn() }));
 vi.mock('../../components/BarcodeScanner', () => ({ default: () => null }));
-vi.mock('../../components/BarcodeView', () => ({ default: ({ size }: { size?: string }) => <span data-barcode-size={size ?? ''} /> }));
+vi.mock('../../components/printing/LabelPreview', () => ({ default: ({ size }: { size?: string }) => <span data-barcode-size={size ?? ''} /> }));
 vi.mock('../../components/inventory/InventoryAvailabilityNote', () => ({ default: () => null }));
 vi.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: any) => ({
@@ -156,8 +156,9 @@ describe.each<Surface>(['desktop', 'mobile'])('%s sized smart entry', surface =>
       press(qtyInput());
       fireEvent.click(buttons().find(b => (b.textContent ?? '').includes(' Προεπισκόπηση & Εκτύπωση'))!);
       const labels = Array.from(document.body.querySelectorAll('[data-barcode-size]'));
-      expect(labels.filter(label => label.getAttribute('data-barcode-size') === '52')).toHaveLength(62);
-      expect(labels.filter(label => label.getAttribute('data-barcode-size') === '54')).toHaveLength(1);
+      // One picture per label with the number of copies under it.
+      expect(labels.map(label => [label.getAttribute('data-barcode-size'), label.closest('li')!.textContent]).sort())
+        .toEqual([['52', '62 ετικέτες'], ['54', '1 ετικέτα']]);
     }
   });
 });

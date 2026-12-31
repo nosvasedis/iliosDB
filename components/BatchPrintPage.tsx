@@ -15,7 +15,6 @@ import { Product, Collection } from '../types';
 import { Printer, Check, AlertCircle, Camera, FileUp, Plus, History, Trash2, Tag, ImageIcon, RotateCcw, BookImage, List, TextCursorInput, Undo2 } from 'lucide-react';
 import { useUI } from './UIProvider';
 import BarcodeScanner from './BarcodeScanner';
-import BarcodeView from './BarcodeView';
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { extractSkusFromImage } from '../lib/gemini';
@@ -29,6 +28,8 @@ import {
 } from '../features/printing';
 import BatchQueueList, { BatchQueueFinishSummary, FinishGroupButtons, VariantAddChips } from './printing/BatchQueueList';
 import LabelPrintSettingsPanel from './printing/LabelPrintSettingsPanel';
+import { readRetailRoll } from '../features/printing/retailRolls';
+import LabelPreview from './printing/LabelPreview';
 import LabelPreviewEditModal from './printing/LabelPreviewEditModal';
 import { matchSkuSize } from '../utils/skuSizeInput';
 import { getSizingInfo } from '../utils/sizing';
@@ -479,12 +480,6 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
         ? queueItems.find(item => item.key === editingLabelKey) || null
         : null;
     const editingLabelOverrides = editingLabelKey ? labelOverrideDrafts[editingLabelKey] || {} : {};
-    const labelPreviewWidth = labelFormat === 'retail'
-        ? (settings?.retail_barcode_width_mm || 72)
-        : (settings?.barcode_width_mm || 40);
-    const labelPreviewHeight = labelFormat === 'retail'
-        ? (settings?.retail_barcode_height_mm || 10)
-        : (settings?.barcode_height_mm || 20);
     const hasLabelOverrides = (key: string) => Boolean(labelOverrideDrafts[key] && Object.keys(labelOverrideDrafts[key]).length > 0);
     const updateEditingLabelOverride = (field: keyof LabelTextOverrides, value: string) => {
         if (!editingLabelKey) return;
@@ -509,7 +504,7 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
     const readyPieceCount = queueItems.reduce((sum, item) => sum + item.quantity, 0);
     const canPrint = readyLineCount > 0 && !isProcessing;
     const lastPrint = actionLogs[0];
-    const formatLabel = labelFormat === 'retail' ? 'Λιανικής' : 'Χονδρικής';
+    const formatLabel = labelFormat === 'retail' ? `Λιανικής, ρολό ${readRetailRoll(settings.retail_label_roll)}` : 'Χονδρικής';
     const triggerPrint = () => {
         if (!canPrint) return;
         handlePrint();
@@ -711,22 +706,18 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
                         </div>
 
                         {sampleLabel && (
-                            <div className="shrink-0 overflow-x-auto border-b border-slate-200 bg-slate-100 p-4">
-                                <div className="mx-auto w-fit border border-slate-300 bg-white">
-                                    <BarcodeView
-                                        settings={settings}
-                                        product={sampleLabel.product}
-                                        variant={sampleLabel.variant}
-                                        width={labelPreviewWidth}
-                                        height={labelPreviewHeight}
-                                        format={labelFormat}
-                                        size={sampleLabel.size}
-                                        showPrice={showPrice}
-                                        priceTier={priceTier}
-                                        codifiedPrice={codifiedPrice}
-                                        labelOverrides={labelOverrideDrafts[sampleLabel.key]}
-                                    />
-                                </div>
+                            <div className="flex shrink-0 justify-center border-b border-slate-200 bg-slate-200 p-4">
+                                <LabelPreview
+                                    settings={settings}
+                                    product={sampleLabel.product}
+                                    variant={sampleLabel.variant}
+                                    format={labelFormat}
+                                    size={sampleLabel.size}
+                                    showPrice={showPrice}
+                                    priceTier={priceTier}
+                                    codifiedPrice={codifiedPrice}
+                                    labelOverrides={labelOverrideDrafts[sampleLabel.key]}
+                                />
                             </div>
                         )}
 
@@ -937,8 +928,6 @@ export default function BatchPrintPage({ allProducts, allCollections, setPrintIt
                     showPrice={showPrice}
                     priceTier={priceTier}
                     codifiedPrice={codifiedPrice}
-                    width={labelPreviewWidth}
-                    height={labelPreviewHeight}
                     overrides={editingLabelOverrides}
                     onChangeField={updateEditingLabelOverride}
                     onReset={resetEditingLabelOverride}

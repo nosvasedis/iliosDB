@@ -18,7 +18,7 @@ import BarcodeScanner from '../BarcodeScanner';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/supabase';
 import { findProductByScannedCode, getVariantComponents, splitSkuComponents } from '../../utils/pricingEngine';
-import BarcodeView from '../BarcodeView';
+import LabelPreview from '../printing/LabelPreview';
 import { Product, ProductVariant } from '../../types';
 import {
     addToBatchQueue, batchItemCode, buildBatchCodeIndex, findBatchMaster, getBatchFinishGroups, resolveBatchEntry,
@@ -315,41 +315,29 @@ export default function MobileBatchPrint({ onPrintLabels, onPrintPhotoCatalog }:
 
     if (viewMode === 'preview' && settings) {
         return (
-            <div className="bg-white min-h-screen relative">
-                <div className="print:hidden fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top,0px))]">
+            <div className="relative min-h-screen bg-slate-200">
+                <div className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top,0px))]">
                     <Button variant="quiet" icon={ArrowLeft} className="-ml-2 h-11 px-3" onClick={() => setViewMode('list')}>Πίσω</Button>
                     <Button variant="primary" icon={Printer} className="h-11" onClick={handlePrint}>Εκτύπωση</Button>
                 </div>
 
-                <div className="pt-[calc(5rem+env(safe-area-inset-top,0px))] pb-10 px-4 print:p-0 print:m-0">
-                    <div className="print-area flex flex-wrap content-start">
-                        {queue.flatMap(item => Array<BatchQueueItem>(item.quantity).fill(item)).map((item, idx) => (
-                            <div key={idx} className="mb-4 print:mb-0">
-                                <BarcodeView
+                <ul className="space-y-5 px-4 pb-10 pt-[calc(5rem+env(safe-area-inset-top,0px))]">
+                    {queue.map((item, idx) => (
+                        <li key={idx} className="flex flex-col items-center gap-1.5">
+                            <LabelPreview
                                 settings={settings}
-                                    product={item.product}
-                                    variant={item.variant}
-                                    size={item.size}
-                                    width={printFormat === 'retail' ? (settings.retail_barcode_width_mm || 72) : settings.barcode_width_mm} 
-                                    height={printFormat === 'retail' ? (settings.retail_barcode_height_mm || 10) : settings.barcode_height_mm} 
-                                    format={printFormat}
-                                    showPrice={showPrice}
-                                    priceTier={priceTier}
-                                    codifiedPrice={codifiedPrice}
-                                />
-                            </div>
-                        ))}
-                    </div>
-                </div>
-                
-                <style>{`
-                    @media print {
-                        @page { size: auto; margin: 0 !important; }
-                        body { background: white; }
-                        .print-area { display: flex; flex-wrap: wrap; }
-                        .print\\:hidden { display: none !important; }
-                    }
-                `}</style>
+                                product={item.product}
+                                variant={item.variant}
+                                size={item.size}
+                                format={printFormat}
+                                showPrice={showPrice}
+                                priceTier={priceTier}
+                                codifiedPrice={codifiedPrice}
+                            />
+                            <span className="text-sm font-semibold tabular-nums text-slate-700">{formatCount(item.quantity, 'ετικέτα', 'ετικέτες')}</span>
+                        </li>
+                    ))}
+                </ul>
             </div>
         );
     }
