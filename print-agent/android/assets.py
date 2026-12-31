@@ -1,0 +1,21 @@
+"""Run from the repository root with Python Playwright and Edge installed."""
+from pathlib import Path
+from base64 import b64decode
+from playwright.sync_api import sync_playwright
+import subprocess
+
+subprocess.run(['node','--input-type=module','-e',"""import {build} from 'vite';
+await build({configFile:false,build:{lib:{entry:'features/printing/thermal.ts',formats:['iife'],name:'Thermal',
+fileName:()=> 'thermal.js'},outDir:'output/phone',emptyOutDir:false}})"""],check=True)
+out=Path('output/phone/assets')
+out.mkdir(parents=True,exist_ok=True)
+with sync_playwright() as p:
+    browser=p.chromium.launch(channel='msedge',headless=True)
+    page=browser.new_page()
+    page.add_script_tag(path="output/phone/thermal.js")
+    for model,fmt,length in [('tsc','retail',5760),('sato','standard',3600)]:
+        data=page.evaluate("""format=>Thermal.thermalLabel({product:{sku:'TEST01'},format,quantity:1,showPrice:false}).bits""",fmt)
+        pixels=b64decode(data)
+        assert len(pixels)==length and any(pixels)
+        (out/(model+'.bin')).write_bytes(pixels)
+    browser.close()
